@@ -1,19 +1,29 @@
 /** @jsxImportSource react */
-// Apps > Saldo Pelanggan (`/admin/app/balance`): on/off switch, O(1) total held (always shown even while off),
-// paged customers with a balance, monthly in/out by kind, and read-only Cocokkan check.
-import { useState } from 'react'
+// Apps > Saldo Pelanggan (`/admin/app/balance`): on/off switch, Masa berlaku saldo (1–60 bulan),
+// O(1) total held (always shown even while off), expiring in 30 days, paged customers, monthly in/out, and Cocokkan.
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { BALANCE_KIND_LABELS, type BalanceOverview, type BalanceReconcileResult } from '@/features/shopkit/balance-contract'
+import {
+  BALANCE_KIND_LABELS,
+  BALANCE_MONTHS_MAX,
+  BALANCE_MONTHS_MIN,
+  formatBalanceDate,
+  isBalanceExpired,
+  type BalanceOverview,
+  type BalanceReconcileResult,
+} from '@/features/shopkit/balance-contract'
 import { formatNumber, rupiah } from '@/features/shopkit/format'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { request, RequestError } from '@/ui/shared'
 import { refreshAccess } from '../access-client'
+import { Field } from './fields'
+import { NumberInput, parseWholeInput } from './NumberInput'
 import { AdminLink } from './RequireAccess'
 import { APP_LINKS, SectionNav } from './SectionNav'
 
@@ -28,6 +38,8 @@ export default function BalanceSettings() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [saving, setSaving] = useState(false)
+  const [months, setMonths] = useState<number | null>(12)
+  const [monthsError, setMonthsError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [reconcile, setReconcile] = useState<BalanceReconcileResult | null>(null)
 
@@ -36,21 +48,48 @@ export default function BalanceSettings() {
     queryFn: () => request<BalanceOverview>(`${API}/overview?page=${page}&size=20`),
   })
 
-  async function toggle(enabled: boolean) {
+  useEffect(() => {
+    if (data) setMonths(data.months)
+  }, [data?.months])
+
+  async function save(enabled: boolean, nextMonths?: number) {
     if (saving) return
     setSaving(true)
     try {
-      await request(API, 'PUT', { enabled })
+      await request(API, 'PUT', nextMonths === undefined ? { enabled } : { enabled, months: nextMonths })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: [`${API}/overview`] }),
         refreshAccess(),
       ])
-      toast.success(enabled ? 'Saldo Pelanggan diaktifkan.' : 'Saldo Pelanggan dimatikan. Saldo yang sudah ada tetap tersimpan.')
+      toast.success(
+        nextMonths !== undefined
+          ? 'Masa berlaku saldo disimpan.'
+          : enabled
+            ? 'Saldo Pelanggan diaktifkan.'
+            : 'Saldo Pelanggan dimatikan. Saldo yang sudah ada tetap tersimpan dan tidak kedaluwarsa.',
+      )
     } catch (failure) {
+      if (failure instanceof RequestError && failure.status === 422) {
+        const msg = (failure.data as { errors?: { months?: string } } | null)?.errors?.months
+        if (msg) setMonthsError(msg)
+      }
       toast.error(failure instanceof Error ? failure.message : 'Gagal menyimpan pengaturan.')
     } finally {
       setSaving(false)
     }
+  }
+
+  async function saveMonths(form: HTMLFormElement) {
+    if (!data || saving) return
+    const raw = (form.elements.namedItem('months') as HTMLInputElement | null)?.value ?? ''
+    const parsed = parseWholeInput(raw, { negative: false })
+    if (parsed.error) { setMonthsError(parsed.error); return }
+    if (parsed.value === null || parsed.value < BALANCE_MONTHS_MIN || parsed.value > BALANCE_MONTHS_MAX) {
+      setMonthsError(`Isi masa berlaku antara ${BALANCE_MONTHS_MIN} sampai ${BALANCE_MONTHS_MAX} bulan.`)
+      return
+    }
+    setMonthsError(null)
+    await save(data.enabled, parsed.value)
   }
 
   async function runReconcile() {
@@ -77,18 +116,28 @@ export default function BalanceSettings() {
       : isLoading || !data ? <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
       : <>
         <Card>
-          <CardContent className="flex flex-wrap items-start justify-between gap-4 pt-6">
-            <div className="min-w-0 flex-1 space-y-1">
-              <label htmlFor="balance-enabled" className="block font-medium">Aktifkan Saldo Pelanggan</label>
-              <p className="text-sm text-muted-foreground">
-                Saat dimatikan, saldo tidak bisa ditambah atau dipakai; saldo yang sudah ada tetap tersimpan dan tetap terlihat di sini.
-              </p>
+          <CardContent className="space-y-5 pt-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <label htmlFor="balance-enabled" className="block font-medium">Aktifkan Saldo Pelanggan</label>
+                <p className="text-sm text-muted-foreground">
+                  Saat dimatikan, saldo tidak bisa ditambah atau dipakai dan tidak kedaluwarsa. Saat diaktifkan lagi, saldo yang sudah ada mendapat masa berlaku minimal 30 hari.
+                </p>
+              </div>
+              <Switch id="balance-enabled" checked={data.enabled} disabled={saving} onCheckedChange={(on) => void save(on)} />
             </div>
-            <Switch id="balance-enabled" checked={data.enabled} disabled={saving} onCheckedChange={(on) => void toggle(on)} />
+            <form className="flex flex-wrap items-end gap-3 border-t pt-5" onSubmit={(e) => { e.preventDefault(); void saveMonths(e.currentTarget) }}>
+              <div className="w-full max-w-xs">
+                <Field id="balance-months" label="Masa berlaku saldo (bulan)" error={monthsError ?? undefined} hint="Berlaku mulai saldo baru yang masuk (1–60 bulan). Tanggal saldo yang sudah ada tidak berubah.">
+                  <NumberInput id="balance-months" name="months" strict value={months} onChange={(v) => { setMonths(v); if (monthsError) setMonthsError(null) }} onError={setMonthsError} aria-invalid={!!monthsError || undefined} />
+                </Field>
+              </div>
+              <Button type="submit" variant="outline" disabled={saving}>{saving && <Loader2 className="animate-spin" />}Simpan Masa Berlaku</Button>
+            </form>
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total saldo yang dipegang pelanggan</CardDescription>
@@ -96,6 +145,17 @@ export default function BalanceSettings() {
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">
               {formatNumber(data.customerCount)} pelanggan memiliki saldo di atas Rp0.
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Akan hangus (30 hari)</CardDescription>
+              <CardTitle className="text-2xl tabular-nums">{rupiah(data.expiring30.amount)}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              {data.enabled
+                ? `${formatNumber(data.expiring30.count)} pelanggan berakhir dalam 30 hari ke depan.`
+                : 'Dijeda selama Saldo Pelanggan dimatikan.'}
             </CardContent>
           </Card>
           <Card>
@@ -128,13 +188,19 @@ export default function BalanceSettings() {
               ? <p className="px-6 pb-6 text-sm text-muted-foreground">Belum ada pelanggan yang memiliki saldo.</p>
               : <>
                 <ul className="divide-y border-t">
-                  {data.customers.items.map((c) => <li key={c.code} className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 text-sm">
-                    <div className="min-w-0 flex-1">
-                      <AdminLink className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/customer/${c.code}/detail`}>{c.name}</AdminLink>
-                      <p className="truncate text-xs text-muted-foreground">{c.email || c.code}</p>
-                    </div>
-                    <span className="shrink-0 font-semibold tabular-nums">{rupiah(c.amount)}</span>
-                  </li>)}
+                  {data.customers.items.map((c) => {
+                    const expired = isBalanceExpired(c.validUntil, data.today, data.enabled)
+                    return <li key={c.code} className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 text-sm">
+                      <div className="min-w-0 flex-1">
+                        <AdminLink className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/customer/${c.code}/detail`}>{c.name}</AdminLink>
+                        <p className="truncate text-xs text-muted-foreground">{c.email || c.code}</p>
+                        {c.validUntil && <p className={`text-xs ${expired ? 'text-destructive' : 'text-muted-foreground'}`}>
+                          {expired ? `Kedaluwarsa ${formatBalanceDate(c.validUntil)} (menunggu penutupan)` : `Berlaku sampai ${formatBalanceDate(c.validUntil)}`}
+                        </p>}
+                      </div>
+                      <span className="shrink-0 font-semibold tabular-nums">{rupiah(c.amount)}</span>
+                    </li>
+                  })}
                 </ul>
                 {totalPages > 1 && <div className="flex items-center justify-between border-t px-6 py-3 text-xs text-muted-foreground">
                   <span>Halaman {formatNumber(page)} dari {formatNumber(totalPages)}</span>

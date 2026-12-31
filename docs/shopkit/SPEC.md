@@ -869,9 +869,16 @@ dibuka <first> sampai <last>.", or empty when no timely window exists or a limit
 
 **Optional.** `shopkit.balance`, off by default, at Apps > **Saldo Pelanggan** (`/admin/app/balance`). One balance per customer, in
 rupiah, only for customers who can sign in. It comes from points, commission (stage 3), staff, and refunds of orders paid with it.
-**Customers cannot buy it or cash it out**, and the money part of a refund does not go into it (e-money rules are not checked). It does
-not expire. Off: it cannot be used and grows no more; amounts stay, returns to it go on, and the page shows the total customers still
-hold.
+**Customers cannot buy it or cash it out**, and the money part of a refund does not go into it (e-money rules are not checked). Each
+customer's balance expires on one date (`valid_until`, the last usable day in the store's time zone; PADG 32/2025 art. 47 (2) d):
+setting **Masa berlaku saldo** defaults to `12` months (`1`–`60`, cannot be turned off). Every credit moves `valid_until` to
+`max(existing, today + N months)` (month ends clamped, e.g. `31 Jan + 1 = last day of Feb`); spending and staff minus never move it.
+Changing the setting applies from the next credit; dates already given stay. After `valid_until`, a passed date already counts as `0`
+everywhere by one shared function and the alarm books one `Hangus` (`expire`) ledger row in batches; a credit after that date first
+books `Hangus`, then the credit. While `shopkit.balance` is off nothing expires; switching it back on gives every positive balance
+at least 30 more days. Email **Saldo Akan Hangus** (ON by default while on) goes out once per `valid_until`, ~30 days before (never
+on the day of the credit itself); a prolonged date can receive a new one. Off: it cannot be used and grows no more; amounts stay,
+returns to it go on, and the page shows the total customers still hold and what expires in the next 30 days.
 
 **Points into balance.** **Nilai 1 poin** (Rp1 to Rp1.000.000). The customer changes any whole number at `/akun/poin`, any time while
 the period is open. If points are for the balance only, staff may choose **Langsung jadi saldo**: each point that becomes usable changes
@@ -1136,6 +1143,13 @@ Added the same day:
     Orders that already earned keep their points even if the rules later become narrower. Closed periods stay out, guests and Manual customers
     still earn nothing, and the group checked is the one stored when the order was paid (or today's group when no turnover row exists yet). Both
     **Hitung belanja sejak** places in admin state this clearly.
+23. **Customer balance expires with a rolling validity date** (the user, 2026-12-31): to align with Bank Indonesia's PADG 32/2025
+    art. 47 (2) d, each customer's balance has one `valid_until` (last usable day in the store's time zone). **Masa berlaku saldo**
+    defaults to `12` months (`1`–`60`, cannot be disabled); every credit extends `valid_until` to `max(existing, today + N months)`
+    with month-end clamping; spending/minus never moves it; expiry pauses while Saldo Pelanggan is off, and switching back on gives
+    every positive balance at least 30 more days. Email **Saldo Akan Hangus** is ON by default, ~30 days before, once per date (never
+    on the credit day). *(16g note: a balance held by an order does not expire while held; returning it gets a new date; re-taking
+    it for a late payment follows `"tidak cukup lagi"` if expired since.)*
 
 ### Open questions
 
@@ -1144,7 +1158,7 @@ None.
 ### Not included (Paket B)
 
 Partner tiers that rise and fall with turnover (the next package), top-up and cash-out, refunds of money into the balance, balance with
-"Dihitung oleh Staf" or in staff drafts, choosing how much of the balance to use, expiry of the balance, several balances or programs,
+"Dihitung oleh Staf" or in staff drafts, choosing how much of the balance to use, several balances or programs,
 commission for sign-ups or per product, category, or catalog, commission on several levels, click counts, setting an affiliate on an
 order by hand, transfers through a bank or gateway, tax, points for reviews or sign-ups, points per product or with conditions, points
 promised on product pages, identity cards, gifts of points between customers, WhatsApp messages, and importing points or balances (staff
@@ -1207,6 +1221,9 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-76 | Refund dialog points warning shows `"Memeriksa poin pelanggan…"` while loading (when points are on or open) and `"Poin pelanggan tidak bisa diperiksa. Refund tetap bisa dilanjutkan."` on error, never blocking the refund. | ✅ `RefundPointsWarning.tsx` |
 | TC-77 | Deleting a reseller group selected in `shopkit.pointsFor` warns in the dialog (and notes when it is the only group so nobody earns points afterwards); deleting the only group stores `[]`, never `'all'`. | ✅ `bugbash-030.test.ts` (#9), `customers.ts`, `ResellerGroups.tsx` |
 | TC-78 | When points are switched off and back on with **Hitung belanja sejak**, an order that was ineligible when paid earns under the new rules once recounted (staying 0 without off/on), and an order that already earned keeps its points when rules become narrower (Decision 22). | ✅ `bugbash-030.test.ts` (Decision 22) |
+| TC-79 | Balance base (`16f`): `ledger.ts` is the sole writer (`CHECK after >= 0`), `Ubah Saldo` enforces `seen`, limits (Rp1–Rp10.000.000), reason (5–200 chars), rate limit (10/15m), `"Saldo tidak cukup."`, `Cocokkan` detects tampering, `/akun/saldo` is `private, no-store` read-only for `"Login Sebagai Pelanggan"`, and deleting a customer with active balance is refused. | ✅ `balance.test.ts` |
+| TC-80 | Balance expiry (`16f`, PADG 32/2025 art. 47 (2) d): `addMonthsClamped` handles month/leap/year ends and store time zones; credits extend `valid_until` and never shorten; minus/spend never moves it; changing `Masa berlaku saldo` applies from the next credit; late alarm already shows `0` via one shared function and books one `Hangus` row per customer; credit after expiry books `Hangus` first; pausing while off stops expiry and switching back on gives at least 30 days. | ✅ `balance-expiry.test.ts` |
+| TC-81 | `Saldo Akan Hangus` email (`16f`): ON by default while balance is on, sent once per `valid_until` ~30 days before, never on the credit day itself, re-eligible after a credit prolongs `valid_until`, skips invalid email addresses without looping, and `balanceDue` is O(1). | ✅ `balance-expiry.test.ts` |
 
 ## Notifications
 

@@ -24,6 +24,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0048_orders_unshipped',
   'shopkit_0049_order_counts',
   'shopkit_0050_balance',
+  'shopkit_0051_balance_expiry',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>

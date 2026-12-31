@@ -168,7 +168,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     po_name: 'Cetakan ke-3', po_link: `${notify.origin}/akun/po`, po_items: '30 x Buku A\n20 x Buku B', po_total: '50', po_left: '20', po_left_items: '20 x Buku B', pay_until: '31 Des 2026', ready_on: '5 Jan 2027',
     cancelled_products: 'Buku B', cancel_reason: 'Mesin cetak rusak',
     points_amount: '10', usable_until: '31 Jan 2027', redeem_note: 'Tukarkan paling lambat 31 Jan 2027.', points_link: `${notify.origin}/akun/poin`,
-    balance_amount: 'Rp50.000', balance_after: 'Rp120.000', balance_reason: 'Hadiah promo', balance_link: `${notify.origin}/akun/saldo`,
+    balance_amount: 'Rp50.000', balance_after: 'Rp120.000', balance_valid_until: '31 Jan 2027', balance_reason: 'Hadiah promo', balance_link: `${notify.origin}/akun/saldo`,
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')

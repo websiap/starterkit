@@ -1,9 +1,19 @@
 // Paket B Stage 2: Saldo Pelanggan (Durable Object only).
 // All ledger writes go strictly through `ledger.ts` (`postBalance`).
+// Balance expires per PADG 32/2025 art. 47 (2) d: one `valid_until` per customer in the store's time zone,
+// extended by every credit, never shortened, paused while Saldo Pelanggan is off.
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import {
   BALANCE_ADJUST_MAX,
+  BALANCE_EXPIRING_DAYS,
+  BALANCE_MONTHS_DEFAULT,
+  BALANCE_MONTHS_MAX,
+  BALANCE_MONTHS_MIN,
+  BALANCE_REENABLE_MIN_DAYS,
+  effectiveBalanceAmount,
+  formatBalanceDate,
+  isBalanceExpired,
   type AdjustBalanceInput,
   type BalanceCustomerRow,
   type BalanceEntryKind,
@@ -16,31 +26,129 @@ import {
   type StoreBalanceEntry,
   type StoreBalanceView,
 } from './balance-contract'
-import { customerSessionOf } from './rewards'
+import { validEmail } from './customer'
 import { rupiah } from './format'
-import { balanceOf, postBalance } from './ledger'
-import { queueBalanceMail } from './notifications'
-import { dayIn } from './report'
+import { postBalance } from './ledger'
+import { queueBalanceMail, sendsEmail } from './notifications'
+import { addDays, dayIn, dayStart } from './report'
+import { customerSessionOf } from './rewards'
 
 const PAGE_SIZE = 20
 const ADJUST_LIMIT_PER_15M = 10
+const EXPIRE_BATCH = 200
+const EXPIRE_WARN_BATCH = 50
+const EXPIRE_WARN_SCAN = 200
 
 export const balanceEnabled = (sql: SqlStorage): boolean => !!getSetting(sql, 'shopkit.balance')
 
-export function balanceSettings(sql: SqlStorage): BalanceSettingsView {
+export function balanceMonths(sql: SqlStorage): number {
+  const raw = Number(getSetting(sql, 'shopkit.balanceMonths'))
+  if (!Number.isInteger(raw)) return BALANCE_MONTHS_DEFAULT
+  return Math.min(BALANCE_MONTHS_MAX, Math.max(BALANCE_MONTHS_MIN, raw))
+}
+
+export function balanceOrigin(sql: SqlStorage): string | null {
+  const own = (getSetting(sql, 'shopkit.balanceOrigin') ?? '').trim()
+  if (own) return own
+  const pts = (getSetting(sql, 'shopkit.pointsOrigin') ?? '').trim()
+  if (pts) return pts
+  const fromOrder = sql.exec<{ origin: string | null }>(
+    "SELECT origin FROM shopkit_orders WHERE origin IS NOT NULL AND origin <> '' ORDER BY id DESC LIMIT 1",
+  ).toArray()[0]?.origin
+  return fromOrder ? fromOrder.trim() : null
+}
+
+/** Single shared read helper: effective usable balance right now (0 once past `valid_until` while enabled). */
+export function effectiveBalanceOf(sql: SqlStorage, customerId: number, today: string): number {
+  const row = sql.exec<{ amount: number; valid_until: string | null }>(
+    'SELECT amount, valid_until FROM shopkit_customer_balances WHERE customer_id = ?',
+    customerId,
+  ).toArray()[0]
+  if (!row) return 0
+  return effectiveBalanceAmount(row.amount, row.valid_until, today, balanceEnabled(sql))
+}
+
+/** Books Hangus for a customer's expired unswept balance (used before customer deletion so totals stay exact). */
+export function expireCustomerBalanceIfNeeded(sql: SqlStorage, customerId: number, now = Date.now()): number {
+  const enabled = balanceEnabled(sql)
+  if (!enabled) return 0
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const row = sql.exec<{ amount: number; valid_until: string | null }>(
+    'SELECT amount, valid_until FROM shopkit_customer_balances WHERE customer_id = ?',
+    customerId,
+  ).toArray()[0]
+  if (!row || row.amount <= 0 || !isBalanceExpired(row.valid_until, today, true)) return 0
+  postBalance(sql, {
+    customerId,
+    delta: -row.amount,
+    kind: 'expire',
+    month: today.slice(0, 7),
+    reason: 'Saldo kedaluwarsa',
+    actorId: null,
+    at: now,
+  })
+  return row.amount
+}
+
+function expiring30Summary(sql: SqlStorage, today: string, enabled: boolean): { count: number; amount: number } {
+  if (!enabled) return { count: 0, amount: 0 }
+  const until = addDays(today, BALANCE_EXPIRING_DAYS)
+  const row = sql.exec<{ count: number; amount: number }>(
+    `SELECT count(*) AS count, coalesce(sum(amount), 0) AS amount
+     FROM shopkit_customer_balances
+     WHERE amount > 0 AND valid_until IS NOT NULL AND valid_until >= ? AND valid_until <= ?`,
+    today, until,
+  ).one()
+  return { count: row.count, amount: row.amount }
+}
+
+export function balanceSettings(sql: SqlStorage, now = Date.now()): BalanceSettingsView {
+  const enabled = balanceEnabled(sql)
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const row = sql.exec<{ total_held: number; customer_count: number }>(
     'SELECT total_held, customer_count FROM shopkit_balance_totals WHERE id = 1',
   ).toArray()[0]
   return {
-    enabled: balanceEnabled(sql),
+    enabled,
+    months: balanceMonths(sql),
+    today,
     totalHeld: row?.total_held ?? 0,
     customerCount: row?.customer_count ?? 0,
+    expiring30: expiring30Summary(sql, today, enabled),
   }
 }
 
-export function saveBalanceSettings(sql: SqlStorage, actorId: number, enabled: boolean): BalanceSettingsView {
+export function saveBalanceSettings(
+  sql: SqlStorage,
+  actorId: number,
+  enabled: boolean,
+  months?: number,
+  origin = '',
+  now = Date.now(),
+): BalanceSettingsView {
+  const prevEnabled = balanceEnabled(sql)
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
   putSetting(sql, 'shopkit.balance', enabled, actorId)
-  return balanceSettings(sql)
+  if (typeof months === 'number' && Number.isInteger(months) && months >= BALANCE_MONTHS_MIN && months <= BALANCE_MONTHS_MAX) {
+    putSetting(sql, 'shopkit.balanceMonths', months, actorId)
+  }
+  const cleanOrigin = origin.trim()
+  if (cleanOrigin) putSetting(sql, 'shopkit.balanceOrigin', cleanOrigin, actorId)
+
+  // Re-enabling gives every positive balance at least 30 more days (and avoids same-day spam email).
+  if (!prevEnabled && enabled) {
+    const floorDay = addDays(today, BALANCE_REENABLE_MIN_DAYS)
+    sql.exec(
+      `UPDATE shopkit_customer_balances
+       SET valid_until = ?, last_credit_day = ?, updated_at = ?
+       WHERE amount > 0 AND (valid_until IS NULL OR valid_until < ?)`,
+      floorDay, today, now, floorDay,
+    )
+    sql.exec('UPDATE shopkit_balance_alarm SET warn_pass_day = NULL, warn_after_day = NULL, warn_after_id = 0, warn_done_day = NULL WHERE id = 1')
+  }
+  return balanceSettings(sql, now)
 }
 
 /** Whether any customer still holds a positive balance (O(1) summary read). */
@@ -51,18 +159,19 @@ export function hasPositiveBalance(sql: SqlStorage): boolean {
   return (row?.customer_count ?? 0) > 0
 }
 
-/** Exact deletion refusal reason when a customer holds a positive balance, else null. */
-export function balanceDeleteBlockReason(sql: SqlStorage, customerId: number): string | null {
-  const amount = balanceOf(sql, customerId)
+/** Exact deletion refusal reason when a customer holds an active positive balance, else null. */
+export function balanceDeleteBlockReason(sql: SqlStorage, customerId: number, now = Date.now()): string | null {
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const amount = effectiveBalanceOf(sql, customerId, today)
   return amount > 0 ? `Pelanggan ini masih punya saldo ${rupiah(amount)}. Selesaikan dulu.` : null
 }
 
 /**
  * Apps > Saldo Pelanggan overview: O(1) totals + paged customers with balance > 0 (partial index)
- * + recent monthly in/out by kind (tiny summary table). Zero full ledger scans.
+ * + expiring in 30 days (partial index) + recent monthly in/out by kind. Zero full ledger scans.
  */
-export function balanceOverview(sql: SqlStorage, opts: { page?: number; size?: number } = {}): BalanceOverview {
-  const base = balanceSettings(sql)
+export function balanceOverview(sql: SqlStorage, opts: { page?: number; size?: number } = {}, now = Date.now()): BalanceOverview {
+  const base = balanceSettings(sql, now)
   const page = Math.max(1, Math.floor(opts.page ?? 1))
   const size = Math.min(50, Math.max(1, Math.floor(opts.size ?? PAGE_SIZE)))
   const offset = (page - 1) * size
@@ -201,15 +310,18 @@ export function reconcileBalances(sql: SqlStorage): BalanceReconcileResult {
   return { ok: differences.length === 0, checkedCustomers, checkedEntries, differences }
 }
 
-/** Admin Customer Detail Saldo card data (balance, validUntil, paginated history 20/page). */
-export function customerBalance(sql: SqlStorage, code: string, page = 1): CustomerBalanceView | null {
+/** Admin Customer Detail Saldo card data (effective balance, validUntil, paginated history 20/page). */
+export function customerBalance(sql: SqlStorage, code: string, page = 1, now = Date.now()): CustomerBalanceView | null {
   const c = sql.exec<{ id: number; type: string }>('SELECT id, type FROM shopkit_customers WHERE code = ?', code).toArray()[0]
   if (!c) return null
   const enabled = balanceEnabled(sql)
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const bal = sql.exec<{ amount: number; valid_until: string | null }>(
     'SELECT amount, valid_until FROM shopkit_customer_balances WHERE customer_id = ?',
     c.id,
   ).toArray()[0]
+  const amount = bal ? effectiveBalanceAmount(bal.amount, bal.valid_until, today, enabled) : 0
+  const validUntil = amount > 0 ? (bal?.valid_until ?? null) : null
   const safePage = Math.max(1, Math.floor(page))
   const total = sql.exec<{ n: number }>(
     'SELECT count(*) AS n FROM shopkit_balance_entries WHERE customer_id = ?',
@@ -238,9 +350,11 @@ export function customerBalance(sql: SqlStorage, code: string, page = 1): Custom
   }))
   return {
     enabled,
+    months: balanceMonths(sql),
+    today,
     canHoldBalance: c.type === 'login',
-    amount: bal?.amount ?? 0,
-    validUntil: bal?.valid_until ?? null,
+    amount,
+    validUntil,
     history: { items, total, page: safePage, pageSize: PAGE_SIZE },
   }
 }
@@ -248,6 +362,7 @@ export function customerBalance(sql: SqlStorage, code: string, page = 1): Custom
 /**
  * Staff Ubah Saldo: atomic check-and-write inside a single Durable Object transaction.
  * Refuses when balance feature is off, customer cannot sign in, seen balance changed, or result < 0.
+ * If the customer's stored balance already expired before the alarm swept it, a credit books Hangus first.
  * Rate-limited to 10 changes per customer in 15 minutes.
  */
 export function adjustBalance(
@@ -257,7 +372,7 @@ export function adjustBalance(
   input: AdjustBalanceInput,
   origin: string,
   now = Date.now(),
-): { ok: true; amount: number; entryId: number; mailQueued: boolean } | { status: 409 | 429; error: string } | { errors: Record<string, string> } | null {
+): { ok: true; amount: number; validUntil: string | null; expiredAmount: number; entryId: number; mailQueued: boolean } | { status: 409 | 429; error: string } | { errors: Record<string, string> } | null {
   return storage.transactionSync(() => {
     const { sql } = storage
     if (!balanceEnabled(sql)) {
@@ -272,7 +387,9 @@ export function adjustBalance(
     if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > BALANCE_ADJUST_MAX) {
       return { errors: { amount: 'Isi jumlah antara Rp1 sampai Rp10.000.000.' } }
     }
-    const current = balanceOf(sql, c.id)
+    const timeZone = getSetting(sql, 'shopkit.timezone')
+    const today = dayIn(now, timeZone)
+    const current = effectiveBalanceOf(sql, c.id, today)
     if (current !== input.seen) {
       return { status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
     }
@@ -282,7 +399,10 @@ export function adjustBalance(
     const limited = reserveAttemptKeys(sql, [[`shopkit:balance:${c.id}`, ADJUST_LIMIT_PER_15M]])
     if (limited) return { status: 429, error: limited.error }
 
-    const month = dayIn(now, getSetting(sql, 'shopkit.timezone')).slice(0, 7)
+    const cleanOrigin = origin.trim()
+    if (cleanOrigin) putSetting(sql, 'shopkit.balanceOrigin', cleanOrigin, actorId)
+
+    const month = today.slice(0, 7)
     const entry = postBalance(sql, {
       customerId: c.id,
       delta,
@@ -294,24 +414,29 @@ export function adjustBalance(
     })
     let mailQueued = false
     if (delta > 0) {
-      mailQueued = queueBalanceMail(sql, 'balance_added', c.id, origin, {
-        balance_amount: rupiah(delta),
-        balance_after: rupiah(entry.after),
-        balance_reason: input.reason,
-        balance_link: `${origin}/akun/saldo`,
-      })
+      const mailOrigin = cleanOrigin || balanceOrigin(sql) || ''
+      if (mailOrigin) {
+        mailQueued = queueBalanceMail(sql, 'balance_added', c.id, mailOrigin, {
+          balance_amount: rupiah(delta),
+          balance_after: rupiah(entry.after),
+          balance_valid_until: entry.validUntil ? formatBalanceDate(entry.validUntil) : '',
+          balance_reason: input.reason,
+          balance_link: `${mailOrigin}/akun/saldo`,
+        })
+      }
     }
-    return { ok: true, amount: entry.after, entryId: entry.id, mailQueued }
+    return { ok: true, amount: entry.after, validUntil: entry.validUntil, expiredAmount: entry.expiredAmount, entryId: entry.id, mailQueued }
   })
 }
 
-/** Cheap summary for `/akun`: returns `{ amount }` when feature is on OR customer holds a positive balance, else null. */
+/** Cheap summary for `/akun`: returns `{ amount }` when feature is on OR customer holds an active positive balance, else null. */
 export function balanceSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { amount: number } | null {
   const on = balanceEnabled(sql)
   if (!on && !sessionHash) return null
   const session = customerSessionOf(sql, sessionHash, now)
   if (!session) return null
-  const amount = balanceOf(sql, session.customerId)
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const amount = effectiveBalanceOf(sql, session.customerId, today)
   if (!on && amount <= 0) return null
   return { amount }
 }
@@ -321,12 +446,14 @@ export function storeBalance(sql: SqlStorage, sessionHash: string | null, page =
   const session = customerSessionOf(sql, sessionHash, now)
   if (!session) return null
   const enabled = balanceEnabled(sql)
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const bal = sql.exec<{ amount: number; valid_until: string | null }>(
     'SELECT amount, valid_until FROM shopkit_customer_balances WHERE customer_id = ?',
     session.customerId,
   ).toArray()[0]
-  const amount = bal?.amount ?? 0
+  const amount = bal ? effectiveBalanceAmount(bal.amount, bal.valid_until, today, enabled) : 0
   if (!enabled && amount <= 0) return null
+  const validUntil = amount > 0 ? (bal?.valid_until ?? null) : null
   const safePage = Math.max(1, Math.floor(page))
   const rows = sql.exec<{ id: number; delta: number; after: number; kind: BalanceEntryKind; order_number: string | null; reason: string; at: number }>(
     `SELECT e.id, e.delta, e.after, e.kind, o.number AS order_number, e.reason, e.at
@@ -340,8 +467,9 @@ export function storeBalance(sql: SqlStorage, sessionHash: string | null, page =
   return {
     asStaff: session.isStaff,
     enabled,
+    today,
     amount,
-    validUntil: bal?.valid_until ?? null,
+    validUntil,
     history: {
       items: rows.slice(0, PAGE_SIZE).map<StoreBalanceEntry>((r) => ({
         id: r.id,
@@ -357,4 +485,157 @@ export function storeBalance(sql: SqlStorage, sessionHash: string | null, page =
       hasMore,
     },
   }
+}
+
+/**
+ * O(1) next alarm timestamp (ms) for balance expiry (`Hangus`) and `"Saldo Akan Hangus"` notices.
+ * Reads at most 1 row from each partial index plus the 1-row `shopkit_balance_alarm` state.
+ * Returns null while Saldo Pelanggan is off (nothing expires while off).
+ */
+export function balanceDue(sql: SqlStorage, now = Date.now()): number | null {
+  if (!balanceEnabled(sql)) return null
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const candidates: number[] = []
+
+  // 1. Earliest balance needing Hangus.
+  const first = sql.exec<{ valid_until: string }>(
+    `SELECT valid_until FROM shopkit_customer_balances INDEXED BY shopkit_customer_balances_expiry
+     WHERE amount > 0 AND valid_until IS NOT NULL ORDER BY valid_until ASC LIMIT 1`,
+  ).toArray()[0]
+  if (first) {
+    if (today > first.valid_until) return now
+    candidates.push(dayStart(addDays(first.valid_until, 1), timeZone))
+  }
+
+  // 2. Earliest unwarned balance eligible for Saldo Akan Hangus.
+  if (sendsEmail(sql, 'balance_expiring') && balanceOrigin(sql)) {
+    const warn = sql.exec<{ valid_until: string }>(
+      `SELECT valid_until FROM shopkit_customer_balances INDEXED BY shopkit_customer_balances_warn
+       WHERE amount > 0 AND valid_until IS NOT NULL AND (warn_until IS NULL OR warn_until <> valid_until)
+         AND valid_until >= ?
+       ORDER BY valid_until ASC LIMIT 1`,
+      today,
+    ).toArray()[0]
+    if (warn) {
+      const warnDay = addDays(warn.valid_until, -BALANCE_EXPIRING_DAYS)
+      if (today < warnDay) {
+        candidates.push(dayStart(warnDay, timeZone))
+      } else {
+        const state = sql.exec<{ warn_done_day: string | null }>(
+          'SELECT warn_done_day FROM shopkit_balance_alarm WHERE id = 1',
+        ).toArray()[0]
+        if (state?.warn_done_day !== today) return now
+        candidates.push(dayStart(addDays(today, 1), timeZone))
+      }
+    }
+  }
+
+  return candidates.length ? Math.min(...candidates) : null
+}
+
+/**
+ * Runs one alarm step for balance expiry (up to 200 Hangus rows) and Saldo Akan Hangus notices (up to 50 emails).
+ * Resumes an unfinished warning pass via `(warn_after_day, warn_after_id)` and marks `warn_done_day = today`
+ * when finished so it never loops.
+ */
+export function runBalanceAlarm(sql: SqlStorage, now = Date.now()): { expired: number; warned: number } {
+  if (!balanceEnabled(sql)) return { expired: 0, warned: 0 }
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const month = today.slice(0, 7)
+
+  // 1. Batched Hangus for balances past valid_until.
+  const due = sql.exec<{ customer_id: number; amount: number }>(
+    `SELECT customer_id, amount FROM shopkit_customer_balances
+     WHERE amount > 0 AND valid_until IS NOT NULL AND valid_until < ?
+     ORDER BY valid_until ASC, customer_id ASC
+     LIMIT ?`,
+    today, EXPIRE_BATCH,
+  ).toArray()
+  for (const row of due) {
+    postBalance(sql, {
+      customerId: row.customer_id,
+      delta: -row.amount,
+      kind: 'expire',
+      month,
+      reason: 'Saldo kedaluwarsa',
+      actorId: null,
+      at: now,
+    })
+  }
+
+  // 2. Batched Saldo Akan Hangus emails (~30 days before valid_until, never on last_credit_day, once per valid_until).
+  let warned = 0
+  if (sendsEmail(sql, 'balance_expiring')) {
+    const origin = balanceOrigin(sql)
+    if (origin) {
+      const state = sql.exec<{ warn_pass_day: string | null; warn_after_day: string | null; warn_after_id: number; warn_done_day: string | null }>(
+        'SELECT warn_pass_day, warn_after_day, warn_after_id, warn_done_day FROM shopkit_balance_alarm WHERE id = 1',
+      ).toArray()[0]
+      if (state?.warn_done_day !== today) {
+        const horizon = addDays(today, BALANCE_EXPIRING_DAYS)
+        let afterDay = state?.warn_pass_day === today && state.warn_after_day ? state.warn_after_day : ''
+        let afterId = state?.warn_pass_day === today ? state.warn_after_id : 0
+        for (;;) {
+          const rows = sql.exec<{
+            customer_id: number; amount: number; valid_until: string; last_credit_day: string | null; email: string
+          }>(
+            `SELECT b.customer_id, b.amount, b.valid_until, b.last_credit_day, c.email
+             FROM shopkit_customer_balances b INDEXED BY shopkit_customer_balances_warn
+             JOIN shopkit_customers c ON c.id = b.customer_id
+             WHERE b.amount > 0 AND b.valid_until IS NOT NULL
+               AND (b.warn_until IS NULL OR b.warn_until <> b.valid_until)
+               AND b.valid_until >= ?1 AND b.valid_until <= ?2
+               AND (b.valid_until > ?3 OR (b.valid_until = ?3 AND b.customer_id > ?4))
+             ORDER BY b.valid_until ASC, b.customer_id ASC
+             LIMIT ?5`,
+            today, horizon, afterDay, afterId, EXPIRE_WARN_SCAN,
+          ).toArray()
+          if (!rows.length) {
+            sql.exec('UPDATE shopkit_balance_alarm SET warn_done_day = ?, warn_pass_day = NULL, warn_after_day = NULL, warn_after_id = 0 WHERE id = 1', today)
+            break
+          }
+          let finished = false
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i]!
+            afterDay = r.valid_until
+            afterId = r.customer_id
+            // Skip same-day credits (wait until next day's pass) and malformed addresses (never crash the batch).
+            if (r.last_credit_day !== today && validEmail(r.email)) {
+              const ok = queueBalanceMail(sql, 'balance_expiring', r.customer_id, origin, {
+                balance_amount: rupiah(r.amount),
+                balance_after: rupiah(r.amount),
+                balance_valid_until: formatBalanceDate(r.valid_until),
+                balance_reason: '',
+                balance_link: `${origin}/akun/saldo`,
+              })
+              if (ok) {
+                sql.exec('UPDATE shopkit_customer_balances SET warn_until = ? WHERE customer_id = ?', r.valid_until, r.customer_id)
+                warned++
+              }
+            }
+            if (warned >= EXPIRE_WARN_BATCH) {
+              finished = i === rows.length - 1 && rows.length < EXPIRE_WARN_SCAN
+              break
+            }
+          }
+          if (warned >= EXPIRE_WARN_BATCH) {
+            if (finished) {
+              sql.exec('UPDATE shopkit_balance_alarm SET warn_done_day = ?, warn_pass_day = NULL, warn_after_day = NULL, warn_after_id = 0 WHERE id = 1', today)
+            } else {
+              sql.exec('UPDATE shopkit_balance_alarm SET warn_pass_day = ?, warn_after_day = ?, warn_after_id = ? WHERE id = 1', today, afterDay, afterId)
+            }
+            break
+          }
+          if (rows.length < EXPIRE_WARN_SCAN) {
+            sql.exec('UPDATE shopkit_balance_alarm SET warn_done_day = ?, warn_pass_day = NULL, warn_after_day = NULL, warn_after_id = 0 WHERE id = 1', today)
+            break
+          }
+        }
+      }
+    }
+  }
+
+  return { expired: due.length, warned }
 }

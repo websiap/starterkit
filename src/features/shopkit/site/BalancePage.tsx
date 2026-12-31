@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-// Storefront customer page (`/akun/saldo`): current balance and paginated history (20/page).
+// Storefront customer page (`/akun/saldo`): current balance, validity date, and paginated history (20/page).
 // Private, no-store, read-only for both customer and "Login Sebagai Pelanggan" sessions.
 import { useState } from 'react'
-import { BALANCE_KIND_LABELS, type StoreBalanceView } from '@/features/shopkit/balance-contract'
+import { BALANCE_KIND_LABELS, formatBalanceDate, type StoreBalanceView } from '@/features/shopkit/balance-contract'
 import { formatNumber, rupiah } from '@/features/shopkit/format'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -37,13 +37,17 @@ export function BalancePage({ initial }: { initial: StoreBalanceView }) {
       Kamu sedang melihat halaman ini sebagai staf. Perubahan saldo hanya lewat halaman pelanggan di admin.
     </AlertDescription></Alert>}
     {!data.enabled && <Alert role="status"><AlertDescription>
-      Fitur Saldo Pelanggan sedang dimatikan. Saldo yang sudah ada tetap tersimpan di akunmu.
+      Fitur Saldo Pelanggan sedang dimatikan. Saldo yang sudah ada tetap tersimpan dan masa berlakunya dijeda.
     </AlertDescription></Alert>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
 
     <section className="rounded-xl border bg-card p-5">
       <p className="text-sm text-muted-foreground">Saldo saat ini</p>
       <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{rupiah(data.amount)}</p>
+      {data.amount > 0 && data.validUntil && <div className="mt-2 space-y-0.5 text-sm text-muted-foreground">
+        <p>Berlaku sampai <strong className="text-foreground">{formatBalanceDate(data.validUntil)}</strong>.</p>
+        <p>Saldo baru yang masuk akan memperpanjang masa berlaku.</p>
+      </div>}
     </section>
 
     <section className="space-y-3 rounded-xl border bg-card p-5">

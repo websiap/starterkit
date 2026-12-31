@@ -1,5 +1,14 @@
 // The sole writer for Paket B append-only ledger tables (rules from usecase/bimbel balance.ts and SPEC Paket B).
 // Rows are never updated or deleted by ledger code (only customer deletion clears customer_id).
+import { getSetting } from '@/features/settings/server'
+import {
+  BALANCE_MONTHS_DEFAULT,
+  BALANCE_MONTHS_MAX,
+  BALANCE_MONTHS_MIN,
+  isBalanceExpired,
+  nextBalanceValidUntil,
+} from './balance-contract'
+import { dayIn } from './report'
 
 export type LedgerTable = 'shopkit_point_entries'
 const LEDGER_TABLES = new Set<LedgerTable>(['shopkit_point_entries'])
@@ -45,20 +54,69 @@ export function balanceOf(sql: SqlStorage, customerId: number): number {
   return row?.amount ?? 0
 }
 
+function balanceMonthsSetting(sql: SqlStorage): number {
+  const raw = Number(getSetting(sql, 'shopkit.balanceMonths'))
+  if (!Number.isInteger(raw)) return BALANCE_MONTHS_DEFAULT
+  return Math.min(BALANCE_MONTHS_MAX, Math.max(BALANCE_MONTHS_MIN, raw))
+}
+
 /**
  * Appends one row to `shopkit_balance_entries` and updates the per-customer summary, global total, and monthly
  * summary synchronously. Enforces `after >= 0` both in code and via SQLite CHECK constraint.
- * Must run inside the caller's transaction.
+ * On every credit (`delta > 0`), first books an `'expire'` row if the existing balance is past `valid_until` while
+ * Saldo Pelanggan is on, then extends `valid_until` to `max(existingIfActive, addMonthsClamped(today, months))`.
+ * Spending and staff minus never move `valid_until`. Must run inside the caller's transaction.
  */
-export function postBalance(sql: SqlStorage, entry: BalanceLedgerPost): { id: number; before: number; after: number } {
+export function postBalance(
+  sql: SqlStorage,
+  entry: BalanceLedgerPost,
+): { id: number; before: number; after: number; validUntil: string | null; expiredAmount: number } {
   if (!Number.isInteger(entry.delta) || entry.delta === 0) {
     throw new Error('Balance delta must be a non-zero integer')
   }
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(entry.at, timeZone)
+  const enabled = !!getSetting(sql, 'shopkit.balance')
+  const prevRow = sql.exec<{
+    amount: number; valid_until: string | null; warn_until: string | null; last_credit_day: string | null
+  }>(
+    'SELECT amount, valid_until, warn_until, last_credit_day FROM shopkit_customer_balances WHERE customer_id = ?',
+    entry.customerId,
+  ).toArray()[0]
   const last = sql.exec<{ after: number }>(
     'SELECT after FROM shopkit_balance_entries WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
     entry.customerId,
   ).toArray()[0]
-  const before = last?.after ?? 0
+  let before = last?.after ?? 0
+  let prevValidUntil = prevRow?.valid_until ?? null
+  let prevWarnUntil = prevRow?.warn_until ?? null
+  let prevLastCreditDay = prevRow?.last_credit_day ?? null
+  let expiredAmount = 0
+
+  // Credit arriving after expiry (before the alarm swept it): book Hangus first so the new balance starts clean.
+  if (entry.delta > 0 && entry.kind !== 'expire' && before > 0 && isBalanceExpired(prevValidUntil, today, enabled)) {
+    expiredAmount = before
+    sql.exec(
+      `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, order_id, reason, actor_id, at)
+       VALUES (?, ?, 0, 'expire', NULL, 'Saldo kedaluwarsa', NULL, ?)`,
+      entry.customerId, -expiredAmount, entry.at,
+    )
+    sql.exec(
+      'UPDATE shopkit_balance_totals SET total_held = total_held - ?, customer_count = customer_count - 1 WHERE id = 1',
+      expiredAmount,
+    )
+    sql.exec(
+      `INSERT INTO shopkit_balance_monthly (month, kind, in_amount, out_amount)
+       VALUES (?, 'expire', 0, ?)
+       ON CONFLICT (month, kind) DO UPDATE SET out_amount = out_amount + excluded.out_amount`,
+      entry.month, expiredAmount,
+    )
+    before = 0
+    prevValidUntil = null
+    prevWarnUntil = null
+    prevLastCreditDay = null
+  }
+
   const after = before + entry.delta
   if (after < 0) {
     throw new Error('Balance cannot go below 0')
@@ -76,11 +134,34 @@ export function postBalance(sql: SqlStorage, entry: BalanceLedgerPost): { id: nu
     entry.at,
   ).one().id
 
+  let validUntil: string | null = null
+  let warnUntil: string | null = null
+  let lastCreditDay: string | null = null
+  if (entry.kind === 'expire' || after === 0) {
+    validUntil = null
+    warnUntil = null
+    lastCreditDay = null
+  } else if (entry.delta > 0) {
+    validUntil = nextBalanceValidUntil(before, prevValidUntil, today, balanceMonthsSetting(sql), enabled)
+    warnUntil = prevValidUntil === validUntil ? prevWarnUntil : null
+    lastCreditDay = today
+  } else {
+    // Spending or staff minus does not move valid_until.
+    validUntil = prevValidUntil
+    warnUntil = prevWarnUntil
+    lastCreditDay = prevLastCreditDay
+  }
+
   sql.exec(
-    `INSERT INTO shopkit_customer_balances (customer_id, amount, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT (customer_id) DO UPDATE SET amount = excluded.amount, updated_at = excluded.updated_at`,
-    entry.customerId, after, entry.at,
+    `INSERT INTO shopkit_customer_balances (customer_id, amount, valid_until, warn_until, last_credit_day, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (customer_id) DO UPDATE SET
+       amount = excluded.amount,
+       valid_until = excluded.valid_until,
+       warn_until = excluded.warn_until,
+       last_credit_day = excluded.last_credit_day,
+       updated_at = excluded.updated_at`,
+    entry.customerId, after, validUntil, warnUntil, lastCreditDay, entry.at,
   )
 
   const countDelta = (before === 0 && after > 0) ? 1 : (before > 0 && after === 0) ? -1 : 0
@@ -100,7 +181,7 @@ export function postBalance(sql: SqlStorage, entry: BalanceLedgerPost): { id: nu
     entry.month, entry.kind, inDelta, outDelta,
   )
 
-  return { id, before, after }
+  return { id, before, after, validUntil, expiredAmount }
 }
 
 /** Current ledger amount for one customer and period: the latest row's `after`, or 0 when no row exists. */

@@ -86,7 +86,13 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
     const budiId = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id)
     const budiSess = await makeCustomerSession(budiId)
 
-    expect(await (await call(`${API}/balance`, { cookie: s.admin })).json()).toEqual({ enabled: false, totalHeld: 0, customerCount: 0 })
+    expect(await (await call(`${API}/balance`, { cookie: s.admin })).json()).toMatchObject({
+      enabled: false,
+      months: 12,
+      totalHeld: 0,
+      customerCount: 0,
+      expiring30: { count: 0, amount: 0 },
+    })
     expect((await call(`${API}/customers/${s.budi.code}/balance`, { cookie: s.admin })).status).toBe(404)
     expect((await call(`${API}/customers/${s.budi.code}/balance`, { method: 'POST', cookie: s.admin, body: { direction: 'add', amount: 10_000, reason: 'Hadiah', seen: 0 } })).status).toBe(409)
 
@@ -241,7 +247,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
     expect(await inMain((sql) => balanceSummary(sql, sitiSess.hash))).toBeNull()
     expect(await inMain((sql) => balanceSummary(sql, budiSess.hash))).toEqual({ amount: 50_000 })
     // Admin overview still reports totalHeld while off.
-    expect(await (await call(`${API}/balance`, { cookie: s.admin })).json()).toEqual({ enabled: false, totalHeld: 50_000, customerCount: 1 })
+    expect(await (await call(`${API}/balance`, { cookie: s.admin })).json()).toMatchObject({ enabled: false, totalHeld: 50_000, customerCount: 1 })
   })
 
   it('TC-62: enforces balance.* permissions, prerequisites, and leaves existing staff rows untouched', async () => {
@@ -419,7 +425,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
   })
 
   it('upgrades released 0.3.1 schema (shopkit_0049_order_counts) cleanly to shopkit_0050_balance', async () => {
-    const pre50 = migrations.filter((m) => m.name !== 'shopkit_0050_balance')
+    const pre50 = migrations.filter((m) => m.name < 'shopkit_0050_balance')
     await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
       await storage.deleteAll()
       const sql = storage.sql
@@ -432,6 +438,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
       }
       sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-UP01', 'Budi', 'Uji', 'b@e.com', '0812', 0, 'login', 1, 1)")
       sql.exec(migrations.find((m) => m.name === 'shopkit_0050_balance')!.sql)
+      sql.exec(migrations.find((m) => m.name === 'shopkit_0051_balance_expiry')!.sql)
       expect(balanceOf(sql, 1)).toBe(0)
       expect(reconcileBalances(sql)).toEqual({ ok: true, checkedCustomers: 0, checkedEntries: 0, differences: [] })
     })

@@ -1,10 +1,18 @@
 /** @jsxImportSource react */
-// Pelanggan > detail: Saldo card with paginated history and Ubah Saldo dialog (strict amount input, seen check).
+// Pelanggan > detail: Saldo card with validUntil, paginated history, and Ubah Saldo dialog (strict amount input, seen check, new date preview).
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { BALANCE_ADJUST_MAX, BALANCE_KIND_LABELS, BALANCE_REASON_MAX, BALANCE_REASON_MIN, type CustomerBalanceView } from '@/features/shopkit/balance-contract'
+import {
+  BALANCE_ADJUST_MAX,
+  BALANCE_KIND_LABELS,
+  BALANCE_REASON_MAX,
+  BALANCE_REASON_MIN,
+  formatBalanceDate,
+  nextBalanceValidUntil,
+  type CustomerBalanceView,
+} from '@/features/shopkit/balance-contract'
 import { formatNumber, rupiah } from '@/features/shopkit/format'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -39,7 +47,7 @@ export function CustomerBalanceCard({ code, name }: { code: string; name: string
     <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
       <div className="min-w-0">
         <h2 className="font-medium">Saldo</h2>
-        {!data.enabled && <p className="text-xs text-muted-foreground">Saldo Pelanggan sedang dimatikan.</p>}
+        {!data.enabled && <p className="text-xs text-muted-foreground">Saldo Pelanggan sedang dimatikan. Masa berlaku dijeda.</p>}
       </div>
       {canAdjust && <Button size="sm" variant="outline" onClick={() => setDialogOpen(true)}>Ubah Saldo</Button>}
     </div>
@@ -47,6 +55,7 @@ export function CustomerBalanceCard({ code, name }: { code: string; name: string
       <div>
         <p className="text-xs text-muted-foreground">Saldo saat ini</p>
         <p className="text-2xl font-semibold tabular-nums">{rupiah(data.amount)}</p>
+        {data.amount > 0 && data.validUntil && <p className="mt-1 text-xs text-muted-foreground">Berlaku sampai {formatBalanceDate(data.validUntil)}.</p>}
         {!data.canHoldBalance && <p className="mt-1 text-xs text-muted-foreground">Saldo hanya untuk pelanggan yang bisa login.</p>}
       </div>
       <div className="space-y-2">
@@ -83,20 +92,25 @@ export function CustomerBalanceCard({ code, name }: { code: string; name: string
           </>}
       </div>
     </div>
-    {dialogOpen && <AdjustBalanceDialog code={code} name={name} initialSeen={data.amount} onClose={() => setDialogOpen(false)} />}
+    {dialogOpen && <AdjustBalanceDialog code={code} name={name} initial={data} onClose={() => setDialogOpen(false)} />}
   </section>
 }
 
-function AdjustBalanceDialog({ code, name, initialSeen, onClose }: { code: string; name: string; initialSeen: number; onClose: () => void }) {
+function AdjustBalanceDialog({ code, name, initial, onClose }: { code: string; name: string; initial: CustomerBalanceView; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [direction, setDirection] = useState<'add' | 'subtract'>('add')
   const [amount, setAmount] = useState<number | null>(null)
   const [amountError, setAmountError] = useState<string | null>(null)
   const [reason, setReason] = useState('')
-  const [seen, setSeen] = useState(initialSeen)
+  const [seen, setSeen] = useState(initial.amount)
+  const [validUntil, setValidUntil] = useState(initial.validUntil)
+  const [today, setToday] = useState(initial.today)
+  const [months, setMonths] = useState(initial.months)
   const [staleNote, setStaleNote] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  const newValidUntil = nextBalanceValidUntil(seen, validUntil, today, months, true)
 
   async function submit(form: HTMLFormElement) {
     if (busy) return
@@ -129,6 +143,9 @@ function AdjustBalanceDialog({ code, name, initialSeen, onClose }: { code: strin
         const latest = await request<CustomerBalanceView>(`/api/admin/shopkit/customers/${code}/balance?page=1`).catch(() => null)
         if (latest) {
           setSeen(latest.amount)
+          setValidUntil(latest.validUntil)
+          setToday(latest.today)
+          setMonths(latest.months)
           setStaleNote(`Saldo terbaru sekarang ${rupiah(latest.amount)}. Periksa lagi sebelum menyimpan.`)
         }
         setErrors({ form: failure.message })
@@ -161,6 +178,13 @@ function AdjustBalanceDialog({ code, name, initialSeen, onClose }: { code: strin
         <Field id="bal-amount" label="Jumlah (Rp)" error={amountError ?? errors.amount}>
           <NumberInput id="bal-amount" name="amount" strict value={amount} onChange={(v) => { setAmount(v); if (errors.amount) setErrors(({ amount: _, ...rest }) => rest) }} onError={setAmountError} aria-invalid={!!(amountError || errors.amount) || undefined} />
         </Field>
+        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {direction === 'add'
+            ? <>Masa berlaku setelah ditambah: <strong className="text-foreground">{formatBalanceDate(newValidUntil)}</strong>.</>
+            : seen > 0 && validUntil
+              ? <>Mengurangi saldo tidak mengubah masa berlaku ({formatBalanceDate(validUntil)}).</>
+              : <>Mengurangi saldo tidak mengubah masa berlaku.</>}
+        </p>
         <div className="space-y-1.5">
           <Label htmlFor="bal-reason">Alasan</Label>
           <Textarea id="bal-reason" className="field-sizing-fixed" rows={3} maxLength={BALANCE_REASON_MAX} value={reason} aria-invalid={!!errors.reason || undefined}

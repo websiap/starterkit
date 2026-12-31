@@ -1180,4 +1180,23 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     PRIMARY KEY (month, kind)
   ) WITHOUT ROWID;`,
   },
+  {
+    // Paket B Stage 2 (16f Part 2): balance expiry (PADG 32/2025 art. 47 (2) d). Tracks last warning date and last
+    // credit day per customer, partial indexes for O(1) due checks and unwarned 30-day reminders, and a 1-row alarm state.
+    name: 'shopkit_0051_balance_expiry',
+    sql: `ALTER TABLE shopkit_customer_balances ADD COLUMN warn_until TEXT;
+  ALTER TABLE shopkit_customer_balances ADD COLUMN last_credit_day TEXT;
+  CREATE INDEX shopkit_customer_balances_expiry ON shopkit_customer_balances(valid_until, customer_id)
+    WHERE amount > 0 AND valid_until IS NOT NULL;
+  CREATE INDEX shopkit_customer_balances_warn ON shopkit_customer_balances(valid_until, customer_id)
+    WHERE amount > 0 AND valid_until IS NOT NULL AND (warn_until IS NULL OR warn_until <> valid_until);
+  CREATE TABLE shopkit_balance_alarm (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    warn_pass_day TEXT,
+    warn_after_day TEXT,
+    warn_after_id INTEGER NOT NULL DEFAULT 0,
+    warn_done_day TEXT
+  );
+  INSERT INTO shopkit_balance_alarm (id, warn_pass_day, warn_after_day, warn_after_id, warn_done_day) VALUES (1, NULL, NULL, 0, NULL);`,
+  },
 ]

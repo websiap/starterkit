@@ -5,7 +5,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
 import type { CustomerDeleteInfo } from './points-contract'
 import { getSetting, putSetting } from '@/features/settings/server'
-import { balanceDeleteBlockReason } from './balance'
+import { balanceDeleteBlockReason, expireCustomerBalanceIfNeeded } from './balance'
 import { customerPointsLost, parsePointsFor } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
 
@@ -142,8 +142,11 @@ export function customerDeleteInfo(sql: SqlStorage, code: string, now = Date.now
 export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { status: 409; error: string } | null {
   const { reason } = deleteBlockReason(sql, code)
   if (reason) return { status: 409, error: reason }
-  const row = sql.exec<{ id: number }>('DELETE FROM shopkit_customers WHERE code = ? RETURNING id', code).toArray()[0]
+  const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', code).toArray()[0]
   if (!row) return null
+  // Book Hangus for any expired unswept balance before CASCADE drops the summary row, keeping totals exact.
+  expireCustomerBalanceIfNeeded(sql, row.id)
+  sql.exec('DELETE FROM shopkit_customers WHERE id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)

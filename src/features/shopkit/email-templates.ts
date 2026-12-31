@@ -7,6 +7,7 @@ export type EmailKey =
   | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital' | 'cart_abandoned'
   | 'po_locked' | 'po_payment' | 'po_reminder' | 'po_cancelled'
   | 'points_expiring' | 'redemption_approved' | 'redemption_rejected' | 'redemption_done'
+  | 'balance_added' | 'balance_expiring'
   | 'balance_added'
   | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application' | 'staff_redemption_new'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'PO List' | 'Poin' | 'Saldo' | 'Staf'
@@ -113,6 +114,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'balance_added', group: 'Saldo', label: 'Saldo Bertambah', description: 'Saat saldo pelanggan bertambah dari toko (bukan pengembalian pesanan). Awalnya mati.', to: 'buyer', vars: 'balance', defaultOff: true,
     subject: 'Saldo kamu di {{ store_name }} bertambah {{ balance_amount }}',
     body: `Halo {{ customer_name }},\n\nSaldo akunmu bertambah {{ balance_amount }}.\nKeterangan: {{ balance_reason }}\nSaldo sekarang: {{ balance_after }}\n\nLihat riwayat saldomu di:\n{{ balance_link }}${sign}` },
+  { key: 'balance_expiring', group: 'Saldo', label: 'Saldo Akan Hangus', description: 'Sekali per masa berlaku, sekitar 30 hari sebelum saldo kedaluwarsa (bukan di hari saldo masuk).', to: 'buyer', vars: 'balance',
+    subject: 'Saldo kamu di {{ store_name }} berlaku sampai {{ balance_valid_until }}',
+    body: `Halo {{ customer_name }},\n\nKamu masih punya saldo sebesar {{ balance_amount }} yang berlaku sampai {{ balance_valid_until }}.\nSaldo baru yang masuk akan memperpanjang masa berlaku.\n\nLihat saldomu di:\n{{ balance_link }}${sign}` },
   { key: 'staff_redemption_new', group: 'Staf', label: 'Penukaran Hadiah Baru', description: 'Ke staf saat pelanggan mengajukan penukaran hadiah.', to: 'staff', vars: 'points',
     subject: 'Penukaran hadiah baru {{ redemption_code }}',
     body: `{{ customer_name }} mengajukan penukaran {{ redemption_code }}: {{ reward_qty }} x {{ reward_name }} ({{ points_total }} poin). Periksa di menu Penukaran Hadiah:\n{{ redemption_link }}` },
@@ -133,7 +137,7 @@ export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'p
 export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_link', 'po_items', 'po_total', 'po_left', 'po_left_items', 'pay_until', 'ready_on', 'cancelled_products', 'cancel_reason', 'account_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
 export const POINTS_VARIABLES = ['customer_name', 'customer_email', 'points_amount', 'usable_until', 'redeem_note', 'points_link', 'redemption_code', 'redemption_link', 'reward_name', 'reward_qty', 'points_total', 'reject_reason', 'delivery_note', 'store_name'] as const
-export const BALANCE_VARIABLES = ['customer_name', 'customer_email', 'balance_amount', 'balance_after', 'balance_reason', 'balance_link', 'store_name'] as const
+export const BALANCE_VARIABLES = ['customer_name', 'customer_email', 'balance_amount', 'balance_after', 'balance_valid_until', 'balance_reason', 'balance_link', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
 
