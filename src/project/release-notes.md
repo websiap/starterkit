@@ -1,5 +1,21 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.2.2
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.1.
+
+Produk, pesanan, pembayaran, voucher, ulasan, halaman, dan statistik toko Anda tidak berubah.
+
+- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
+
+Kalau Anda menghubungkan aplikasi AI:
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan admin.
+- Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
+- Tombol "Buat token" muncul setelah admin mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri di daftar koneksi.
+- Aplikasi AI yang terhubung hanya bisa membaca profil akun Anda. Data toko belum bisa dibaca atau diubah dari sana.
+
 ## 0.2.1
 Versi ini memberi tahu Anda jika email toko gagal terkirim.
 
