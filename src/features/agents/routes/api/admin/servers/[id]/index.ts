@@ -3,6 +3,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import {
+  bucketStart,
   HISTORY_RANGES,
   HUB_NAME,
   parseHistoryRange,
@@ -38,9 +39,12 @@ export const GET: Handler<Env> = async c => {
   if (!id) return c.json({ error: SERVER_ERRORS.notFound }, 404)
 
   const range = parseHistoryRange(c.req.query('range'))
+  const nowSec = Math.floor(Date.now() / 1000)
+  const toBucket = bucketStart(nowSec * 1000)
+  const fromBucket = toBucket - HISTORY_RANGES[range].spanSeconds
   const [row, history, hubStatus] = await Promise.all([
     database(c.env).agentsFindSystemById(id),
-    database(c.env).agentsGetHistory(id, range),
+    database(c.env).agentsGetHistory(id, range, nowSec),
     c.env.AGENT_HUB.getByName(HUB_NAME).systemStatus(id),
   ])
   if (!row) return c.json({ error: SERVER_ERRORS.notFound }, 404)
@@ -50,6 +54,8 @@ export const GET: Handler<Env> = async c => {
     server: toServerView(row, live),
     range,
     stepSeconds: HISTORY_RANGES[range].stepSeconds,
+    fromBucket,
+    toBucket,
     history,
   }
   return c.json(body)

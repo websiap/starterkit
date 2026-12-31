@@ -152,6 +152,8 @@ export type ServerDetailResponse = {
   server: ServerView
   range: HistoryRange
   stepSeconds: number
+  fromBucket: number
+  toBucket: number
   history: HistoryPoint[]
 }
 

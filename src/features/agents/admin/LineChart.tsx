@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
-import { formatChartTime } from './format'
+import { formatChartAxisTick, formatChartTime } from './format'
 
 export type ChartSeries = {
   key: string
@@ -10,17 +10,11 @@ export type ChartSeries = {
   values: Array<{ bucket: number; value: number }>
 }
 
-const WIDTH = 640
-const HEIGHT = 190
-const PAD = { top: 14, right: 16, bottom: 28, left: 48 }
-const PLOT_W = WIDTH - PAD.left - PAD.right
-const PLOT_H = HEIGHT - PAD.top - PAD.bottom
-
 function buildSegments(
   points: Array<{ bucket: number; value: number }>,
   stepSeconds: number,
-  xOf: (bucket: number) => number,
-  yOf: (value: number) => number,
+  xPctOf: (bucket: number) => number,
+  yPctOf: (value: number) => number,
 ): { paths: string[]; singles: Array<{ x: number; y: number }> } {
   if (points.length === 0) return { paths: [], singles: [] }
   const paths: string[] = []
@@ -31,7 +25,7 @@ function buildSegments(
     if (segment.length === 1) {
       singles.push(segment[0]!)
     } else if (segment.length > 1) {
-      paths.push(segment.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '))
+      paths.push(segment.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '))
     }
     segment = []
   }
@@ -43,7 +37,7 @@ function buildSegments(
     if (prev && pt.bucket - prev.bucket > stepSeconds) {
       flush()
     }
-    segment.push({ x: xOf(pt.bucket), y: yOf(pt.value) })
+    segment.push({ x: xPctOf(pt.bucket), y: yPctOf(pt.value) })
   }
   flush()
   return { paths, singles }
@@ -53,55 +47,56 @@ export function LineChart({
   title,
   series,
   stepSeconds,
+  fromBucket,
+  toBucket,
   maxY,
-  showDay,
+  dateTicks,
   formatValue,
 }: {
   title: string
   series: ChartSeries[]
   stepSeconds: number
+  /** Full X-axis start (epoch seconds), e.g. now - range. */
+  fromBucket: number
+  /** Full X-axis end (epoch seconds), e.g. current bucket. */
+  toBucket: number
   /** Fixed Y ceiling (e.g. 100 for percentages); omit to auto-scale. */
   maxY?: number
-  showDay: boolean
+  /** When true, X-axis ticks show short dates (for 7d / 30d ranges). */
+  dateTicks: boolean
   formatValue: (value: number) => string
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverBucket, setHoverBucket] = useState<number | null>(null)
 
   const buckets = [...new Set(series.flatMap(s => s.values.map(p => p.bucket)))].sort((a, b) => a - b)
-  const hasData = buckets.length > 0
 
-  if (!hasData) {
-    return <Card>
-      <CardHeader className="pb-2">
+  if (buckets.length === 0) {
+    return <Card className="gap-2 py-3.5">
+      <CardHeader className="px-4 pb-0">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="flex h-44 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
+      <CardContent className="px-4">
+        <div className="flex h-36 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
           Belum ada data.
         </div>
       </CardContent>
     </Card>
   }
 
-  const minBucket = buckets[0]!
-  const maxBucket = buckets[buckets.length - 1]!
-  const spanBucket = Math.max(stepSeconds, maxBucket - minBucket)
+  const domainStart = Math.min(fromBucket, buckets[0]!)
+  const domainEnd = Math.max(toBucket, buckets[buckets.length - 1]!, domainStart + stepSeconds)
+  const spanBucket = Math.max(stepSeconds, domainEnd - domainStart)
+
   const rawMaxVal = Math.max(0, ...series.flatMap(s => s.values.map(p => p.value)))
   const yCeiling = maxY ?? (rawMaxVal > 0 ? rawMaxVal * 1.15 : 1)
 
-  const xOf = (bucket: number) => PAD.left + ((bucket - minBucket) / spanBucket) * PLOT_W
-  const yOf = (value: number) => PAD.top + PLOT_H - (Math.min(yCeiling, Math.max(0, value)) / yCeiling) * PLOT_H
+  const xPctOf = (bucket: number) => Math.min(100, Math.max(0, ((bucket - domainStart) / spanBucket) * 100))
+  const yPctOf = (value: number) => 100 - (Math.min(yCeiling, Math.max(0, value)) / yCeiling) * 100
 
-  const yTicks = [0, 0.5, 1].map(f => ({
-    y: PAD.top + PLOT_H - f * PLOT_H,
-    label: formatValue(f * yCeiling),
-  }))
+  // 4 evenly spaced ticks across [domainStart, domainEnd] fit cleanly at 360 px without wrapping.
+  const xTicks = [0, 1, 2, 3].map(i => Math.round(domainStart + (spanBucket * i) / 3))
+  const yLabels = [yCeiling, yCeiling / 2, 0].map(v => formatValue(v))
 
-  const xTickBuckets = minBucket === maxBucket
-    ? [minBucket]
-    : [minBucket, Math.round((minBucket + maxBucket) / 2), maxBucket]
-
-  const hoverBucket = hoverIdx !== null ? buckets[hoverIdx] ?? null : null
   const valueBySeries = new Map<string, Map<number, number>>()
   for (const s of series) {
     const m = new Map<number, number>()
@@ -109,8 +104,25 @@ export function LineChart({
     valueBySeries.set(s.key, m)
   }
 
-  return <Card>
-    <CardHeader className="pb-2">
+  function handleMove(event: MouseEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+    const targetBucket = domainStart + ratio * spanBucket
+    let nearest = buckets[0]!
+    let bestDist = Math.abs(nearest - targetBucket)
+    for (let i = 1; i < buckets.length; i++) {
+      const dist = Math.abs(buckets[i]! - targetBucket)
+      if (dist < bestDist) {
+        nearest = buckets[i]!
+        bestDist = dist
+      }
+    }
+    setHoverBucket(nearest)
+  }
+
+  return <Card className="gap-2 py-3.5">
+    <CardHeader className="px-4 pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
         {series.length > 1 && <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -121,108 +133,107 @@ export function LineChart({
         </div>}
       </div>
     </CardHeader>
-    <CardContent className="space-y-2">
-      <div className="relative w-full">
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className="h-44 w-full select-none overflow-visible"
-          role="img"
-          aria-label={`Grafik ${title}`}
-          onMouseLeave={() => setHoverIdx(null)}
-        >
-          {yTicks.map((tick, i) => <g key={i}>
-            <line
-              x1={PAD.left}
-              x2={WIDTH - PAD.right}
-              y1={tick.y}
-              y2={tick.y}
-              stroke="currentColor"
-              strokeOpacity={0.12}
-              strokeDasharray={i === 0 ? undefined : '3 3'}
-            />
-            <text
-              x={PAD.left - 8}
-              y={tick.y + 3.5}
-              textAnchor="end"
-              fontSize={10}
-              fill="currentColor"
-              fillOpacity={0.55}
-            >
-              {tick.label}
-            </text>
-          </g>)}
+    <CardContent className="space-y-1.5 px-4">
+      <div className="flex gap-2">
+        {/* Crisp HTML Y-axis labels so text stays readable at 360 px and desktop alike. */}
+        <div className="flex h-36 shrink-0 flex-col justify-between text-right text-[11px] leading-none text-muted-foreground tabular-nums">
+          {yLabels.map((label, i) => <span key={i}>{label}</span>)}
+        </div>
 
-          {xTickBuckets.map((b, i) => <text
-            key={i}
-            x={xOf(b)}
-            y={HEIGHT - 8}
-            textAnchor={i === 0 ? 'start' : i === xTickBuckets.length - 1 ? 'end' : 'middle'}
-            fontSize={10}
-            fill="currentColor"
-            fillOpacity={0.55}
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {/* Plot area: SVG carries only stretchable lines/paths; dots and labels are HTML. */}
+          <div
+            className="relative h-36 w-full cursor-crosshair"
+            role="img"
+            aria-label={`Grafik ${title}`}
+            onMouseMove={handleMove}
+            onMouseLeave={() => setHoverBucket(null)}
           >
-            {formatChartTime(b, showDay)}
-          </text>)}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="absolute inset-0 size-full overflow-visible"
+              aria-hidden="true"
+            >
+              {[0, 50, 100].map(y => (
+                <line
+                  key={y}
+                  x1={0}
+                  x2={100}
+                  y1={y}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeOpacity={y === 100 ? 0.18 : 0.1}
+                  strokeWidth={1}
+                  strokeDasharray={y === 100 ? undefined : '3 3'}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
 
-          {series.map(s => {
-            const { paths, singles } = buildSegments(s.values, stepSeconds, xOf, yOf)
-            return <g key={s.key}>
-              {paths.map((d, i) => <path
-                key={i}
-                d={d}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />)}
-              {singles.map((pt, i) => <circle
-                key={i}
-                cx={pt.x}
-                cy={pt.y}
-                r={3}
-                fill={s.color}
-              />)}
-            </g>
-          })}
+              {series.map(s => {
+                const { paths } = buildSegments(s.values, stepSeconds, xPctOf, yPctOf)
+                return <g key={s.key}>
+                  {paths.map((d, i) => (
+                    <path
+                      key={i}
+                      d={d}
+                      fill="none"
+                      stroke={s.color}
+                      strokeWidth={2}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              })}
+            </svg>
 
-          {hoverBucket !== null && <g>
-            <line
-              x1={xOf(hoverBucket)}
-              x2={xOf(hoverBucket)}
-              y1={PAD.top}
-              y2={PAD.top + PLOT_H}
-              stroke="currentColor"
-              strokeOpacity={0.28}
-              strokeDasharray="2 2"
-            />
+            {/* Isolated single points as circular HTML dots so they never distort into ovals. */}
             {series.map(s => {
-              const val = valueBySeries.get(s.key)?.get(hoverBucket)
-              if (val === undefined) return null
-              return <circle key={s.key} cx={xOf(hoverBucket)} cy={yOf(val)} r={3.5} fill={s.color} />
+              const { singles } = buildSegments(s.values, stepSeconds, xPctOf, yPctOf)
+              return singles.map((pt, i) => (
+                <span
+                  key={`${s.key}-${i}`}
+                  className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                  style={{ left: `${pt.x}%`, top: `${pt.y}%`, backgroundColor: s.color }}
+                />
+              ))
             })}
-          </g>}
 
-          {/* Invisible hit strips for crisp pointer inspection without extra JS listeners. */}
-          {buckets.map((b, i) => {
-            const x = xOf(b)
-            const prevX = i > 0 ? xOf(buckets[i - 1]!) : PAD.left
-            const nextX = i < buckets.length - 1 ? xOf(buckets[i + 1]!) : WIDTH - PAD.right
-            const left = i === 0 ? PAD.left : (prevX + x) / 2
-            const right = i === buckets.length - 1 ? WIDTH - PAD.right : (x + nextX) / 2
-            return <rect
-              key={b}
-              x={left}
-              y={PAD.top}
-              width={Math.max(4, right - left)}
-              height={PLOT_H}
-              fill="transparent"
-              onMouseEnter={() => setHoverIdx(i)}
-            />
-          })}
-        </svg>
+            {hoverBucket !== null && (
+              <>
+                <span
+                  className="pointer-events-none absolute inset-y-0 -translate-x-1/2 border-l border-dashed border-foreground/30"
+                  style={{ left: `${xPctOf(hoverBucket)}%` }}
+                />
+                {series.map(s => {
+                  const val = valueBySeries.get(s.key)?.get(hoverBucket)
+                  if (val === undefined) return null
+                  return (
+                    <span
+                      key={`hover-${s.key}`}
+                      className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-background"
+                      style={{ left: `${xPctOf(hoverBucket)}%`, top: `${yPctOf(val)}%`, backgroundColor: s.color }}
+                    />
+                  )
+                })}
+              </>
+            )}
+          </div>
+
+          {/* Crisp HTML X-axis ticks spanning the full [fromBucket, toBucket] range. */}
+          <div className="flex items-center justify-between gap-1 text-[11px] leading-none text-muted-foreground tabular-nums">
+            {xTicks.map((tick, i) => (
+              <span key={i} className="whitespace-nowrap">
+                {formatChartAxisTick(tick, dateTicks)}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="flex min-h-4 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+
+      <div className="flex min-h-4 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
         {hoverBucket !== null ? (
           <>
             <span className="font-medium text-foreground">{formatChartTime(hoverBucket, true)}</span>

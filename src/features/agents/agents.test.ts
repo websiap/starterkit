@@ -1168,10 +1168,12 @@ describe('TC-07: 10-minute bucket flush, staging on close/replace, retry on fail
 
     const r24 = await (await call(`/api/admin/servers/${server.id}?range=24h`, { cookie: adminCookie })).json<ServerDetailResponse>()
     expect(r24.stepSeconds).toBe(600)
+    expect(r24.toBucket - r24.fromBucket).toBe(24 * 3600)
     expect(r24.history).toHaveLength(3)
 
     const r7d = await (await call(`/api/admin/servers/${server.id}?range=7d`, { cookie: adminCookie })).json<ServerDetailResponse>()
     expect(r7d.stepSeconds).toBe(3600)
+    expect(r7d.toBucket - r7d.fromBucket).toBe(7 * 86_400)
     // Hourly aggregation merges the first two points, preserves the gap (no synthetic zero point).
     expect(r7d.history).toHaveLength(2)
     expect(r7d.history[0]?.cpu).toBe(20)
@@ -1180,6 +1182,7 @@ describe('TC-07: 10-minute bucket flush, staging on close/replace, retry on fail
 
     const r30d = await (await call(`/api/admin/servers/${server.id}?range=30d`, { cookie: adminCookie })).json<ServerDetailResponse>()
     expect(r30d.stepSeconds).toBe(14_400)
+    expect(r30d.toBucket - r30d.fromBucket).toBe(30 * 86_400)
     expect(r30d.history.length).toBeGreaterThanOrEqual(1)
   })
 })

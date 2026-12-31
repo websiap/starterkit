@@ -68,11 +68,17 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 const shortTimeFormatter = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
+const shortDateFormatter = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' })
 const dayTimeFormatter = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export function formatChartTime(epochSeconds: number, showDay: boolean): string {
   const d = new Date(epochSeconds * 1000)
   return showDay ? dayTimeFormatter.format(d) : shortTimeFormatter.format(d)
+}
+
+export function formatChartAxisTick(epochSeconds: number, dateOnly: boolean): string {
+  const d = new Date(epochSeconds * 1000)
+  return dateOnly ? shortDateFormatter.format(d) : shortTimeFormatter.format(d)
 }
 
 export function formatStatus(status: SystemStatus): { label: string; variant: 'warning' | 'success' | 'destructive' } {
