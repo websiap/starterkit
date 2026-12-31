@@ -2,18 +2,20 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-26)
+## Where the work stands (2026-12-31)
 
-- Released: `kioslink/v0.2.1` (`131e61f45`), the Release workflow finished and the package is in the installer's bucket. No GitHub Release, no deploy.
-- Branch `usecase/kioslink` in `../websiap-starterkit-kioslink`, pushed; merged with the starter up to `03134bc36`. Nothing half-done.
-- 0.2.1 makes failing email visible and adds an address for the shop's notices (SPEC 27, PLAN phase 19). No migration since 0.2.0, so 0.2.0 opens the same data.
-- Checks on the released commit: `bun run check`, `bun run init-project --check`, the full test run, and CI pass.
+- Release `0.2.2` is prepared locally on `usecase/kioslink` (not pushed, tagged, or released yet), merged with the starter up to `38c03d513`. Latest published tag: `kioslink/v0.2.1` (`131e61f45`).
+- Changes since `kioslink/v0.2.1` come solely from the starter (`src/features/kios/` is unchanged): admin password confirmation for admin account changes (`auth.confirmAdminChanges`), rate limiting wrong current passwords on password change, table filter/search race fix (`Pengguna`), and MCP connection setup guides plus named/expiring manual tokens (`mcp_0004_token_names`).
+- New migration since `0.2.1`: `mcp_0004_token_names` (adds `name` column to `mcp_grants`). Databases upgraded to `0.2.2` cannot return to `0.2.1`.
+- Prepared in this branch: `## 0.2.2` in `src/project/release-notes.md`, and a `v0.2.1` → `v0.2.2` upgrade test in `src/features/kios/upgrade.test.ts` covering all data tables (plus `mcp_grants`, `mail_outbox`, `kios_buyer_codes`, `kios_buyer_sessions`).
+- Checks passed: `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` (101 files, 989 passed, 8 skipped).
 
 ## Next
 
-1. Nothing left to build in PLAN. Possible follow-ups, only if the user asks: one button that sends all given-up emails again; a successful test email that clears the warning by itself (needs a change in the starter's mail plugin).
-2. Only the user can do: 16.5 (real Meta and GA4 ids) and a real Duitku payment. Do not ask for keys.
-3. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
+1. Review and release `kioslink/v0.2.2` (push commit, build/tag when approved).
+2. Possible follow-ups, only if the user asks: one button that sends all given-up emails again; a successful test email that clears the warning by itself (needs a change in the starter's mail plugin).
+3. Only the user can do: 16.5 (real Meta and GA4 ids) and a real Duitku payment. Do not ask for keys.
+4. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
 
 ## What exists
 
@@ -34,7 +36,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
   - Tracking: `tracking.ts` (ids, mode, the visitor's choice; pure), `trackings.ts` (SQL), `site/lacak.ts` (consent bar, tags, events), `site/policy.ts` (the Content-Security-Policy of every storefront page, by hash), `site/inline.ts` (the inline scripts: fixed text only, page data goes in `data-` attributes or JSON), `site/Thanks.tsx`. `private: true` in `storePage` marks the order page and Area Pembeli: no other host, no tags. After a refusal `lacak.ts` adds a stricter policy to the page, because GA4 sends what it still holds when the page closes.
   - Storefront: `site/Storefront.tsx` ( each block sits in a `.k-block[data-block]` with `display: contents`), `site/Order.tsx` (checkout and order page), `site/checkout.ts` (their only script), `site/render.tsx`, `site/store.css`, `site/icons.tsx`, `site/fonts/`.
   - Admin: `admin/Halaman.tsx`, `admin/ProductForm.tsx`, `admin/Tampilan.tsx`, `admin/Pesanan.tsx` (`/admin/pesanan`, `?order=` opens the drawer), `admin/Pembayaran.tsx` (`/admin/settings/payment`), `admin/Voucher.tsx` (`/admin/voucher`, sidebar group "Penjualan"), `Beranda.tsx`, `Statistik.tsx` (`/admin/statistik`, `?hari=`, `?blok=`), `PeriodTabs.tsx`, `BlockForm.tsx`, `ImageField.tsx`, `labels.ts`, `AppHome.tsx`; `app/image.ts`.
-  - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats`, `flash`, `addon`, `description`, `text-block`, `import`, `reviews`, `tracking`, `mail`, `upgrade` (rows of a v0.1.0 store) (`*.test.ts`).
+  - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats`, `flash`, `addon`, `description`, `text-block`, `import`, `reviews`, `tracking`, `mail`, `upgrade` (rows of a v0.1.0 store and a v0.2.1 store) (`*.test.ts`).
 
 ## Good to know
 
