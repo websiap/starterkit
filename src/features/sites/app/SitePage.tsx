@@ -96,17 +96,20 @@ export default function SitePage() {
     {snapshot?.maintenance.on && manageSupported(snapshot) && site.status !== 'pending' && <MaintenanceNotice />}
 
     <Tabs value={tab} onValueChange={(value) => navigate({ hash: value === 'overview' ? '' : value }, { replace: true })} className="space-y-4">
-      <TabsList ref={tabList} className="max-w-full justify-start overflow-x-auto">
-        <TabsTrigger value="overview">Ringkasan</TabsTrigger>
-        <TabsTrigger value="updates">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
-        <TabsTrigger value="plugins-themes">Plugin &amp; tema</TabsTrigger>
-        <TabsTrigger value="posts">Pos &amp; halaman</TabsTrigger>
-        <TabsTrigger value="users">Pengguna WP</TabsTrigger>
-        <TabsTrigger value="maintenance">Perawatan</TabsTrigger>
-        <TabsTrigger value="monitoring">Pemantauan</TabsTrigger>
-        <TabsTrigger value="backups">Backup</TabsTrigger>
-        <TabsTrigger value="activity">Aktivitas</TabsTrigger>
-      </TabsList>
+      {/* w-0 min-w-full keeps the tab strip from forcing the starter's flex-col SidebarInset (missing min-w-0) wider than the viewport. */}
+      <div className="w-0 min-w-full overflow-x-auto">
+        <TabsList ref={tabList}>
+          <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+          <TabsTrigger value="updates">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
+          <TabsTrigger value="plugins-themes">Plugin &amp; tema</TabsTrigger>
+          <TabsTrigger value="posts">Pos &amp; halaman</TabsTrigger>
+          <TabsTrigger value="users">Pengguna WP</TabsTrigger>
+          <TabsTrigger value="maintenance">Perawatan</TabsTrigger>
+          <TabsTrigger value="monitoring">Pemantauan</TabsTrigger>
+          <TabsTrigger value="backups">Backup</TabsTrigger>
+          <TabsTrigger value="activity">Aktivitas</TabsTrigger>
+        </TabsList>
+      </div>
 
       <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
         <Card className="min-w-0">
