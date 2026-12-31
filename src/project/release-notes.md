@@ -3,7 +3,7 @@ Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the 
 ## 0.1.7
 Perbaikan untuk layanan AI yang kompatibel dengan OpenAI, dan tampilan yang lebih rapi.
 - Nama model dengan awalan, misalnya openai/gpt-6-luna atau anthropic/claude-haiku-5.5, kini dikenali. Sebelumnya jawaban pendek bisa kosong atau ditolak kalau Anda memakai layanan seperti OpenRouter atau alamat sendiri.
-- Perkiraan biaya AI untuk nama model berawalan kini memakai harga model aslinya. Kalau harga di layanan Anda berbeda, harga yang Anda isi sendiri tetap dipakai.
+- Perkiraan biaya AI untuk nama model berawalan kini memakai harga model aslinya, kalau modelnya dikenal aplikasi. Harga yang Anda isi sendiri tetap didahulukan.
 - Petunjuk di Agen Saya, bagian Koneksi AI, kini memberi contoh cara menulis nama model.
 - Halaman dengan isi lebar tidak lagi membuat layar ikut bergeser ke samping.
 - Beberapa teks dan pesan kesalahan kini menyebut Pemilik dan Tim CS, sesuai nama peran di aplikasi ini.
