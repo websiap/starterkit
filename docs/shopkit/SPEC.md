@@ -1064,25 +1064,27 @@ follow).
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 
-#### Admin order list (`listOrders`, 0.3.1 Part 1, measured by `order-list.test.ts`)
+#### Admin order list (`listOrders`, 0.3.1 Part 1 redo, measured by `order-list.test.ts`)
 
-`listOrders` pages directly on `shopkit_orders` (enriches only the ~20 returned rows without re-reading `shopkit_orders`), caches `count(*)` per filter in DO memory (`WeakMap<SqlStorage, Map<string, number>>`, cleared synchronously by `invalidateOrderListCache` on order/label/timezone writes and inside `invalidateStorefrontCache`), and uses `shopkit_0049_orders_list_indexes` (`(payment_status, id)`, `(shipping_status, id)`, and partial `(shipping_status, id) WHERE payment_status IN ('paid', 'refund_rejected')`) plus `UNION ALL` branch merging for `tab=done` and `tab=succeeded`. `OrderList.tsx` also fetches `GET /api/admin/shopkit/order-labels` once per minute (`staleTime: 60_000`) and reads `shopkit.preorder` from cached public settings (no per-tab count query). Search (`?q=`) still uses `haystack` with resi: 5,041 read at 5k, 50,041 read at 50k.
+`listOrders` reads exact tab and payment/shipping facet totals from `shopkit_order_counts (payment_status, shipping_status, n)` (`WITHOUT ROWID`, maintained by SQL triggers on `shopkit_orders` in `shopkit_0049_order_counts` — so totals survive Durable Object sleep and order writes with zero memory cache), picks either a covering/partial index seek (`shopkit_orders_rare_ship` for `packed`, `shopkit_orders_unshipped` for rare `unshipped`, `shopkit_orders_payment` for rare payment statuses) or a `NOT INDEXED` primary-key walk (`ORDER BY o.id DESC LIMIT ? OFFSET ?`, using `<>`/`=` for `active` so Cloudflare SQLite charges 1 `rowRead` per scanned row instead of 2) depending on the known count vs. expected walk length, and enriches only the ~20 rows returned without re-reading `shopkit_orders`. Filtered queries (`from`/`to`, `label`, `preorder`, `method`) keep the DO `WeakMap` count cache. `backup/dump.ts` emits all `CREATE TABLE` + `INSERT` statements before `CREATE TRIGGER`, so backup/restore never double-counts. Search (`?q=`) still uses `haystack` with resi: 5,041 read at 5k, 50,041 read at 50k. `OrderList.tsx` fetches `GET /api/admin/shopkit/order-labels` once per minute (`staleTime: 60_000`) and reads `shopkit.preorder` from cached public settings (no per-tab count query).
 
-| Tab | 5k p1 before → cold / warm | 5k p5 before → cold / warm | 50k p1 before → cold / warm | 50k p5 before → cold / warm |
+Realistic mix: ~88% paid/delivered, 3% unpaid/unshipped, 2% paid/unshipped, 1% paid/packed, 2% paid/shipped, 1% refunded/delivered, 3% failed/unshipped (`5k` includes items, shipments on shipped/delivered, and labels on 1/5 orders). Cold equals warm on unfiltered tabs because totals live in `shopkit_order_counts`.
+
+| Tab | 5k p1/p5 (old 0.3.0) | 5k p1/p5 COLD (new) | 50k spread p1/p5 COLD (new) | 50k all-failed-old p1/p5 COLD |
 |---|---|---|---|---|
-| `(all)` | 5,040 → 5,041 / **41** | 5,120 → 5,121 / **121** | 50,040 → 50,041 / **41** | 50,120 → 50,121 / **121** |
-| `active` | 10,104 → 10,105 / **105** | 10,406 → 10,407 / **407** | 100,094 → 100,095 / **95** | 100,398 → 100,399 / **399** |
-| `unshipped` | 283 → 695 / **77** | 566 → 1,061 / **443** | 1,553 → 6,408 / **117** | 1,988 → 6,721 / **430** |
-| `packed` | 5,137 → 673 / **41** | 5,568 → 753 / **121** | 50,187 → 6,279 / **41** | 50,749 → 6,359 / **121** |
-| `shipped` | 5,093 → 1,990 / **114** | 5,296 → 2,294 / **418** | 50,070 → 18,952 / **112** | 50,250 → 19,232 / **392** |
-| `unpaid` | 3,743 → 1,243 / **114** | 3,877 → 1,517 / **388** | 38,533 → 11,661 / **114** | 38,625 → 11,981 / **434** |
-| `paid` | 1,494 → 415 / **41** | 1,494 → 495 / **121** | 15,430 → 3,899 / **41** | 15,430 → 3,979 / **121** |
-| `refunded` | 1,598 → 441 / **41** | 1,598 → 521 / **121** | 15,382 → 3,887 / **41** | 15,382 → 3,967 / **121** |
-| `succeeded` | 1,956 → 899 / **143** | 2,034 → 1,195 / **439** | 19,744 → 7,875 / **143** | 19,806 → 8,195 / **463** |
-| `failed` | 5,026 → 1,647 / **109** | 5,162 → 1,993 / **455** | 49,759 → 15,425 / **123** | 49,910 → 15,755 / **453** |
-| `done` | 5,154 → 801 / **122** | 5,661 → 1,033 / **354** | 50,154 → 7,293 / **122** | 50,768 → 7,533 / **362** |
+| `(all)` | 5,040 / 5,120 | **116 / 198** | **48 / 128** | **48 / 128** |
+| `active` | 10,104 / 10,406 | **466 / 1,702** | **364 / 1,197** | **247 / 1,151** |
+| `unshipped` | 283 / 566 | **233 / 175** | **765 / 1,131** | **1,054 / 1,054** |
+| `packed` | 5,137 / 5,568 | **156 / 43** | **88 / 168** | **88 / 168** |
+| `shipped` | 5,093 / 5,296 | **121 / 206** | **49 / 141** | **49 / 141** |
+| `unpaid` | 3,743 / 3,877 | **276 / 274** | **776 / 1,585** | — |
+| `paid` | 1,494 / 1,494 | **120 / 203** | **50 / 140** | — |
+| `refunded` | 1,598 / 1,598 | **182 / 53** | **542 / 542** | — |
+| `succeeded` | 1,956 / 2,034 | **121 / 206** | **50 / 143** | — |
+| `failed` | 5,026 / 5,162 | **302 / 292** | **581 / 1,574** | **123 / 62** |
+| `done` | 5,154 / 5,661 | **121 / 206** | **49 / 142** | **51 / 143** |
 
-*Note: `5k` and `50k` rows in `order-list.test.ts` have 0 items/shipments seeded (so real stores with items/shipments see even larger savings vs. the old `ORDER_ROWS` subqueries — e.g. ~20k → ~105 on `active` at 5k). `shopkit_0049_orders_list_indexes` adds 2 full indexes and 1 partial index; measured in `stage1-proof.test.ts`: full transfer lifecycle (points on) **163 read / 78 written** (+9 written/order vs. 69 before `0049`). Cold `active` at 5k/50k makes 1 pass over `shopkit_orders_pay_id` + table lookup; `tab=unshipped` in `stage1-proof.test.ts` dropped to **18 read**.*
+*Note: Measured with `stage1-proof.test.ts`: full transfer lifecycle with `shopkit_0049_order_counts` is **110 read / 67 written (points off)** and **167 read / 78 written (points on)** (+9 trigger writes/order: +1 insert, +2×4 status changes; `shopkit_orders_rare_ship` adds 0 writes on normal delivered orders). `5k active p5` is 1,702 because only ~7% of orders are active (350/5,000) and we do not index transient `'shipped'` (which would push lifecycle writes from 78 to 80); `HOME_AUDIT` at 5k: `ordAll` **45 read**, `ordActive` **30 read**, `ordUnshipped` **28 read**, `homeFigures` **55 read**. At 50k spread, `unpaid`/`failed` are ~3% (~1,500 rows), so scanning `shopkit_orders_payment` (~1,585 / ~1,574) beats walking ~3,333 PK rows. In `50k all-failed-old`, 50 expired orders sit at `id <= 50` and `tab=failed` reads **123 / 62**.*
 
 ### Decisions (2026-12-31)
 

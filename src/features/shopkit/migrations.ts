@@ -1106,12 +1106,39 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     sql: `CREATE INDEX shopkit_orders_unshipped ON shopkit_orders(payment_status) WHERE shipping_status = 'unshipped';`,
   },
   {
-    // 0.3.1 Part 1: indexes ordered by id so every admin order list tab pages in O(limit+offset) warm reads
-    // even at 50k orders (including composite `done` and `succeeded` via the partial `paid_ship_id` index).
-    name: 'shopkit_0049_orders_list_indexes',
-    sql: `CREATE INDEX shopkit_orders_pay_id ON shopkit_orders(payment_status, id);
-  CREATE INDEX shopkit_orders_ship_id ON shopkit_orders(shipping_status, id);
-  CREATE INDEX shopkit_orders_paid_ship_id ON shopkit_orders(shipping_status, id)
-    WHERE payment_status IN ('paid', 'refund_rejected');`,
+    // 0.3.1 Part 1 (redo): exact (payment_status, shipping_status) count table kept by SQL triggers (survives DO sleep
+    // and writes), plus one partial index for rare shipping states (packed, partial, return_*) so normal orders pay 0
+    // index writes on that index. backup/dump.ts dumps all tables+INSERTs before CREATE TRIGGER, so restores do not double-count.
+    name: 'shopkit_0049_order_counts',
+    sql: `CREATE TABLE shopkit_order_counts (
+    payment_status TEXT NOT NULL,
+    shipping_status TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (payment_status, shipping_status)
+  ) WITHOUT ROWID;
+  INSERT INTO shopkit_order_counts (payment_status, shipping_status, n)
+    SELECT payment_status, shipping_status, count(*) FROM shopkit_orders GROUP BY payment_status, shipping_status;
+  CREATE TRIGGER shopkit_order_counts_ins AFTER INSERT ON shopkit_orders
+  BEGIN
+    INSERT INTO shopkit_order_counts (payment_status, shipping_status, n)
+    VALUES (NEW.payment_status, NEW.shipping_status, 1)
+    ON CONFLICT (payment_status, shipping_status) DO UPDATE SET n = n + 1;
+  END;
+  CREATE TRIGGER shopkit_order_counts_del AFTER DELETE ON shopkit_orders
+  BEGIN
+    UPDATE shopkit_order_counts SET n = n - 1
+    WHERE payment_status = OLD.payment_status AND shipping_status = OLD.shipping_status;
+  END;
+  CREATE TRIGGER shopkit_order_counts_upd AFTER UPDATE OF payment_status, shipping_status ON shopkit_orders
+  WHEN NEW.payment_status <> OLD.payment_status OR NEW.shipping_status <> OLD.shipping_status
+  BEGIN
+    UPDATE shopkit_order_counts SET n = n - 1
+    WHERE payment_status = OLD.payment_status AND shipping_status = OLD.shipping_status;
+    INSERT INTO shopkit_order_counts (payment_status, shipping_status, n)
+    VALUES (NEW.payment_status, NEW.shipping_status, 1)
+    ON CONFLICT (payment_status, shipping_status) DO UPDATE SET n = n + 1;
+  END;
+  CREATE INDEX shopkit_orders_rare_ship ON shopkit_orders(shipping_status, id)
+    WHERE shipping_status IN ('packed', 'partial', 'return_sent', 'return_received');`,
   },
 ]

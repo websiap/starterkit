@@ -88,13 +88,45 @@ type OrderBaseRow = Omit<OrderSummary, 'item_count' | 'labels' | 'preorder'> & {
 
 const ORDER_BASE_COLS = 'o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at'
 
+const FAILED_PAY = new Set(['failed', 'rejected', 'cancelled', 'expired'])
+const PAID_ACTIVE_PAY = new Set(['paid', 'refund_rejected'])
+const SHIPPABLE_PAY = new Set(['paid', 'cod', 'refund_rejected'])
+const isDonePair = (p: string, s: string) => s === 'delivered' || (PAID_ACTIVE_PAY.has(p) && s === 'none')
+
+function matchesOrderTab(tab: string, p: string, s: string): boolean {
+  switch (tab) {
+    case 'active': return !FAILED_PAY.has(p) && p !== 'refunded' && !isDonePair(p, s)
+    case 'unshipped': return s === 'unshipped' && SHIPPABLE_PAY.has(p)
+    case 'packed': return s === 'packed'
+    case 'shipped': return s === 'partial' || s === 'shipped' || s === 'delivered'
+    case 'unpaid': return p === 'unpaid' || p === 'confirmable' || p === 'awaiting_shipping_cost'
+    case 'paid': return p === 'paid'
+    case 'refunded': return p === 'refunded'
+    case 'succeeded': return PAID_ACTIVE_PAY.has(p) && (s === 'shipped' || s === 'delivered' || s === 'none')
+    case 'failed': return FAILED_PAY.has(p)
+    case 'done': return isDonePair(p, s)
+    default: return true
+  }
+}
+
+const PURE_PAYMENT_TAB: Record<string, readonly string[]> = {
+  unpaid: ['unpaid', 'confirmable', 'awaiting_shipping_cost'],
+  paid: ['paid'],
+  refunded: ['refunded'],
+  failed: ['failed', 'rejected', 'cancelled', 'expired'],
+}
+
+/** Max matching rows for switching from PK walk to index-id sort (handles rare old rows like failed/refunded). */
+const RARE_COUNT_LIMIT = 1_000
+
 /** Daftar Order: `?tab=` (ORDER_TABS), `q`, facets, and `from`/`to` days (inclusive) in the store's time zone. */
 export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSummary> {
   const params = new URLSearchParams(search)
   const state = parseListQuery(params, ORDER_LIST)
+  const tabKey = params.get('tab') ?? ''
   const where: string[] = []
   const values: SqlStorageValue[] = []
-  const tab = TABS[params.get('tab') ?? '']
+  const tab = TABS[tabKey]
   if (tab) where.push(`(${tab})`)
   const zone = getSetting(sql, 'shopkit.timezone')
   const from = dayStart(params.get('from') ?? '', zone)
@@ -105,7 +137,7 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
   const labelId = /^[1-9]\d{0,9}$/.test(label) ? Number(label) : null
   const onlyPreorder = params.get('preorder') === '1'
 
-  // Search (`q`) uses haystack with resi; every other view pages directly on `shopkit_orders` and caches the count.
+  // Search (`q`) uses haystack with resi; every other view pages directly on `shopkit_orders`.
   if (state.q) {
     const qWhere = [...where]
     const qValues = [...values]
@@ -128,21 +160,19 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
   if (labelId !== null) { where.push(`(${hasLabelSql('o.id')})`); values.push(labelId) }
   if (onlyPreorder) where.push(`(${hasPreorderSql('o.id')})`)
 
+  const chosenFacets: Record<string, (string | number)[]> = {}
   for (const [id, facet] of Object.entries(ORDER_LIST.facets)) {
     const chosen = (state.filters[id] ?? []).filter((value) => Object.hasOwn(facet.values, value)).map((value) => facet.values[value]!)
+    chosenFacets[id] = chosen
     if (chosen.length) {
       where.push(`(${facet.column} IN (${chosen.map(() => '?').join(', ')}))`)
       values.push(...chosen)
     }
   }
-  const filter = where.length ? ` WHERE ${where.join(' AND ')}` : ''
-  const cacheKey = JSON.stringify([filter, values])
-  const countCache = orderListCountCacheOf(sql)
-  let total = countCache.get(cacheKey)
-  if (total === undefined) {
-    total = sql.exec<{ total: number }>(`SELECT count(*) AS total FROM shopkit_orders o${filter}`, ...values).one().total
-    setBounded(countCache, cacheKey, total)
-  }
+  const chosenPayment = (chosenFacets.payment ?? []) as string[]
+  const chosenShipping = (chosenFacets.shipping ?? []) as string[]
+  const chosenMethod = (chosenFacets.method ?? []) as string[]
+  const useCounts = from === null && to === null && labelId === null && !onlyPreorder && !chosenMethod.length
 
   const key = state.sort.replace(/^-/, '')
   const [sortKey, descending] = Object.hasOwn(ORDER_LIST.sort, key)
@@ -151,18 +181,38 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
   const direction = descending ? 'DESC' : 'ASC'
   const sortExpr = ORDER_LIST.sort[sortKey]!
   const offset = (state.page - 1) * state.size
-  // Fast path for composite tabs (`done`, `succeeded`) without extra filters: merge index-ordered branches in SQL.
-  const simpleTab = where.length === 1 && sortKey === 'created_at' ? (params.get('tab') ?? '') : ''
-  const mergeIds = (branches: string[], cap: number) => {
-    const union = branches.map((cond) => {
-      const idx = cond.startsWith('INDEXED BY ') ? cond.slice(0, cond.indexOf(' ', 11)) : ''
-      const wherePart = idx ? cond.slice(idx.length + 1) : cond
-      return `SELECT id FROM (SELECT id FROM shopkit_orders ${idx} WHERE ${wherePart} ORDER BY id ${direction} LIMIT ?)`
-    }).join(' UNION ALL ')
-    const pageIds = sql.exec<{ id: number }>(
-      `SELECT id FROM (${union}) ORDER BY id ${direction} LIMIT ? OFFSET ?`,
-      ...branches.map(() => cap), state.size, offset,
-    ).toArray().map((r) => r.id)
+  const filter = where.length ? ` WHERE ${where.join(' AND ')}` : ''
+
+  let total = 0
+  let totalAll = 0
+  let countRows: { payment_status: string; shipping_status: string; n: number }[] = []
+  if (useCounts) {
+    countRows = sql.exec<{ payment_status: string; shipping_status: string; n: number }>(
+      'SELECT payment_status, shipping_status, n FROM shopkit_order_counts',
+    ).toArray()
+    for (const r of countRows) {
+      if (r.n <= 0) continue
+      totalAll += r.n
+      if (!matchesOrderTab(tabKey, r.payment_status, r.shipping_status)) continue
+      if (chosenPayment.length && !chosenPayment.includes(r.payment_status)) continue
+      if (chosenShipping.length && !chosenShipping.includes(r.shipping_status)) continue
+      total += r.n
+    }
+  } else {
+    const cacheKey = JSON.stringify([filter, values])
+    const countCache = orderListCountCacheOf(sql)
+    const cached = countCache.get(cacheKey)
+    if (cached !== undefined) {
+      total = cached
+    } else {
+      total = sql.exec<{ total: number }>(`SELECT count(*) AS total FROM shopkit_orders o${filter}`, ...values).one().total
+      setBounded(countCache, cacheKey, total)
+    }
+  }
+
+  if (total === 0) return { total: 0, items: [] }
+
+  const fetchByIds = (pageIds: number[]) => {
     if (!pageIds.length) return [] as OrderBaseRow[]
     const ph = pageIds.map(() => '?').join(', ')
     return sql.exec<OrderBaseRow>(
@@ -170,21 +220,121 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
       ...pageIds,
     ).toArray()
   }
-  const rows = simpleTab === 'done'
-    ? mergeIds([
-      `shipping_status = 'delivered'`,
-      `shipping_status = 'none' AND payment_status IN ${PAID_ACTIVE_SQL}`,
-    ].map((c, i) => i === 1 ? `INDEXED BY shopkit_orders_paid_ship_id ${c}` : c), state.size + offset)
-    : simpleTab === 'succeeded'
-      ? mergeIds([
-        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'shipped' AND payment_status IN ${PAID_ACTIVE_SQL}`,
-        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'delivered' AND payment_status IN ${PAID_ACTIVE_SQL}`,
-        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'none' AND payment_status IN ${PAID_ACTIVE_SQL}`,
-      ], state.size + offset)
-      : sql.exec<OrderBaseRow>(
-        `SELECT ${ORDER_BASE_COLS} FROM shopkit_orders o${filter} ORDER BY ${sortExpr} ${direction}, o.id ${direction} LIMIT ? OFFSET ?`,
+  const sliceIds = (ids: number[]) => {
+    ids.sort((a, b) => (descending ? b - a : a - b))
+    return ids.slice(offset, offset + state.size)
+  }
+
+  // Cost estimate for walking `shopkit_orders` by PK (`id`) until `offset + size` matches are found.
+  const estWalk = (offset + state.size) * (totalAll / Math.max(1, total))
+  const useRareIndex = total <= RARE_COUNT_LIMIT && total < estWalk
+
+  const payTotals = new Map<string, number>()
+  for (const r of countRows) {
+    if (r.n <= 0) continue
+    payTotals.set(r.payment_status, (payTotals.get(r.payment_status) ?? 0) + r.n)
+  }
+  const rareShipSet = new Set(['packed', 'partial', 'return_sent', 'return_received'])
+  const unshippedActiveCount = countRows
+    .filter((r) => r.n > 0 && r.shipping_status === 'unshipped' && matchesOrderTab('active', r.payment_status, r.shipping_status))
+    .reduce((sum, r) => sum + r.n, 0)
+  const rareShipActiveCount = countRows
+    .filter((r) => r.n > 0 && rareShipSet.has(r.shipping_status) && matchesOrderTab('active', r.payment_status, r.shipping_status))
+    .reduce((sum, r) => sum + r.n, 0)
+  const otherActivePays = [...new Set(
+    countRows
+      .filter((r) => r.n > 0 && r.shipping_status !== 'unshipped' && !rareShipSet.has(r.shipping_status) && matchesOrderTab('active', r.payment_status, r.shipping_status))
+      .map((r) => r.payment_status),
+  )]
+  const otherActiveScanCount = otherActivePays.reduce((sum, p) => sum + (payTotals.get(p) ?? 0), 0)
+  const activeIndexCost = unshippedActiveCount + rareShipActiveCount * 2 + otherActiveScanCount * 2
+  const canUseActiveIndex = otherActiveScanCount <= RARE_COUNT_LIMIT && activeIndexCost < estWalk
+
+  let rows: OrderBaseRow[]
+  const noFacets = !chosenPayment.length && !chosenShipping.length
+  const purePay = PURE_PAYMENT_TAB[tabKey]
+  if (useCounts && sortKey === 'created_at' && tabKey === 'packed' && noFacets) {
+    // Uses partial index `shopkit_orders_rare_ship` (0 writes on normal delivered orders).
+    const rareIds = sql.exec<{ id: number }>(
+      `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_rare_ship WHERE shipping_status = 'packed' AND shipping_status IN ('packed', 'partial', 'return_sent', 'return_received') ORDER BY id ${direction} LIMIT ? OFFSET ?`,
+      state.size, offset,
+    ).toArray().map((r) => r.id)
+    rows = fetchByIds(rareIds)
+  } else if (useCounts && sortKey === 'created_at' && tabKey === 'unshipped' && noFacets && total <= 2_500 && total < estWalk) {
+    // Uses partial covering index `shopkit_orders_unshipped` (0048) even when unshipped orders are old.
+    const ph = ['paid', 'cod', 'refund_rejected'].map(() => '?').join(', ')
+    const ids = sql.exec<{ id: number }>(
+      `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_unshipped WHERE shipping_status = 'unshipped' AND payment_status IN (${ph})`,
+      'paid', 'cod', 'refund_rejected',
+    ).toArray().map((r) => r.id)
+    rows = fetchByIds(sliceIds(ids))
+  } else if (useCounts && sortKey === 'created_at' && total <= 2_500 && total < estWalk && ((purePay && noFacets) || (!tab && chosenPayment.length > 0 && !chosenShipping.length))) {
+    // Few matches on a payment_status filter (even if all are old): seek existing `shopkit_orders_payment` covering index.
+    const list = purePay ?? chosenPayment
+    const ph = list.map(() => '?').join(', ')
+    const ids = sql.exec<{ id: number }>(
+      `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_payment WHERE payment_status IN (${ph})`,
+      ...list,
+    ).toArray().map((r) => r.id)
+    rows = fetchByIds(sliceIds(ids))
+  } else if (useCounts && sortKey === 'created_at' && tabKey === 'active' && noFacets && useRareIndex && canUseActiveIndex) {
+    // Rare active orders: read only the index segments `shopkit_order_counts` shows are non-empty and cheap.
+    const hasUnshippedActive = unshippedActiveCount > 0
+    const hasRareActive = rareShipActiveCount > 0
+    const merged = new Set<number>()
+    if (hasUnshippedActive) {
+      for (const r of sql.exec<{ id: number }>(
+        `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_unshipped WHERE shipping_status = 'unshipped' AND payment_status NOT IN ('failed', 'rejected', 'cancelled', 'expired', 'refunded')`,
+      ).toArray()) merged.add(r.id)
+    }
+    if (hasRareActive) {
+      for (const r of sql.exec<{ id: number }>(
+        `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_rare_ship WHERE shipping_status IN ('packed', 'partial', 'return_sent', 'return_received') AND payment_status NOT IN ('failed', 'rejected', 'cancelled', 'expired', 'refunded')`,
+      ).toArray()) merged.add(r.id)
+    }
+    if (otherActivePays.length) {
+      const ph = otherActivePays.map(() => '?').join(', ')
+      const restIds = sql.exec<{ id: number }>(
+        `SELECT id FROM shopkit_orders INDEXED BY shopkit_orders_payment WHERE payment_status IN (${ph})`,
+        ...otherActivePays,
+      ).toArray().map((r) => r.id)
+      for (let i = 0; i < restIds.length; i += 90) {
+        const batch = restIds.slice(i, i + 90)
+        const rph = batch.map(() => '?').join(', ')
+        for (const r of sql.exec<{ id: number }>(
+          `SELECT id FROM shopkit_orders WHERE id IN (${rph}) AND shipping_status <> 'delivered' AND NOT (payment_status IN ${PAID_ACTIVE_SQL} AND shipping_status = 'none')`,
+          ...batch,
+        ).toArray()) merged.add(r.id)
+      }
+    }
+    rows = fetchByIds(sliceIds([...merged]))
+  } else if (useCounts && sortKey === 'created_at') {
+    // Walk `shopkit_orders` by PRIMARY KEY (`id`), stopping as soon as the page is full.
+    // `NOT INDEXED` prevents SQLite from picking `shopkit_orders_payment` (unordered by `id`), which would temp-sort all rows.
+    // Rewrite `tabKey === 'active'` with `<>` / `=` instead of `NOT IN` so Cloudflare SQLite charges 1 rowRead per scanned row instead of 2.
+    if (tabKey === 'active' && noFacets) {
+      const pageIds = sql.exec<{ id: number }>(
+        `SELECT o.id FROM shopkit_orders o NOT INDEXED
+         WHERE o.payment_status <> 'failed' AND o.payment_status <> 'rejected'
+           AND o.payment_status <> 'cancelled' AND o.payment_status <> 'expired'
+           AND o.payment_status <> 'refunded' AND o.shipping_status <> 'delivered'
+           AND NOT ((o.payment_status = 'paid' OR o.payment_status = 'refund_rejected') AND o.shipping_status = 'none')
+         ORDER BY o.id ${direction} LIMIT ? OFFSET ?`,
+        state.size, offset,
+      ).toArray().map((r) => r.id)
+      rows = fetchByIds(pageIds)
+    } else {
+      rows = sql.exec<OrderBaseRow>(
+        `SELECT ${ORDER_BASE_COLS} FROM shopkit_orders o NOT INDEXED${filter} ORDER BY o.id ${direction} LIMIT ? OFFSET ?`,
         ...values, state.size, offset,
       ).toArray()
+    }
+  } else {
+    rows = sql.exec<OrderBaseRow>(
+      `SELECT ${ORDER_BASE_COLS} FROM shopkit_orders o${filter} ORDER BY ${sortExpr} ${direction}, o.id ${direction} LIMIT ? OFFSET ?`,
+      ...values, state.size, offset,
+    ).toArray()
+  }
   if (!rows.length) return { total, items: [] }
 
   // Enrich only the rows returned on this page without re-reading `shopkit_orders`.
