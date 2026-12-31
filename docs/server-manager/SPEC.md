@@ -76,8 +76,15 @@ Manage Linux servers from the browser, including servers without a public IP: te
 ## Recordings
 
 - Output only, never input (typed passwords and secrets would land in the recording). Format asciicast v2.
-- The relay buffers output and writes it to R2 every 10 s or 64 KB as numbered chunk objects `rec/<sessionId>/<seq>`; the player joins them (`text/plain`, one asciicast line per event). The bucket is the `RECORDINGS` binding (`server-manager-recordings`). A recording stops at 50 MB with a marker line. Retention 90 days after the session ended: the `servers` plugin's daily `alarm` deletes the chunks in batches and sets `recording_purged` on the session row; the player then answers 410.
-- Session history and the player are on the server page (admins see everyone's sessions; a member sees their own). Sessions of deleted servers: `/app/servers/deleted`, admins only, until their recordings are purged, at most the 1,000 newest; the API takes `deleted` in place of the server's id. Resizes are recorded (`r` events) so playback keeps the layout.
+- The relay buffers output and writes it to R2 every 10 s or 64 KB as numbered chunk objects `rec/<sessionId>/<seq>`; the player joins them (`text/plain`, one asciicast line per event). The bucket is the `RECORDINGS` binding (`server-manager-recordings`). A recording stops at 50 MB with a marker line. Retention 90 days after the session ended: the `servers` plugin's daily `alarm` enqueues due sessions into `srv_recording_deletes`, marks `recording_purged = 1` (the player then answers 410), and deletes the chunks in bounded batches.
+- **Deleting session history (decided 2027-01-01):**
+  - Admins may delete one finished session (from its row in **Riwayat sesi** and from the player page) or many at once (**Hapus riwayat**: `all`, or older than `7`, `30`, or `90` days counted from `ended_at`). Both also work on **Server yang dihapus** (`/app/servers/deleted`).
+  - Admin-only under `/api/admin/**` (so `adminAccess` applies; members get `403`, even for their own sessions) and requires the existing 10-minute password confirmation (`srv_reauth`, same path as opening a terminal and **Perbarui agent**).
+  - Running, resumable, and pending sessions (`started_at IS NULL OR ended_at IS NULL`) are never deleted: single delete refuses with `409`, bulk delete skips them and reports the skipped count. Check and delete happen in one `Db` write.
+  - Confirmation dialogs show the exact server-side count (never computed from the capped 200-row table), explain that rows and recordings are permanently deleted while earlier backups still keep the rows (not the recordings), and remind users to rotate any secrets seen on screen.
+  - Deleting removes the `srv_sessions` row immediately (so the player refuses it at once, even by direct URL), records an immutable entry in `srv_history_deletions` (kept in backups, never deletable in the app: who, when, server name kept after server deletion, count, whose session and start time for single, age choice for bulk), and enqueues unpurged session IDs into `srv_recording_deletes` in the same transaction.
+  - One unified deletion path (`purgeRecordings` alarm, `bookPurge`) serves both the 90-day retention purge and admin deletions: bounded to `40` R2 subrequests per run (safe for the Free plan), retries with backoff on R2 errors, and runs a second sweep 5 minutes later for recently ended sessions so late relay flushes cannot leave orphan chunks in R2. Restoring a backup taken before a deletion brings back the rows while the recordings stay gone; the player answers clearly (`404`) instead of breaking.
+- Session history and the player are on the server page (admins see everyone's sessions; a member sees their own). Sessions of deleted servers: `/app/servers/deleted`, admins only, until their recordings are purged, at most the 1,000 newest; the API takes `deleted` in place of the server's id. Admins see the immutable deletion log (`srv_history_deletions`) in small text below the history table on both server pages and `/app/servers/deleted`. Resizes are recorded (`r` events) so playback keeps the layout.
 - Grants, account changes, and revocations are logged in `srv_access_log` with the Linux account (shown on the admin's Akses tab). Revoking access or changing the account closes the member's running and resumable sessions (`forced`).
 
 ## Status and alerts
@@ -98,7 +105,7 @@ Manage Linux servers from the browser, including servers without a public IP: te
 ## UI
 
 - One app with one sidebar (`areas: 'combined'`). `notes` disabled.
-- **Server** list: card per server with name, online/offline, CPU/RAM/disk, last seen, agent version, a Terminal button.
+- **Server** list: card per server with name, online/offline, CPU, RAM (used/total and %), main disk (label avoiding `/` next to a slash, used/total and %), last seen, agent version, a Terminal button. Fits cleanly at 360 px without horizontal scroll.
 - **Server page**: tabs Ringkasan, Terminal, Riwayat sesi (with the player), Akses (admin only: grants).
 - **Terminal**: xterm.js, full screen, fit to window (resize frames). On phones a key bar: Esc, Tab, Ctrl, Alt, arrows.
 

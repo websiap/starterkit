@@ -4,26 +4,29 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- **0.4.1 prepared locally (agent stays `0.3.0`, no Go changes):** fixes the manual agent-update fault where running `Perintah pemasangan baru` inside the web terminal stopped the old agent (`exit 0` after close `4001`), killed `install.sh` with the cgroup, consumed the token, and left `config.json` unchanged with the server offline.
-  1. **Tokenless update mode** (`src/features/servers/install.sh`): `curl -fsSL <origin>/install.sh | sudo sh -s update` checks `config.json` exists and matches the script's origin (on mismatch, names both addresses and suggests opening the app at `cfg_url` if it is also the app's address; leaves agent unchanged), checks the systemd unit exists, downloads into a temp directory on `/usr/local/bin`'s filesystem, verifies SHA-256 and `<tmp> version`, exits harmlessly if already on that version and running, reuses agent `0.3.0`'s startup rollback (`update.json` + `.prev`) when both versions are `x.y.z`, atomically replaces the binary, removes the temp directory, prints a notice before restart, and runs `systemctl --no-block restart websiap-agent`. Works from web terminal and SSH, from agents `0.1.x`, `0.2.0`, and `0.3.0`.
-  2. **In-agent guard for token installs** (`src/features/servers/install.sh`): `sh -s <token>` refuses to run before downloading, modifying anything, or consuming the token when `/proc/self/cgroup` contains `websiap-agent.service` or any ancestor PID matches `websiap-agent` (`comm` or `exe`, catching `sudo` with `pam_systemd` and `tmux` in web terminal).
-  3. **Pending secret on reinstall** (`servers_0007_pending_secret`, `server.ts`, `routes/api/agent/enroll.ts`, `routes/api/agent/connect.ts`, `relay.ts`): reinstall stores the new SHA-256 hash in `pending_secret_hash` with **no expiry** (so a reboot after a half-finished install that wrote `config.json` never gets 401); the old credential stays active (also across restarts) until an agent connects with the pending secret. A second enroll replaces the pending secret; deleting the server invalidates both. On `GET /api/agent/connect`, `Db` atomically promotes the pending secret; only on that switch does `ServerRelay.acceptAgent` close the old socket with `4001` and end old terminals (`agent_lost`) before accepting the new socket, keeping `watch`/`alarm` state intact.
-  4. **UI copy & recovery guidance** (`ServerPage.tsx`, `ServerActions.tsx`, `ServerDialogs.tsx`, `AccessPanel.tsx`, `update-agent.ts`, `enroll.ts`): renamed menu item to **Pasang ulang agent** with visible warnings not to run it in the app's terminal; outdated agents without `self_update` show the copyable `sh -s update` command (keeping the **Perbarui agent** button for `self_update` agents); offline enrolled servers show step-by-step SSH/console recovery instructions.
-- **0.4.0** (tag `server-manager/v0.4.0`) is the latest tagged release. Migration `servers_0007_pending_secret` means 0.4.1 cannot be downgraded to 0.4.0. `upgrade.test.ts` proves all rows stay intact from both `0.3.2` and `0.4.0`.
+- **0.5.0 prepared locally (agent stays `0.3.0`, no Go changes):**
+  1. **Admin session history deletion** (`servers_0008_session_deletion`, `recordings.ts`, `sessions.ts`, `plugin.ts`, `routes/api/admin/servers/[id]/sessions/{[sid],delete,deletions}.ts`, `SessionHistory.tsx`, `PlayerPage.tsx`):
+     - Single delete on every finished history row and on the player page; bulk **Hapus riwayat** dialog with choices `all`, `7`, `30`, or `90` days (counted from `ended_at`). Both also work on **Server yang dihapus** (`/app/servers/deleted`).
+     - Admin-only under `/api/admin/**` (`adminAccess` applies; members get `403` even for their own sessions), reusing the existing 10-minute `srv_reauth` password confirmation (`reauthUntil`).
+     - Running, resumable, and unexpired pending sessions (`started_at IS NULL OR ended_at IS NULL`) are never deleted: `409` on single delete, skipped with exact count on bulk. Check and delete happen in one `Db` transaction.
+     - Confirmation dialog shows the exact server-side count (not capped at the 200-row table), states rows and recordings are deleted permanently while earlier backups still hold the rows (not recordings), and reminds admins to rotate any secrets seen on screen.
+     - Deleting removes the `srv_sessions` row at once (so the player refuses direct URLs immediately), records an immutable entry in `srv_history_deletions` (kept in backups, never deletable in the app, keeping copied `server_name`/`user_name`/`actor_name`), and queues unpurged session IDs in `srv_recording_deletes`.
+     - One unified alarm path (`purgeRecordings`, `bookPurge`) drains both the daily 90-day purge and admin deletions, capped at `40` R2 subrequests per run, retrying with backoff on R2 errors, and performing a second sweep 5 minutes later for recently ended sessions so late relay flushes never stay behind in R2. Restored backups with missing R2 files answer clearly (`404`) in `recording.ts`.
+  2. **RAM and disk sizes on server cards** (`app/format.ts`, `app/Metrics.tsx`, `app/ServerList.tsx`):
+     - `MetricsLine` shows CPU as before, plus RAM and main disk with used, total, and percentage (`formatUsage` writes the unit once when both share it). Root mount `/` renders as `Disk utama:` so `/` never sits next to a slash; other mounts keep their paths and truncate cleanly at 360 px (`min-w-0` on grid card).
+- **0.4.1** (tag `server-manager/v0.4.1`) is the latest tagged release. Migration `servers_0008_session_deletion` means 0.5.0 cannot be downgraded to 0.4.1. `upgrade.test.ts` proves all rows stay intact from `0.3.2`, `0.4.0`, and `0.4.1`.
 - **Agent binaries** in `public/agent/` stay `0.3.0` (`linux/amd64`, `linux/arm64`, `SHA256SUMS`, `VERSION`).
-- **Release notes** `## 0.4.1` are in `src/project/release-notes.md`.
+- **Release notes** `## 0.5.0` are in `src/project/release-notes.md`.
 
 ## Next
 
-1. Review `0.4.1` and release when ready (tag `server-manager/v0.4.1`).
-2. **Try on a real server (not yet tested in production):**
-   - Upgrade app from `0.4.0` to `0.4.1` with a backup taken first.
-   - Run `curl -fsSL https://<app>/install.sh | sudo sh -s update` on a real server running agent `0.1.x` or `0.2.0`, both inside the app's web terminal (confirming the server comes back online with `0.3.0` and the same credential) and over SSH.
-   - Run `sh -s update` a second time on `0.3.0` inside the web terminal and confirm it exits harmlessly without closing the terminal.
-   - Try running `sh -s <token>` inside the app's web terminal (including via `sudo` with `pam_systemd` and inside `tmux`) and confirm it refuses without consuming the token or disconnecting the server.
-   - Reinstall via SSH or VPS provider console on a real server, and verify an interrupted reinstall leaves the old agent running and reconnectable.
-   - Recover a real server that was previously cut off (offline) by generating a **Pasang ulang agent** command and running it over SSH or the VPS provider console; confirm grants and session history remain.
-   - Previous `0.4.0` real-server checks still worth confirming: per-grant ordinary Linux accounts on Ubuntu/Debian and RHEL-like VPSs, privileged-group warnings, account-change disconnect, HTTPS **Perbarui agent** self-update once a version newer than `0.3.0` ships, >2 min unreachable rollback, and locked/expired account refusal messages.
+- See [PLAN.md](./PLAN.md) for phase tracking.
+- Tag/release `server-manager/v0.5.0` once approved.
+- **Try on a real server (not yet tested in production):**
+  - Upgrade app from `0.4.1` to `0.5.0` with a backup taken first.
+  - Delete one finished session and run bulk **Hapus riwayat** on a real server and on `/app/servers/deleted`, confirming R2 objects disappear and the deletion audit line stays.
+  - Verify server cards render cleanly on real phones with various mount names.
+  - Previous `0.4.0`/`0.4.1` real-server checks still worth confirming: tokenless `sh -s update` from `0.1.x`/`0.2.0`/`0.3.0`, in-agent guard on `sh -s <token>`, per-grant ordinary Linux accounts, privileged-group warnings, and HTTPS **Perbarui agent** self-update.
 
 ## Good to know
 
@@ -36,6 +39,7 @@ Rewrite this file at the end of every session.
 - `useradd -m -s /bin/bash <name>` writes `!` (Debian/Ubuntu) or `!!` (RHEL) in `/etc/shadow`, and `adduser --disabled-password` / cloud images write `*` or `!*`; the agent allows any run of only `!`/`*` and refuses locked password hashes (`!<hash>`, `*<hash>`) and whole-field `LK` (after leading `!`/`*`), never matching `LK` inside a hash.
 - Self-update refuses HTTP redirects; token-based `install.sh` and `uninstall` both remove any leftover `update.json` and `websiap-agent.prev` (and `.tmp`).
 - Pending reinstall credentials have no expiry: they stay valid until promoted on connect, replaced by another enroll, or deleted with the server (`serversConnectAgent` is wrapped in `write(...)` for backup-lock safety).
+- `srv_recording_deletes` is kept in backups (not rowless) so a backup taken mid-purge finishes deleting queued R2 chunks; when idle it has 0 rows. `srv_history_deletions` is kept in backups and never deletable in the app.
 - A stale online status is corrected by the relay's alarm within 15 minutes (`status.test.ts`).
 - Writes to the app API with curl need `Origin` and `Content-Type: application/json`, even a POST without a body (415 otherwise).
 - A plugin `alarm` counts as a write method: it must call `ctx.write` at least once per run, or `tests/backup-lock.test.ts` fails.

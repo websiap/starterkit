@@ -74,7 +74,17 @@ Rules for every step:
 - [x] Updated UI wording and recovery instructions (`ServerPage`, `ServerActions`, `ServerDialogs`, `AccessPanel`, `update-agent.ts`, `enroll.ts`), tests (`servers.test.ts`, `update-agent.test.ts`, `upgrade.test.ts`, `agent/test/install.sh`), and `SPEC.md`.
 - [x] Verified Worker tests, upgrade test from `0.4.0`, Docker systemd install checks `(a)`–`(e)`, and desktop/phone Chromium screenshots on an isolated state copy.
 
+### 9. Session history deletion and RAM/disk card sizes (0.5.0)
+- [x] Migration `servers_0008_session_deletion` (`srv_history_deletions` immutable audit log kept in backups, `srv_recording_deletes` durable R2 deletion queue) and `SPEC.md` updated.
+- [x] Admin-only routes under `/api/admin/servers/:id/sessions/` (`DELETE [sid]`, `GET`/`POST delete`, `GET deletions`) supporting both server IDs and `deleted`, reusing `srv_reauth` (`reauthUntil`), refusing active sessions (`409` on single, skipped with count on bulk), and returning exact server-side preview counts.
+- [x] Unified `purgeRecordings` alarm path for both daily 90-day purge and admin deletions: bounded to 40 R2 ops per run, retry backoff on R2 errors, and a 5-minute second sweep for recently ended sessions so late relay flushes never remain in R2; clear 404 message in `recording.ts` when a restored backup lacks R2 files.
+- [x] UI (`SessionHistory.tsx`, `PlayerPage.tsx`): single delete button on finished rows and player toolbar, **Hapus riwayat** dialog with exact count, skipped count, permanent/backup/secret warnings, re-auth prompt, and small read-only **Riwayat penghapusan** log below the list.
+- [x] Server card metrics (`format.ts`, `Metrics.tsx`, `ServerList.tsx`): RAM and main disk show used/total and percentage with unit once when matching, `Disk utama:` for `/` and preserved paths for other mounts, truncating long mounts at 360 px with `min-w-0` and zero horizontal scroll.
+- [x] Tests (`history-delete.test.ts`, `format.test.ts`, `upgrade.test.ts` from `0.4.1`), Chromium desktop/360 px light/dark check on an isolated state copy, and `0.5.0` release notes.
+
 ## Log
+
+- 2027-01-01: Prepared `0.5.0` locally (no agent Go changes, stays `0.3.0`): admin deletion of session history (single and bulk with `all`/7/30/90 days, exact server counts, active-session guards, `srv_reauth`, immutable `srv_history_deletions` audit log, unified `srv_recording_deletes` alarm queue with backoff and late-chunk re-sweep) and RAM/disk used/total sizes on server cards.
 
 - 2027-01-01: Prepared `0.4.1` locally (no agent Go changes, stays `0.3.0`): reproduced the web-terminal reinstall cutoff with agent `0.2.0`, added tokenless `install.sh update` (with helpful dual-origin mismatch message), in-agent guard for token installs, pending secret without expiry and atomic switch on connect, plain Indonesian UI separation (**Perbarui agent** vs **Pasang ulang agent**) with offline recovery guidance.
 
