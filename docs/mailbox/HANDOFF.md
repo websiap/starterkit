@@ -4,12 +4,14 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- **2026-12-27**, branch `usecase/mailbox`, worktree `../websiap-starterkit-mailbox`. Last release: `mailbox/v0.1.2` (2026-12-26, `56bc042de3`; installer package uploaded, no GitHub Release, no deploy). All planned phases (PLAN 0 to 5) are built.
-- **Ready for 0.1.3, committed but not pushed, tagged, or built**: the notes are in `src/project/release-notes.md`. No migration and no changed default since v0.1.2, so the data keeps the shape 0.1.2 knows; the installer has no button for going back, so the notes do not promise it. What changed:
-  - `backupNote` (`admin/BackupNote.tsx`): attachments, `.eml`, and formatted text are not in the backup, and how to keep an attachment.
-  - `GET /emails/:id` answers `lost_files` (one R2 `list`, `files.ts`); the reading pane shows the text and names what is gone. Before, a restored mail showed a JSON error in the frame and dead download links. SPEC "R2".
-  - The front page, the empty inbox, and the guide say the inbox is shared. Tests: `lost-files.test.ts`.
-- **Checks** (2026-12-27): `bun run check`, all tests, and `bun run init-project --check` pass. Seen in a browser at 390, 1200, and 1440 px: front page, Backup, an email with and without its files, the guide.
+- **2026-12-31**, branch `usecase/mailbox`, worktree `../websiap-starterkit-mailbox`. Last release: `mailbox/v0.1.3`. All planned phases (PLAN 0 to 5) are built.
+- **Ready for 0.1.4, committed locally, not pushed, tagged, or built**: starter merged at `main` `38c03d5139`. One migration added since 0.1.3: `mcp_0004_token_names` (adds `name` column to `mcp_grants`). Upgrade test: `src/features/mailbox/upgrade.test.ts` rewinds a fresh DB to the exact 0.1.3 schema and verifies accounts, settings, starter tables, `mcp_grants`, and all `mailbox`, `mailbox-rules`, and `mailbox-telegram` data stay intact. Release notes for `0.1.4` are in `src/project/release-notes.md`.
+  - Admin password confirmation (`auth.confirmAdminChanges`) now protects adding admins, promoting to admin, changing admin passwords, and turning the setting itself off on `/admin/settings` (whose `SettingsPage.tsx` wraps the starter's `Settings` form directly).
+  - Changing one's own password now limits wrong attempts per session.
+  - Table search/filter updates in `Pengguna` no longer cancel each other out when changed quickly, and `otherAreaRoutes` reloads across `/app` and `/admin`.
+  - `Koneksi MCP` now shows per-app setup instructions, named manual tokens with selectable lifetimes (7/30/90 days, or 1 year for read-only), `Buat token` button, and Claude Code / Codex names. Only `auth.me` (read-only profile) is exposed; incoming mail is not accessible via MCP.
+  - Note: starter's `src/features/mcp/admin/McpGuide.tsx` still mentions "catatan pengguna" under "Izin tulis" even though `notes` is disabled in this app.
+- **Checks**: `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` pass (see release commit/log for exact counts). Browser check for 0.1.3 covered front page, Backup, an email with and without its files, and the guide at 390, 1200, and 1440 px; `/admin/settings` password prompt and `/app/mcp` have not been checked in a browser yet.
 - Telegram connects in one tap since 2026-11-23: token pasted on `/admin/telegram`, then "Hubungkan" gives `t.me` start/startgroup links and the page polls until the chat sends the code (SPEC "Telegram"). Its settings are hidden from `/admin/settings`; `/admin/telegram` is the only place to change them.
 - **Telegram per rule** (2026-11-23): a rule that stores a message may also send it to Telegram (`full`, `short`, `notify`; rich text optional); condition "Semua email" (`any`). Migration `mailbox-rules_0002_telegram` rebuilds `mailbox_rules` and, where Telegram was on, adds a last rule sending everything. Links in messages use `telegram.appUrl`, saved from the admin's requests on `/admin/telegram` (the first visit saves it): after deploying, open that page once, or links stay out.
 - Telegram is the plugin `mailbox-telegram`; rules are `mailbox-rules` (`/admin/rules`, table `mailbox_rules`). Both are called from the mailbox's `ingest.ts` while they are in `plugins.active`: rules first (before the recipient is resolved, on headers only), Telegram last (`waitUntil`, after the store). SPEC "Telegram" and "Routing rules" have the rules.
@@ -18,7 +20,7 @@ Rewrite this file at the end of every session.
 
 ## Next
 
-0. Release 0.1.3 when the user asks: push the branch, then the skill `websiap-release`.
+0. Release 0.1.4 when the user asks: push the branch, then follow skill `websiap-release`.
 1. **On the test deployment** (done, see above), check:
    - old mail still opens (its R2 keys are the old `<user_id>/...` ones), and a second account sees the same inbox;
    - Telegram with a real bot: the upgrade kept sending (the added rule "Semua email ke Telegram" in `/admin/rules`), each format, rich text, the link opening the mail; Hubungkan to a private chat and to a group (also on Telegram Desktop for macOS, where `startgroup` was reported broken), the test message, a forwarded message, a long one;
