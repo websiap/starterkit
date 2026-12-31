@@ -44,16 +44,6 @@ export function rewardAvailability(params: {
   usable: number
   balance?: number
 }): RewardAvailability {
-  if (params.scheduleMode === 'windows' && !params.window) {
-    return {
-      canRedeem: false,
-      reason: 'window_closed',
-      message: params.nextWindow
-        ? `Penukaran dibuka ${dateLabel(params.nextWindow.firstDay)} sampai ${dateLabel(params.nextWindow.lastDay)}.`
-        : 'Belum ada jadwal penukaran yang dibuka.',
-      missingPoints: 0,
-    }
-  }
   if (params.yearMax > 0 && params.yearUsed >= params.yearMax) {
     return {
       canRedeem: false,
@@ -61,6 +51,16 @@ export function rewardAvailability(params: {
       message: params.limitYear
         ? `Batas penukaran tahun ${params.limitYear} sudah tercapai.`
         : 'Batas penukaran tahun ini sudah tercapai.',
+      missingPoints: 0,
+    }
+  }
+  if (params.scheduleMode === 'windows' && !params.window) {
+    return {
+      canRedeem: false,
+      reason: 'window_closed',
+      message: params.nextWindow
+        ? `Penukaran dibuka ${dateLabel(params.nextWindow.firstDay)} sampai ${dateLabel(params.nextWindow.lastDay)}.`
+        : 'Belum ada jadwal penukaran yang dibuka.',
       missingPoints: 0,
     }
   }

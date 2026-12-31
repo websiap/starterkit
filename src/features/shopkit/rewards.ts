@@ -614,6 +614,33 @@ function nextWindow(sql: SqlStorage, today: string): WindowJoinRow | null {
   ).toArray()[0] ?? null
 }
 
+/** Single source of truth for schedule window and yearly/window limit checks (used by storeRewards, redeemReward, and expiringNoteFor). */
+function redemptionContext(sql: SqlStorage, customerId: number, today: string) {
+  const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
+  const win = mode === 'windows' ? activeWindow(sql, today) : null
+  const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
+  const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
+  const target = win ?? upcoming
+  const limitYear = target
+    ? (target.p_until !== null ? target.p_first.slice(0, 4) : today.slice(0, 4))
+    : today.slice(0, 4)
+  const yearUsed = yearMax > 0
+    ? sql.exec<{ n: number }>(
+      `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+       WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
+      customerId, limitYear,
+    ).one().n
+    : 0
+  const windowUsed = win && win.max_per_customer !== null
+    ? sql.exec<{ n: number }>(
+      `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+       WHERE customer_id = ? AND window_id = ? AND status NOT IN ('rejected', 'cancelled')`,
+      customerId, win.id,
+    ).one().n
+    : 0
+  return { mode, win, upcoming, yearMax, limitYear, yearUsed, windowUsed }
+}
+
 /** Cheap summary for `/akun`: null when points are off or not signed in (zero extra reads when off). */
 export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { usable: number; balance: number; pending: number; canEarn: boolean } | null {
   if (!getSetting(sql, 'shopkit.points')) return null
@@ -777,27 +804,7 @@ export function storeRewards(
     }
   }
 
-  const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
-  const win = mode === 'windows' ? activeWindow(sql, today) : null
-  const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
-  const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
-  const limitYear = win ? (win.p_until !== null ? win.p_first.slice(0, 4) : today.slice(0, 4)) : today.slice(0, 4)
-
-  // Requests count toward year/window caps (only non-rejected, non-cancelled).
-  const yearUsed = yearMax > 0
-    ? sql.exec<{ n: number }>(
-      `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
-       WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
-      session.customerId, limitYear,
-    ).one().n
-    : 0
-  const windowUsed = win && win.max_per_customer !== null
-    ? sql.exec<{ n: number }>(
-      `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
-       WHERE customer_id = ? AND window_id = ? AND status NOT IN ('rejected', 'cancelled')`,
-      session.customerId, win.id,
-    ).one().n
-    : 0
+  const { mode, win, upcoming, yearMax, limitYear, yearUsed, windowUsed } = redemptionContext(sql, session.customerId, today)
   const expiringSoon = expiringCandidate ? {
     ...expiringCandidate,
     redeemNote: expiringNoteFor(sql, session.customerId, expiringCandidate.usableUntil, effectiveUsable, {
@@ -1081,29 +1088,8 @@ export function redeemReward(
 
     const timeZone = getSetting(sql, 'shopkit.timezone')
     const today = dayIn(now, timeZone)
-    const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
-    const win = mode === 'windows' ? activeWindow(sql, today) : null
-    const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
+    const { mode, win, upcoming, yearMax, limitYear, yearUsed, windowUsed } = redemptionContext(sql, session.customerId, today)
     const windowId = win ? win.id : null
-    // For yearly periods, count toward the window's period year (so a 2026 window in Jan 2027 counts toward 2026, TC-40).
-    // For non-expiring periods, count by the calendar year of the request day.
-    const limitYear = win ? (win.p_until !== null ? win.p_first.slice(0, 4) : today.slice(0, 4)) : today.slice(0, 4)
-    const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
-
-    const yearUsed = yearMax > 0
-      ? sql.exec<{ n: number }>(
-        `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
-         WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
-        session.customerId, limitYear,
-      ).one().n
-      : 0
-    const windowUsed = win && win.max_per_customer !== null
-      ? sql.exec<{ n: number }>(
-        `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
-         WHERE customer_id = ? AND window_id = ? AND status NOT IN ('rejected', 'cancelled')`,
-        session.customerId, win.id,
-      ).one().n
-      : 0
 
     // Late alarm: close this customer's past-closing periods first so a minus carries over before spending (P6).
     closePastPeriodsForCustomer(sql, session.customerId, now)

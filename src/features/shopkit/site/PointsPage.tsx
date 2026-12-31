@@ -159,17 +159,21 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     {/* Schedule & limits */}
     <section className="space-y-1.5 rounded-xl border bg-card p-5 text-sm">
       <h2 className="font-semibold">Jadwal penukaran</h2>
-      {data.scheduleMode === 'always'
-        ? <p className="text-muted-foreground">Penukaran hadiah dibuka kapan saja selama stok tersedia.</p>
-        : data.window
-          ? <p>
-            <span className="font-medium">{data.window.name}</span> dibuka {dateLabel(data.window.firstDay)} sampai {dateLabel(data.window.lastDay)}.
-            {data.window.left !== null && <span className="block text-muted-foreground">Sisa kesempatanmu di jadwal ini: {formatNumber(data.window.left)} dari {formatNumber(data.window.maxPerCustomer ?? 0)} kali.</span>}
-          </p>
-          : data.nextWindow
-            ? <p className="text-muted-foreground">Penukaran dibuka {dateLabel(data.nextWindow.firstDay)} sampai {dateLabel(data.nextWindow.lastDay)}.</p>
-            : <p className="text-muted-foreground">Belum ada jadwal penukaran yang dibuka.</p>}
-      {data.yearMax > 0 && <p className="text-xs text-muted-foreground">
+      {data.yearLeft === 0
+        ? <p className="text-muted-foreground">Batas penukaran tahun {data.limitYear} sudah tercapai.</p>
+        : data.scheduleMode === 'always'
+          ? <p className="text-muted-foreground">Penukaran hadiah dibuka kapan saja selama stok tersedia.</p>
+          : data.window
+            ? <p>
+              <span className="font-medium">{data.window.name}</span> dibuka {dateLabel(data.window.firstDay)} sampai {dateLabel(data.window.lastDay)}.
+              {data.window.left === 0
+                ? <span className="block text-muted-foreground">Kamu sudah menukar {formatNumber(data.window.used)} kali di jadwal ini.</span>
+                : data.window.left !== null && <span className="block text-muted-foreground">Sisa kesempatanmu di jadwal ini: {formatNumber(data.window.left)} dari {formatNumber(data.window.maxPerCustomer ?? 0)} kali.</span>}
+            </p>
+            : data.nextWindow
+              ? <p className="text-muted-foreground">Penukaran dibuka {dateLabel(data.nextWindow.firstDay)} sampai {dateLabel(data.nextWindow.lastDay)}.</p>
+              : <p className="text-muted-foreground">Belum ada jadwal penukaran yang dibuka.</p>}
+      {data.yearMax > 0 && data.yearLeft !== 0 && <p className="text-xs text-muted-foreground">
         Batas tahun {data.limitYear}: {formatNumber(data.yearUsed)} dari {formatNumber(data.yearMax)} penukaran
         {data.yearLeft !== null ? ` (sisa ${formatNumber(data.yearLeft)} kali).` : '.'}
       </p>}
