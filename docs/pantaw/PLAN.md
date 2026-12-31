@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: not started (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 0, step 4 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -13,22 +13,60 @@ Status: not started (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [
 
 ## Phases
 
-<!-- Phases follow SPEC's features in an order that gives a usable app early. For a large project, keep one file per phase in phases/ (see phases/F0-example.md) and list them here as a table: Phase | File | Status. -->
-
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
-- [ ] SPEC approved by the user.
-- [ ] Prototypes for the main screens reviewed by the user.
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
+- [x] SPEC approved by the user (2027-01-01). No prototypes: the screens are few and simple.
+- [x] Spike: the official agent connects (`SPIKE.md`).
+- [ ] Disable `notes` in `src/project/config.ts`.
 
-Exit: SPEC approved, prototypes reviewed.
+Exit: the app starts without the notes pages.
 
-### 1. <!-- first feature -->
+### 1. Hub and agent connection (`src/features/agents/`)
 
-- [ ] <!-- step: migration, Db methods, routes, page -->
+- [ ] New migration: drop the spike tables, create `agents_hub_keys` (encrypted private key) and `agents_systems`. Encrypt with `encryptSecret` from `src/features/settings/crypto.ts`.
+- [ ] Replace `AgentRelay` with `AgentHub` (one object, all sockets, one alarm): binding, export, and the `v2` class migration (never deployed, so edited in place). Keep the CBOR, signing, and decoding code; remove the spike route.
+- [ ] Handshake, fingerprint pinning, replaced connection, 30 s timeout; status and system facts written to `Db` by RPC.
+- [ ] 60 s poll of all agents; newest summary and bucket sums in each socket attachment, under 2 KiB.
 
-Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
+Exit: several agents stay connected and show as up in `Db`; a poll writes nothing. Tests: TC-03, TC-04, TC-05, TC-06, TC-08.
+
+### 2. Server list and management (`agents`)
+
+- [ ] Admin APIs: add, rename, new token, reset fingerprint, delete; name rules and the 100-server limit.
+- [ ] Check the install script and compose flags against Beszel before writing the instructions dialog.
+- [ ] Page `/admin/servers`: cards with status and usage bars (approach of `usecase/server-manager`), 30 s refresh while visible; sidebar entry.
+
+Exit: an admin adds a server, copies the instructions, and sees it become active. Tests: TC-01, TC-02.
+
+### 3. History and server page (`agents`)
+
+- [ ] `agents_history` (`WITHOUT ROWID`, in `rowlessTables`); one RPC per bucket boundary; 30-day purge once a day in that call.
+- [ ] Page `/admin/servers/:id`: system facts, current values, SVG line chart with ranges 24 jam, 7 hari, 30 hari.
+
+Exit: charts fill and keep their gaps. Tests: TC-07, TC-13.
+
+### 4. Containers (`agents`)
+
+- [ ] Hub method that asks one agent and waits up to 10 s; API and the **Container** section with **Muat ulang**.
+
+Exit: the server page lists the running containers. Tests: TC-12.
+
+### 5. Alerts (`src/features/alerts/`, `agents`)
+
+- [ ] Copy the `alerts` plugin of `usecase/server-manager` (settings, `telegram.ts`, log, test page) and its tests; add the three thresholds.
+- [ ] `agents_alert_state`; down after 3 minutes and recovery, decided by the hub's alarm; thresholds at each bucket boundary; sending never blocks collection.
+- [ ] Deleting a server and replacing its token clean up as the SPEC says.
+
+Exit: Telegram receives down, recovery, and threshold messages. Tests: TC-09, TC-10, TC-11.
+
+### 6. Proof on real servers
+
+- [ ] Run the official agent through the shown instructions, locally and then on a deploy (the deploy waits for the user's word).
+- [ ] Measure requests, rows written, and `AgentHub` duration for a day; correct SPEC section 8.
+- [ ] README: how to install and connect an agent.
+
+Exit: the measured cost fits the Free Plan. Tests: TC-14.
 
 ### Last. Release
 
@@ -36,8 +74,10 @@ Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
 
 ## Later
 
-<!-- Ideas agreed as out of scope for now. -->
+- SMART, ZFS, Proxmox, network monitors, GPU and temperature, systemd services, container logs.
+- Member access, per-server thresholds, other alert channels, universal tokens.
 
 ## Progress log
 
-- 2026-12-31: project created. <!-- Dated entries; mark user-driven changes "(user)". -->
+- 2026-12-31: project created; spike passed (`baeb9f522`).
+- 2027-01-01: SPEC approved (user, `024aa2ec8`); plan written.

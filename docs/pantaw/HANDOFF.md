@@ -4,13 +4,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2027-01-01)
 
-- Branch `usecase/pantaw`, not pushed. Committed: project skeleton and the spike (`baeb9f522`).
-- Uncommitted: `docs/pantaw/SPEC.md` (approved 2027-01-01), `spec-interactive.html`, domain terms in `AGENTS.project.md`, this file.
-- Checks: the spike commit passed `bun run check` and `bun run test`; the spec work changed documents only.
+- Branch `usecase/pantaw`, not pushed. Committed: project skeleton, spike (`baeb9f522`), approved SPEC (`024aa2ec8`).
+- Committed: `docs/pantaw/PLAN.md` (approved: the user started it on 2027-01-01).
+- Checks: the spike commit passed `bun run check` and `bun run test`; later changes are documents only.
 
 ## Next
 
-1. Write `docs/pantaw/PLAN.md` from the approved SPEC (`websiap-plan`). No prototypes were built.
+1. A worker builds Phase 0 and Phase 1.
+2. Then Phase 2.
 
 ## What exists
 
