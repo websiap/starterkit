@@ -55,7 +55,7 @@ Memokit is a personal app for one owner (`admin`), rendered in a single sidebar 
 | Owner (`admin`, browser) | Own memories, spaces, documents, edges, tombstones, API keys, MCP connections, vector status, plus `/admin` (users, settings, backup). | Full CRUD on own data, trigger dream cycle / vector reindex, import/export, manage settings and backups. |
 | Member (browser, optional) | Only own memories, spaces, documents, edges, tombstones, API keys, MCP connections. | Full CRUD on own data only; no `/admin` access or global settings. |
 | MCP client (`mcp:read`) | Own memories, spaces, documents, edges, stats via read tools (fenced in `<memokit-stored-data>`). | None. |
-| MCP client (`mcp:write`) | Same as `mcp:read`. | Create/update/forget memories, manage spaces/documents/edges, remove tombstones (scoped to token owner). |
+| MCP client (`mcp:write`) | Same as `mcp:read`. | Create/update/forget memories (optionally adding tombstones), remove tombstones, create spaces, create/replace documents, create edges (scoped to token owner). |
 | API key (`read`) | Own memories, spaces, documents, edges, stats via `GET` / search routes under `/api/v1/memokit/*`. | None (403 on write routes). |
 | API key (`write`) | Same as `read`. | Create/update/forget memories, spaces, documents, edges via `/api/v1/memokit/*`. |
 | Anonymous | Login screen only (and public `/setup` before first account exists). | None. |
@@ -194,8 +194,8 @@ Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE,
 - Admin setting `memokit.mcpFence` (default `true`) allows toggling fencing if a structured client needs raw JSON.
 
 **Consent text**:
-- `read`: `Membaca dan mencari memori, ruang, dokumen, serta graf pengetahuan Anda.`
-- `write`: `Menyimpan, mengubah, menautkan, dan menghapus memori, ruang, dan dokumen Anda.`
+- `read`: `Membaca dan mencari memori, ruang, dokumen, graf & relasi, serta jumlah Daftar Tolak Anda.`
+- `write`: `Menyimpan, mengubah, menautkan (bisa menggantikan memori lama), dan menghapus permanen memori. Menambah/menghapus Daftar Tolak, membuat ruang, serta membuat atau mengganti seluruh isi dokumen.`
 
 ## 7. Spaces (project/topic organization)
 

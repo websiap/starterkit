@@ -1,8 +1,9 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { accountSession, call, ORIGIN } from '../../../tests/helpers'
-import { issue, latestUserId, mcpWorld } from '../mcp/testing'
+import { BASE_URL, CLAUDE, issue, latestUserId, mcpWorld } from '../mcp/testing'
 import type { McpScope } from '../mcp/contract'
+import memokitTools, { consent, CONSENT_WRITE_TOOLS } from './tools'
 
 type RpcReply = { result?: { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: unknown; tools?: { name: string }[] }; error?: unknown }
 const REVISION = '2025-11-25'
@@ -103,5 +104,27 @@ describe('Memokit MCP tools over OAuth', () => {
     const rawGet = await result<{ result: string }>(alice, 'memokit.get', { id: original.id })
     expect(rawGet.result).toContain('<memokit-stored-data>')
     expect((await invoke(bob, 'memokit.get', { id: original.id })).result?.isError).toBe(true)
+  })
+
+  it('keeps consent text matched to the exact write tools and shows it accurately on the consent page', async () => {
+    const writeTools = Object.entries(memokitTools).filter(([, tool]) => tool.kind === 'write').map(([name]) => name).sort()
+    expect(writeTools).toEqual([...CONSENT_WRITE_TOOLS].sort())
+    expect(consent.read!.length).toBeLessThanOrEqual(200)
+    expect(consent.write!.length).toBeLessThanOrEqual(200)
+
+    const { alice } = await mcpWorld()
+    const query = new URLSearchParams({
+      response_type: 'code', client_id: CLAUDE, redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', scope: 'mcp:read mcp:write',
+      resource: `${BASE_URL}/mcp`, state: 's',
+    })
+    const html = await (await call(`/oauth/authorize?${query}`, { cookie: alice, ip: '198.51.100.240' })).text()
+    expect(html).toContain('graf &amp; relasi')
+    expect(html).toContain('jumlah Daftar Tolak')
+    expect(html).toContain('menghapus permanen memori')
+    expect(html).toContain('Menambah/menghapus Daftar Tolak')
+    expect(html).toContain('membuat ruang')
+    expect(html).toContain('mengganti seluruh isi dokumen')
+    expect(html).not.toContain('menghapus memori, ruang, dan dokumen')
   })
 })

@@ -2,9 +2,20 @@ import { defineTool, toolError, type ToolConsent, type ToolDb, type ToolSchema }
 import { isFailure, isId, object, parseMemory, parseSearch, MEMORY_TYPES, RELATIONS } from './contract'
 
 export const consent: ToolConsent = {
-  read: 'Membaca dan mencari memori, ruang, dokumen, serta graf pengetahuan Anda.',
-  write: 'Menyimpan, mengubah, menautkan, dan menghapus memori, ruang, dan dokumen Anda.',
+  read: 'Membaca dan mencari memori, ruang, dokumen, graf & relasi, serta jumlah Daftar Tolak Anda.',
+  write: 'Menyimpan, mengubah, menautkan (bisa menggantikan memori lama), dan menghapus permanen memori. Menambah/menghapus Daftar Tolak, membuat ruang, serta membuat atau mengganti seluruh isi dokumen.',
 }
+
+/** Write tools reviewed against `consent.write`. Update the consent text whenever this list changes. */
+export const CONSENT_WRITE_TOOLS = [
+  'memokit.doc_save',
+  'memokit.forget',
+  'memokit.link',
+  'memokit.remember',
+  'memokit.space_create',
+  'memokit.tombstone_remove',
+  'memokit.update',
+] as const
 
 const id = { type: 'integer', minimum: 1 }
 const space_id = { type: ['integer', 'null'], minimum: 1 }
