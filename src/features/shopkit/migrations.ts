@@ -1099,4 +1099,10 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     sql: `CREATE INDEX shopkit_point_entries_customer_id ON shopkit_point_entries(customer_id, id DESC);
   CREATE INDEX shopkit_redemptions_customer_id ON shopkit_redemptions(customer_id, id DESC);`,
   },
+  {
+    // Pre-0.3.0 repair: partial covering index for admin Home's `unshipped` count (and unshipped order tab)
+    // so mature stores with 5k–50k delivered orders only read rows that are still unshipped.
+    name: 'shopkit_0048_orders_unshipped',
+    sql: `CREATE INDEX shopkit_orders_unshipped ON shopkit_orders(payment_status) WHERE shipping_status = 'unshipped';`,
+  },
 ]

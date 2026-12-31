@@ -21,6 +21,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0045_rewards',
   'shopkit_0046_count_pacing',
   'shopkit_0047_store_points_indexes',
+  'shopkit_0048_orders_unshipped',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -370,5 +371,30 @@ describe('upgrade 0044 -> 0045 (shopkit_point_entries rebuild + backups)', () =>
       }
     })
     expect(restoredPost).toEqual({ entries: 6, rewards: 1, windows: 1, redemptions: 1, redemptionPoints: 1, expiryNotices: 1 })
+  })
+})
+
+describe('upgrade 0.3.0 pre-0048 -> 0048 (shopkit_orders_unshipped)', () => {
+  it('adds partial index shopkit_orders_unshipped cleanly on existing orders without altering rows', async () => {
+    const migsPre48 = migrations.filter(m => m.name !== 'shopkit_0048_orders_unshipped')
+    const out = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage, migsPre48)
+      sql.exec(
+        `INSERT INTO shopkit_orders (id, number, secret, customer_id, source, email, name, phone, district, region_label, address, postal_code,
+          pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total,
+          payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+         VALUES (1, 'U48-1', 's1', NULL, 'store', 'a@example.com', 'A', '0812', '35.78.01', 'Surabaya', 'Jl', '60222',
+          0, 'JNE', '', 0, 200, 'transfer', 0, 50000, 0, 50000, 'paid', 'unshipped', 'reduced', 1000, 1000, 1000)`,
+      )
+      const before = readRows(sql, 'shopkit_orders', 'id')
+      applyMigrations(storage)
+      const after = readRows(sql, 'shopkit_orders', 'id')
+      const idx = sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'shopkit_orders_unshipped'").toArray().length === 1
+      return { before, after, idx }
+    })
+    expect(out.idx).toBe(true)
+    expect(out.after).toEqual(out.before)
   })
 })

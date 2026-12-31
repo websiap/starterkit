@@ -9,7 +9,7 @@ import { sessionHash } from '@/features/auth/server'
 import { invalidateStorefrontCache } from './cache'
 import { exportPointsPage, exportRedemptionsPage } from './exports'
 import { post } from './ledger'
-import { paymentAction, shippingAction } from './order-admin'
+import { listOrders, paymentAction, shippingAction } from './order-admin'
 import { createOrder, reportPayment } from './orders'
 import { SHIPPABLE_PAYMENT_SQL } from './order'
 import { pointSettings, pointsDue, runPointsAlarm, savePointSettings } from './points'
@@ -48,6 +48,7 @@ const ADDED_AFTER_0_2_0 = new Set([
   'shopkit_0045_rewards',
   'shopkit_0046_count_pacing',
   'shopkit_0047_store_points_indexes',
+  'shopkit_0048_orders_unshipped',
 ])
 
 const measure = <T,>(sql: SqlStorage, fn: () => T): { result: T; read: number; written: number } => {
@@ -418,7 +419,8 @@ describe('16e part 2: TC-65 row costs & EXPLAIN QUERY PLAN (500 customers, 5,000
     })
     console.info('PAKET_B_EMAILS', JSON.stringify(emails, null, 2))
     const expiring = emails.find((e) => e.subject.includes('akan hangus'))!
-    expect(expiring.text_body).toContain('berlaku sampai 31 Jan 2027. Tukarkan paling lambat tanggal itu di:')
+    expect(expiring.text_body).toContain('berlaku sampai 31 Jan 2027.')
+    expect(expiring.text_body).toContain('Tukarkan paling lambat 31 Jan 2027.')
     expect(expiring.text_body).not.toContain('berlaku paling lambat')
     expect(expiring.text_body).not.toContain('sebelum tanggal itu')
     expect(emails.length).toBeGreaterThanOrEqual(5)
@@ -507,5 +509,98 @@ describe('16e part 2: TC-65 row costs & EXPLAIN QUERY PLAN (500 customers, 5,000
     console.info('LIFECYCLE_REPORT', JSON.stringify({ off, on }, null, 2))
     expect(off.total.written).toBeGreaterThan(0)
     expect(on.total.written).toBeGreaterThan(off.total.written)
+  })
+
+  it('homeFigures & order list audit: 5,000 orders with 5 unshipped stays cheap after shopkit_0048_orders_unshipped', async () => {
+    const t0 = jakarta(2026, 12, 20, 10)
+    const audit = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage)
+      sql.exec("INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at) VALUES (1, 'admin', 'h', 'admin', 0, 1, '2026-01-01T00:00:00Z')")
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-H001', 'Budi', 'Uji', 'b@example.com', '0812', 0, 'login', ?, ?)", t0, t0)
+      // 4,990 delivered paid orders (older), 5 confirmable, 5 unshipped paid orders (today)
+      sql.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+        INSERT INTO shopkit_orders (id, number, secret, customer_id, source, email, name, phone, district, region_label, address, postal_code,
+          pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total,
+          payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+        SELECT i, 'HM-' || printf('%06d', i), 's' || i, 1, 'store', 'b@example.com', 'Budi', '0812', '35.78.01', 'Surabaya', 'Jl', '60222',
+          0, 'JNE', '', 0, 200, 'transfer', 0, 50000, 0, 50000,
+          CASE WHEN i > 4995 THEN 'confirmable' ELSE 'paid' END,
+          CASE WHEN i > 4990 AND i <= 4995 THEN 'unshipped' ELSE 'delivered' END,
+          'reduced', ?, ?, ? FROM n`,
+        t0 - 10 * 86_400_000, t0 - 10 * 86_400_000, t0 - 10 * 86_400_000)
+      // Put the 10 latest orders on t0 (today in the test's now)
+      sql.exec("UPDATE shopkit_orders SET created_at = ?, updated_at = ? WHERE id > 4990", t0, t0)
+
+      const home = measure(sql, () => homeFigures(sql, t0))
+      const ordAll = measure(sql, () => listOrders(sql, '?page=1&size=20'))
+      const ordActive = measure(sql, () => listOrders(sql, '?tab=active&page=1&size=20'))
+      const ordUnshipped = measure(sql, () => listOrders(sql, '?tab=unshipped&page=1&size=20'))
+      const homePlans = {
+        today: sql.exec(`EXPLAIN QUERY PLAN SELECT coalesce(sum(coalesce(total, subtotal - discount + coalesce(shipping_cost, 0)) - (SELECT coalesce(sum(refund_amount), 0) FROM shopkit_order_items i WHERE i.order_id = o.id)), 0) AS total, count(*) AS orders FROM shopkit_orders o WHERE created_at >= ? AND payment_status NOT IN ('failed','rejected','cancelled','expired')`, t0).toArray().map((r) => r.detail),
+        confirmable: sql.exec("EXPLAIN QUERY PLAN SELECT count(*) AS n FROM shopkit_orders WHERE payment_status = 'confirmable'").toArray().map((r) => r.detail),
+        unshipped: sql.exec(`EXPLAIN QUERY PLAN SELECT count(*) AS n FROM shopkit_orders WHERE payment_status IN ${SHIPPABLE_PAYMENT_SQL} AND shipping_status = 'unshipped'`).toArray().map((r) => r.detail),
+        refund: sql.exec("EXPLAIN QUERY PLAN SELECT count(*) AS n FROM shopkit_orders WHERE payment_status = 'refund_requested'").toArray().map((r) => r.detail),
+      }
+      // Parity against brute-force scan across the same data
+      const expectedUnshipped = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_orders INDEXED BY shopkit_orders_created WHERE payment_status IN ${SHIPPABLE_PAYMENT_SQL} AND shipping_status = 'unshipped'`).one().n
+      return {
+        home: { result: home.result, read: home.read, written: home.written },
+        ordAll: { total: ordAll.result.total, read: ordAll.read },
+        ordActive: { total: ordActive.result.total, read: ordActive.read },
+        ordUnshipped: { total: ordUnshipped.result.total, read: ordUnshipped.read },
+        homePlans,
+        expectedUnshipped,
+      }
+    })
+    console.info('HOME_AUDIT', JSON.stringify(audit, null, 2))
+    expect(audit.home.result.needs.unshipped).toBe(audit.expectedUnshipped)
+    expect(audit.home.result.needs.confirmable).toBe(5)
+    expect(audit.home.read).toBeLessThan(100)
+    expect(audit.homePlans.unshipped.join(' ')).toContain('shopkit_orders_unshipped')
+  })
+
+  it('homeFigures matches full-table scan across randomized payment and shipping statuses', async () => {
+    const t0 = jakarta(2026, 12, 20, 10)
+    const payStatuses = ['unpaid', 'confirmable', 'processing', 'cod', 'failed', 'paid', 'rejected', 'cancelled', 'expired', 'refund_requested', 'refunded', 'refund_rejected', 'awaiting_shipping_cost'] as const
+    const shipStatuses = ['unshipped', 'packed', 'partial', 'shipped', 'delivered', 'none', 'return_sent', 'return_received'] as const
+    let seed = 20261231
+    const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed }
+
+    await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage)
+      sql.exec("INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at) VALUES (1, 'admin', 'h', 'admin', 0, 1, '2026-01-01T00:00:00Z')")
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      let id = 0
+      for (let round = 0; round < 30; round++) {
+        for (let k = 0; k < 10; k++) {
+          id++
+          const pay = payStatuses[next() % payStatuses.length]!
+          const ship = shipStatuses[next() % shipStatuses.length]!
+          const created = t0 - (next() % 14) * 86_400_000
+          sql.exec(
+            `INSERT INTO shopkit_orders (id, number, secret, customer_id, source, email, name, phone, district, region_label, address, postal_code,
+              pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total,
+              payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+             VALUES (?, ?, ?, NULL, 'store', 'r@example.com', 'R', '0812', '35.78.01', 'Surabaya', 'Jl', '60222',
+              0, 'JNE', '', 0, 200, 'transfer', 0, 50000, 0, 50000, ?, ?, 'reduced', ?, ?, ?)`,
+            id, `RM-${id}`, `s${id}`, pay, ship, pay === 'paid' ? created : null, created, created,
+          )
+        }
+        const got = homeFigures(sql, t0)
+        const expected = sql.exec<{ confirmable: number; unshipped: number; refund: number }>(
+          `SELECT
+             coalesce(sum(CASE WHEN payment_status = 'confirmable' THEN 1 ELSE 0 END), 0) AS confirmable,
+             coalesce(sum(CASE WHEN payment_status IN ${SHIPPABLE_PAYMENT_SQL} AND shipping_status = 'unshipped' THEN 1 ELSE 0 END), 0) AS unshipped,
+             coalesce(sum(CASE WHEN payment_status = 'refund_requested' THEN 1 ELSE 0 END), 0) AS refund
+           FROM shopkit_orders INDEXED BY shopkit_orders_created`,
+        ).one()
+        expect(got.needs).toEqual(expected)
+      }
+    })
   })
 })
