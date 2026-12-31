@@ -11,7 +11,11 @@ everything before it are released — never edit them.**
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16j
 (Stage 1 and Stage 2) of [PLAN.md](PLAN.md) are done and released; Phase 11 (Import from Berdu) is put off by the user.
 
-**Nothing is waiting to be pushed for Stage 2.** No Stage 3 affiliate code (16k–16n) exists yet, and Stage 3 has not been approved to start.
+**Stage 3 step 16k (affiliates: program and members) is DONE locally** (on top of `ac788d37b7`, not pushed, not tagged; `16l`–`16n` not started):
+- `shopkit_0055_affiliates` (`shopkit_affiliate_terms`, `shopkit_affiliates`, `shopkit_affiliate_agreements`, `shopkit_affiliate_retired_codes`), `affiliate-contract.ts`, `affiliates.ts`, 13 hidden non-public settings, `affiliate.view`/`affiliate.manage`/`affiliate.payout`, 3 hidden-when-off emails, `Apps > Afiliasi`, `Pelanggan > Afiliasi` (`Anggota` + `Program` tabs), `/daftar-afiliasi`, `/akun/afiliasi` compact form, `deleteCustomer` anonymization + code retirement, `affiliates.test.ts` (TC-30 exact `112/67` lifecycle, TC-52, TC-61, TC-62, TC-63, `/halaman/daftar-afiliasi` untouched).
+- Seen in Chromium (`agent-browser`, port `5198`, 1280 & 360 px, 0 console errors, 0 overflows, `shots-16k/`; server stopped): `Apps > Afiliasi`, `/daftar-afiliasi`, `Pelanggan > Afiliasi > Anggota` (masked bank, only `Anggota` + `Program` tabs), and `/akun/afiliasi` (active v1 + pending v2 terms with agree button). Minor starter-prefix note: breadcrumb on `/admin/affiliate/list` displays `Admin > Home`.
+
+**Nothing is waiting to be pushed for Stage 2.** Stage 3 steps `16l`–`16n` (order attribution, commissions/payouts, link maker/exports) have not started yet.
 
 Stage 2 commits included in `shopkit/v0.4.0` (`5e1c7e5d39..771b6b0c31`):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF
@@ -70,7 +74,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 ## Next
 
 1. **Try `0.4.0` on one real shop** (real mailbox receiving balance emails, real Duitku callback on a mixed order, and a real iPhone).
-2. **Paket B Stage 3, PLAN.md Phase 16, step 16k–16n** (affiliates) — **not approved to start yet**.
+2. **Review local `16k` commit, then Paket B Stage 3 step `16l`** (order attribution & affiliate code handling in checkout/browser) — steps `16l`–`16n` not started yet.
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Pelanggan (`/admin/customer?type=`; Berdu's `/admin/customers` redirects): tabs Semua / Bisa Login / Tamu / Manual, search, Total Belanja.
-import { allowed, pointsOn, pointsOpen, usePointsState } from '../access-client'
+import { affiliateOpen, allowed, pointsOn, pointsOpen, useAffiliateState, usePointsState } from '../access-client'
 import { Link } from 'react-router-dom'
 import { Eye, Pencil, Plus } from 'lucide-react'
 import { CUSTOMER_TABS, CUSTOMER_TYPE_LABELS, type CustomerSummary } from '@/features/shopkit/customer'
@@ -28,6 +28,7 @@ const columns: Column<CustomerSummary>[] = [
 
 export default function CustomerList() {
   usePointsState()
+  useAffiliateState()
   const table = useDataTable<CustomerSummary>({ endpoint: '/api/admin/shopkit/customers', facets: [], defaultSort: '-created_at', extra: ['type'] as const })
   const type = table.extra.type ?? ''
   const exportFiles = [
@@ -37,7 +38,7 @@ export default function CustomerList() {
   return <div className="space-y-6">
     <PageHeader title="Pelanggan" description="Pembeli yang pernah checkout (Tamu), yang punya akun (Bisa Login), dan yang ditambahkan staf (Manual)."
       actions={<><ExportMenu files={exportFiles} />{allowed('customer.edit') && <Button asChild><Link to="/admin/customer/new"><Plus />Tambah Pelanggan</Link></Button>}</>} />
-    {pointsOpen() && <SectionNav links={CUSTOMER_LINKS} label="Pelanggan" />}
+    {(pointsOpen() || affiliateOpen()) && <SectionNav links={CUSTOMER_LINKS} label="Pelanggan" />}
     <div role="tablist" aria-label="Tipe pelanggan" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {CUSTOMER_TABS.map((t) => <Button key={t.value} role="tab" aria-selected={type === t.value} size="sm" className="shrink-0"
         variant={type === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ type: t.value })}>{t.label}</Button>)}

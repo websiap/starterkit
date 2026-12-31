@@ -1,0 +1,296 @@
+// Pure types, validators, reserved query params, code rules, and active check for Paket B Stage 3 (16k: Afiliasi).
+import type { FieldErrors } from './contract'
+import { cleanBankNumber } from './points-contract'
+
+export type AffiliateStatus = 'waiting' | 'pending_terms' | 'active' | 'rejected' | 'stopped'
+export type AffiliateSeparator = '-' | '_' | '.'
+export type AffiliatePayoutMode = 'bank' | 'balance' | 'both'
+export type AffiliatePayoutMethod = 'bank' | 'balance'
+
+export const AFFILIATE_STATUS_LABELS: Record<AffiliateStatus, string> = {
+  waiting: 'Menunggu persetujuan',
+  pending_terms: 'Belum setuju syarat',
+  active: 'Aktif',
+  rejected: 'Ditolak',
+  stopped: 'Dihentikan',
+}
+
+export const AFFILIATE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export const AFFILIATE_CODE_MIN = 3
+export const AFFILIATE_CODE_MAX = 20
+export const AFFILIATE_REASON_MIN = 5
+export const AFFILIATE_REASON_MAX = 200
+export const AFFILIATE_TERMS_MAX = 50_000
+export const AFFILIATE_JOIN_LIMIT_PER_15M = 10
+
+/**
+ * Every query parameter name used by Shopkit's storefront pages, checkout links, and tracking/ad networks.
+ * Any name starting with `utm_` is also refused.
+ */
+export const RESERVED_QUERY_CODES = [
+  // Storefront & account pages
+  'q', 'urut', 'hal', 'v', 'sebelum', 's', 'bayar', 'next', 'token', 'page', 'rpage',
+  // Checkout links (checkout-link.ts)
+  'p', 'd',
+  // Ad/analytics networks
+  'utm', 'gclid', 'gbraid', 'wbraid', 'dclid', 'gad_source', 'gad_campaignid',
+  'fbclid', 'fb_action_ids', 'fb_action_types', 'fb_source',
+  'ttclid', 'msclkid', 'yclid', 'mc_cid', 'mc_eid', 'twclid', 'li_fat_id', 'sclid',
+] as const
+
+const RESERVED_SET = new Set<string>(RESERVED_QUERY_CODES)
+
+export function isReservedQueryCode(value: string): boolean {
+  const lower = value.toLowerCase()
+  return lower.startsWith('utm_') || RESERVED_SET.has(lower)
+}
+
+/** Single shared function saying whether an affiliate code is active right now (reused by 16l). */
+export const isAffiliateCodeActive = (
+  programEnabled: boolean,
+  status: AffiliateStatus,
+  agreedVersion: number | null,
+): boolean => programEnabled && status === 'active' && agreedVersion !== null
+
+/** Generates an 8-character uppercase alphanumeric code without look-alikes (`0/O/1/I`). */
+export function generateAffiliateCode(rng: () => number = () => {
+  const buf = new Uint32Array(1)
+  crypto.getRandomValues(buf)
+  return buf[0]! / 2 ** 32
+}): string {
+  let out = ''
+  for (let i = 0; i < 8; i++) {
+    out += AFFILIATE_CODE_ALPHABET[Math.floor(rng() * AFFILIATE_CODE_ALPHABET.length)]!
+  }
+  return out
+}
+
+/** Normalizes and validates a staff-edited affiliate code (3–20 uppercase letters/digits, no separators). */
+export function normalizeAffiliateCode(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const upper = value.trim().toUpperCase()
+  return /^[A-Z0-9]{3,20}$/.test(upper) ? upper : null
+}
+
+export type AffiliateSettingsInput = {
+  enabled: boolean
+  queryCode: string
+  separator: AffiliateSeparator
+  name: string
+  days: number
+  rate: number
+  countReseller: boolean
+  minPayout: number
+  payoutDay: number
+  payoutMode: AffiliatePayoutMode
+  signupOpen: boolean
+  autoApprove: boolean
+  terms: string
+}
+
+export type AffiliateTermsVersion = {
+  version: number
+  body: string
+  createdAt: number
+}
+
+export type AffiliateSettingsView = AffiliateSettingsInput & {
+  termsVersion: number | null
+  balanceEnabled: boolean
+  memberCount: number
+}
+
+export function parseAffiliateSettings(value: unknown): { value: AffiliateSettingsInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+
+  const enabled = v.enabled === true
+  const queryCode = typeof v.queryCode === 'string' ? v.queryCode.trim().toLowerCase() : ''
+  if (!/^[a-z0-9_]{2,20}$/.test(queryCode)) {
+    errors.queryCode = 'Query Code hanya huruf kecil, angka, dan garis bawah (2–20 karakter).'
+  } else if (isReservedQueryCode(queryCode)) {
+    errors.queryCode = `"${queryCode}" sudah dipakai halaman toko atau pelacakan. Pilih nama lain.`
+  }
+
+  const separator = (v.separator === '-' || v.separator === '_' || v.separator === '.') ? v.separator : null
+  if (!separator) errors.separator = 'Pilih pemisah kode kupon (-, _, atau .).'
+
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (!name || name.length > 80) errors.name = 'Isi nama program (1–80 karakter).'
+
+  const days = v.days
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 365) {
+    errors.days = 'Masa aktif harus bilangan bulat 1 sampai 365 hari.'
+  }
+
+  const rate = v.rate
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0.1 || rate > 90 || Math.round(rate * 10) !== rate * 10) {
+    errors.rate = 'Komisi harus antara 0,1% sampai 90% (maksimal 1 angka di belakang koma).'
+  }
+
+  const minPayout = v.minPayout
+  if (typeof minPayout !== 'number' || !Number.isInteger(minPayout) || minPayout < 1 || minPayout > 100_000_000) {
+    errors.minPayout = 'Pembayaran minimal antara Rp1 sampai Rp100.000.000.'
+  }
+
+  const payoutDay = v.payoutDay
+  if (typeof payoutDay !== 'number' || !Number.isInteger(payoutDay) || payoutDay < 0 || payoutDay > 31) {
+    errors.payoutDay = 'Tanggal pencairan harus 0 (Tidak Ada) atau 1 sampai 31.'
+  }
+
+  const payoutMode = (v.payoutMode === 'bank' || v.payoutMode === 'balance' || v.payoutMode === 'both') ? v.payoutMode : null
+  if (!payoutMode) errors.payoutMode = 'Pilih cara pencairan komisi.'
+
+  const terms = typeof v.terms === 'string' ? v.terms.replace(/\r\n/g, '\n').trim() : ''
+  if (terms.length > AFFILIATE_TERMS_MAX) {
+    errors.terms = `Syarat terlalu panjang (maks. ${AFFILIATE_TERMS_MAX.toLocaleString('id-ID')} karakter).`
+  } else if (enabled && !terms) {
+    errors.terms = 'Isi syarat program sebelum mengaktifkan Afiliasi.'
+  }
+
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      enabled,
+      queryCode,
+      separator: separator!,
+      name,
+      days: days as number,
+      rate: Math.round((rate as number) * 10) / 10,
+      countReseller: v.countReseller === true,
+      minPayout: minPayout as number,
+      payoutDay: payoutDay as number,
+      payoutMode: payoutMode!,
+      signupOpen: v.signupOpen === true,
+      autoApprove: v.autoApprove === true,
+      terms,
+    },
+  }
+}
+
+export type AffiliatePayoutInput = {
+  payoutMethod: AffiliatePayoutMethod
+  bankName: string
+  bankNumber: string
+  bankOwner: string
+}
+
+export function parseAffiliatePayout(value: unknown, requireBank: boolean): { value: AffiliatePayoutInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const payoutMethod = v.payoutMethod === 'bank' || v.payoutMethod === 'balance' ? v.payoutMethod : null
+  if (!payoutMethod) return null
+  const errors: Record<string, string> = {}
+  const bankName = typeof v.bankName === 'string' ? v.bankName.trim() : ''
+  const bankOwner = typeof v.bankOwner === 'string' ? v.bankOwner.trim() : ''
+  const cleaned = typeof v.bankNumber === 'string' ? cleanBankNumber(v.bankNumber) : null
+  if (payoutMethod === 'bank' && requireBank) {
+    if (bankName.length < 2 || bankName.length > 40) errors.bankName = 'Isi nama bank (2–40 karakter).'
+    if (!cleaned) errors.bankNumber = 'Isi nomor rekening yang valid (5–30 digit).'
+    if (bankOwner.length < 2 || bankOwner.length > 80) errors.bankOwner = 'Isi nama pemilik rekening (2–80 karakter).'
+  }
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      payoutMethod,
+      bankName: payoutMethod === 'bank' ? bankName : '',
+      bankNumber: payoutMethod === 'bank' ? (cleaned ?? '') : '',
+      bankOwner: payoutMethod === 'bank' ? bankOwner : '',
+    },
+  }
+}
+
+export type AffiliateJoinInput = AffiliatePayoutInput & { agreed: boolean }
+
+export function parseAffiliateJoin(value: unknown): { value: AffiliateJoinInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  if (v.agreed !== true) return { errors: { agreed: 'Centang persetujuan syarat terlebih dahulu.' } }
+  const payout = parseAffiliatePayout(v, true)
+  if (!payout) return null
+  if ('errors' in payout) return payout
+  return { value: { ...payout.value, agreed: true } }
+}
+
+export type AffiliateAction =
+  | { action: 'approve' }
+  | { action: 'reject'; reason: string }
+  | { action: 'stop'; reason: string }
+  | { action: 'restart' }
+  | { action: 'code'; code: string }
+
+export function parseAffiliateAction(value: unknown): { value: AffiliateAction } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  if (v.action === 'approve') return { value: { action: 'approve' } }
+  if (v.action === 'restart') return { value: { action: 'restart' } }
+  if (v.action === 'reject' || v.action === 'stop') {
+    const reason = typeof v.reason === 'string' ? v.reason.trim() : ''
+    if (reason.length < AFFILIATE_REASON_MIN || reason.length > AFFILIATE_REASON_MAX) {
+      return { errors: { reason: `Isi alasan (${AFFILIATE_REASON_MIN}–${AFFILIATE_REASON_MAX} karakter).` } }
+    }
+    return { value: { action: v.action, reason } }
+  }
+  if (v.action === 'code') {
+    const code = normalizeAffiliateCode(v.code)
+    if (!code) {
+      return { errors: { code: `Kode harus ${AFFILIATE_CODE_MIN}–${AFFILIATE_CODE_MAX} huruf besar atau angka tanpa pemisah.` } }
+    }
+    return { value: { action: 'code', code } }
+  }
+  return null
+}
+
+export type AffiliateSummaryView = {
+  id: number
+  code: string
+  status: AffiliateStatus
+  payoutMethod: AffiliatePayoutMethod
+  bankName: string | null
+  bankNumber: string | null
+  bankOwner: string | null
+  reason: string
+  agreedVersion: number | null
+  agreedAt: number | null
+  createdAt: number
+  updatedAt: number
+  customer: { code: string; name: string; email: string } | null
+}
+
+export type AffiliateSignupPageView = {
+  program: {
+    name: string
+    rate: number
+    days: number
+    minPayout: number
+    payoutDay: number
+    payoutMode: AffiliatePayoutMode
+    autoApprove: boolean
+    signupOpen: boolean
+  }
+  balanceEnabled: boolean
+  latestTerms: AffiliateTermsVersion | null
+  account: { name: string; email: string; type: 'login' | 'manual'; isStaffSession: boolean } | null
+  membership: { status: AffiliateStatus; code: string; reason: string } | null
+}
+
+export type StoreAffiliateView = {
+  programEnabled: boolean
+  programName: string
+  payoutMode: AffiliatePayoutMode
+  balanceEnabled: boolean
+  isStaffSession: boolean
+  code: string
+  status: AffiliateStatus
+  payoutMethod: AffiliatePayoutMethod
+  bankName: string | null
+  bankNumber: string | null
+  bankOwner: string | null
+  reason: string
+  agreedVersion: number | null
+  agreedAt: number | null
+  agreedTerms: AffiliateTermsVersion | null
+  latestTerms: AffiliateTermsVersion | null
+  needsAgreement: boolean
+}

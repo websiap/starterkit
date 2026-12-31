@@ -149,6 +149,13 @@ const NON_STOREFRONT_WRITES = new Set([
   // Paket B stage 2 balance (not used at checkout yet in 16f).
   'shopkitSaveBalanceSettings',
   'shopkitAdjustBalance',
+  // Paket B stage 3 affiliates (16k: no order attribution yet).
+  'shopkitSaveAffiliateSettings',
+  'shopkitAddAffiliateByStaff',
+  'shopkitActAffiliate',
+  'shopkitJoinAffiliate',
+  'shopkitAgreeAffiliateTerms',
+  'shopkitUpdateAffiliatePayout',
 ])
 
 // Writes about orders, buyers, and prices for some of them. They clear the storefront cache (stock may change), but not
@@ -166,6 +173,8 @@ const NON_DISCOVERY_WRITES = new Set([
   'shopkitSaveRewardWindow', 'shopkitDeleteRewardWindow',
   'shopkitRedeemReward', 'shopkitCancelRedemption', 'shopkitActRedemption',
   'shopkitSaveBalanceSettings', 'shopkitAdjustBalance',
+  'shopkitSaveAffiliateSettings', 'shopkitAddAffiliateByStaff', 'shopkitActAffiliate',
+  'shopkitJoinAffiliate', 'shopkitAgreeAffiliateTerms', 'shopkitUpdateAffiliatePayout',
 ])
 
 /** What search engines and product catalogs fetch, apart from the storefront's cache: orders do not clear it. */

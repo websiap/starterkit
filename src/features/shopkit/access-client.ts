@@ -3,9 +3,9 @@
 import { useSyncExternalStore } from 'react'
 import { can, type Access, type Permission } from './permissions'
 
-type AccessState = Access & { pointsOn?: boolean; pointsOpen?: boolean; balanceOn?: boolean; hasBalance?: boolean; balanceUsed?: boolean }
+type AccessState = Access & { pointsOn?: boolean; pointsOpen?: boolean; balanceOn?: boolean; hasBalance?: boolean; balanceUsed?: boolean; affiliateOn?: boolean; affiliateOpen?: boolean }
 
-let access: AccessState = { full: false, permissions: [], pointsOn: false, pointsOpen: false, balanceOn: false, hasBalance: false, balanceUsed: false }
+let access: AccessState = { full: false, permissions: [], pointsOn: false, pointsOpen: false, balanceOn: false, hasBalance: false, balanceUsed: false, affiliateOn: false, affiliateOpen: false }
 const listeners = new Set<() => void>()
 const emit = () => { for (const fn of listeners) fn() }
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
@@ -35,5 +35,10 @@ export const hasBalance = () => access.hasBalance === true
 /** Whether any order has ever used customer balance. */
 export const balanceUsed = () => access.balanceUsed === true
 export const useBalanceState = () => useSyncExternalStore(subscribe, () => `${balanceOn() ? 1 : 0}:${hasBalance() ? 1 : 0}:${balanceUsed() ? 1 : 0}`)
+/** Whether Afiliasi is currently switched on. */
+export const affiliateOn = () => access.affiliateOn === true
+/** Whether Pelanggan > Afiliasi should stay visible (program on or at least one member exists). */
+export const affiliateOpen = () => access.affiliateOn === true || access.affiliateOpen === true
+export const useAffiliateState = () => useSyncExternalStore(subscribe, () => `${affiliateOn() ? 1 : 0}:${affiliateOpen() ? 1 : 0}`)
 /** React hook returning the current access object, re-rendering after `loadAccess()` updates it. */
 export const useAccess = (): Access => useSyncExternalStore(subscribe, () => access)

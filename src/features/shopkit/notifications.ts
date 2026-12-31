@@ -32,11 +32,13 @@ export function listEmailTemplates(sql: SqlStorage): { templates: EmailTemplateV
   const rows = new Map(sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates').toArray().map((r) => [r.key, r]))
   const pointsOn = getSetting(sql, 'shopkit.points')
   const saldoOnly = getSetting(sql, 'shopkit.pointsUse') === 'balance'
+  const affiliateOn = getSetting(sql, 'shopkit.affiliate')
   return {
     templates: EMAIL_TEMPLATES.filter((def) =>
       (def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')) &&
       ((def.group !== 'Poin' && def.key !== 'staff_redemption_new') || (pointsOn && !(saldoOnly && REDEMPTION_TEMPLATE_KEYS.has(def.key)))) &&
-      (def.group !== 'Saldo' || getSetting(sql, 'shopkit.balance')),
+      (def.group !== 'Saldo' || getSetting(sql, 'shopkit.balance')) &&
+      ((def.group !== 'Afiliasi' && def.key !== 'staff_affiliate_application') || affiliateOn),
     ).map((def) => view(def, rows.get(def.key))),
     mailEnabled: mailEnabled(sql),
     staffEmails: staffEmails(sql),
@@ -181,6 +183,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     cancelled_products: 'Buku B', cancel_reason: 'Mesin cetak rusak',
     points_amount: '10', usable_until: '31 Jan 2027', redeem_note: 'Tukarkan paling lambat 31 Jan 2027.', points_link: `${notify.origin}/akun/poin`,
     balance_amount: 'Rp50.000', balance_after: 'Rp120.000', balance_valid_until: '31 Jan 2027', balance_reason: 'Hadiah promo', balance_link: `${notify.origin}/akun/saldo`,
+    affiliate_code: 'MITRA2027', affiliate_link: `${notify.origin}/akun/afiliasi`, reject_reason: 'Data belum lengkap', signup_link: `${notify.origin}/daftar-afiliasi`, application_link: `${notify.origin}/admin/affiliate/list`,
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')

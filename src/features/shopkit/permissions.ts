@@ -56,6 +56,11 @@ export const PERMISSION_GROUPS = [
     { key: 'balance.edit', label: 'Ubah saldo pelanggan', hint: 'Ubah Saldo di halaman pelanggan. Perlu Lihat pelanggan.' },
     { key: 'balance.manage', label: 'Atur saldo', hint: 'Apps > Saldo Pelanggan.' },
   ] },
+  { section: 'Pelanggan', label: 'Afiliasi', items: [
+    { key: 'affiliate.view', label: 'Lihat afiliasi', hint: 'Daftar anggota tanpa nomor rekening lengkap.' },
+    { key: 'affiliate.manage', label: 'Atur afiliasi', hint: 'Pengaturan program, syarat, setujui/tolak/hentikan, ubah kode. Perlu Lihat pelanggan.' },
+    { key: 'affiliate.payout', label: 'Cairkan komisi', hint: 'Melihat nomor rekening lengkap anggota afiliasi.' },
+  ] },
   { section: 'Toko', label: 'Laporan', items: [
     { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
     { key: 'report.stock', label: 'Riwayat stok' },
@@ -86,10 +91,11 @@ export const can = (access: Access, ...any: Permission[]) => access.full || any.
 
 export const NO_ACCESS_TEXT = 'Anda tidak punya akses untuk ini. Minta pemilik toko mengaturnya di Hak Akses.'
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view', balance: 'balance.view' }
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view', balance: 'balance.view', affiliate: 'affiliate.view' }
 const EXTRA_REQUIRES: Partial<Record<Permission, readonly Permission[]>> = {
   'point.edit': ['customer.view'],
   'balance.edit': ['customer.view'],
+  'affiliate.manage': ['customer.view'],
 }
 
 const PERMISSION_LABELS = Object.fromEntries(
@@ -180,6 +186,9 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'customers/*/balance', ['balance.view']], ['POST', 'customers/*/balance', ['balance.edit']],
   ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
   ['GET PUT', 'balance', ['balance.manage']], ['GET', 'balance/overview', ['balance.view']], ['POST', 'balance/reconcile', ['balance.manage']],
+  ['GET PUT', 'affiliate', ['affiliate.manage']],
+  ['GET', 'affiliates', ['affiliate.view']], ['POST', 'affiliates', ['affiliate.manage']],
+  ['GET', 'affiliates/*', ['affiliate.view']], ['POST', 'affiliates/*', ['affiliate.manage']],
   ['GET PUT', 'points', ['point.manage']], ['GET', 'points/count-preview', ['point.manage']],
   ['GET POST', 'rewards', ['point.manage']], ['POST', 'rewards/order', ['point.manage']], ['GET PUT', 'rewards/schedule', ['point.manage']],
   ['PUT DELETE', 'rewards/*', ['point.manage']],
@@ -241,12 +250,13 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
   '/admin/product/review': ['review.view'],
   '/admin/customer': ['customer.view'], '/admin/customer/redemption': ['point.view'],
+  '/admin/affiliate/list': ['affiliate.view'], '/admin/affiliate/program': ['affiliate.manage'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
-  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'], '/admin/app/balance': ['balance.view'],
+  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'], '/admin/app/balance': ['balance.view'], '/admin/app/affiliate': ['affiliate.manage'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
   '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }
@@ -254,12 +264,12 @@ const PAGES: Record<string, RouteAccess> = {
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
   '/admin/product': ['/admin/product/list', '/admin/product/review'],
-  '/admin/customer': ['/admin/customer', '/admin/customer/redemption'],
+  '/admin/customer': ['/admin/customer', '/admin/customer/redemption', '/admin/affiliate/list'],
   '/admin/po': ['/admin/po/list', '/admin/po/report'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],
-  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points', '/admin/app/balance'],
+  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points', '/admin/app/balance', '/admin/app/affiliate'],
   '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
 // Dynamic sub-pages by pattern (`*` is one segment); checked after exact `PAGES` matches.

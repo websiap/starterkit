@@ -150,6 +150,26 @@ const declaration = defineSettings({
     'shopkit.balancePartial': { section, type: 'boolean', label: 'Izinkan pembayaran sebagian dengan saldo di checkout', default: true, hidden: true },
     'shopkit.balanceMonths': { section, type: 'number', label: 'Masa berlaku saldo (bulan)', default: 12, hidden: true },
     'shopkit.balanceOrigin': { section, type: 'text', label: 'Alamat toko untuk email saldo', default: '', hidden: true },
+    // Paket B stage 3: Afiliasi (affiliates.ts). All hidden; non-public so zero trace while off (TC-30).
+    'shopkit.affiliate': { section, type: 'boolean', label: 'Afiliasi', default: false, hidden: true },
+    'shopkit.affiliateQuery': { section, type: 'text', label: 'Query Code afiliasi', default: 'affiliate', maxLength: 20, hidden: true },
+    'shopkit.affiliateSep': {
+      section, type: 'select', label: 'Pemisah Kode Kupon', default: '-', hidden: true,
+      options: [{ value: '-', label: '-' }, { value: '_', label: '_' }, { value: '.', label: '.' }],
+    },
+    'shopkit.affiliateName': { section, type: 'text', label: 'Nama Afiliasi', default: 'Program Afiliasi', maxLength: 80, hidden: true },
+    'shopkit.affiliateDays': { section, type: 'number', label: 'Masa Aktif (hari)', default: 30, min: 1, max: 365, integer: true, hidden: true },
+    'shopkit.affiliateRate': { section, type: 'number', label: 'Komisi (%)', default: 10, min: 0.1, max: 90, hidden: true },
+    'shopkit.affiliateReseller': { section, type: 'boolean', label: 'Hitung pembelian reseller', default: false, hidden: true },
+    'shopkit.affiliateMinPayout': { section, type: 'number', label: 'Pembayaran Minimal', default: 50_000, min: 1, max: 100_000_000, integer: true, hidden: true },
+    'shopkit.affiliatePayoutDay': { section, type: 'number', label: 'Tanggal Pencairan', default: 0, min: 0, max: 31, integer: true, hidden: true },
+    'shopkit.affiliatePayoutMode': {
+      section, type: 'select', label: 'Dibayar lewat', default: 'bank', hidden: true,
+      options: [{ value: 'bank', label: 'Transfer bank' }, { value: 'balance', label: 'Saldo' }, { value: 'both', label: 'Transfer bank atau Saldo' }],
+    },
+    'shopkit.affiliateSignup': { section, type: 'boolean', label: 'Buka pendaftaran afiliasi', default: true, hidden: true },
+    'shopkit.affiliateAutoApprove': { section, type: 'boolean', label: 'Setujui otomatis', default: false, hidden: true },
+    'shopkit.affiliateOrigin': { section, type: 'text', label: 'Alamat toko untuk email afiliasi', default: '', hidden: true },
   },
 })
 export default declaration

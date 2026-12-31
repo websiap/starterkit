@@ -21,6 +21,8 @@ import * as orders from './orders'
 import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
+import * as affiliates from './affiliates'
+import type { AffiliateAction, AffiliateJoinInput } from './affiliate-contract'
 import * as balance from './balance'
 import type { AdjustBalanceInput } from './balance-contract'
 import * as points from './points'
@@ -300,6 +302,19 @@ const plugin = definePlugin({
     shopkitAdjustBalance: write((ctx: RpcContext, actorId: number, code: string, input: AdjustBalanceInput, origin = '') => expiry.rescheduled(ctx, balance.adjustBalance(ctx.storage, actorId, code, input, origin))),
     shopkitBalanceSummary: read(({ sql }: RpcContext, sessionHash: string | null) => balance.balanceSummary(sql, sessionHash)),
     shopkitStoreBalance: read(({ sql }: RpcContext, sessionHash: string | null, page = 1) => balance.storeBalance(sql, sessionHash, page)),
+    shopkitAffiliateEnabled: read(({ sql }: RpcContext) => affiliates.affiliateEnabled(sql)),
+    shopkitHasAnyAffiliate: read(({ sql }: RpcContext) => affiliates.hasAnyAffiliate(sql)),
+    shopkitAffiliateSettings: read(({ sql }: RpcContext) => affiliates.affiliateSettings(sql)),
+    shopkitSaveAffiliateSettings: write(({ sql }: RpcContext, actorId: number, input: unknown, origin = '') => affiliates.saveAffiliateSettings(sql, actorId, input, origin)),
+    shopkitListAffiliates: read(({ sql }: RpcContext, opts: { status?: string; q?: string; page?: number }, fullBank = false) => affiliates.listAffiliates(sql, opts, fullBank)),
+    shopkitGetAffiliate: read(({ sql }: RpcContext, id: number, fullBank = false) => affiliates.getAffiliate(sql, id, fullBank)),
+    shopkitAddAffiliateByStaff: write(({ sql }: RpcContext, actorId: number, customerCode: string) => affiliates.addAffiliateByStaff(sql, actorId, customerCode)),
+    shopkitActAffiliate: write(({ sql }: RpcContext, actorId: number, id: number, input: AffiliateAction, origin = '') => affiliates.actAffiliate(sql, actorId, id, input, origin)),
+    shopkitAffiliateSignupPage: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.affiliateSignupPage(sql, sessionHash)),
+    shopkitJoinAffiliate: write(({ storage }: RpcContext, sessionHash: string | null, input: AffiliateJoinInput, clientKey: string, origin = '') => affiliates.joinAffiliate(storage, sessionHash, input, clientKey, origin)),
+    shopkitStoreAffiliateView: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.storeAffiliateView(sql, sessionHash)),
+    shopkitAgreeAffiliateTerms: write(({ sql }: RpcContext, sessionHash: string | null, version: number) => affiliates.agreeAffiliateTerms(sql, sessionHash, version)),
+    shopkitUpdateAffiliatePayout: write(({ sql }: RpcContext, sessionHash: string | null, raw: unknown) => affiliates.updateAffiliatePayout(sql, sessionHash, raw)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

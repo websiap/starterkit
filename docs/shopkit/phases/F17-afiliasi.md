@@ -1,0 +1,167 @@
+# Phase 17 — Stage 3: Afiliasi (Step 16k: Program and Members)
+
+Build notes for **16k ONLY** (program settings, terms versioning, members, `/daftar-afiliasi`, `/akun/afiliasi`, permissions, privacy, deletion).
+No order attribution (`16l`), no commissions/payouts (`16m`), no link maker/totals/exports (`16n`).
+Base: `ac788d37b7` (`shopkit/v0.4.0` released at `771b6b0c31`; migrations `shopkit_0001`–`0054` locked — never edit them).
+
+## 1. Migration `shopkit_0055_affiliates` (new tables only)
+
+No columns on `shopkit_orders` or `shopkit_discounts`, and no commission/payout tables yet.
+
+- `shopkit_affiliate_terms`:
+  - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+  - `version INTEGER NOT NULL UNIQUE`
+  - `body TEXT NOT NULL` (Markdown, rendered via `markdown.ts` `renderPage` — HTML disabled)
+  - `created_by INTEGER REFERENCES users(id) ON DELETE SET NULL`
+  - `created_at INTEGER NOT NULL`
+- `shopkit_affiliates`:
+  - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+  - `customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE SET NULL`
+  - `code TEXT NOT NULL UNIQUE` (uppercase `A-Z0-9`, auto-generated 8 chars without `0/O/1/I`, or staff-edited 3–20 chars, no separators)
+  - `status TEXT NOT NULL CHECK(status IN ('waiting', 'pending_terms', 'active', 'rejected', 'stopped'))`
+  - `payout_method TEXT NOT NULL DEFAULT 'bank' CHECK(payout_method IN ('bank', 'balance'))`
+  - `bank_name TEXT`, `bank_number TEXT`, `bank_owner TEXT` (erased on `deleteCustomer`)
+  - `reason TEXT NOT NULL DEFAULT ''` (rejection or stop reason; visible to the affiliate)
+  - `agreed_version INTEGER` (latest version agreed by this member; cleared on `deleteCustomer`)
+  - `agreed_at INTEGER` (cleared on `deleteCustomer`)
+  - `decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL`
+  - `decided_at INTEGER`
+  - `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL`
+  - Partial unique index: `CREATE UNIQUE INDEX shopkit_affiliates_customer ON shopkit_affiliates(customer_id) WHERE customer_id IS NOT NULL`
+  - List index: `CREATE INDEX shopkit_affiliates_status ON shopkit_affiliates(status, id DESC)`
+- `shopkit_affiliate_agreements`:
+  - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+  - `affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id) ON DELETE CASCADE`
+  - `customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE SET NULL`
+  - `version INTEGER NOT NULL`
+  - `agreed_at INTEGER NOT NULL`
+  - Index: `CREATE INDEX shopkit_affiliate_agreements_aff ON shopkit_affiliate_agreements(affiliate_id, version DESC)`
+  - Erased (`DELETE`) when the customer is deleted; `shopkit_affiliate_terms` stays intact.
+- `shopkit_affiliate_retired_codes`:
+  - `code TEXT PRIMARY KEY` (uppercase)
+  - `retired_at INTEGER NOT NULL`
+  - Holds every code replaced by staff or belonging to a deleted customer so no code is ever reused.
+
+None of these tables go in `plugin.rowlessTables`; all are included in backups.
+
+## 2. Settings (`src/features/shopkit/settings.ts`, all `hidden: true`)
+
+Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to public JSON/HTML responses while off (`TC-30`).
+
+| Key | Default | Rule |
+|---|---|---|
+| `shopkit.affiliate` | `false` | Program master switch. Cannot turn ON while terms are empty. |
+| `shopkit.affiliateQuery` | `'affiliate'` | `^[a-z0-9_]{2,20}$`, not in `RESERVED_QUERY_CODES`, not starting with `utm_`. |
+| `shopkit.affiliateSep` | `'-'` | `'-' \| '_' \| '.'` |
+| `shopkit.affiliateName` | `'Program Afiliasi'` | 1–80 chars |
+| `shopkit.affiliateDays` | `30` | integer `1`–`365` (Masa Aktif) |
+| `shopkit.affiliateRate` | `10` | number `0.1`–`90` (Komisi %, up to 1 decimal place) |
+| `shopkit.affiliateReseller` | `false` | boolean (Hitung pembelian reseller) |
+| `shopkit.affiliateMinPayout` | `50000` | integer `1`–`100000000` (Pembayaran Minimal) |
+| `shopkit.affiliatePayoutDay` | `0` | integer `0`–`31` (`0` = Tidak Ada) |
+| `shopkit.affiliatePayoutMode` | `'bank'` | `'bank' \| 'balance' \| 'both'`; `'balance'`/`'both'` require `shopkit.balance === true` |
+| `shopkit.affiliateSignup` | `true` | boolean (whether `/daftar-afiliasi` accepts new applications while active) |
+| `shopkit.affiliateAutoApprove` | `false` | boolean (`false` = staff approve first, `true` = instant `active`) |
+| `shopkit.affiliateOrigin` | `''` | stored origin for emails |
+
+### Reserved Query Codes (`RESERVED_QUERY_CODES`, audited from `src/features/shopkit/`)
+
+- **Storefront pages:** `q`, `urut`, `hal`, `v`, `sebelum`, `s`, `bayar`, `next`, `token`, `page`, `rpage`
+- **Checkout links (`checkout-link.ts`):** `p`, `d`
+- **Tracking / campaigns:** prefix `utm_` (and exact `utm`), `gclid`, `gbraid`, `wbraid`, `dclid`, `gad_source`, `gad_campaignid`, `fbclid`, `fb_action_ids`, `fb_action_types`, `fb_source`, `ttclid`, `msclkid`, `yclid`, `mc_cid`, `mc_eid`, `twclid`, `li_fat_id`, `sclid`
+
+## 3. Rules & Shared Functions (`src/features/shopkit/affiliate-contract.ts`)
+
+- **Active check (single shared function for `16l`):**
+  `isAffiliateCodeActive(programEnabled, status, agreedVersion)` returns `true` iff `programEnabled && status === 'active' && agreedVersion !== null`.
+- **Codes:**
+  - Generated: 8 chars from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no `0/O/1/I`, no separators).
+  - Staff edit: 3–20 chars matching `^[A-Z0-9]+$` (uppercased on input, no separators).
+  - Checked case-insensitively against both `shopkit_affiliates.code` and `shopkit_affiliate_retired_codes.code`.
+  - When staff change a member's code, the old code is inserted into `shopkit_affiliate_retired_codes` inside the same transaction and immediately stops working.
+- **States:**
+  - `waiting` (`Menunggu persetujuan`): applied on `/daftar-afiliasi` when auto-approve is off.
+  - `pending_terms` (`Belum setuju syarat`): added by staff (`Jadikan Afiliasi`); must accept latest terms at `/akun/afiliasi` before becoming `active`.
+  - `active` (`Aktif`): approved/auto-approved or accepted terms.
+  - `rejected` (`Ditolak`): reason required (5–200 chars); customer may apply again on `/daftar-afiliasi` (reuses the same row, resetting to `waiting` or `active`, keeping code unique/unchanged? Let's keep the same row and generate a code only once on creation or keep it so no code is wasted/reused).
+  - `stopped` (`Dihentikan`): reason required (5–200 chars); staff may restart (`Aktifkan lagi` → `active` if `agreed_version !== null`, else `pending_terms`).
+- **Terms versioning:**
+  - Saving settings with a trimmed `terms` body different from the latest row creates `version = max + 1`. Unchanged body creates no version.
+  - Cannot turn `enabled: true` when no terms exist and submitted `terms` is empty (`422`).
+  - Updating terms does NOT deactivate existing members: they remain `active` under their `agreed_version` (still readable at `/akun/afiliasi`) and see the new version with a button `"Setujui Syarat Terbaru"`.
+- **Bank account validation & masking:**
+  - Reuse `cleanBankNumber` from `points-contract.ts` (digits/spaces/dots/dashes, 5–30 digits, stored digits only) and `maskBankNumber` from `rewards.ts`.
+  - `bank_name` (2–40 chars), `bank_owner` (2–80 chars).
+  - Bank numbers/owners/names leave the server **only** for `affiliate.payout` (or the affiliate's own non-staff session). List endpoints always mask `bankNumber` and omit `bankOwner` outside `affiliate.payout`.
+- **Existing store pages (`daftar-reseller` pattern):**
+  - Store pages in Shopkit live under `/halaman/:slug` (`routes/public/halaman/[slug].tsx`), never `/:slug`.
+  - Therefore an existing store page with slug `daftar-afiliasi` remains completely intact and reachable at `/halaman/daftar-afiliasi`, with zero collision with `/daftar-afiliasi`. Proven by test in `affiliates.test.ts`.
+
+## 4. Permissions, Menus, Routes, Emails
+
+- **Permissions (`permissions.ts`):**
+  - `affiliate.view` (`Lihat afiliasi`)
+  - `affiliate.manage` (`Atur afiliasi`) — prereqs: `affiliate.view`, `customer.view`
+  - `affiliate.payout` (`Cairkan komisi`) — prereq: `affiliate.view`
+  - No limited staff gets any of these automatically; routes without a rule stay refused.
+- **Menus & Tabs:**
+  - `Apps > Afiliasi` (`/admin/app/affiliate`, `affiliate.manage`, always listed in `APP_LINKS`).
+  - `Pelanggan > Afiliasi` (`/admin/affiliate/list`, `affiliate.view`, shown in `CUSTOMER_LINKS` and `navVisible` only while program is on or at least one member exists: `affiliateOpen`).
+  - Tabs on `/admin/affiliate/list`: **`Anggota`** (`/admin/affiliate/list`) and **`Program`** (`/admin/affiliate/program`, `affiliate.manage`). `Komisi` and `Pencairan` are omitted until `16m`/`16n` (no empty tabs).
+- **Admin API routes (`/api/admin/shopkit/`):**
+  - `GET/PUT affiliate` (`affiliate.manage`) — app & program settings + latest terms + versions count
+  - `GET affiliates` (`affiliate.view`) — member list (state filter, search, 20/page; bank always masked, owner omitted without `affiliate.payout`)
+  - `POST affiliates` (`affiliate.manage`) — `Jadikan Afiliasi` for a `type === 'login'` customer (`pending_terms`)
+  - `GET affiliates/:id` (`affiliate.view`) — detail (full bank fields ONLY with `affiliate.payout`)
+  - `POST affiliates/:id` (`affiliate.manage`) — actions: `approve`, `reject` (reason), `stop` (reason), `restart`, `code` (change code, retiring old)
+- **Storefront pages & API routes:**
+  - `GET /daftar-afiliasi` — 404 while off; sign-in prompt with safe `next=%2Fdaftar-afiliasi`; Manual/guest cannot join; terms + payout method + bank (if `'bank'`) + `"Saya setuju"`.
+  - `POST /api/shopkit/affiliate/join` — own session only (`403` for `Login Sebagai Pelanggan`), rate limit `10/15m` via `reserveAttemptKeys`, idempotent/atomic inside `transactionSync` (double click / two tabs → one membership).
+  - `GET /akun/afiliasi` — 404 while off and no membership; redirects guests to `/akun/masuk?next=%2Fakun%2Fafiliasi`; small form for 16k: state, code, agreed terms (readable) + latest terms & agree button if outdated, payout method / bank account (masked for staff `Login Sebagai Pelanggan`).
+  - `POST /api/shopkit/affiliate/agree` — own session only (`403` for staff), records agreement to latest terms version (moves `pending_terms` → `active` or updates `agreed_version`).
+  - `PUT /api/shopkit/affiliate/payout` — own session only (`403` for staff), updates payout method & bank account.
+  - All API answers send `Cache-Control: private, no-store`; unknown and foreign memberships answer identically (`404`); no answer reveals whether an arbitrary email is an affiliate.
+- **Emails (hidden in `listEmailTemplates` while affiliates are off):**
+  - `staff_affiliate_application` (`Pendaftaran Afiliasi Baru`, staff)
+  - `affiliate_approved` (`Afiliasi Disetujui`, buyer)
+  - `affiliate_rejected` (`Afiliasi Ditolak`, buyer)
+  - (`Komisi Dicairkan` joins in `16m`.)
+- **Customer deletion (`customers.ts`):**
+  - Inserts member's `code` into `shopkit_affiliate_retired_codes` (if not already present).
+  - Erases `bank_name`, `bank_number`, `bank_owner`, `agreed_version`, `agreed_at`, sets `customer_id = NULL`, `status = 'stopped'`, and deletes `shopkit_affiliate_agreements` rows for that member.
+  - (In `16m`, deletion will also refuse when commissions wait or are unpaid.)
+
+## 5. Files
+
+- **New:**
+  - `src/features/shopkit/affiliate-contract.ts` (pure types, validators, `RESERVED_QUERY_CODES`, `isAffiliateCodeActive`, code generator)
+  - `src/features/shopkit/affiliates.ts` (DO-only logic)
+  - `src/features/shopkit/routes/api/admin/shopkit/affiliate/index.ts`
+  - `src/features/shopkit/routes/api/admin/shopkit/affiliates/index.ts`
+  - `src/features/shopkit/routes/api/admin/shopkit/affiliates/[id].ts`
+  - `src/features/shopkit/routes/api/shopkit/affiliate/join.ts`
+  - `src/features/shopkit/routes/api/shopkit/affiliate/agree.ts`
+  - `src/features/shopkit/routes/api/shopkit/affiliate/payout.ts`
+  - `src/features/shopkit/routes/public/daftar-afiliasi.tsx`
+  - `src/features/shopkit/routes/public/akun/afiliasi.tsx`
+  - `src/features/shopkit/routes/admin/app/affiliate.tsx`
+  - `src/features/shopkit/routes/admin/affiliate/list.tsx`
+  - `src/features/shopkit/routes/admin/affiliate/program.tsx`
+  - `src/features/shopkit/admin/AffiliateSettings.tsx`
+  - `src/features/shopkit/admin/AffiliateList.tsx`
+  - `src/features/shopkit/site/AffiliateSignup.tsx`
+  - `src/features/shopkit/site/AffiliatePage.tsx`
+  - `src/features/shopkit/affiliates.test.ts`
+- **Edited:**
+  - `src/features/shopkit/migrations.ts` (`shopkit_0055_affiliates`)
+  - `src/features/shopkit/settings.ts` (13 hidden `shopkit.affiliate*` keys)
+  - `src/features/shopkit/permissions.ts` (`affiliate.*`, `ROUTES`, `PAGES`, `MENUS`)
+  - `src/features/shopkit/email-templates.ts` (3 member emails)
+  - `src/features/shopkit/notifications.ts` (hide affiliate templates while off, `affiliate` template variables)
+  - `src/features/shopkit/customers.ts` (erase PII & retire code on `deleteCustomer`)
+  - `src/features/shopkit/cache.ts` (`NON_STOREFRONT_WRITES` / `NON_DISCOVERY_WRITES`)
+  - `src/features/shopkit/plugin.ts` (RPC entries)
+  - `src/features/shopkit/access-client.ts`, `client.ts`, `routes/api/admin/shopkit/access.ts`, `admin/SectionNav.tsx`
+  - `src/features/shopkit/routes/public/akun/index.tsx` (link card when affiliate is on or member exists)
+  - `src/features/shopkit/site/main.tsx` (register `affiliateSignup` and `affiliate` islands)
+  - `src/features/shopkit/upgrade.test.ts`, `src/features/shopkit/stage1-proof.test.ts` (`ADDED_AFTER_0_2_0` + `0.4.0 -> 0055` check)

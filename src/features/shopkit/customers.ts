@@ -5,6 +5,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
 import type { CustomerDeleteInfo } from './points-contract'
 import { getSetting, putSetting } from '@/features/settings/server'
+import { anonymizeCustomerAffiliate } from './affiliates'
 import { balanceDeleteBlockReason, expireCustomerBalanceIfNeeded } from './balance'
 import { customerPointsLost, parsePointsFor } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
@@ -146,6 +147,7 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { 
   if (!row) return null
   // Book Hangus for any expired unswept balance before CASCADE drops the summary row, keeping totals exact.
   expireCustomerBalanceIfNeeded(sql, row.id)
+  anonymizeCustomerAffiliate(sql, row.id)
   sql.exec('DELETE FROM shopkit_customers WHERE id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)

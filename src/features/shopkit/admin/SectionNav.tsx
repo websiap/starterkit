@@ -2,7 +2,7 @@
 import { NavLink } from 'react-router-dom'
 import { getPublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
-import { currentAccess, pointsOpen } from '../access-client'
+import { affiliateOpen, currentAccess, pointsOpen } from '../access-client'
 import { pageAllowed } from '../permissions'
 
 /** `when`: shown only while it is true (a feature the store can turn off). */
@@ -50,12 +50,20 @@ export const APP_LINKS: SectionLink[] = [
   { to: '/admin/app/googleShopping', label: 'Google Merchant' },
   { to: '/admin/app/points', label: 'Poin Loyalitas' },
   { to: '/admin/app/balance', label: 'Saldo Pelanggan' },
+  { to: '/admin/app/affiliate', label: 'Afiliasi' },
 ]
 
-/** Pelanggan's pages. Shown only while points are on or a redemption request waits/is approved. */
+/** Pelanggan's pages. */
 export const CUSTOMER_LINKS: SectionLink[] = [
   { to: '/admin/customer', label: 'Pelanggan' },
   { to: '/admin/customer/redemption', label: 'Penukaran Hadiah', when: () => pointsOpen() },
+  { to: '/admin/affiliate/list', label: 'Afiliasi', when: () => affiliateOpen() },
+]
+
+/** Pelanggan > Afiliasi tabs (Komisi and Pencairan join in 16m/16n). */
+export const AFFILIATE_LINKS: SectionLink[] = [
+  { to: '/admin/affiliate/list', label: 'Anggota' },
+  { to: '/admin/affiliate/program', label: 'Program' },
 ]
 
 /** Order's pages. */

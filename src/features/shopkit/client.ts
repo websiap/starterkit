@@ -1,7 +1,7 @@
 import { BadgePercent, Blocks, ChartColumn, ClipboardList, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { getPublicSettings } from '@/ui/site'
-import { currentAccess, loadAccess, pointsOpen } from './access-client'
+import { affiliateOpen, currentAccess, loadAccess, pointsOpen } from './access-client'
 import { StorefrontLink } from './admin/StorefrontLink'
 import { menuTarget } from './permissions'
 
@@ -35,6 +35,8 @@ export default defineClient({
     if (target === null || (path === '/admin/po' && getPublicSettings()['shopkit.poList'] !== true)) return false
     // Staff who may open only Penukaran Hadiah, while points are off and no request waits.
     if (target === '/admin/customer/redemption' && !pointsOpen()) return false
+    // Staff who may open only Afiliasi, while program is off and no members exist.
+    if (target === '/admin/affiliate/list' && !affiliateOpen()) return false
     // Staff who may open only Ulasan, while the store takes no reviews.
     return target !== '/admin/product/review' || getPublicSettings()['shopkit.reviews'] === true
   },

@@ -1236,4 +1236,46 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   );
   CREATE INDEX shopkit_point_conversions_customer ON shopkit_point_conversions(customer_id, id DESC);`,
   },
+  {
+    // Paket B Stage 3 (16k): affiliates program, terms versions, agreements, and retired codes (no order columns yet).
+    name: 'shopkit_0055_affiliates',
+    sql: `CREATE TABLE shopkit_affiliate_terms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    version INTEGER NOT NULL UNIQUE,
+    body TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_affiliates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE SET NULL,
+    code TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK(status IN ('waiting', 'pending_terms', 'active', 'rejected', 'stopped')),
+    payout_method TEXT NOT NULL DEFAULT 'bank' CHECK(payout_method IN ('bank', 'balance')),
+    bank_name TEXT,
+    bank_number TEXT,
+    bank_owner TEXT,
+    reason TEXT NOT NULL DEFAULT '',
+    agreed_version INTEGER,
+    agreed_at INTEGER,
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX shopkit_affiliates_customer ON shopkit_affiliates(customer_id) WHERE customer_id IS NOT NULL;
+  CREATE INDEX shopkit_affiliates_status ON shopkit_affiliates(status, id DESC);
+  CREATE TABLE shopkit_affiliate_agreements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id) ON DELETE CASCADE,
+    customer_id INTEGER REFERENCES shopkit_customers(id) ON DELETE SET NULL,
+    version INTEGER NOT NULL,
+    agreed_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_affiliate_agreements_aff ON shopkit_affiliate_agreements(affiliate_id, version DESC);
+  CREATE TABLE shopkit_affiliate_retired_codes (
+    code TEXT PRIMARY KEY,
+    retired_at INTEGER NOT NULL
+  );`,
+  },
 ]
