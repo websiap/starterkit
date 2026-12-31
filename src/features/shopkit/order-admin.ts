@@ -1,6 +1,7 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
 import { deliverDigital, markDigitalItems } from './digital'
+import { isAddress } from '@/features/mail/contract'
 import { hasPreorderSql, markPreorderItems, orderPreorder } from './preorder'
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/server'
@@ -608,6 +609,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     if (!row) return null
     if (!['unpaid', 'awaiting_shipping_cost', 'cod'].includes(row.payment_status) || row.shipping_status !== 'unshipped')
       return { status: 409, error: 'Order hanya bisa diedit selama belum dibayar dan belum dikirim.' }
+    if (input.email && input.email !== row.email && !isAddress(input.email)) return { errors: { email: 'Isi email yang benar.' } }
     const region = input.pickup ? null : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ? AND level = 3', input.district).toArray()[0]
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
 

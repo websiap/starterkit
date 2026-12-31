@@ -486,31 +486,33 @@ describe('points off, privacy, deletion, and emails', () => {
     // Step 2: sends remaining 5 (total 55; zero@example.com skipped).
     const sent2 = await inMain((sql) => sendPointsExpiringNotices(sql, jan10))
     expect(sent2).toBe(5)
-    // Step 3: sends 0 and pointsDue does NOT return "now".
+    // Step 3: sends 0 and pointsDue schedules tomorrow (NOT "now").
     expect(await inMain((sql) => sendPointsExpiringNotices(sql, jan10))).toBe(0)
     const due = await inMain((sql) => pointsDue(sql, jan10))
-    expect(due === null || due > jan10 + 86_400_000).toBe(true)
+    expect(due).toBe(jakarta(2027, 1, 11, 0, 0))
 
-    // Customer who gets FIRST points inside the 30-day window gets one notice!
+    // Customer who gets FIRST points inside the 30-day window (after today's pass finished) gets one notice the NEXT day.
     const lateCid = await inMain((sql) => sql.exec<{ id: number }>(
       `INSERT INTO shopkit_customers (code, first_name, email, newsletter, type, created_at, updated_at) VALUES ('C-LATE', 'Late', 'late@example.com', 0, 'login', ?, ?) RETURNING id`,
       jan10, jan10,
     ).one().id)
     await inMain((sql) => { post(sql, 'shopkit_point_entries', { customerId: lateCid, periodId: p2026, delta: 3, kind: 'staff', reason: 'Late', actorId: 1, at: jan10 }) })
-    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jan10))).toBe(1)
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jan10))).toBe(0)
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jakarta(2027, 1, 11, 0, 1)))).toBe(1)
 
     // Template off -> sends 0, writes no fake notice rows, pointsDue does NOT loop.
+    const jan12 = jakarta(2027, 1, 12, 8, 0)
     await inMain((sql) => {
       saveEmailTemplate(sql, 'points_expiring', { subject: 'S', body: 'B', enabled: false })
       const cid = sql.exec<{ id: number }>(
         `INSERT INTO shopkit_customers (code, first_name, email, newsletter, type, created_at, updated_at) VALUES ('C-OFF', 'Off', 'off@example.com', 0, 'login', ?, ?) RETURNING id`,
-        jan10, jan10,
+        jan12, jan12,
       ).one().id
-      post(sql, 'shopkit_point_entries', { customerId: cid, periodId: p2026, delta: 5, kind: 'staff', reason: 'Off', actorId: 1, at: jan10 })
+      post(sql, 'shopkit_point_entries', { customerId: cid, periodId: p2026, delta: 5, kind: 'staff', reason: 'Off', actorId: 1, at: jan12 })
     })
-    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jan10))).toBe(0)
-    const dueOff = await inMain((sql) => pointsDue(sql, jan10))
-    expect(dueOff === null || dueOff > jan10 + 86_400_000).toBe(true)
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jan12))).toBe(0)
+    const dueOff = await inMain((sql) => pointsDue(sql, jan12))
+    expect(dueOff === null || dueOff > jan12 + 86_400_000).toBe(true)
 
     // Past closing day (2027-02-05) -> never sends even when template is back on.
     await inMain((sql) => { saveEmailTemplate(sql, 'points_expiring', { subject: 'S', body: 'B', enabled: true }) })
@@ -937,5 +939,152 @@ describe('16c review fixes (P1 to P9)', () => {
     const n = await inMain((sql) => periodsOf(sql).length)
     expect(await inMain((sql) => saveRewardWindow(sql, { periodId: null, year: 2001, name: 'Salah', firstDay: '2001-01-05', lastDay: '2001-01-06', maxPerCustomer: 1 }, null, T))).toHaveProperty('errors')
     expect(await inMain((sql) => periodsOf(sql).length)).toBe(n)
+  })
+})
+
+describe('16c review fixes (L and C)', () => {
+  const T = jakarta(2026, 6, 15, 10)
+
+  it('L: existing customers with loose addresses keep working while new writes stay strict', async () => {
+    const s = await setupRewardStore(T)
+    const pw = 'Agen-Rahasia-1'
+    const odd = 'budi(toko)@example.com'
+    const otherOdd = 'lain(toko)@example.com'
+    await inMain((sql) => { enableMail(sql) })
+
+    // Login before email change succeeds (200).
+    const before = await call('/api/shopkit/account/login', { method: 'POST', ip: '203.0.113.201', body: { email: s.budi.email, password: pw } })
+    expect(before.status).toBe(200)
+
+    // Existing customer stored in 0.2.0 with a loose address.
+    await inMain((sql) => { sql.exec('UPDATE shopkit_customers SET email = ? WHERE id = ?', odd, s.budiId) })
+
+    // 1. Login with stored loose email succeeds.
+    const after = await call('/api/shopkit/account/login', { method: 'POST', ip: '203.0.113.202', body: { email: odd, password: pw } })
+    expect(after.status).toBe(before.status)
+    const cookie = after.headers.get('set-cookie')?.split(';')[0] ?? ''
+
+    // 2. Forgot password lookup accepts stored loose email without 400 or throwing.
+    const forgot = await call('/api/shopkit/account/forgot', { method: 'POST', ip: '203.0.113.203', body: { email: odd } })
+    expect(forgot.status).toBe(200)
+
+    // 3. Account edit preserves stored loose email untouched.
+    const accEdit = await call('/api/shopkit/account', {
+      method: 'PUT', cookie,
+      body: { firstName: 'Budi', lastName: 'Baru', phone: '0812 3456 7890', newsletter: false, addresses: [] },
+    })
+    expect(accEdit.status).toBe(200)
+    expect(await inMain((sql) => sql.exec<{ email: string }>('SELECT email FROM shopkit_customers WHERE id = ?', s.budiId).one().email)).toBe(odd)
+
+    // 4. Reseller application works with stored loose email (no crash when queueing mail).
+    await inMain((sql) => { sql.exec('UPDATE shopkit_customers SET reseller_group_id = NULL WHERE id = ?', s.budiId) })
+    await call('/api/admin/shopkit/reseller-form', {
+      method: 'PUT', cookie: s.admin,
+      body: { enabled: true, title: 'Daftar Reseller', intro: 'Gabung', questions: [{ id: 'rencana', label: 'Rencana', kind: 'text', options: [], required: true }], defaultGroupId: null },
+    })
+    const apply = await call('/api/shopkit/reseller-application', {
+      method: 'POST', cookie,
+      body: { phone: '0812 3456 7890', district: '35.78.01', answers: { rencana: 'Toko online' } },
+    })
+    expect(apply.status).toBe(201)
+
+    // 5. Staff customer edit: unchanged loose email allowed; changed to another loose email refused; new customer refused.
+    const custBase = {
+      firstName: 'Budi', lastName: 'Staff', phone: '0812 3456 7890', newsletter: false, type: 'login',
+      tags: ['vip'], notes: 'Catatan', addresses: [], resellerGroupId: null,
+    }
+    expect((await call(`/api/admin/shopkit/customers/${s.budi.code}`, { method: 'PUT', cookie: s.admin, body: { ...custBase, email: odd } })).status).toBe(200)
+    expect((await call(`/api/admin/shopkit/customers/${s.budi.code}`, { method: 'PUT', cookie: s.admin, body: { ...custBase, email: otherOdd } })).status).toBe(422)
+    expect((await call('/api/admin/shopkit/customers', { method: 'POST', cookie: s.admin, body: { ...custBase, type: 'manual', email: otherOdd } })).status).toBe(422)
+
+    // 6. Checkout: signed-in customer keeping own loose email succeeds; changing to another loose email refused; guest refused.
+    const prod = await s.send('products', 'POST', productInput(10, {
+      name: 'Buku Odd', priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }],
+    })).then((res) => res.json<{ code: string }>())
+    const courier = (await (await s.send('couriers')).json<{ id: number }[]>())[0]!
+    const ownCheckout = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: '203.0.113.204', cookie,
+      body: { ...BUYER, email: odd, lines: [{ code: prod.code, combo: [], qty: 1 }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 60_000 },
+    })
+    expect(ownCheckout.status, await ownCheckout.clone().text()).toBe(201)
+    const created = await ownCheckout.json<{ number: string }>()
+    const changedCheckout = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: '203.0.113.205', cookie,
+      body: { ...BUYER, email: otherOdd, lines: [{ code: prod.code, combo: [], qty: 1 }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 60_000 },
+    })
+    expect(changedCheckout.status).toBe(422)
+    const guestOdd = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: '203.0.113.206',
+      body: { ...BUYER, email: odd, lines: [{ code: prod.code, combo: [], qty: 1 }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 60_000 },
+    })
+    expect(guestOdd.status).toBe(422)
+
+    // 7. Staff order edit: unchanged loose email allowed; changed to another loose email refused.
+    const ord = await (await call(`/api/admin/shopkit/orders/${created.number}`, { cookie: s.admin })).json<{
+      items: { position: number; qty: number; price: number }[]
+      buyer: { name: string; phone: string; email: string }
+      shipping: { pickup: boolean; name: string; cost: number | null; estimate: string }
+      address: { district: string; line: string; postalCode: string } | null
+      dropshipper: { name: string; phone: string } | null
+    }>()
+    const editForm = {
+      items: ord.items.map((i) => ({ position: i.position, qty: i.qty, price: i.price })),
+      name: 'Budi Edit', phone: ord.buyer.phone, email: odd,
+      pickup: ord.shipping.pickup, district: ord.address?.district ?? '', address: ord.address?.line ?? '', postalCode: ord.address?.postalCode ?? '',
+      shippingName: ord.shipping.name, shippingCost: ord.shipping.cost, shippingEstimate: ord.shipping.estimate, dropshipper: ord.dropshipper,
+    }
+    expect((await call(`/api/admin/shopkit/orders/${created.number}`, { method: 'PUT', cookie: s.admin, body: editForm })).status).toBe(200)
+    expect((await call(`/api/admin/shopkit/orders/${created.number}`, { method: 'PUT', cookie: s.admin, body: { ...editForm, email: otherOdd } })).status).toBe(422)
+
+    // 8. Draft finalize: duplicated order keeps loose email and finalizes unchanged; changing to another loose email refused.
+    const dup = await (await call(`/api/admin/shopkit/orders/${created.number}/duplicate`, { method: 'POST', cookie: s.admin })).json<{ number: string }>()
+    expect((await call(`/api/admin/shopkit/drafts/${dup.number}/finalize`, { method: 'POST', cookie: s.admin, body: { email: otherOdd, phone: ord.buyer.phone, reduceStock: false, sendEmail: false } })).status).toBe(422)
+    expect((await call(`/api/admin/shopkit/drafts/${dup.number}/finalize`, { method: 'POST', cookie: s.admin, body: { email: odd, phone: ord.buyer.phone, reduceStock: false, sendEmail: false } })).status).toBe(201)
+
+    // 9. Abandoned cart: loose email with phone drops un-emailable email and keeps phone; without phone refuses (422).
+    const abPhone = await call('/api/shopkit/checkout/abandoned', {
+      method: 'POST', ip: '203.0.113.207',
+      body: { email: odd, phone: '0812 3456 7890', name: 'Budi', lines: [{ code: prod.code, combo: [], qty: 1 }] },
+    })
+    expect(abPhone.status).toBe(200)
+    const abNoPhone = await call('/api/shopkit/checkout/abandoned', {
+      method: 'POST', ip: '203.0.113.208',
+      body: { email: odd, phone: '', name: 'Budi', lines: [{ code: prod.code, combo: [], qty: 1 }] },
+    })
+    expect(abNoPhone.status).toBe(422)
+  })
+
+  it('C: pointsDue is O(periods) in January after the day pass finishes, and stops at usable_until', async () => {
+    const s = await setupRewardStore(T)
+    await inMain((sql) => { enableMail(sql) })
+    await s.givePoints(s.budiId, '2026-06-01', 10, T)
+    const at = jakarta(2027, 1, 10, 8, 0)
+    const r = await inMain((sql) => {
+      sql.exec('DELETE FROM shopkit_settle_jobs')
+      const pid = periodsOf(sql)[0]!.id
+      sql.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) INSERT INTO shopkit_customers (code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) SELECT 'X-' || i, 'A', '', 'a' || i || '@example.com', '', 0, 'login', 1, 1 FROM n`)
+      for (let k = 1; k <= 5; k++) sql.exec(`INSERT INTO shopkit_point_entries (customer_id, period_id, delta, after, kind, at) SELECT id, ?, 1, ?, 'staff', 1 FROM shopkit_customers WHERE code LIKE 'X-%'`, pid, k)
+      sql.exec(`INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) SELECT DISTINCT customer_id, period_id, 1 FROM shopkit_point_entries WHERE customer_id IS NOT NULL`)
+      // Finish today's pass once.
+      sendPointsExpiringNotices(sql, at)
+      const real = sql.exec.bind(sql)
+      let reads = 0
+      const spy = { exec: (q: string, ...a: unknown[]) => { const c = real(q, ...a as []); const rows = c.toArray(); reads += c.rowsRead; return { toArray: () => rows, one: () => rows[0], rowsRead: 0 } } } as unknown as SqlStorage
+      const next = pointsDue(spy, at)
+      return { next, reads }
+    })
+    expect(r.reads).toBeLessThan(500)
+    expect(r.next).toBe(jakarta(2027, 1, 11, 0, 0))
+
+    // A customer gaining points after today's pass finished is told tomorrow (next day).
+    await s.givePoints(s.sitiId, '2026-06-02', 5, at)
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, at))).toBe(0)
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jakarta(2027, 1, 11, 0, 1)))).toBe(1)
+
+    // On usable_until (Jan 31), after finishing that day's pass, next alarm is closing (Feb 1 00:00), not Feb 1 expiring.
+    const jan31 = jakarta(2027, 1, 31, 8, 0)
+    await inMain((sql) => { sendPointsExpiringNotices(sql, jan31) })
+    const { pointsExpiringDue } = await import('./rewards')
+    expect(await inMain((sql) => pointsExpiringDue(sql, jan31))).toBeNull()
   })
 })

@@ -16,7 +16,7 @@ export const GET: Handler<Env> = async (c) => {
 export const PUT: Handler<Env> = async (c) => {
   const code = codeOf(c.req.param('code'))
   if (!code) return notFound(c, 'Pelanggan')
-  const parsed = parseCustomer(await jsonInput(c))
+  const parsed = parseCustomer(await jsonInput(c), { allowLooseEmail: true })
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
   const result = await database(c.env).shopkitSaveCustomer(parsed.value, code)

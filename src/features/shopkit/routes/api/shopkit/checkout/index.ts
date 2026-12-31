@@ -13,7 +13,8 @@ export const access = 'public'
 
 export const POST: Handler<Env> = async (c) => {
   const input = await jsonInput(c)
-  const parsed = parseCheckout(input)
+  const hash = await customerHash(c)
+  const parsed = parseCheckout(input, { allowLooseEmail: Boolean(hash) })
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
   // Captcha Checkout: with a secret set, the page's Turnstile token must pass before anything is written.
@@ -25,7 +26,7 @@ export const POST: Handler<Env> = async (c) => {
       return c.json({ error: 'Verifikasi keamanan gagal atau kedaluwarsa. Tunggu centang verifikasi selesai, lalu coba lagi.', turnstile: true }, 400)
     }
   }
-  const result = await db.shopkitCreateOrder(parsed.value, clientKey(c), await customerHash(c), notifyBuyer(new URL(c.req.url).origin))
+  const result = await db.shopkitCreateOrder(parsed.value, clientKey(c), hash, notifyBuyer(new URL(c.req.url).origin))
   if ('created' in result) { mailDeliverSoon(c); return c.json(result.created, 201) }
   if ('errors' in result) return c.json(result, 422)
   if ('conflict' in result) return c.json(result.conflict, 409)

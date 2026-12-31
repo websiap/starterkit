@@ -15,7 +15,7 @@ export const GET: Handler<Env> = async (c) => {
 
 /** Edit Order: the whole form (order.ts `OrderEdit`), while the order is unpaid and not sent. */
 export const PUT: Handler<Env> = async (c) => {
-  const parsed = parseOrderEdit(await jsonInput(c))
+  const parsed = parseOrderEdit(await jsonInput(c), { allowLooseEmail: true })
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
   const result = await database(c.env).shopkitEditOrder(c.get('user').id, c.req.param('number') ?? '', parsed.value)

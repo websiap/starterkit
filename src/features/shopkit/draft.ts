@@ -95,8 +95,8 @@ export function parseDraft(value: unknown): { value: DraftInput } | FieldErrors 
 }
 
 /** Tetapkan Order checks a draft as Edit Order checks an order: buyer, address, courier, and items. */
-export function draftAsOrder(input: DraftInput): { value: OrderEdit } | FieldErrors {
-  const parsed = parseOrderEdit({ ...input, items: input.items })
+export function draftAsOrder(input: DraftInput, opts?: { allowLooseEmail?: boolean }): { value: OrderEdit } | FieldErrors {
+  const parsed = parseOrderEdit({ ...input, items: input.items }, opts)
   return parsed ?? { errors: { items: 'Draft tidak lengkap.' } }
 }
 

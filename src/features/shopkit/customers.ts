@@ -3,7 +3,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
-import type { Customer, CustomerAddress, CustomerAddressInput, CustomerEvent, CustomerInput, ResellerGroup, ResellerGroupInput, CustomerOrder, CustomerSummary, CustomerType } from './customer'
+import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 /** Orders whose money counts in Total Belanja. */
@@ -62,8 +62,9 @@ const emailTaken = (sql: SqlStorage, email: string, exceptId: number | null) =>
 export function saveCustomer(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, input: CustomerInput, code: string | null): Customer | FieldErrors | null {
   const { sql } = storage
   return storage.transactionSync((): Customer | FieldErrors | null => {
-    const row = code ? sql.exec<{ id: number; type: CustomerType; password_hash: string | null }>('SELECT id, type, password_hash FROM shopkit_customers WHERE code = ?', code).toArray()[0] : undefined
+    const row = code ? sql.exec<{ id: number; type: CustomerType; password_hash: string | null; email: string }>('SELECT id, type, password_hash, email FROM shopkit_customers WHERE code = ?', code).toArray()[0] : undefined
     if (code && !row) return null
+    if (input.email && input.email !== row?.email && !validEmail(input.email)) return { errors: { email: 'Isi email yang benar.' } }
     if (emailTaken(sql, input.email, row?.id ?? null)) return { errors: { email: 'Email ini sudah dipakai pelanggan lain.' } }
     if (input.resellerGroupId !== null && !sql.exec('SELECT 1 FROM shopkit_reseller_groups WHERE id = ?', input.resellerGroupId).toArray().length)
       return { errors: { resellerGroupId: 'Grup reseller tidak ditemukan.' } }

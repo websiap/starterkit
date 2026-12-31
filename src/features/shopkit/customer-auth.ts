@@ -4,7 +4,7 @@
 import { clearAttemptKeys, hashPassword, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import { mailEnabled } from '@/features/mail/server'
 import type { FieldErrors } from './contract'
-import { validEmail, validNewPassword, type Account, type AccountInput, type CustomerAddress, type SignupInput } from './customer'
+import { validLookupEmail, validNewPassword, type Account, type AccountInput, type CustomerAddress, type SignupInput } from './customer'
 import { newCustomerCode, saveAddresses, unknownDistrict } from './customers'
 import { queueCustomerMail } from './notifications'
 
@@ -66,7 +66,7 @@ export async function signup(storage: Storage, pepper: string, input: SignupInpu
 
 export async function login(storage: Storage, pepper: string, emailInput: unknown, password: unknown, clientKey: string): Promise<Signed | Failure> {
   const email = typeof emailInput === 'string' ? emailInput.trim().toLowerCase() : ''
-  if (!validEmail(email) || typeof password !== 'string' || !password || password.length > 128) return { ...wrong, status: 400 }
+  if (!validLookupEmail(email) || typeof password !== 'string' || !password || password.length > 128) return { ...wrong, status: 400 }
   const { sql } = storage
   const keys = [`shopkit-login:${email}`, `shopkit-login-client:${clientKey}`]
   const found = storage.transactionSync(() => {
@@ -148,7 +148,7 @@ export async function changePassword(storage: Storage, pepper: string, hash: str
  */
 export async function requestReset(storage: Storage, emailInput: unknown, clientKey: string, origin: string): Promise<{ ok: true } | Failure> {
   const email = typeof emailInput === 'string' ? emailInput.trim().toLowerCase() : ''
-  if (!validEmail(email)) return { error: 'Isi email yang benar.', status: 400 }
+  if (!validLookupEmail(email)) return { error: 'Isi email yang benar.', status: 400 }
   const { sql } = storage
   if (!mailEnabled(sql)) return { error: 'Toko belum bisa mengirim email. Hubungi toko untuk mengatur ulang password.', status: 503 }
   const token = randomToken()

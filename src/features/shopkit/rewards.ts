@@ -968,22 +968,24 @@ export function actRedemption(
   })
 }
 
-const EXPIRING_CUSTOMERS_SQL = `SELECT last.customer_id, e.after, c.email
+const EXPIRING_SCAN = 200
+const EXPIRING_CUSTOMERS_SQL = `SELECT last.customer_id, e.after, c.email, (n.customer_id IS NOT NULL) AS told
   FROM (
     SELECT customer_id, max(id) AS last_id FROM shopkit_point_entries
-    WHERE period_id = ? AND customer_id IS NOT NULL GROUP BY customer_id
+    WHERE period_id = ? AND customer_id IS NOT NULL AND customer_id > ?
+    GROUP BY customer_id
+    ORDER BY customer_id ASC
+    LIMIT ?
   ) last
   JOIN shopkit_point_entries e ON e.id = last.last_id
   JOIN shopkit_customers c ON c.id = last.customer_id
   LEFT JOIN shopkit_point_expiry_notices n ON n.customer_id = last.customer_id AND n.period_id = ?
-  WHERE e.after > 0 AND n.customer_id IS NULL AND last.customer_id > ?
-  ORDER BY last.customer_id ASC LIMIT ?`
+  ORDER BY last.customer_id ASC`
 
 /** Computes a customer's overall usable total across all open/unclosed periods (including negative past-closing debt). */
-function effectiveUsableFor(sql: SqlStorage, customerId: number, today: string): number {
-  const rows = sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL').toArray()
+function effectiveUsableFor(sql: SqlStorage, customerId: number, today: string, openPeriods: PointPeriodRow[]): number {
   const balances: number[] = []
-  for (const p of rows) {
+  for (const p of openPeriods) {
     const bal = amountOf(sql, 'shopkit_point_entries', customerId, p.id)
     if (isPeriodUsable(p, today)) balances.push(bal)
     else if (isPeriodPastClosing(p, today) && bal < 0) balances.push(bal)
@@ -991,14 +993,18 @@ function effectiveUsableFor(sql: SqlStorage, customerId: number, today: string):
   return usablePointsOf(balances)
 }
 
-/** Next time (ms) the alarm should wake for Poin Akan Hangus, or null when nothing is due / mail or template is off. */
+/**
+ * Next time (ms) the alarm should wake for Poin Akan Hangus, or null when nothing is due / mail or template is off.
+ * Reads only `shopkit_point_periods` (O(periods), independent of customer count): answers `now` only while a day's
+ * pass is unfinished, else the start of the next day in the store's time zone, stopping at `usable_until`.
+ */
 export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | null {
   if (!getSetting(sql, 'shopkit.points') || !sendsEmail(sql, 'points_expiring')) return null
   if (!pointsOrigin(sql)) return null
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
-  const periods = sql.exec<{ id: number; usable_until: string }>(
-    'SELECT id, usable_until FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL ORDER BY usable_until ASC, id ASC',
+  const periods = sql.exec<{ id: number; usable_until: string; warn_done_day: string | null }>(
+    'SELECT id, usable_until, warn_done_day FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL ORDER BY usable_until ASC, id ASC',
   ).toArray()
   let earliest: number | null = null
   for (const p of periods) {
@@ -1009,62 +1015,81 @@ export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | n
       earliest = earliest === null ? at : Math.min(earliest, at)
       continue
     }
-    let afterId = 0
-    for (;;) {
-      const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
-        EXPIRING_CUSTOMERS_SQL, p.id, p.id, afterId, EXPIRING_BATCH,
-      ).toArray()
-      if (!rows.length) break
-      for (const c of rows) {
-        if (validEmail(c.email) && effectiveUsableFor(sql, c.customer_id, today) > 0) return now
-      }
-      if (rows.length < EXPIRING_BATCH) break
-      afterId = rows.at(-1)!.customer_id
+    if (p.warn_done_day !== today) return now
+    if (today < p.usable_until) {
+      const nextDay = dayStart(addDays(today, 1), timeZone)
+      earliest = earliest === null ? nextDay : Math.min(earliest, nextDay)
     }
   }
   return earliest
 }
 
-/** Sends up to 50 Poin Akan Hangus notices per alarm step (once per customer and period, never past closing). */
+/**
+ * Sends up to 50 Poin Akan Hangus notices per alarm step (once per customer and period, never past closing).
+ * Resumes an unfinished pass from `warn_after_id` so earlier customers are not re-read; marks `warn_done_day`
+ * when the entire period has been scanned for `today` (customers gaining points later are told the next day).
+ */
 export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): number {
   if (!getSetting(sql, 'shopkit.points') || !sendsEmail(sql, 'points_expiring')) return 0
   const origin = pointsOrigin(sql)
   if (!origin) return 0
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
-  const periods = sql.exec<{ id: number; usable_until: string }>(
-    'SELECT id, usable_until FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until >= ? ORDER BY usable_until ASC, id ASC',
+  const openPeriods = sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL').toArray()
+  const periods = sql.exec<{ id: number; usable_until: string; warn_done_day: string | null; warn_pass_day: string | null; warn_after_id: number }>(
+    'SELECT id, usable_until, warn_done_day, warn_pass_day, warn_after_id FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until >= ? ORDER BY usable_until ASC, id ASC',
     today,
   ).toArray()
   let sent = 0
   for (const p of periods) {
     if (sent >= EXPIRING_BATCH) break
     const warnDay = addDays(p.usable_until, -EXPIRING_DAYS)
-    if (today < warnDay) continue
-    let afterId = 0
-    while (sent < EXPIRING_BATCH) {
-      const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
-        EXPIRING_CUSTOMERS_SQL, p.id, p.id, afterId, EXPIRING_BATCH,
+    if (today < warnDay || p.warn_done_day === today) continue
+    let afterId = p.warn_pass_day === today ? p.warn_after_id : 0
+    for (;;) {
+      const rows = sql.exec<{ customer_id: number; after: number; email: string; told: number }>(
+        EXPIRING_CUSTOMERS_SQL, p.id, afterId, EXPIRING_SCAN, p.id,
       ).toArray()
-      if (!rows.length) break
-      for (const r of rows) {
-        if (sent >= EXPIRING_BATCH) break
-        if (!validEmail(r.email)) continue
-        const usableTotal = effectiveUsableFor(sql, r.customer_id, today)
-        if (usableTotal <= 0) continue
-        const expiringAmount = Math.min(r.after, usableTotal)
-        const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
-          points_amount: formatNumber(expiringAmount),
-          usable_until: dateLabel(p.usable_until),
-          points_link: `${origin}/akun/poin`,
-        })
-        if (ok) {
-          sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (?, ?, ?)', r.customer_id, p.id, now)
-          sent++
+      if (!rows.length) {
+        sql.exec('UPDATE shopkit_point_periods SET warn_done_day = ?, warn_pass_day = NULL, warn_after_id = 0 WHERE id = ?', today, p.id)
+        break
+      }
+      let finished = false
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i]!
+        afterId = r.customer_id
+        if (!r.told && r.after > 0 && validEmail(r.email)) {
+          const usableTotal = effectiveUsableFor(sql, r.customer_id, today, openPeriods)
+          if (usableTotal > 0) {
+            const expiringAmount = Math.min(r.after, usableTotal)
+            const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
+              points_amount: formatNumber(expiringAmount),
+              usable_until: dateLabel(p.usable_until),
+              points_link: `${origin}/akun/poin`,
+            })
+            if (ok) {
+              sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (?, ?, ?)', r.customer_id, p.id, now)
+              sent++
+            }
+          }
+        }
+        if (sent >= EXPIRING_BATCH) {
+          finished = i === rows.length - 1 && rows.length < EXPIRING_SCAN
+          break
         }
       }
-      if (rows.length < EXPIRING_BATCH) break
-      afterId = rows.at(-1)!.customer_id
+      if (sent >= EXPIRING_BATCH) {
+        if (finished) {
+          sql.exec('UPDATE shopkit_point_periods SET warn_done_day = ?, warn_pass_day = NULL, warn_after_id = 0 WHERE id = ?', today, p.id)
+        } else {
+          sql.exec('UPDATE shopkit_point_periods SET warn_pass_day = ?, warn_after_id = ? WHERE id = ?', today, afterId, p.id)
+        }
+        break
+      }
+      if (rows.length < EXPIRING_SCAN) {
+        sql.exec('UPDATE shopkit_point_periods SET warn_done_day = ?, warn_pass_day = NULL, warn_after_id = 0 WHERE id = ?', today, p.id)
+        break
+      }
     }
   }
   return sent

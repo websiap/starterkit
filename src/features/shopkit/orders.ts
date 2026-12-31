@@ -2,6 +2,7 @@
 // prices, the rate, and the kode unik and writes the order in one synchronous transaction: two buyers racing for
 // the last unit cannot both get it.
 import { bundleRule } from './bundles'
+import { isAddress } from '@/features/mail/contract'
 import { clearAbandoned } from './abandoned'
 import { downloadPath, orderDigital } from './digital'
 import { forSale, orderPreorder } from './preorder'
@@ -115,6 +116,11 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const taken = po?.error(input.lines)
     if (taken) return { conflict: { error: taken, cart } }
     const errors: Record<string, string> = {}
+    const signedIn = customerIdOf(sql, customerHash)
+    if (input.email && !isAddress(input.email)) {
+      const storedEmail = signedIn === null ? null : sql.exec<{ email: string }>('SELECT email FROM shopkit_customers WHERE id = ?', signedIn).toArray()[0]?.email ?? null
+      if (storedEmail !== input.email) errors.email = 'Isi email yang benar.'
+    }
     const digitalOnly = cart.digitalOnly
     const district = digitalOnly || isDistrict(sql, input.district)
     if (!district) errors.district = 'Pilih kecamatan dari daftar.'

@@ -1,6 +1,7 @@
 // Draft orders in the Durable Object: Buat Draft, the draft list, and Tetapkan Order, which turns a draft into an
 // order with the next order number (and deletes the draft).
 import { onlineReady } from './duitku'
+import { isAddress } from '@/features/mail/contract'
 import type { PaymentMethod } from './payment'
 import { markDigitalItems } from './digital'
 import { markPreorderItems } from './preorder'
@@ -93,10 +94,12 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
   return storage.transactionSync((): FinalizeResult => {
     const row = sql.exec<Row>('SELECT * FROM shopkit_drafts WHERE number = ?', number).toArray()[0]
     if (!row) return null
-    const draft: DraftInput = { ...JSON.parse(row.data) as DraftInput, email: confirm.email, phone: confirm.phone }
-    const checked = draftAsOrder(draft)
+    const storedDraft = JSON.parse(row.data) as DraftInput
+    const draft: DraftInput = { ...storedDraft, email: confirm.email, phone: confirm.phone }
+    const checked = draftAsOrder(draft, { allowLooseEmail: true })
     if ('errors' in checked) return checked
     const input = checked.value
+    if (input.email && input.email !== storedDraft.email.trim().toLowerCase() && !isAddress(input.email)) return { errors: { email: 'Isi email yang benar.' } }
     const region = input.pickup ? null : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ? AND level = 3', input.district).toArray()[0]
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }
     const customer = draft.customer ? sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', draft.customer).toArray()[0] : undefined

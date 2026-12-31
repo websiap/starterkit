@@ -9,15 +9,16 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 
 **Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf`, fixes A–G `9df7110b3b`, decision 19 `eedcf8b866`,
 rate-job fix `a72eaf6a58`, date-independent tests `15029cf55b` — all eight commits pushed to `origin/usecase/shopkit` at `15029cf55b`), and **16c**
-(`0e2b53d604`, plus review fixes P1–P9 in this commit — local, not pushed) are done. No admin screens (16d), `/akun/poin` (16e), balance, or
-affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
+(`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, plus fixes L and C in this commit — local, not pushed) are done. No admin screens (16d), `/akun/poin` (16e),
+balance, or affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
 
 Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **74 files passed,
-602 passed, 7 skipped** (112.80 s), shard 2/2 **73 files passed, 642 passed, 1 skipped** (112.75 s), total **147 files passed, 1,244 passed, 8
-skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (63 tests) also passed with shifted clocks at
+604 passed, 7 skipped** (96.73 s), shard 2/2 **73 files passed, 642 passed, 1 skipped** (96.74 s), total **147 files passed, 1,246 passed, 8
+skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (65 tests) also passed with shifted clocks at
 `2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed extended fuzz sweep passed
 64/64. Row costs: `settleOrder` points off = 7 read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written; `redeemReward` = 23 read / 15
-written. Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
+written; `pointsDue` (after day pass finishes, 1,000 and 5,000 customers) = 13 read / 0 written. Two test shards at once need `--maxWorkers=3` each;
+with the default they overload an 8-core computer and time out.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the

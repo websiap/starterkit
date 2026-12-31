@@ -218,12 +218,30 @@ Status: **in progress (2026-12-31; decisions 20 and 21 approved by the user).**
 
 - Runs inside `runPointsAlarm` (`expiry.ts`) only when `shopkit.points === true`, `sendsEmail(sql, 'points_expiring')`, and a store `origin` is available (from `shopkit.pointsOrigin` or latest order's `origin`):
   - For each unclosed yearly period where `today >= addDays(usable_until, -30)` and `today <= usable_until`:
-  - Find up to 50 customers (in `customer_id` order) with current balance `> 0` in that period, a valid email address, and no row in `shopkit_point_expiry_notices`.
-  - Queue `points_expiring` email and insert notice row so each customer is notified at most once.
-  - Never sent to customers with `balance <= 0`, never twice, and never after closing day (`today > usable_until`, even when alarm runs late).
+  - `shopkit_point_periods` persists `warn_done_day`, `warn_pass_day`, and `warn_after_id` (added in unpushed `shopkit_0045_rewards`).
+  - `pointsExpiringDue` reads **only** `shopkit_point_periods` (`O(periods)`, independent of customer count): it answers `now` only while a day's pass is unfinished (`warn_done_day !== today`), else `dayStart(addDays(today, 1), timeZone)` while `today < usable_until`, stopping at `usable_until`.
+  - `sendPointsExpiringNotices` resumes an unfinished pass from `warn_after_id` (scanning chunks of 200 distinct customers via covering index `shopkit_point_entries_period(period_id, customer_id)` and sending up to 50 notices per alarm step), so earlier customers are not re-read. It loads open periods once outside the customer loop. When a pass reaches the end of the period, it writes `warn_done_day = today, warn_pass_day = NULL, warn_after_id = 0`.
+  - Never sent to customers with `usableTotal <= 0`, invalid email, never twice, and never after closing day (`today > usable_until`, even when alarm runs late).
   - **Mail off / template off / no origin / no email:** `pointsExpiringDue` returns `null` (or skips those customers) so the alarm **never loops** and writes **no** fake notice row.
-  - **Customer gets first points inside the 30-day window:** because `pointsExpiringDue` checks for any unnotified customer with `balance > 0` during the window (and `settleOrder`/`adjustPoints` call `rescheduled`), that customer receives one notice when they gain points inside the 30 days.
+  - **Customer gets first points inside the 30-day window:** if today's pass already finished (`warn_done_day === today`), that customer receives one notice on the **next day's** pass (stopping at `usable_until`).
   - Otherwise `pointsExpiringDue` returns `dayStart(addDays(usable_until, -30), timeZone)` for upcoming periods.
+
+#### Measured row costs (1,000 and 5,000 customers × 5 entries each, `shopkit_0045_rewards`)
+
+| Query / step | 1,000 customers | 5,000 customers | Scaling |
+|---|---:|---:|---|
+| `pointsDue` (after day pass finishes) | 13 read / 0 written | 13 read / 0 written | `O(periods)` (was 8,018 read at 1,000 before fix C) |
+| `sendPointsExpiringNotices` batch 1 (50 sent) | 2,030 read / 301 written | 2,030 read / 301 written | `O(batch)` |
+| `sendPointsExpiringNotices` batch 2 (50 sent, resumed) | 2,012 read / 301 written | 2,012 read / 301 written | `O(batch)` |
+| `sendPointsExpiringNotices` full day pass (all told) | 8,016 read / 1 written | 40,036 read / 1 written | `O(entries)`, once per day (last 30 days) |
+| `usablePeriodsOf` (1 customer, 5 entries) | 3 read / 0 written | 3 read / 0 written | `O(open periods)` |
+| `closingStep` (1 batch of 200 on Feb 1) | 7,415 read / 600 written | 31,415 read / 600 written | Scans period per batch (once a year) |
+| `countStep` (1 batch of 200) | 5,816 read / 1,001 written | 5,816 read / 1,001 written | `O(batch)` |
+| `readyStep` (1 batch of 200) | 4,216 read / 401 written | 4,216 read / 401 written | `O(batch)` |
+| `dueReadyStep` (1 batch of 200) | 4,213 read / 400 written | 4,213 read / 400 written | `O(batch)` |
+| `rateStep` (1 batch of 200) | 2,617 read / 1 written | 2,617 read / 1 written | `O(batch)` |
+
+`EXPLAIN QUERY PLAN` for `EXPIRING_CUSTOMERS_SQL`: `SEARCH shopkit_point_entries USING COVERING INDEX shopkit_point_entries_period (period_id=? AND customer_id>?)`, then primary-key lookups on `shopkit_point_entries`, `shopkit_customers`, and covering autoindex lookup on `shopkit_point_expiry_notices`.
 
 ### Privacy & bank/address rules
 

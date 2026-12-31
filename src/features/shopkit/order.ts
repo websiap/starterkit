@@ -120,7 +120,7 @@ const QTY_MAX = 100_000
 const PRICE_MAX = 10_000_000_000
 
 /** Null for a wrong shape (400); `errors` by field for bad values (422). */
-export function parseOrderEdit(value: unknown): { value: OrderEdit } | FieldErrors | null {
+export function parseOrderEdit(value: unknown, opts?: { allowLooseEmail?: boolean }): { value: OrderEdit } | FieldErrors | null {
   if (!value || typeof value !== 'object') return null
   const v = value as Record<string, unknown>
   if (!Array.isArray(v.items) || v.items.length > 100 || typeof v.pickup !== 'boolean') return null
@@ -144,7 +144,8 @@ export function parseOrderEdit(value: unknown): { value: OrderEdit } | FieldErro
   const s = (key: string) => (v[key] as string).trim()
   if (!s('name') || s('name').length > BUYER_LIMITS.name) errors.name = 'Isi nama pembeli.'
   if (!validPhone(s('phone'))) errors.phone = 'Isi nomor telepon yang benar.'
-  if (s('email').length > BUYER_LIMITS.email || (s('email') && !isAddress(s('email')))) errors.email = 'Isi email yang benar.'
+  const emailOk = opts?.allowLooseEmail ? looseEmail : isAddress
+  if (s('email').length > BUYER_LIMITS.email || (s('email') && !emailOk(s('email')))) errors.email = 'Isi email yang benar.'
   if (!v.pickup) {
     if (!/^\d{2}\.\d{2}\.\d{2}$/.test(s('district'))) errors.district = 'Pilih kecamatan.'
     if (!s('address') || s('address').length > BUYER_LIMITS.address) errors.address = 'Isi alamat.'
@@ -419,17 +420,19 @@ export const REFUND_REASON_MAX = 500
 export const BUYER_LIMITS = { email: 120, name: 80, phone: 20, address: 300, note: 300 } as const
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+export const looseEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 export const validPhone = (phone: string) => /^\+?[\d\s-]+$/.test(phone) && phone.replace(/\D/g, '').length >= 9 && phone.replace(/\D/g, '').length <= 15
 
 /** Checks the form's shape. The kecamatan, postal code, courier, and method are checked against the store's data. */
-export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldErrors | null {
+export function parseCheckout(value: unknown, opts?: { allowLooseEmail?: boolean }): { value: CheckoutInput } | FieldErrors | null {
   if (!isRecord(value)) return null
   const lines = parseCartLines(value)
   if (!lines || !Number.isInteger(value.expectedTotal)) return null
   const L = BUYER_LIMITS
   const errors: Record<string, string> = {}
   const email = text(value.email).toLowerCase()
-  if (!isAddress(email) || email.length > L.email) errors.email = 'Isi email yang benar.'
+  const emailOk = opts?.allowLooseEmail ? looseEmail : isAddress
+  if (!emailOk(email) || email.length > L.email) errors.email = 'Isi email yang benar.'
   const name = text(value.name)
   if (!name || name.length > L.name) errors.name = 'Isi nama penerima.'
   const phone = text(value.phone)

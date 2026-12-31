@@ -1077,6 +1077,9 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
     sent_at INTEGER NOT NULL,
     PRIMARY KEY (customer_id, period_id)
-  );`,
+  );
+  ALTER TABLE shopkit_point_periods ADD COLUMN warn_done_day TEXT;
+  ALTER TABLE shopkit_point_periods ADD COLUMN warn_pass_day TEXT;
+  ALTER TABLE shopkit_point_periods ADD COLUMN warn_after_id INTEGER NOT NULL DEFAULT 0;`,
   },
 ]

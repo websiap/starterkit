@@ -2,7 +2,7 @@
 // password), Tamu (made by a guest checkout), Manual (added by staff).
 import { isAddress } from '@/features/mail/contract'
 import type { FieldErrors } from './contract'
-import { validPhone } from './order'
+import { looseEmail, validPhone } from './order'
 
 export type CustomerType = 'login' | 'guest' | 'manual'
 export const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = { login: 'Bisa Login', guest: 'Tamu', manual: 'Manual' }
@@ -49,8 +49,10 @@ export type CustomerInput = {
 
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 export const validEmail = (email: string) => isAddress(email) && email.length <= CUSTOMER_LIMITS.email
+/** Accepts addresses stored under the pre-0.2.1 loose regex (login, reset lookup, and unchanged edits). */
+export const validLookupEmail = (email: string) => looseEmail(email) && email.length <= CUSTOMER_LIMITS.email
 
-export function parseCustomer(value: unknown): { value: CustomerInput } | FieldErrors | null {
+export function parseCustomer(value: unknown, opts?: { allowLooseEmail?: boolean }): { value: CustomerInput } | FieldErrors | null {
   if (!value || typeof value !== 'object') return null
   const v = value as Record<string, unknown>
   if (!Array.isArray(v.addresses) || !Array.isArray(v.tags)) return null
@@ -59,7 +61,8 @@ export function parseCustomer(value: unknown): { value: CustomerInput } | FieldE
   const firstName = text(v.firstName), lastName = text(v.lastName), email = text(v.email).toLowerCase(), phone = text(v.phone), notes = text(v.notes)
   if (!firstName || firstName.length > L.name) errors.firstName = 'Isi nama depan.'
   if (lastName.length > L.name) errors.lastName = `Paling banyak ${L.name} karakter.`
-  if (email && !validEmail(email)) errors.email = 'Isi email yang benar.'
+  const emailOk = opts?.allowLooseEmail ? validLookupEmail : validEmail
+  if (email && !emailOk(email)) errors.email = 'Isi email yang benar.'
   if (phone && !validPhone(phone)) errors.phone = 'Isi nomor telepon yang benar.'
   if (notes.length > L.notes) errors.notes = `Catatan paling banyak ${L.notes} karakter.`
   const type = v.type === 'guest' || v.type === 'login' ? v.type : 'manual'
