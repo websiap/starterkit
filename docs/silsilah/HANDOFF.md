@@ -2,15 +2,14 @@
 
 Rewrite this file at the end of every session.
 
-## Where the work stands (2026-12-26)
+## Where the work stands (2026-12-31)
 
 - Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has the tags `silsilah/v0.1.1`, `silsilah/v0.2.0`, and `silsilah/v0.2.1` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
-- **v0.2.1 is released** (2026-12-26, the user's permission): `silsilah/v0.2.1` at f4683ea. CI (run 51875914545) and the Release workflow (run 51878989479) passed, including the upload to the installer's bucket. No Worker was deployed. Nothing is unpushed.
-- v0.2.1 fixes three display faults of v0.2.0. No migration, no change of data or access.
-  - The tree's sheet was always 420 px high. It now takes the screen's height that the header leaves (`TreePage.tsx`, a grid), and `.canvas-frame` in `tree.css` sets no size.
-  - The view button ("Fokus") fell out of its box on a phone; its menu and the "Hubungan" list are now limited by the sheet (`cqw`, `cqh`), not by the screen.
-  - The share link's pages have the app's look (`STYLE` in `shared-view.tsx`). What they show is unchanged.
-- `bun run check`, `bun run test` (two shards), and `bun run init-project --check` pass. Checked in Chromium at 360, 390, 768, 1280, and 1440x900 from a dev server (10 people) and a production build (110 people), also dark mode, fan view, full screen, and a selected person.
+- **0.2.2 is prepared locally (not tagged or pushed yet)**, synced with starter `main` `38c03d5139` (`6d6cacd84`).
+  - Two starter migrations since `silsilah/v0.2.1`: `auth_0007_google_waiting` and `mcp_0004_token_names` (`mcp` is disabled here, so its migration still runs to keep database history). No changes inside `src/features/silsilah/` except the new `upgrade.test.ts`.
+  - Release notes for `## 0.2.2` are in `src/project/release-notes.md`. They warn to download a backup first (schema changed) and cover only changes active in Silsilah (admin password confirmation, wrong-password rate limit, Google-only member invitations by email, clearer Google/public-signup guidance, and `DataTable` search/filter/reset fixes on Orang and Pengguna). Nothing about MCP.
+  - `src/features/silsilah/upgrade.test.ts` rewinds a fresh database to `silsilah/v0.2.1`, seeds accounts, settings, starter tables (including `mcp_grants`), and every persistent silsilah table, applies `auth_0007_google_waiting` and `mcp_0004_token_names`, and verifies every row stays intact.
+  - Living-person name hiding on share links (`sharedView`, `silsilah_shares.show_living`) and `silsilah.hideLivingDetails` are untouched since `silsilah/v0.2.1`.
 
 ## Measured (the `.heritg` round trip)
 
@@ -26,10 +25,11 @@ Not proven: a real phone. A tab of 1.8 GB may be closed by a phone with little m
 
 ## Next
 
-1. Take the screenshots in the installer's catalog again, from v0.2.1.
-2. Try v0.2.1 as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
-3. The user decides the two open points below on large trees.
-4. Later: remove the empty band above the fan view (`.family-explorer` in `tree.css` starts 96 px down, 76 px on a phone): room for a toolbar of HERITG that this app does not have.
+1. Review the local 0.2.2 commits, push `usecase/silsilah`, and tag `silsilah/v0.2.2` when ready.
+2. Take the screenshots in the installer's catalog again (from v0.2.1 / 0.2.2).
+3. Try the release as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
+4. The user decides the two open points below on large trees.
+5. Later: remove the empty band above the fan view (`.family-explorer` in `tree.css` starts 96 px down, 76 px on a phone): room for a toolbar of HERITG that this app does not have.
 
 Not checked: nothing ran on real Cloudflare or a real phone (upload time of 3,000 photos over a mobile network is unknown; the page must stay open); PNG or SVG export of a large tree with photos; updating an install that still has R2 was only read in the installer's code. The HERITG repository now answers 404, so the 32 MB named for the original app is the limit the port brought with it, not checked again.
 
