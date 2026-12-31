@@ -37,6 +37,9 @@ const TOO_LATE_MS = 23 * 60 * 60 * 1000
 const RETRY_MS = 10 * 60 * 1000
 /** At most one "we cannot answer this", and one "we read only text", per conversation in this time. */
 const FALLBACK_EVERY_MS = 10 * 60 * 1000
+/** At most one owner alert per outage kind (`ai` or `send`) across all conversations in this time. */
+export const OUTAGE_ALERT_THROTTLE_MS = 30 * 60 * 1000
+const OUTAGE_ALERT_NOTE = 'Percakapan lain mungkin ikut terdampak. Periksa Tiket Eskalasi.'
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
 export const DAILY_TURN_CAP = 60
 export const DAILY_CAP_MESSAGE =
@@ -196,23 +199,26 @@ export const isCampaignMessage = (messageId: string) => /^[^:]+:campaign:/s.test
 
 /**
  * Opens one ticket for a failed ordinary reply (not a campaign), unless the conversation already has an open ticket.
+ * Always creates the ticket; throttles owner alerts to once per 30 minutes across all conversations via `sb_rate`.
  * Caller notifies the owner outside `Db`'s write lock.
  */
-export function openFailedSendTicket(sql: SqlStorage, conversationId: string, error: string): ConversationTicketAlert | null {
+export function openFailedSendTicket(sql: SqlStorage, conversationId: string, error: string, now = Date.now()): ConversationTicketAlert | null {
   const conv = getConversationById(sql, conversationId)
   if (!conv || conv.open_ticket_id) return null
   const { problem, uncertain } = explainSendError(conv.channel, error)
-  return { ...openTicket(sql, conv, uncertain ? 'Belum pasti terkirim' : 'Gagal terkirim', problem), conversationId }
+  const alert = openTicket(sql, conv, uncertain ? 'Belum pasti terkirim' : 'Gagal terkirim', problem)
+  if (!claimWebhookRequestId(sql, 'outage-alert:send', OUTAGE_ALERT_THROTTLE_MS, now)) return null
+  return { ...alert, summary: `${alert.summary}\n${OUTAGE_ALERT_NOTE}`, conversationId }
 }
 
 /** Stores why a send failed and, for the first failure of an ordinary reply, opens a ticket unless one is already open. */
-export function recordSendError(sql: SqlStorage, id: string, error: string): ConversationTicketAlert | null {
+export function recordSendError(sql: SqlStorage, id: string, error: string, now = Date.now()): ConversationTicketAlert | null {
   const msg = sql.exec<{ conversation_id: string; send_error: string | null }>(
     'SELECT conversation_id, send_error FROM sb_messages WHERE id = ?', id,
   ).toArray()[0]
   setSendError(sql, id, error)
   if (!msg || msg.send_error !== null || isCampaignMessage(id)) return null
-  return openFailedSendTicket(sql, msg.conversation_id, error)
+  return openFailedSendTicket(sql, msg.conversation_id, error, now)
 }
 
 /**
@@ -321,7 +327,8 @@ function openTicket(sql: SqlStorage, conv: ConversationRow, reason: string, text
 
 /**
  * The buffer ended without an AI to ask, or the AI failed: the customer gets the text for that and a menu, and the team a
- * ticket (at most one open ticket per conversation, no repeated alerts). Not twice within 10 minutes when there is no AI.
+ * ticket (at most one open ticket per conversation). For AI failures, owner alerts are throttled to once per 30 minutes
+ * across all conversations. Not twice within 10 minutes when there is no AI.
  */
 export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerInput, now = Date.now()): Pick<ReceivedMessage, 'replies' | 'alert' | 'auto'> {
   const { sql } = storage
@@ -334,7 +341,14 @@ export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerIn
     const { sends, state } = noAnswer(failed ? null : getSetting(sql, 'sapabot.fallbackMessage'), auto, { entries: activeEntries(sql), now })
     const replies = storeReplies(sql, conversationId, `${input.messageId}:unanswered`, sends, now, true)
     if (replies.length > 0) touchConversation(sql, conversationId, now)
-    const alert = conv.open_ticket_id ? null : openTicket(sql, conv, failed ? 'Gangguan AI' : 'Pesan belum terjawab', input.text)
+    let alert: TicketAlert | null = null
+    if (!conv.open_ticket_id) {
+      const opened = openTicket(sql, conv, failed ? 'Gangguan AI' : 'Pesan belum terjawab', input.text)
+      if (!failed) alert = opened
+      else if (claimWebhookRequestId(sql, 'outage-alert:ai', OUTAGE_ALERT_THROTTLE_MS, now)) {
+        alert = { ...opened, summary: `${opened.summary}\n${OUTAGE_ALERT_NOTE}` }
+      }
+    }
     return { replies, alert, auto: { ...auto, ...state, last: null, found: null } }
   })
 }

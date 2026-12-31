@@ -191,17 +191,19 @@ describe('a failure that WhatsApp reports later', () => {
     expect((await listItem()).last_send_state).toBeNull()
   })
 
-  it('opens one ticket and alerts once for a failed ordinary reply, not twice while open, and never for a campaign', async () => {
+  it('opens one ticket per conversation, shares one 30-minute alert throttle for Gagal/Belum pasti terkirim, and never tickets campaigns', async () => {
     await saveTelegram('123:tg')
     await settings('/api/admin/settings/sapabot-channels', { 'sapabot.ownerTelegramChatId': '999' })
     const tickets = () => inDatabase(({ sql }) => sql.exec<{ summary: string; status: string }>('SELECT summary, status FROM sb_tickets ORDER BY rowid').toArray())
 
-    // Ordinary AI reply fails later -> 1 ticket, 1 alert.
+    // Ordinary AI reply fails later -> 1 ticket, 1 alert mentioning other conversations & Tiket Eskalasi.
     await write('Halo')
     await answer()
     await failed(1)
     expect(await tickets()).toMatchObject([{ summary: expect.stringContaining('[Gagal terkirim]'), status: 'open' }])
     expect(ownerAlerts).toHaveLength(1)
+    expect(ownerAlerts[0]).toContain('Percakapan lain mungkin ikut terdampak')
+    expect(ownerAlerts[0]).toContain('Tiket Eskalasi')
 
     // Another ordinary reply fails on the same conversation while the ticket is open -> no duplicate ticket or alert.
     await write('Lagi?')
@@ -210,13 +212,29 @@ describe('a failure that WhatsApp reports later', () => {
     expect(await tickets()).toHaveLength(1)
     expect(ownerAlerts).toHaveLength(1)
 
+    // Another conversation fails within 30 minutes (even as Belum pasti terkirim) -> gets its ticket, shares the 30-min throttle.
+    const thirdId = await database(env).sapabotAppendMessage({ conversationId: await conversation('630'), role: 'assistant', content: 'Hai' })
+    await database(env).sapabotSetSendError(thirdId, 'Kanal tidak menjawab dalam 15 detik.')
+    expect(await tickets()).toHaveLength(2)
+    expect(ownerAlerts).toHaveLength(1)
+
+    // After 30 minutes, a new conversation failure alerts again.
+    await inDatabase(({ sql }) => sql.exec("UPDATE sb_rate SET reset_at = 0 WHERE key = 'outage-alert:send'"))
+    await write('Halo?', '631')
+    await answer('631')
+    await failed(3)
+    expect(await tickets()).toHaveLength(3)
+    expect(ownerAlerts).toHaveLength(2)
+
     // Campaign failure on another conversation -> no ticket, no alert.
     await database(env).sapabotAppendMessage({ conversationId: await conversation('629'), role: 'user', content: 'Hai' })
     await sendCampaign(env, { segmentId: 'in_window_24h', campaignKey: 'promo-1', messageText: 'Diskon' })
     await failed(4)
-    await failed(3)
-    expect(await tickets()).toHaveLength(1)
-    expect(ownerAlerts).toHaveLength(1)
+    await failed(5)
+    await failed(6)
+    await failed(7)
+    expect(await tickets()).toHaveLength(3)
+    expect(ownerAlerts).toHaveLength(2)
   })
 
   it('opens one ticket and alerts once when a failure report arrives before keepWaId', async () => {
@@ -450,9 +468,9 @@ describe('the free plan', () => {
     expect(await cost(sql => keepWaId(sql, 'w1', message))).toMatchObject({ written: 1, changed: false })
     expect(await one('w1', null)).toMatchObject({ written: 1, changed: false })
     expect(await one('w1', null)).toEqual({ read: 0, written: 0, changed: false })
-    // First failure opens one ticket (+4 rows: sb_tickets row, PK autoindex, status index, open_ticket_id); repeat writes 0.
+    // First failure opens one ticket (+4 rows: sb_tickets row, PK autoindex, status index, open_ticket_id) and claims the 30-min alert throttle (+2 rows: sb_rate row + PK autoindex); repeat writes 0.
     await database(env).sapabotKeepWaId('w2', message)
-    expect(await one('w2', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 6, changed: true })
+    expect(await one('w2', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 8, changed: true })
     expect(await one('w2', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 0, changed: false })
     // Second failure while the ticket is open writes only sb_wa_sent and send_error.
     await database(env).sapabotKeepWaId('w3', second)

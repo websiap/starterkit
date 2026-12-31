@@ -1419,8 +1419,65 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
       ['[Gangguan AI] ada diskon?', 'open'],
       ['[Gangguan AI] ada diskon?', 'open'],
     ])
-    expect(alerts()).toHaveLength(2)
+    // Both conversations get a ticket, while the global 30-minute outage throttle sends one alert.
+    expect(alerts()).toHaveLength(1)
+    expect(sent.filter(m => m.chat_id === '999')[0]!.text).toContain('Tiket Eskalasi')
   })
+
+  it('throttles outage alerts to once per 30 minutes per kind, keeps every ticket, and never throttles other tickets', async () => {
+    await shop()
+    const fullAlerts = () => sent.filter(m => m.chat_id === '999').map(m => m.text)
+
+    // Two AI failures within 30 minutes -> 2 tickets, 1 alert mentioning Tiket Eskalasi.
+    ai = () => { throw new Error('out of credit') }
+    for (const user of ['ai-1', 'ai-2']) {
+      await conversation(user)
+      await tell(user, 'ada diskon?')
+      await answer(user)
+    }
+    expect(await tickets()).toHaveLength(2)
+    expect(fullAlerts()).toHaveLength(1)
+    expect(fullAlerts()[0]).toContain('Percakapan lain mungkin ikut terdampak')
+    expect(fullAlerts()[0]).toContain('Tiket Eskalasi')
+
+    // Failed send within the same 30 minutes is counted separately -> 3 tickets, 2 alerts.
+    ai = () => 'Baik, Kak.'
+    refusedChat = 'send-1'
+    await tell('send-1', 'halo')
+    await answer('send-1')
+    expect(await tickets()).toHaveLength(3)
+    expect(fullAlerts()).toHaveLength(2)
+    expect(fullAlerts()[1]).toContain('Gagal terkirim')
+    expect(fullAlerts()[1]).toContain('Percakapan lain mungkin ikut terdampak')
+
+    // A second failed send on another conversation within 30 minutes -> 4 tickets, still 2 alerts.
+    refusedChat = 'send-2'
+    await tell('send-2', 'halo lagi')
+    await answer('send-2')
+    expect(await tickets()).toHaveLength(4)
+    expect(fullAlerts()).toHaveLength(2)
+
+    // Non-outage tickets ("Hubungi tim" and no-AI fallback) are never throttled -> each sends its own alert.
+    await tell('human-1', 'menu')
+    await tell('human-1', '4')
+    await tell('human-2', 'menu')
+    await tell('human-2', '4')
+    expect(await tickets()).toHaveLength(6)
+    expect(fullAlerts()).toHaveLength(4)
+
+    // After 30 minutes, both outage kinds alert once again.
+    await inDatabase(({ sql }) => sql.exec("UPDATE sb_rate SET reset_at = 0 WHERE key LIKE 'outage-alert:%'"))
+    ai = () => { throw new Error('still down') }
+    await conversation('ai-3')
+    await tell('ai-3', 'halo?')
+    await answer('ai-3')
+    refusedChat = 'send-3'
+    ai = () => 'Baik, Kak.'
+    await tell('send-3', 'halo?')
+    await answer('send-3')
+    expect(await tickets()).toHaveLength(8)
+    expect(fullAlerts()).toHaveLength(6)
+  }, 25_000)
 
   it('opens one ticket and alerts once when a reply is refused at once by the channel', async () => {
     await shop()
