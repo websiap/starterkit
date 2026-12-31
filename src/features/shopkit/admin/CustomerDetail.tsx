@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 // Pelanggan > detail (`/admin/customer/:code/detail`): Ringkasan (contact, type, Total Belanja, tags, notes,
 // addresses), orders, and (when points are on and allowed) Poin card with Ubah Poin.
-import { allowed, pointsOn, usePointsState } from '../access-client'
+import { allowed, balanceOn, hasBalance, pointsOn, useBalanceState, usePointsState } from '../access-client'
 import { AdminLink } from './RequireAccess'
+import { CustomerBalanceCard } from './CustomerBalanceCard'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -36,6 +37,7 @@ const back = { to: '/admin/customer', label: 'Pelanggan' }
 
 export default function CustomerDetail() {
   usePointsState()
+  useBalanceState()
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
@@ -44,6 +46,7 @@ export default function CustomerDetail() {
   const [passwordError, setPasswordError] = useState('')
   const { data: c, error } = useQuery<Customer>({ queryKey: [`/api/admin/shopkit/customers/${code}`] })
   const showPoints = allowed('point.view') && pointsOn()
+  const showBalance = allowed('balance.view') && (balanceOn() || hasBalance())
   const { data: deleteInfo, isLoading: deleteInfoLoading } = useQuery<CustomerDeleteInfo>({
     queryKey: [`/api/admin/shopkit/customers/${code}/delete-info`],
     enabled: deleting && allowed('customer.delete'),
@@ -78,6 +81,7 @@ export default function CustomerDetail() {
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="min-w-0 space-y-6">
         {showPoints && <CustomerPointsCard code={c.code} name={name} />}
+        {showBalance && <CustomerBalanceCard code={c.code} name={name} />}
         <section className="rounded-xl border bg-card">
           <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
           {c.orders.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada order.</p> : <ul className="divide-y">
@@ -131,7 +135,7 @@ export default function CustomerDetail() {
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteInfo?.canDelete === false ? `${name} belum bisa dihapus` : `Hapus ${name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            {deleteInfoLoading ? 'Memeriksa data poin dan penukaran hadiah…' : deleteCustomerDescription(deleteInfo)}
+            {deleteInfoLoading ? 'Memeriksa data pelanggan…' : deleteCustomerDescription(deleteInfo)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

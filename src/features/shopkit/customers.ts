@@ -5,6 +5,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
 import type { CustomerDeleteInfo } from './points-contract'
 import { getSetting, putSetting } from '@/features/settings/server'
+import { balanceDeleteBlockReason } from './balance'
 import { customerPointsLost, parsePointsFor } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
 
@@ -108,10 +109,15 @@ export const unknownDistrict = (sql: SqlStorage, addresses: CustomerAddressInput
 export const newCustomerCode = newCode
 
 function deleteBlockReason(sql: SqlStorage, code: string): { reason: string | null; waitingRedemptions: number } {
+  const customer = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', code).toArray()[0]
   const running = sql.exec<{ name: string }>(`SELECT p.name FROM shopkit_customers c JOIN shopkit_po_members m ON m.customer_id = c.id JOIN shopkit_po_periods p ON p.id = m.period_id
     WHERE c.code = ? AND p.status IN ('published', 'payment') LIMIT 1`, code).toArray()[0]
   const waitingRedemptions = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
     WHERE c.code = ? AND r.status IN ('waiting', 'approved')`, code).one().n
+  if (customer) {
+    const balanceReason = balanceDeleteBlockReason(sql, customer.id)
+    if (balanceReason) return { reason: balanceReason, waitingRedemptions }
+  }
   if (running) return { reason: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.`, waitingRedemptions }
   const openRedemption = sql.exec<{ code: string }>(`SELECT r.code FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
     WHERE c.code = ? AND r.status IN ('waiting', 'approved') LIMIT 1`, code).toArray()[0]
@@ -146,6 +152,7 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { 
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_turnover SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_point_entries SET customer_id = NULL WHERE customer_id = ?', row.id)
+  sql.exec('UPDATE shopkit_balance_entries SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_redemptions SET customer_id = NULL, bank_name = NULL, bank_number = NULL, bank_owner = NULL, address_json = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_po_members SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }

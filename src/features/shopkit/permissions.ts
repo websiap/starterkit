@@ -51,6 +51,11 @@ export const PERMISSION_GROUPS = [
     { key: 'point.edit', label: 'Ubah poin pelanggan', hint: 'Ubah Poin di halaman pelanggan. Perlu Lihat pelanggan.' },
     { key: 'point.manage', label: 'Atur poin dan hadiah', hint: 'Apps > Poin Loyalitas.' },
   ] },
+  { section: 'Pelanggan', label: 'Saldo Pelanggan', items: [
+    { key: 'balance.view', label: 'Lihat saldo pelanggan', hint: 'Saldo dan riwayat di halaman pelanggan (perlu Lihat pelanggan), serta total saldo.' },
+    { key: 'balance.edit', label: 'Ubah saldo pelanggan', hint: 'Ubah Saldo di halaman pelanggan. Perlu Lihat pelanggan.' },
+    { key: 'balance.manage', label: 'Atur saldo', hint: 'Apps > Saldo Pelanggan.' },
+  ] },
   { section: 'Toko', label: 'Laporan', items: [
     { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
     { key: 'report.stock', label: 'Riwayat stok' },
@@ -81,9 +86,10 @@ export const can = (access: Access, ...any: Permission[]) => access.full || any.
 
 export const NO_ACCESS_TEXT = 'Anda tidak punya akses untuk ini. Minta pemilik toko mengaturnya di Hak Akses.'
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view' }
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view', balance: 'balance.view' }
 const EXTRA_REQUIRES: Partial<Record<Permission, readonly Permission[]>> = {
   'point.edit': ['customer.view'],
+  'balance.edit': ['customer.view'],
 }
 
 const PERMISSION_LABELS = Object.fromEntries(
@@ -171,7 +177,9 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'customers/*', ['customer.view', 'order.create']], ['PUT', 'customers/*', ['customer.edit']], ['DELETE', 'customers/*', ['customer.delete']],
   ['GET', 'customers/*/delete-info', ['customer.delete']],
   ['GET', 'customers/*/points', ['point.view']], ['POST', 'customers/*/points', ['point.edit']],
+  ['GET', 'customers/*/balance', ['balance.view']], ['POST', 'customers/*/balance', ['balance.edit']],
   ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
+  ['GET PUT', 'balance', ['balance.manage']], ['GET', 'balance/overview', ['balance.view']], ['POST', 'balance/reconcile', ['balance.manage']],
   ['GET PUT', 'points', ['point.manage']], ['GET', 'points/count-preview', ['point.manage']],
   ['GET POST', 'rewards', ['point.manage']], ['POST', 'rewards/order', ['point.manage']], ['GET PUT', 'rewards/schedule', ['point.manage']],
   ['PUT DELETE', 'rewards/*', ['point.manage']],
@@ -238,7 +246,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
-  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'],
+  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'], '/admin/app/balance': ['balance.manage'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
   '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }
@@ -251,7 +259,7 @@ const MENUS: Record<string, string[]> = {
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],
-  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points'],
+  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points', '/admin/app/balance'],
   '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
 // Dynamic sub-pages by pattern (`*` is one segment); checked after exact `PAGES` matches.

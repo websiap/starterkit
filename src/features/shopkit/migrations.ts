@@ -1141,4 +1141,43 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   CREATE INDEX shopkit_orders_rare_ship ON shopkit_orders(shipping_status, id)
     WHERE shipping_status IN ('packed', 'partial', 'return_sent', 'return_received');`,
   },
+  {
+    // Paket B Stage 2 (16f): balance ledger (append-only, CHECK after >= 0), per-customer cached balance row
+    // (with nullable valid_until ready for optional future expiry without rebuilding tables), O(1) total summary,
+    // and monthly in/out by kind summary. No table here is rowless: backups keep all of them.
+    name: 'shopkit_0050_balance',
+    sql: `CREATE TABLE shopkit_balance_entries (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER,
+    delta INTEGER NOT NULL CHECK(delta != 0),
+    after INTEGER NOT NULL CHECK(after >= 0),
+    kind TEXT NOT NULL CHECK(kind IN ('staff', 'point_convert', 'commission', 'order_pay', 'order_return', 'refund', 'expire')),
+    order_id INTEGER REFERENCES shopkit_orders(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_balance_entries_customer_id ON shopkit_balance_entries(customer_id, id DESC);
+  CREATE INDEX shopkit_balance_entries_at ON shopkit_balance_entries(at, kind);
+  CREATE TABLE shopkit_customer_balances (
+    customer_id INTEGER PRIMARY KEY REFERENCES shopkit_customers(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK(amount >= 0),
+    valid_until TEXT,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_customer_balances_positive ON shopkit_customer_balances(amount DESC, customer_id) WHERE amount > 0;
+  CREATE TABLE shopkit_balance_totals (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    total_held INTEGER NOT NULL DEFAULT 0 CHECK(total_held >= 0),
+    customer_count INTEGER NOT NULL DEFAULT 0 CHECK(customer_count >= 0)
+  );
+  INSERT INTO shopkit_balance_totals (id, total_held, customer_count) VALUES (1, 0, 0);
+  CREATE TABLE shopkit_balance_monthly (
+    month TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    in_amount INTEGER NOT NULL DEFAULT 0,
+    out_amount INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (month, kind)
+  ) WITHOUT ROWID;`,
+  },
 ]

@@ -49,6 +49,7 @@ export const APP_LINKS: SectionLink[] = [
   { to: '/admin/app/tracking', label: 'Pelacakan' },
   { to: '/admin/app/googleShopping', label: 'Google Merchant' },
   { to: '/admin/app/points', label: 'Poin Loyalitas' },
+  { to: '/admin/app/balance', label: 'Saldo Pelanggan' },
 ]
 
 /** Pelanggan's pages. Shown only while points are on or a redemption request waits/is approved. */

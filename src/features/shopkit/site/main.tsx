@@ -16,6 +16,8 @@ import { InvoiceActions, LookupForm, type InvoiceIsland } from './InvoiceActions
 import type { PoListView } from '../po'
 import { PoFill } from './PoFill'
 import { PoPay } from './PoPay'
+import { BalancePage } from './BalancePage'
+import type { StoreBalanceView } from '../balance-contract'
 import { PointsPage } from './PointsPage'
 import type { StorePointsView } from '../rewards'
 import { ProductBuy } from './ProductBuy'
@@ -56,7 +58,7 @@ const root = document.getElementById('shopkit-root')
 const island = document.getElementById('shopkit-data')
 const reviews = document.getElementById('shopkit-reviews')
 if (island || root) {
-  const data = JSON.parse(island?.textContent || '{}') as { product?: StoreProduct; chosen?: (number | null)[]; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; points?: StorePointsView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
+  const data = JSON.parse(island?.textContent || '{}') as { product?: StoreProduct; chosen?: (number | null)[]; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; points?: StorePointsView; balance?: StoreBalanceView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} start={data.chosen!} />,
     bundle: () => <BundleBuy bundle={data.bundle!} />,
@@ -72,6 +74,7 @@ if (island || root) {
     reset: () => <ResetForm />,
     account: () => <AccountPage account={data.account!} />,
     points: () => <PointsPage initial={data.points!} />,
+    balance: () => <BalancePage initial={data.balance!} />,
     'po-pay': () => <PoPay list={data.po!} turnstileKey={data.turnstile ?? ''} />,
     po: () => <PoFill list={data.po!} />,
     reseller: () => <ResellerSignup data={data.reseller!} />,

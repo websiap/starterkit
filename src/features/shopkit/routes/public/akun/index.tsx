@@ -1,6 +1,6 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
-import { formatNumber } from '@/features/shopkit/format'
+import { formatNumber, rupiah } from '@/features/shopkit/format'
 import { customerHash } from '@/features/shopkit/http'
 import { Island, storePage } from '@/features/shopkit/site/Document'
 import { database } from '@/server/db'
@@ -10,7 +10,7 @@ export const GET: Handler<Env> = async (c) => {
   const db = database(c.env), hash = await customerHash(c)
   const account = await db.shopkitAccount(hash)
   if (!account) return c.redirect('/akun/masuk')
-  const [po, points] = await Promise.all([db.shopkitMyPo(hash), db.shopkitPointsSummary(hash)])
+  const [po, points, balance] = await Promise.all([db.shopkitMyPo(hash), db.shopkitPointsSummary(hash), db.shopkitBalanceSummary(hash)])
   const pointsLine = points === null
     ? null
     : points.balance < 0
@@ -27,6 +27,10 @@ export const GET: Handler<Env> = async (c) => {
     </div>
     {points !== null && <a href="/akun/poin" class="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:border-primary">
       <span><span class="block font-semibold">Poin Loyalitas</span><span class="text-sm text-muted-foreground">{pointsLine}</span></span>
+      <span aria-hidden="true" class="text-xl text-muted-foreground">›</span>
+    </a>}
+    {balance !== null && <a href="/akun/saldo" class="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:border-primary">
+      <span><span class="block font-semibold">Saldo</span><span class="text-sm text-muted-foreground">{rupiah(balance.amount)}</span></span>
       <span aria-hidden="true" class="text-xl text-muted-foreground">›</span>
     </a>}
     {'items' in po && (po.reseller || po.items.length > 0) && <a href="/akun/po" class="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:border-primary">

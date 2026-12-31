@@ -138,6 +138,8 @@ const declaration = defineSettings({
       options: [{ value: 'always', label: 'Kapan saja' }, { value: 'windows', label: 'Berdasarkan jadwal' }],
     },
     'shopkit.rewardYearMax': { section, type: 'number', label: 'Maksimal penukaran per tahun', default: 0, min: 0, max: 1000, integer: true, hidden: true },
+    // Paket B stage 2: Saldo Pelanggan (balance.ts). Hidden; edited on Apps > Saldo Pelanggan (16f).
+    'shopkit.balance': { section, type: 'boolean', label: 'Saldo Pelanggan', default: false, hidden: true },
   },
 })
 export default declaration

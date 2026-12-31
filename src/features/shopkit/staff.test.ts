@@ -44,10 +44,13 @@ describe('permissions', () => {
 
   it('enforces cross-group prerequisites, reports requiredBy labels, and checks dynamic admin pages', () => {
     expect(withViews(['point.edit'])).toEqual(['customer.view', 'point.view', 'point.edit'])
-    const picked = withViews(['point.redeem', 'point.edit'])
+    expect(withViews(['balance.edit'])).toEqual(['customer.view', 'balance.view', 'balance.edit'])
+    const picked = withViews(['point.redeem', 'point.edit', 'balance.edit'])
     expect(requiredBy(picked, 'point.view')).toEqual(['Proses penukaran hadiah', 'Ubah poin pelanggan'])
-    expect(requiredBy(picked, 'customer.view')).toEqual(['Ubah poin pelanggan'])
+    expect(requiredBy(picked, 'balance.view')).toEqual(['Ubah saldo pelanggan'])
+    expect(requiredBy(picked, 'customer.view')).toEqual(['Ubah poin pelanggan', 'Ubah saldo pelanggan'])
     expect(requiredBy(picked, 'point.edit')).toEqual([])
+    expect(requiredBy(picked, 'balance.edit')).toEqual([])
     expect(requiredBy(withViews(['point.redeem']), 'customer.view')).toEqual([])
     expect(requiredBy(withViews(['customer.edit']), 'customer.view')).toEqual(['Tambah dan edit pelanggan'])
 
@@ -224,7 +227,7 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     const { number } = await order()
     expect(await status('/api/admin/users')).toBe(200)
     await limit(['order.payment', 'product.edit'])
-    expect(await (await call(`${API}/access`, { cookie: staff })).json()).toEqual({ full: false, permissions: ['order.view', 'order.payment', 'product.view', 'product.edit'], pointsOn: false, pointsOpen: false })
+    expect(await (await call(`${API}/access`, { cookie: staff })).json()).toEqual({ full: false, permissions: ['order.view', 'order.payment', 'product.view', 'product.edit'], pointsOn: false, pointsOpen: false, balanceOn: false, hasBalance: false })
 
     for (const path of ['/api/admin/users', '/api/admin/settings', '/api/admin/backup', 'staff', 'customers', 'discounts', 'reports/sales', 'export/orders', 'unknown']) expect([path, await status(path)]).toEqual([path, 403])
     expect(await status(`staff/${staffId}`, 'PUT', { full: true, permissions: [] })).toBe(403)

@@ -21,6 +21,8 @@ import * as orders from './orders'
 import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
+import * as balance from './balance'
+import type { AdjustBalanceInput } from './balance-contract'
 import * as points from './points'
 import * as rewards from './rewards'
 import * as expiry from './expiry'
@@ -285,6 +287,16 @@ const plugin = definePlugin({
     shopkitListRedemptions: read(({ sql }: RpcContext, opts?: { status?: rewards.RedemptionStatus; q?: string; page?: number }) => rewards.listRedemptions(sql, opts)),
     shopkitGetRedemption: read(({ sql }: RpcContext, code: string, full = false) => rewards.getRedemption(sql, code, full)),
     shopkitActRedemption: write((ctx: RpcContext, actorId: number, code: string, action: rewards.RedemptionAction, origin = '') => expiry.rescheduled(ctx, rewards.actRedemption(ctx.storage, actorId, code, action, origin))),
+    shopkitBalanceEnabled: read(({ sql }: RpcContext) => balance.balanceEnabled(sql)),
+    shopkitBalanceSettings: read(({ sql }: RpcContext) => balance.balanceSettings(sql)),
+    shopkitSaveBalanceSettings: write(({ sql }: RpcContext, actorId: number, enabled: boolean) => balance.saveBalanceSettings(sql, actorId, enabled)),
+    shopkitHasPositiveBalance: read(({ sql }: RpcContext) => balance.hasPositiveBalance(sql)),
+    shopkitBalanceOverview: read(({ sql }: RpcContext, opts?: { page?: number; size?: number }) => balance.balanceOverview(sql, opts)),
+    shopkitReconcileBalances: read(({ sql }: RpcContext) => balance.reconcileBalances(sql)),
+    shopkitCustomerBalance: read(({ sql }: RpcContext, code: string, page = 1) => balance.customerBalance(sql, code, page)),
+    shopkitAdjustBalance: write(({ storage }: RpcContext, actorId: number, code: string, input: AdjustBalanceInput, origin = '') => balance.adjustBalance(storage, actorId, code, input, origin)),
+    shopkitBalanceSummary: read(({ sql }: RpcContext, sessionHash: string | null) => balance.balanceSummary(sql, sessionHash)),
+    shopkitStoreBalance: read(({ sql }: RpcContext, sessionHash: string | null, page = 1) => balance.storeBalance(sql, sessionHash, page)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

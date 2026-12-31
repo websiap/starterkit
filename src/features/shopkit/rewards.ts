@@ -170,7 +170,7 @@ export function pointsOrigin(sql: SqlStorage): string | null {
   return fromOrder ? fromOrder.trim() : null
 }
 
-function customerSessionOf(sql: SqlStorage, hash: string | null, now = Date.now()): { customerId: number; isStaff: boolean } | null {
+export function customerSessionOf(sql: SqlStorage, hash: string | null, now = Date.now()): { customerId: number; isStaff: boolean } | null {
   if (!hash) return null
   const row = sql.exec<{ customer_id: number; staff_id: number | null }>(
     'SELECT customer_id, staff_id FROM shopkit_customer_sessions WHERE hash = ? AND expires_at > ?',

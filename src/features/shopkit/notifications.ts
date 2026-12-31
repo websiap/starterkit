@@ -23,12 +23,12 @@ export const notifyBuyer = (origin: string): Notify => ({ origin, actorId: null,
 type Row = { key: string; subject: string; body: string; enabled: number }
 
 function view(def: EmailDefinition, row: Row | undefined): EmailTemplateView {
-  return { ...def, required: !!def.required, subject: row?.subject ?? def.subject, body: row?.body ?? def.body, enabled: def.required ? true : row ? !!row.enabled : true, custom: !!row }
+  return { ...def, required: !!def.required, subject: row?.subject ?? def.subject, body: row?.body ?? def.body, enabled: def.required ? true : row ? !!row.enabled : !def.defaultOff, custom: !!row }
 }
 
 export function listEmailTemplates(sql: SqlStorage): { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] } {
   const rows = new Map(sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates').toArray().map((r) => [r.key, r]))
-  return { templates: EMAIL_TEMPLATES.filter((def) => (def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')) && ((def.group !== 'Poin' && def.key !== 'staff_redemption_new') || getSetting(sql, 'shopkit.points'))).map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
+  return { templates: EMAIL_TEMPLATES.filter((def) => (def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')) && ((def.group !== 'Poin' && def.key !== 'staff_redemption_new') || getSetting(sql, 'shopkit.points')) && (def.group !== 'Saldo' || getSetting(sql, 'shopkit.balance'))).map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
 }
 
 function template(sql: SqlStorage, key: EmailKey): EmailTemplateView {
@@ -119,6 +119,11 @@ export function queuePointsMail(sql: SqlStorage, key: EmailKey, customerId: numb
   return queueCustomerMail(sql, key, customerId, origin, extra)
 }
 
+/** Queues a balance template email when enabled. */
+export function queueBalanceMail(sql: SqlStorage, key: EmailKey, customerId: number, origin: string, extra: TemplateVariables = {}): boolean {
+  return queueCustomerMail(sql, key, customerId, origin, extra)
+}
+
 /** A template that is not about an order or a customer (Checkout Tertinggal), rendered; null when turned off. */
 export function renderOrderlessTemplate(sql: SqlStorage, key: EmailKey, vars: TemplateVariables): { subject: string; text: string } | null {
   const tpl = template(sql, key)
@@ -163,6 +168,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     po_name: 'Cetakan ke-3', po_link: `${notify.origin}/akun/po`, po_items: '30 x Buku A\n20 x Buku B', po_total: '50', po_left: '20', po_left_items: '20 x Buku B', pay_until: '31 Des 2026', ready_on: '5 Jan 2027',
     cancelled_products: 'Buku B', cancel_reason: 'Mesin cetak rusak',
     points_amount: '10', usable_until: '31 Jan 2027', redeem_note: 'Tukarkan paling lambat 31 Jan 2027.', points_link: `${notify.origin}/akun/poin`,
+    balance_amount: 'Rp50.000', balance_after: 'Rp120.000', balance_reason: 'Hadiah promo', balance_link: `${notify.origin}/akun/saldo`,
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')
