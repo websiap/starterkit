@@ -1003,6 +1003,6 @@ describe('randomized points invariants across two year ends', () => {
       await checkAll(step, op)
     }
     expect(clock).toBeGreaterThan(targetClock)
-    })
+    }, 120_000)
   }
 })

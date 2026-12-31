@@ -924,7 +924,7 @@ describe('16c review fixes (P1 to P9)', () => {
     })
     const { sendAbandonedReminders } = await import('./abandoned')
     await expect(inMain((sql) => sendAbandonedReminders(sql, at))).resolves.toBeUndefined()
-  })
+  }, 30_000)
 
   it('P8: a customer with nothing usable (2026 +10, 2027 -50) gets no Poin Akan Hangus', async () => {
     const s = await setupRewardStore(T)

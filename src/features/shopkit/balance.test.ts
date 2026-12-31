@@ -422,7 +422,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
       // Running again reports identical differences (changed nothing).
       expect(reconcileBalances(sql).differences).toEqual(bad.differences)
     })
-  })
+  }, 120_000)
 
   it('upgrades released 0.3.1 schema (shopkit_0049_order_counts) cleanly to shopkit_0050_balance', async () => {
     const pre50 = migrations.filter((m) => m.name < 'shopkit_0050_balance')

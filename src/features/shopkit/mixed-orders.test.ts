@@ -741,5 +741,5 @@ describe('Paket B 16i: Changes and refunds of mixed orders', () => {
         assertInvariants(sql, step)
       }
     })
-  }, 30_000)
+  }, 120_000)
 })

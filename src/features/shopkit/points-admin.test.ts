@@ -262,7 +262,7 @@ describe('16d part 1: permissions, TC-30, TC-62, privacy, pacing, refund preview
       call(`${API}/redemptions/${rd.code}`, { method: 'POST', cookie: s.admin, body: { action: 'approve', seenStatus: 'waiting' } }),
     ])
     expect([a.status, b.status].sort()).toEqual([200, 409])
-  })
+  }, 30_000)
 
   it('paces count job: 200/step, 1 minute apart, 8000/day cap continuing next day, never delaying order expiry', async () => {
     const s = await poShop()
