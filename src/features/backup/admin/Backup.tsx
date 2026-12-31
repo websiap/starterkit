@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useOutletContext } from 'react-router-dom'
 import { ChevronRight, Download, Info, ShieldAlert } from 'lucide-react'
-import { you } from '@/app.config'
+import { roleLabel, you } from '@/app.config'
 import { backupNotes } from '@/features/backup/admin/notes'
 import type { BackupInfo, BackupMode } from '@/features/backup/contract'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
@@ -47,7 +47,7 @@ export default function Backup() {
   const [started, setStarted] = useState(false)
   const [mode, setMode] = useState<BackupMode>('full')
 
-  if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>{t('Hanya admin yang dapat membuat backup.')}</AlertDescription></Alert>
+  if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>{t('Hanya {admin} yang dapat membuat backup.', { admin: roleLabel('admin') })}</AlertDescription></Alert>
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
