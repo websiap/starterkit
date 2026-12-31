@@ -498,9 +498,6 @@ export function markPaid(sql: SqlStorage, row: Row, detail: string, actorId: num
 /** What single products of an order were refunded (total and balance portion). */
 const itemRefunds = (sql: SqlStorage, orderId: number) => sql.exec<{ n: number }>('SELECT coalesce(sum(refund_amount), 0) AS n FROM shopkit_order_items WHERE order_id = ?', orderId).one().n
 const itemRefundBalances = (sql: SqlStorage, orderId: number) => sql.exec<{ n: number }>('SELECT coalesce(sum(refund_balance), 0) AS n FROM shopkit_order_items WHERE order_id = ?', orderId).one().n
-const expirePendingOnline = (sql: SqlStorage, orderId: number) => {
-  sql.exec(`UPDATE shopkit_online_payments SET status = 'expired', check_at = NULL WHERE order_id = ? AND status = 'pending'`, orderId)
-}
 /** An order's items whose product, or whole PO List period, the store cancelled. */
 const cancelledItems = (sql: SqlStorage, orderId: number) => sql.exec<{ position: number; refund_amount: number | null }>(`SELECT i.position, i.refund_amount FROM shopkit_order_items i
   JOIN shopkit_po_entries e ON e.id = i.po_entry_id JOIN shopkit_po_items t ON t.id = e.item_id JOIN shopkit_po_periods p ON p.id = t.period_id
@@ -548,18 +545,21 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
     extraRefund = amount
   }
 
+  const split = splitRefund(extraRefund, row.balance_used, row.balance_state, itemRefundBalances(sql, row.id), row.customer_id !== null)
+  const splitFields = { toBalance: split.toBalance, toMoney: split.toMoney, customerDeleted: row.customer_id === null }
+
   const t = sql.exec<{ customer_id: number | null; net: number; earns: number; period_id: number | null; ready: number }>(
     'SELECT customer_id, net, earns, period_id, ready FROM shopkit_turnover WHERE order_id = ?',
     row.id,
   ).toArray()[0]
   if (!t || t.earns !== 1 || t.period_id === null || t.customer_id === null) {
-    return { pointsLost: 0, pendingLost: 0, currentBalance: 0, nextBalance: 0, pointsMinus: 0, periodClosed: false, ready: false }
+    return { pointsLost: 0, pendingLost: 0, currentBalance: 0, nextBalance: 0, pointsMinus: 0, periodClosed: false, ready: false, ...splitFields }
   }
   const period = periodOf(sql, t.period_id)
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const currentBalance = amountOf(sql, 'shopkit_point_entries', t.customer_id, t.period_id)
   if (!period || !isPeriodUsable(period, today)) {
-    return { pointsLost: 0, pendingLost: 0, currentBalance, nextBalance: currentBalance, pointsMinus: 0, periodClosed: true, ready: t.ready === 1 }
+    return { pointsLost: 0, pendingLost: 0, currentBalance, nextBalance: currentBalance, pointsMinus: 0, periodClosed: true, ready: t.ready === 1, ...splitFields }
   }
 
   const discounts = sql.exec<{ product_discount: number; shipping_discount: number }>(
@@ -594,6 +594,7 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
       pointsMinus: 0,
       periodClosed: false,
       ready: false,
+      ...splitFields,
     }
   }
   const currentTarget = Math.floor(sums.ready_net / period.rupiah_per_point)
@@ -621,6 +622,7 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
     pointsMinus,
     periodClosed: false,
     ready: true,
+    ...splitFields,
   }
 }
 
@@ -695,8 +697,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         const baseVal = base(row.shipping_cost)
         if (row.balance_used > 0 && baseVal <= row.balance_used) return conflict(`Total harus lebih besar dari saldo yang dipakai (${rupiah(row.balance_used)}).`)
         const rest = Math.max(0, baseVal - row.balance_used)
-        if (input.method === 'online' && rest < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain, atau jangan pakai saldo.`)
-        if (row.payment_method === 'online') expirePendingOnline(sql, row.id)
+        if (row.balance_used > 0 && input.method === 'online' && rest < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain, atau jangan pakai saldo.`)
         if (input.method === 'cod') {
           sql.exec(`UPDATE shopkit_orders SET payment_method = 'cod', payment_status = 'cod', unique_code = 0, total = ?, expires_at = NULL, updated_at = ? WHERE id = ?`, baseVal, now, row.id)
         } else {
@@ -711,8 +712,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       case 'total': {
         if (!['unpaid', 'confirmable', 'cod'].includes(row.payment_status) || row.total === null) return conflict('Total order ini tidak bisa diubah.')
         if (row.balance_used > 0 && input.total <= row.balance_used) return conflict(`Total harus lebih besar dari saldo yang dipakai (${rupiah(row.balance_used)}).`)
-        if (row.payment_method === 'online' && dueOf(input.total, row.balance_used)! < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}.`)
-        if (row.payment_method === 'online' && input.total !== row.total) expirePendingOnline(sql, row.id)
+        if (row.balance_used > 0 && row.payment_method === 'online' && dueOf(input.total, row.balance_used)! < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}.`)
         sql.exec('UPDATE shopkit_orders SET total = ?, updated_at = ? WHERE id = ?', input.total, now, row.id)
         log('total', `${rupiah(row.total)} → ${rupiah(input.total)}`)
         return { ok: true }
@@ -736,6 +736,10 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       }
       case 'reject_refund': {
         if (row.payment_status !== 'refund_requested') return conflict('Tidak ada permintaan refund yang menunggu.')
+        if (row.balance_state === 'returned') {
+          const reclaim = reclaimOrderBalance(sql, row.id, actorId, now)
+          if (!reclaim.ok) return conflict('Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup lagi. Refund uang yang diterima.')
+        }
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_rejected', refund_note = ?, updated_at = ? WHERE id = ?`, input.reason, now, row.id)
         log('refund_rejected', input.reason)
         queueOrderMail(sql, 'order_refund_rejected', row.number, notify)
@@ -744,6 +748,10 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       case 'cancel_refund': {
         if (row.payment_status !== 'refunded') return conflict('Order ini belum direfund.')
         if (cancelledItems(sql, row.id).some((i) => i.refund_amount === null)) return conflict('Produk atau periode PO order ini sudah dibatalkan toko, jadi refundnya tidak bisa dibatalkan.')
+        if (row.balance_state === 'returned') {
+          const reclaim = reclaimOrderBalance(sql, row.id, actorId, now)
+          if (!reclaim.ok) return conflict('Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup lagi. Refund tidak bisa dibatalkan.')
+        }
         if (row.refund_balance > 0) {
           const reclaim = reclaimBalanceRefund(sql, row.id, row.number, row.customer_id, row.refund_balance, actorId, now)
           if (!reclaim.ok) return conflict(reclaim.error)
@@ -803,7 +811,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         const baseVal = base(input.cost)
         if (row.balance_used > 0 && baseVal <= row.balance_used) return { errors: { cost: `Total harus lebih besar dari saldo yang dipakai (${rupiah(row.balance_used)}).` } }
         const rest = Math.max(0, baseVal - row.balance_used)
-        if (row.payment_method === 'online' && rest < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}.`)
+        if (row.balance_used > 0 && row.payment_method === 'online' && rest < ONLINE_MIN) return conflict(`Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}.`)
         const transfer = row.payment_method === 'transfer'
         const applied = transfer ? applyUniqueCode(rest, takeUniqueCode(sql), getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode) : { uniqueCode: 0, total: rest }
         sql.exec('UPDATE shopkit_orders SET shipping_cost = ?, unique_code = ?, total = ?, payment_status = ?, updated_at = ? WHERE id = ?',
@@ -1095,7 +1103,6 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     }
     if (restBase + code < 1) code = 0
     const total = cost === null ? null : base + code
-    if (row.payment_method === 'online' && total !== row.total) expirePendingOnline(sql, row.id)
     const status = row.payment_method === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
     const now = Date.now()
     sql.exec(`UPDATE shopkit_orders SET name = ?, phone = ?, email = ?, district = ?, region_label = ?, address = ?, postal_code = ?, pickup = ?,

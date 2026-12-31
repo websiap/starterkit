@@ -625,15 +625,23 @@ describe('Paket B 16g: Paying with customer balance', () => {
           const refunded = sql.exec<{ refund_amount: number }>('SELECT refund_amount FROM shopkit_orders WHERE number = ?', ord.number).one().refund_amount
           expect(refunded).toBe(minusShip)
         })
-      } else {
-        // reject_refund on expired+spent and expired PO no room: turnover & points must count only money received minus shipping.
+      } else if (label === 'expired+spent') {
+        // J1: oPoNoRoom returned 20k to Budi meanwhile, so reject_refund reclaims it (balance_state = 'held') -> full goods turnover (50k, 5 pts).
         await inMain((sql, storage) => {
           expect(paymentAction(storage, 1, ord.number, { action: 'reject_refund', reason: 'Tetap proses' })).toEqual({ ok: true })
+          expect(getAdminOrder(sql, ord.number)?.balanceState).toBe('held')
           const t = sql.exec<{ net: number }>('SELECT t.net FROM shopkit_turnover t JOIN shopkit_orders o ON o.id = t.order_id WHERE o.number = ?', ord.number).one()
-          expect(t.net, label).toBe(minusShip)
-          // Full refund preview on that order must also cap at minusShip points lost (3 pts or 4 pts, not 5 or 6).
+          expect(t.net, label).toBe(50_000)
           const prev = refundPreview(sql, ord.number, { mode: 'total' })
-          expect(prev && !('error' in prev) && !('errors' in prev) ? prev.pointsLost : -1, label).toBe(minusShip / 10_000)
+          expect(prev && !('error' in prev) && !('errors' in prev) ? prev.pointsLost : -1, label).toBe(5)
+        })
+      } else {
+        // J1: Budi's balance is now 0, so reject_refund on expired PO no room is refused and nothing changes.
+        await inMain((sql, storage) => {
+          expect(paymentAction(storage, 1, ord.number, { action: 'reject_refund', reason: 'Tetap proses' }))
+            .toEqual({ status: 409, error: 'Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup lagi. Refund uang yang diterima.' })
+          expect(getAdminOrder(sql, ord.number)?.paymentStatus).toBe('refund_requested')
+          expect(getAdminOrder(sql, ord.number)?.balanceState).toBe('returned')
         })
       }
     }

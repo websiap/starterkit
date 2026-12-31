@@ -245,6 +245,9 @@ export type RefundPreview = {
   pointsMinus: number
   periodClosed: boolean
   ready: boolean
+  toBalance: number
+  toMoney: number
+  customerDeleted: boolean
 }
 
 export type CustomerDeleteInfo = {

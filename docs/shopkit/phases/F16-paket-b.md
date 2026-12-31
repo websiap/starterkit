@@ -579,6 +579,7 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
 ### `Batalkan Refund` (whole order and PO product)
 
 - Atomic check inside `transactionSync`: only succeeds if `payment_status === 'refunded'` (whole order) or `item.refund_amount !== null` (product). Double clicks or concurrent staff calls succeed once.
+- When `balance_state === 'returned'` (late Duitku payment after cancel/reject/expire), `reject_refund` and `cancel_refund` call `reclaimOrderBalance` first (restoring `balance_state = 'held'`); if the balance was spent, expired, or the customer was deleted, they refuse with 409 and change nothing (`"Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup lagi. Refund uang yang diterima."` / `"... Refund tidak bisa dibatalkan."`).
 - When `refundBalance > 0`:
   - If `customer_id === null`: refuse `409` (`"Akun pelanggan sudah dihapus, jadi refund saldo tidak bisa dibatalkan."`).
   - If `effectiveBalanceOf(sql, customer_id, today) < refundBalance`: refuse `409` (`"Saldo pelanggan sudah dipakai, jadi refund tidak bisa dibatalkan."`). Nothing changed.
@@ -592,8 +593,8 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
   - Keep `balance_used` and `balance_state = 'held'`.
   - Refuse any total `<= balance_used` with `"Total harus lebih besar dari saldo yang dipakai (Rp…)."`. While `shipping_cost` is null, goods after discounts (`subtotal - discount`) must exceed `balance_used`.
   - Recompute `kode unik` from `Sisa bayar` (`base - balance_used`), keeping `orders.total = base + unique_code`.
-  - Keep `ONLINE_MIN` (`Rp10.000`) on `Sisa bayar` for `Pembayaran Online`.
-  - Whenever `total` changes or method changes away from `online`, mark pending `shopkit_online_payments` rows `'expired'` (`check_at = NULL`) so an old Duitku link can never pay an old amount unnoticed.
+  - Keep `ONLINE_MIN` (`Rp10.000`) on `Sisa bayar` for `Pembayaran Online` (orders with `balance_used === 0` keep `0.3.1` behavior).
+  - Leave pending `shopkit_online_payments` rows `'pending'` with `check_at` intact as the lost-callback safety net; `online.ts` `prepare()` never reuses a link created before or at the latest `('total', 'method', 'edited')` event, and `applyTransaction` normalizes `payment_method = 'online', unique_code = 0, total = fullNoCode` when a late Duitku payment matching `expectedDue` lands on `cancelled`/`rejected`/`expired && !poHasRoom`/`!reclaim.ok`.
 
 ### Customer deletion & returned COD
 

@@ -61,8 +61,8 @@ describe('Paket B 16d part 2: admin UI visibility & pure helpers', () => {
 
   it('builds refund warnings without leaking balance when omitted, and stays silent when unchanged', () => {
     expect(refundWarningText(null)).toBeNull()
-    expect(refundWarningText({ pointsLost: 10, pendingLost: 0, currentBalance: 5, nextBalance: -5, pointsMinus: 5, periodClosed: true, ready: true })).toBeNull()
-    expect(refundWarningText({ pointsLost: 0, pendingLost: 0, currentBalance: 5, nextBalance: 5, pointsMinus: 0, periodClosed: false, ready: true })).toBeNull()
+    expect(refundWarningText({ pointsLost: 10, pendingLost: 0, currentBalance: 5, nextBalance: -5, pointsMinus: 5, periodClosed: true, ready: true, toBalance: 0, toMoney: 0, customerDeleted: false })).toBeNull()
+    expect(refundWarningText({ pointsLost: 0, pendingLost: 0, currentBalance: 5, nextBalance: 5, pointsMinus: 0, periodClosed: false, ready: true, toBalance: 0, toMoney: 0, customerDeleted: false })).toBeNull()
 
     const noView = refundWarningText({ pointsLost: 10, pendingLost: 2, currentBalance: 0, nextBalance: 0, pointsMinus: 5, periodClosed: false, ready: true } as never)
     expect(noView).toContain('10 poin')

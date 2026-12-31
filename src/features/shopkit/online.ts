@@ -54,8 +54,13 @@ function prepare(sql: SqlStorage, number: string, secret: string, clientKey: str
   const now = Date.now()
   const minutes = Math.min(DUITKU_MAX_MINUTES, order.expires_at === null ? DUITKU_MAX_MINUTES : Math.floor((order.expires_at - now) / MINUTE))
   if (minutes < 1) return conflict('Batas waktu bayar pesanan ini sudah habis.')
-  const open = sql.exec<Payment>(`SELECT * FROM shopkit_online_payments WHERE order_id = ? AND status = 'pending' AND payment_url <> '' AND amount = ? AND expires_at > ?
-    ORDER BY id DESC LIMIT 1`, order.id, amount, now + 2 * MINUTE).toArray()[0]
+  // Never reuse a link created before (or at the same ms as) a total, method, or order edit; keep old links pending so Duitku checks still catch late payments.
+  const changedAt = sql.exec<{ at: number | null }>(
+    `SELECT max(at) AS at FROM shopkit_order_events WHERE order_id = ? AND type IN ('total', 'method', 'edited')`,
+    order.id,
+  ).one().at ?? -1
+  const open = sql.exec<Payment>(`SELECT * FROM shopkit_online_payments WHERE order_id = ? AND status = 'pending' AND payment_url <> '' AND amount = ? AND expires_at > ? AND created_at > ?
+    ORDER BY id DESC LIMIT 1`, order.id, amount, now + 2 * MINUTE, changedAt).toArray()[0]
   if (open) return { url: open.payment_url }
   if (sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_online_payments WHERE order_id = ?', order.id).one().n >= ORDER_LIMIT) return TOO_MANY
   // Unique at Duitku for the merchant, also when two stores (or a test store) share one project and number alike.
@@ -106,8 +111,10 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     const notify = order.origin ? notifyBuyer(order.origin) : null
     const fullNoCode = order.total === null ? null : order.total - order.unique_code
     const expectedDue = dueOf(fullNoCode, order.balance_used)
+    const setOnlineTotal = () => sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, fullNoCode, order.id)
     if (order.payment_status === 'expired' && !poHasRoom(sql, order.id)) {
       // A PO List's order that expired gave its quantity back, and another order took it or the store cancelled the product: only a refund is left.
+      if (expectedDue === result.amount) setOnlineTotal()
       sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
         `Dibayar ${rupiah(result.amount)} secara online setelah expired; jumlah komitmen PO-nya sudah dipakai order lain, atau produknya dibatalkan toko.`, now, now, order.id)
@@ -116,12 +123,13 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
       // If the order's held balance had returned (e.g. expired), re-take it before marking paid. Never drop money.
       const reclaim = order.balance_state === 'returned' ? reclaimOrderBalance(sql, order.id, null, now) : { ok: true as const, reclaimed: 0 }
       if (!reclaim.ok) {
+        setOnlineTotal()
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
           reclaim.error, now, now, order.id)
         log(sql, order.id, 'online_late', `${detail}; ${reclaim.error}`)
       } else {
         // Staff may have changed the method after the page was opened: what was paid decides. Keep orders.total as full value.
-        sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, fullNoCode, order.id)
+        setOnlineTotal()
         markPaid(sql, order, detail, null, notify, now)
         // An order that expired meanwhile gave its stock back, which may have been sold since: staff must know.
         const short = oversold(sql, order.id)
@@ -129,6 +137,7 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
       }
     } else if (order.payment_status === 'cancelled' || order.payment_status === 'rejected') {
       // Its quantity went back to the PO List when it was cancelled; this money buys nothing there.
+      if (expectedDue === result.amount) setOnlineTotal()
       sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
         `Dibayar ${rupiah(result.amount)} secara online setelah pesanan dibatalkan.`, now, now, order.id)
