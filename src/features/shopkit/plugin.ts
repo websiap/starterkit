@@ -4,6 +4,7 @@ import * as catalogs from './catalogs'
 import * as couriers from './couriers'
 import * as abandoned from './abandoned'
 import type { Access } from './permissions'
+import type { RefundPreviewInput } from './points-contract'
 import * as staff from './staff'
 import { adminAccess } from './staff-access'
 import * as bundles from './bundles'
@@ -134,6 +135,7 @@ const plugin = definePlugin({
     shopkitGetCustomer: read(({ sql }: RpcContext, code: string) => customers.getCustomer(sql, code)),
     shopkitSaveCustomer: write(({ storage }: RpcContext, input: CustomerInput, code: string | null) => customers.saveCustomer(storage, input, code)),
     shopkitDeleteCustomer: write(({ sql }: RpcContext, code: string) => customers.deleteCustomer(sql, code)),
+    shopkitCustomerDeleteInfo: read(({ sql }: RpcContext, code: string) => customers.customerDeleteInfo(sql, code)),
     shopkitSignup: write(({ storage, env }: RpcContext, input: SignupInput, clientKey: string, origin = '') => customerAuth.signup(storage, env.AUTH_PEPPER, input, clientKey, origin)),
     shopkitLogin: write(({ storage, env }: RpcContext, email: unknown, password: unknown, clientKey: string) => customerAuth.login(storage, env.AUTH_PEPPER, email, password, clientKey)),
     shopkitLogout: write(({ sql }: RpcContext, hash: string | null) => customerAuth.logout(sql, hash)),
@@ -224,6 +226,8 @@ const plugin = definePlugin({
     shopkitSalesReport: read(({ sql }: RpcContext, query: ReportQuery) => reports.salesReport(sql, query)),
     shopkitHomeFigures: read(({ sql }: RpcContext) => reports.homeFigures(sql)),
     shopkitExportTable: read(({ sql }: RpcContext, kind: ExportKind, origin: string, filter: ExportFilter) => exports.exportTable(sql, kind, origin, filter)),
+    shopkitExportPointsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE) => exports.exportPointsPage(sql, afterId, limit)),
+    shopkitExportRedemptionsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE, fullBank = false) => exports.exportRedemptionsPage(sql, afterId, limit, fullBank)),
     shopkitToday: read(({ sql }: RpcContext) => reports.today(sql)),
     shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
     shopkitGetDraft: read(({ sql }: RpcContext, number: string) => drafts.getDraft(sql, number)),
@@ -256,12 +260,17 @@ const plugin = definePlugin({
     shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
     shopkitPointSettings: read(({ sql }: RpcContext) => points.pointSettings(sql)),
+    shopkitCountPreview: read(({ sql }: RpcContext, fromDay?: string) => points.countPreview(sql, fromDay)),
+    shopkitPointsEnabled: read(({ sql }: RpcContext) => rewards.pointsEnabled(sql)),
     shopkitSavePointSettings: write((ctx: RpcContext, actorId: number, input: unknown, origin = '') => expiry.rescheduled(ctx, points.savePointSettings(ctx.storage, actorId, input, Date.now(), origin))),
     shopkitCustomerPoints: read(({ sql }: RpcContext, code: string, page = 1) => points.customerPoints(sql, code, page)),
     shopkitAdjustPoints: write((ctx: RpcContext, actorId: number, input: points.AdjustPointsInput) => expiry.rescheduled(ctx, points.adjustPoints(ctx.storage, actorId, input))),
+    shopkitRefundPreview: read(({ sql }: RpcContext, number: string, input: RefundPreviewInput) => orderAdmin.refundPreview(sql, number, input)),
     shopkitListRewards: read(({ sql }: RpcContext) => rewards.listRewards(sql)),
     shopkitSaveReward: write(({ sql }: RpcContext, input: unknown, id: number | null = null) => rewards.saveReward(sql, input, id)),
     shopkitDeleteReward: write(({ sql }: RpcContext, id: number) => rewards.deleteReward(sql, id)),
+    shopkitOrderRewards: write(({ storage }: RpcContext, ids: number[]) => rewards.orderRewards(storage, ids)),
+    shopkitRewardSchedule: read(({ sql }: RpcContext) => rewards.rewardSchedule(sql)),
     shopkitSaveRewardSchedule: write(({ sql }: RpcContext, input: unknown, actorId = 1) => rewards.saveRewardSchedule(sql, input, actorId)),
     shopkitListRewardWindows: read(({ sql }: RpcContext, periodId?: number) => rewards.listRewardWindows(sql, periodId)),
     shopkitSaveRewardWindow: write((ctx: RpcContext, input: unknown, id: number | null = null) => expiry.rescheduled(ctx, rewards.saveRewardWindow(ctx.sql, input, id))),
@@ -269,7 +278,9 @@ const plugin = definePlugin({
     shopkitStoreRewards: read(({ sql }: RpcContext, sessionHash: string | null) => rewards.storeRewards(sql, sessionHash)),
     shopkitRedeemReward: write((ctx: RpcContext, sessionHash: string | null, input: rewards.RedeemInput, clientKey: string, origin = '') => expiry.rescheduled(ctx, rewards.redeemReward(ctx.storage, sessionHash, input, clientKey, origin))),
     shopkitCancelRedemption: write((ctx: RpcContext, sessionHash: string | null, code: string) => expiry.rescheduled(ctx, rewards.cancelRedemption(ctx.storage, sessionHash, code))),
-    shopkitListRedemptions: read(({ sql }: RpcContext, opts?: { status?: rewards.RedemptionStatus; page?: number; full?: boolean }) => rewards.listRedemptions(sql, opts)),
+    shopkitRedemptionsWaiting: read(({ sql }: RpcContext) => rewards.redemptionsWaiting(sql)),
+    shopkitHasAnyRedemption: read(({ sql }: RpcContext) => rewards.hasAnyRedemption(sql)),
+    shopkitListRedemptions: read(({ sql }: RpcContext, opts?: { status?: rewards.RedemptionStatus; q?: string; page?: number }) => rewards.listRedemptions(sql, opts)),
     shopkitGetRedemption: read(({ sql }: RpcContext, code: string, full = false) => rewards.getRedemption(sql, code, full)),
     shopkitActRedemption: write((ctx: RpcContext, actorId: number, code: string, action: rewards.RedemptionAction, origin = '') => expiry.rescheduled(ctx, rewards.actRedemption(ctx.storage, actorId, code, action, origin))),
   },

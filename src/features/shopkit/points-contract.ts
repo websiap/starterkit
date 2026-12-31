@@ -1,0 +1,168 @@
+// Paket B Stage 1 admin contract (pure: no database, no Hono, no React).
+// Shared by routes/api/admin/shopkit/*, plugin RPCs, and (in Part 2) the admin screens.
+import type { FieldErrors } from './contract'
+
+export const REDEMPTION_CODE = /^RD-[A-Z0-9]{6}$/
+export const REDEMPTION_STATUSES = ['waiting', 'approved', 'done', 'rejected', 'cancelled'] as const
+export type RedemptionStatusParam = (typeof REDEMPTION_STATUSES)[number]
+
+export type CountJobProgress = {
+  fromDay: string
+  doneTotal: number
+  total: number | null
+  doneToday: number
+  dailyLimit: number
+  nextAt: number | null
+}
+
+export type CountPreview = {
+  from: string
+  orders: number
+  estimatedRowsWritten: number
+  dailyLimit: number
+  estimatedDays: number
+}
+
+export type RewardOrderInput = { ids: number[] }
+
+export type ParsedRedemptionAction =
+  | { action: 'approve'; seenStatus: 'waiting' }
+  | { action: 'done'; note?: string; seenStatus: 'approved' }
+  | { action: 'reject'; reason: string; seenStatus: 'waiting' | 'approved' }
+
+export type RefundPreviewInput =
+  | { mode: 'total' | 'minus_shipping' | 'custom'; amount?: number }
+  | { position: number; amount: number }
+
+export type RefundPreview = {
+  pointsLost: number
+  pendingLost: number
+  currentBalance: number
+  nextBalance: number
+  pointsMinus: number
+  periodClosed: boolean
+  ready: boolean
+}
+
+export type CustomerDeleteInfo = {
+  canDelete: boolean
+  reason: string | null
+  waitingRedemptions: number
+  pointsLost: number
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+export const isValidIsoDay = (day: string) => DAY.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day
+
+/** Validates a reward create/update payload. `requireSeenStock` is true on PUT /rewards/:id. */
+export function parseRewardPayload(value: unknown, opts: { requireSeenStock: boolean }): { value: Record<string, unknown> } | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const errors: Record<string, string> = {}
+  const name = text(value.name)
+  if (!name || name.length > 120) errors.name = 'Isi nama hadiah (maks. 120 karakter).'
+  if (typeof value.points !== 'number' || !Number.isInteger(value.points) || value.points < 1 || value.points > 1_000_000) {
+    errors.points = 'Poin hadiah harus bilangan bulat minimal 1.'
+  }
+  const stock = value.stock === null || value.stock === undefined ? null : value.stock
+  if (stock !== null && (typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0)) {
+    errors.stock = 'Stok harus kosong (tak terbatas) atau bilangan bulat >= 0.'
+  }
+  if (opts.requireSeenStock) {
+    const hasSeen = Object.hasOwn(value, 'seenStock')
+    const seen = value.seenStock
+    if (!hasSeen || (seen !== null && (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 0))) {
+      errors.seenStock = 'Muat ulang halaman sebelum mengubah hadiah.'
+    }
+  }
+  if (value.requires !== undefined && value.requires !== 'none' && value.requires !== 'bank' && value.requires !== 'address') {
+    errors.requires = 'Pilihan data penerima tidak valid.'
+  }
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      name,
+      points: value.points,
+      description: text(value.description).slice(0, 2000),
+      image: typeof value.image === 'string' && value.image.trim() ? value.image.trim() : null,
+      stock,
+      visible: value.visible !== false,
+      position: typeof value.position === 'number' && Number.isInteger(value.position) ? value.position : 0,
+      requires: value.requires === 'bank' || value.requires === 'address' ? value.requires : 'none',
+      ...(opts.requireSeenStock ? { seenStock: value.seenStock } : {}),
+    },
+  }
+}
+
+export function parseRewardsOrder(value: unknown): { value: RewardOrderInput } | FieldErrors | null {
+  if (!isRecord(value) || !Array.isArray(value.ids)) return null
+  if (!value.ids.length || value.ids.length > 500) return { errors: { ids: 'Urutan hadiah tidak valid.' } }
+  const seen = new Set<number>()
+  const ids: number[] = []
+  for (const raw of value.ids) {
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || seen.has(raw)) return { errors: { ids: 'Urutan hadiah tidak valid.' } }
+    seen.add(raw)
+    ids.push(raw)
+  }
+  return { value: { ids } }
+}
+
+export function parseRedemptionAction(value: unknown): { value: ParsedRedemptionAction } | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const seenStatus = value.seenStatus
+  if (value.action === 'approve') {
+    if (seenStatus !== 'waiting') return null
+    return { value: { action: 'approve', seenStatus } }
+  }
+  if (value.action === 'done') {
+    if (seenStatus !== 'approved') return null
+    const note = text(value.note)
+    if (note.length > 300) return { errors: { note: 'Catatan maksimal 300 karakter.' } }
+    return { value: { action: 'done', note, seenStatus } }
+  }
+  if (value.action === 'reject') {
+    if (seenStatus !== 'waiting' && seenStatus !== 'approved') return null
+    const reason = text(value.reason)
+    if (reason.length < 5 || reason.length > 200) return { errors: { reason: 'Isi alasan (5 sampai 200 karakter).' } }
+    return { value: { action: 'reject', reason, seenStatus } }
+  }
+  return null
+}
+
+export function parseAdjustPointsPayload(value: unknown): { value: { periodId: number | null; delta: number; seen: number; reason: string } } | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const periodId = value.periodId === null || value.periodId === undefined ? null : value.periodId
+  if (periodId !== null && (typeof periodId !== 'number' || !Number.isInteger(periodId) || periodId < 1)) return null
+  const errors: Record<string, string> = {}
+  const delta = value.delta
+  if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1_000_000) {
+    errors.delta = 'Jumlah poin harus antara -1.000.000 dan 1.000.000 (bukan 0).'
+  }
+  const seen = value.seen
+  if (typeof seen !== 'number' || !Number.isInteger(seen)) {
+    errors.seen = 'Muat ulang halaman.'
+  }
+  const reason = text(value.reason)
+  if (reason.length < 5 || reason.length > 200) {
+    errors.reason = 'Isi alasan (5 sampai 200 karakter).'
+  }
+  if (Object.keys(errors).length) return { errors }
+  return { value: { periodId: periodId as number | null, delta: delta as number, seen: seen as number, reason } }
+}
+
+export function parseRefundPreview(value: unknown): { value: RefundPreviewInput } | FieldErrors | null {
+  if (!isRecord(value)) return null
+  if (Object.hasOwn(value, 'position')) {
+    if (typeof value.position !== 'number' || !Number.isInteger(value.position) || value.position < 0) return null
+    if (typeof value.amount !== 'number' || !Number.isInteger(value.amount) || value.amount < 0) return { errors: { amount: 'Isi nilai refund yang benar.' } }
+    return { value: { position: value.position, amount: value.amount } }
+  }
+  const mode = value.mode
+  if (mode !== 'total' && mode !== 'minus_shipping' && mode !== 'custom') return null
+  if (mode === 'custom') {
+    if (typeof value.amount !== 'number' || !Number.isInteger(value.amount) || value.amount < 0) return { errors: { amount: 'Isi nilai refund yang benar.' } }
+    return { value: { mode, amount: value.amount } }
+  }
+  return { value: { mode } }
+}

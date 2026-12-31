@@ -19,6 +19,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0043_turnover',
   'shopkit_0044_points',
   'shopkit_0045_rewards',
+  'shopkit_0046_count_pacing',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>

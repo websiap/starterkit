@@ -1,8 +1,10 @@
 // Paket B Stage 1: Loyalty points (Durable Object only).
 // Points come from the accumulated net turnover of a period, never summed per order:
 // target = floor(readyNet / rupiah_per_point); posts (target - sum(delta where kind = 'order')).
+import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { amountOf, post, type PointEntryKind } from './ledger'
+import type { CountJobProgress, CountPreview } from './points-contract'
 import { addDays, dayIn, dayStart } from './report'
 import { pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
 import { settleOrder } from './settle'
@@ -12,6 +14,10 @@ export const usablePointsOf = (balances: number[]): number =>
   Math.max(0, balances.reduce((sum, b) => sum + b, 0))
 
 const BATCH = 200
+export const COUNT_STEP_MS = 60_000
+export const COUNT_DAILY_LIMIT = 8_000
+export const COUNT_EST_ROWS_PER_ORDER = 5
+const ADJUST_LIMIT_PER_15M = 10
 const HISTORY_PAGE_SIZE = 20
 const MAX_ADJUST = 1_000_000
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -49,6 +55,7 @@ export type PointSettingsView = {
     hasEntries: boolean
   } | null
   busy: boolean
+  countJob: CountJobProgress | null
 }
 
 export type CustomerPeriodPoints = {
@@ -316,9 +323,33 @@ export function closeCustomerPeriod(sql: SqlStorage, customerId: number, period:
   if (nextPeriod) settlePoints(sql, customerId, nextPeriod.id, null, now)
 }
 
+/** Counts paid orders from `fromDay` (YYYY-MM-DD in store time zone) using partial index `shopkit_orders_paid_at`. */
+export function countPaidOrdersFrom(sql: SqlStorage, fromDay: string): number {
+  const start = dayStart(fromDay, getSetting(sql, 'shopkit.timezone'))
+  return sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_orders WHERE paid_at IS NOT NULL AND paid_at >= ?', start).one().n
+}
+
+export function countPreview(sql: SqlStorage, fromDay?: string, now = Date.now()): CountPreview {
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const from = fromDay && isValidDay(fromDay) ? fromDay : `${dayIn(now, timeZone).slice(0, 4)}-01-01`
+  const orders = countPaidOrdersFrom(sql, from)
+  return {
+    from,
+    orders,
+    estimatedRowsWritten: orders * COUNT_EST_ROWS_PER_ORDER,
+    dailyLimit: COUNT_DAILY_LIMIT,
+    estimatedDays: orders === 0 ? 0 : Math.ceil(orders / COUNT_DAILY_LIMIT),
+  }
+}
+
 /** Next time (ms) the alarm should wake for points (jobs, ready_at, or closing), or null when nothing is scheduled. */
 export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
-  if (sql.exec('SELECT 1 FROM shopkit_settle_jobs LIMIT 1').toArray().length > 0) return now
+  const jobs = sql.exec<{ kind: string; next_at: number | null }>('SELECT kind, next_at FROM shopkit_settle_jobs').toArray()
+  const candidates: number[] = []
+  for (const job of jobs) {
+    if (job.kind === 'count') candidates.push(job.next_at ?? now)
+    else return now
+  }
   const ready = sql.exec<{ at: number | null }>(
     'SELECT min(ready_at) AS at FROM shopkit_turnover WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL',
   ).one().at
@@ -327,27 +358,49 @@ export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
   ).one().day
   const closing = closingDay === null ? null : dayStart(addDays(closingDay, 1), getSetting(sql, 'shopkit.timezone'))
   const expiring = pointsExpiringDue(sql, now)
-  const candidates = [ready, closing, expiring].filter((v): v is number => v !== null)
+  if (ready !== null) candidates.push(ready)
+  if (closing !== null) candidates.push(closing)
+  if (expiring !== null) candidates.push(expiring)
   return candidates.length ? Math.min(...candidates) : null
 }
 
 /** Runs one batch (up to 200 items per work kind) inside the alarm's write lock. */
 export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
   const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
 
-  // 1. Batched count job (switching points on with a start date).
-  const countJob = sql.exec<{ from_day: string; after_id: number }>(
-    "SELECT from_day, after_id FROM shopkit_settle_jobs WHERE kind = 'count'",
+  // 1. Paced count job (switching points on with a start date): 200/step, 1 min apart, max 8,000/day.
+  const countJob = sql.exec<{ from_day: string; after_id: number; next_at: number | null; day: string | null; done_today: number; done_total: number; total: number | null }>(
+    "SELECT from_day, after_id, next_at, day, done_today, done_total, total FROM shopkit_settle_jobs WHERE kind = 'count'",
   ).toArray()[0]
-  if (countJob) {
-    const start = dayStart(countJob.from_day, timeZone)
-    const rows = sql.exec<{ id: number }>(
-      'SELECT id FROM shopkit_orders WHERE paid_at IS NOT NULL AND paid_at >= ? AND id > ? ORDER BY id ASC LIMIT ?',
-      start, countJob.after_id, BATCH,
-    ).toArray()
-    for (const r of rows) settleOrder(sql, r.id, now, { countFrom: countJob.from_day })
-    if (rows.length < BATCH) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
-    else sql.exec("UPDATE shopkit_settle_jobs SET after_id = ? WHERE kind = 'count'", rows.at(-1)!.id)
+  if (countJob && (countJob.next_at === null || countJob.next_at <= now)) {
+    const doneToday = countJob.day === today ? countJob.done_today : 0
+    const remainingToday = COUNT_DAILY_LIMIT - doneToday
+    if (remainingToday <= 0) {
+      const tomorrow = dayStart(addDays(today, 1), timeZone)
+      sql.exec("UPDATE shopkit_settle_jobs SET next_at = ? WHERE kind = 'count'", tomorrow)
+    } else {
+      const limit = Math.min(BATCH, remainingToday)
+      const start = dayStart(countJob.from_day, timeZone)
+      const rows = sql.exec<{ id: number }>(
+        'SELECT id FROM shopkit_orders WHERE paid_at IS NOT NULL AND paid_at >= ? AND id > ? ORDER BY id ASC LIMIT ?',
+        start, countJob.after_id, limit,
+      ).toArray()
+      for (const r of rows) settleOrder(sql, r.id, now, { countFrom: countJob.from_day })
+      if (rows.length < limit) {
+        sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
+      } else {
+        const nextDoneToday = doneToday + rows.length
+        const nextDoneTotal = countJob.done_total + rows.length
+        const nextAt = nextDoneToday >= COUNT_DAILY_LIMIT
+          ? dayStart(addDays(today, 1), timeZone)
+          : now + COUNT_STEP_MS
+        sql.exec(
+          "UPDATE shopkit_settle_jobs SET after_id = ?, day = ?, done_today = ?, done_total = ?, next_at = ? WHERE kind = 'count'",
+          rows.at(-1)!.id, today, nextDoneToday, nextDoneTotal, nextAt,
+        )
+      }
+    }
   }
 
   // 2. Batched ready job (arrivalDays, waitDays, or pointsWhen changed).
@@ -391,7 +444,6 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
   for (const r of dueReady) settleOrder(sql, r.order_id, now)
 
   // 4. Period closings past usable_until (day after usable_until; up to 200 customers per period).
-  const today = dayIn(now, timeZone)
   const duePeriods = sql.exec<PointPeriodRow>(
     'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until < ? ORDER BY usable_until ASC, id ASC',
     today,
@@ -444,6 +496,20 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
       hasEntries: periodHasEntries(sql, current.id),
     } : null,
     busy: sql.exec('SELECT 1 FROM shopkit_settle_jobs LIMIT 1').toArray().length > 0,
+    countJob: (() => {
+      const row = sql.exec<{ from_day: string; done_total: number; total: number | null; day: string | null; done_today: number; next_at: number | null }>(
+        "SELECT from_day, done_total, total, day, done_today, next_at FROM shopkit_settle_jobs WHERE kind = 'count'",
+      ).toArray()[0]
+      if (!row) return null
+      return {
+        fromDay: row.from_day,
+        doneTotal: row.done_total,
+        total: row.total,
+        doneToday: row.day === today ? row.done_today : 0,
+        dailyLimit: COUNT_DAILY_LIMIT,
+        nextAt: row.next_at,
+      }
+    })(),
   }
 }
 
@@ -622,10 +688,14 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
       // Switching on (or moving start date earlier while on) schedules the `count` job, including today's earlier orders.
       const shouldCount = !prevEnabled || (input.from && (!prevFrom || input.from < prevFrom))
       if (shouldCount && input.from) {
+        const total = countPaidOrdersFrom(sql, input.from)
         sql.exec(
-          `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('count', ?, 0)
-           ON CONFLICT(kind) DO UPDATE SET from_day = CASE WHEN excluded.from_day < shopkit_settle_jobs.from_day THEN excluded.from_day ELSE shopkit_settle_jobs.from_day END, after_id = 0`,
-          input.from,
+          `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id, next_at, day, done_today, done_total, total)
+           VALUES ('count', ?, 0, NULL, ?, 0, 0, ?)
+           ON CONFLICT(kind) DO UPDATE SET
+             from_day = CASE WHEN excluded.from_day < shopkit_settle_jobs.from_day THEN excluded.from_day ELSE shopkit_settle_jobs.from_day END,
+             after_id = 0, next_at = NULL, done_total = 0, total = excluded.total`,
+          input.from, today, total,
         )
       }
     }
@@ -721,15 +791,24 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
   }
 }
 
+/** Total usable points a customer would lose on deletion (0 when points are off). */
+export function customerPointsLost(sql: SqlStorage, customerId: number, now = Date.now()): number {
+  if (!getSetting(sql, 'shopkit.points')) return 0
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const periods = sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL').toArray()
+  const usable = periods.filter((p) => isPeriodUsable(p, today)).map((p) => amountOf(sql, 'shopkit_point_entries', customerId, p.id))
+  return usablePointsOf(usable)
+}
+
 export type AdjustPointsInput = { customerCode: string; periodId: number | null; delta: number; seen: number; reason: string }
 
-/** Staff Ubah Poin: plus or minus with reason (5–200 chars), max 1,000,000, optimistic `seen`, never below 0. */
+/** Staff Ubah Poin: plus or minus with reason (5–200 chars), max 1,000,000, optimistic `seen`, never below 0, rate-limited 10/15m per customer. */
 export function adjustPoints(
   storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
   actorId: number,
   input: AdjustPointsInput,
   now = Date.now(),
-): { ok: true; balance: number; periodId: number } | { status: 409; error: string } | { errors: Record<string, string> } | null {
+): { ok: true; balance: number; periodId: number } | { status: 409 | 429; error: string } | { errors: Record<string, string> } | null {
   const { sql } = storage
   const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
   const errors: Record<string, string> = {}
@@ -743,6 +822,8 @@ export function adjustPoints(
   return storage.transactionSync(() => {
     const customer = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', input.customerCode).toArray()[0]
     if (!customer) return null
+    const limited = reserveAttemptKeys(sql, [[`shopkit-points-adjust:${customer.id}`, ADJUST_LIMIT_PER_15M]])
+    if (limited) return { status: 429 as const, error: limited.error }
     const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
     const period = input.periodId !== null ? periodOf(sql, input.periodId) : findOrCreatePeriod(sql, today)
     if (!period || !isPeriodUsable(period, today)) return { status: 409 as const, error: 'Periode poin ini sudah ditutup.' }

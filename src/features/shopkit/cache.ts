@@ -123,6 +123,7 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitAdjustPoints',
   'shopkitSaveReward',
   'shopkitDeleteReward',
+  'shopkitOrderRewards',
   'shopkitSaveRewardSchedule',
   'shopkitSaveRewardWindow',
   'shopkitDeleteRewardWindow',
@@ -142,7 +143,7 @@ const NON_DISCOVERY_WRITES = new Set([
   'shopkitSaveDiscount', 'shopkitDeleteDiscount', 'shopkitSaveCourier', 'shopkitDeleteCourier',
   'shopkitSavePo', 'shopkitActPo', 'shopkitFollowPo', 'shopkitDeletePo',
   'shopkitSavePointSettings', 'shopkitAdjustPoints',
-  'shopkitSaveReward', 'shopkitDeleteReward', 'shopkitSaveRewardSchedule',
+  'shopkitSaveReward', 'shopkitDeleteReward', 'shopkitOrderRewards', 'shopkitSaveRewardSchedule',
   'shopkitSaveRewardWindow', 'shopkitDeleteRewardWindow',
   'shopkitRedeemReward', 'shopkitCancelRedemption', 'shopkitActRedemption',
 ])

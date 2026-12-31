@@ -5,11 +5,17 @@ import type { HomeView } from '@/features/shopkit/report'
 import { accessOf } from '@/features/shopkit/staff-access'
 import { database } from '@/server/db'
 
-/** Home's figures: sales today and this week, orders needing action, and whether delivery is set up; each null for staff who may not see it. */
+/** Home's figures: sales today and this week, orders needing action, delivery setup, and waiting redemptions when points are on or requests wait. */
 export const GET: Handler<Env> = async (c) => {
   const access = await accessOf(c)
+  const db = database(c.env)
   const sales = can(access, 'report.sales'), orders = can(access, 'order.view')
-  const figures = sales || orders ? await database(c.env).shopkitHomeFigures() : null
-  const delivery = can(access, 'settings.shipping') ? await database(c.env).shopkitDeliveryNeeds() : null
-  return c.json({ today: sales ? figures!.today : null, week: sales ? figures!.week : null, needs: orders ? figures!.needs : null, delivery } satisfies HomeView)
+  const figures = sales || orders ? await db.shopkitHomeFigures() : null
+  const delivery = can(access, 'settings.shipping') ? await db.shopkitDeliveryNeeds() : null
+  const view: HomeView = { today: sales ? figures!.today : null, week: sales ? figures!.week : null, needs: orders ? figures!.needs : null, delivery }
+  if (can(access, 'point.view')) {
+    const [on, waiting] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitRedemptionsWaiting()])
+    if (on || waiting > 0) view.redemptionsWaiting = waiting
+  }
+  return c.json(view)
 }

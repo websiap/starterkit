@@ -3,6 +3,8 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
+import type { CustomerDeleteInfo } from './points-contract'
+import { customerPointsLost } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -104,14 +106,35 @@ export const unknownDistrict = (sql: SqlStorage, addresses: CustomerAddressInput
 
 export const newCustomerCode = newCode
 
-/** Deletes a customer and its addresses; its orders and PO lists stay, without a customer. Refused while one of its lists runs. */
-export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { status: 409; error: string } | null {
+function deleteBlockReason(sql: SqlStorage, code: string): { reason: string | null; waitingRedemptions: number } {
   const running = sql.exec<{ name: string }>(`SELECT p.name FROM shopkit_customers c JOIN shopkit_po_members m ON m.customer_id = c.id JOIN shopkit_po_periods p ON p.id = m.period_id
     WHERE c.code = ? AND p.status IN ('published', 'payment') LIMIT 1`, code).toArray()[0]
-  if (running) return { status: 409, error: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.` }
+  const waitingRedemptions = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
+    WHERE c.code = ? AND r.status IN ('waiting', 'approved')`, code).one().n
+  if (running) return { reason: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.`, waitingRedemptions }
   const openRedemption = sql.exec<{ code: string }>(`SELECT r.code FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
     WHERE c.code = ? AND r.status IN ('waiting', 'approved') LIMIT 1`, code).toArray()[0]
-  if (openRedemption) return { status: 409, error: `Pelanggan ini masih punya penukaran hadiah (${openRedemption.code}) yang belum selesai. Selesaikan dulu.` }
+  if (openRedemption) return { reason: `Pelanggan ini masih punya penukaran hadiah (${openRedemption.code}) yang belum selesai. Selesaikan dulu.`, waitingRedemptions }
+  return { reason: null, waitingRedemptions: 0 }
+}
+
+/** Pre-delete check for a customer: whether deletion is blocked and how many usable points would be lost. */
+export function customerDeleteInfo(sql: SqlStorage, code: string, now = Date.now()): CustomerDeleteInfo | null {
+  const row = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', code).toArray()[0]
+  if (!row) return null
+  const { reason, waitingRedemptions } = deleteBlockReason(sql, code)
+  return {
+    canDelete: reason === null,
+    reason,
+    waitingRedemptions,
+    pointsLost: customerPointsLost(sql, row.id, now),
+  }
+}
+
+/** Deletes a customer and its addresses; its orders and PO lists stay, without a customer. Refused while one of its lists runs or a redemption waits. */
+export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { status: 409; error: string } | null {
+  const { reason } = deleteBlockReason(sql, code)
+  if (reason) return { status: 409, error: reason }
   const row = sql.exec<{ id: number }>('DELETE FROM shopkit_customers WHERE code = ? RETURNING id', code).toArray()[0]
   if (!row) return null
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)

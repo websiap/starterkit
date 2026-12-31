@@ -136,9 +136,9 @@ export type RedeemInput = {
 }
 
 export type RedemptionAction =
-  | { action: 'approve' }
-  | { action: 'done'; note?: string }
-  | { action: 'reject'; reason: string }
+  | { action: 'approve'; seenStatus?: RedemptionStatus }
+  | { action: 'done'; note?: string; seenStatus?: RedemptionStatus }
+  | { action: 'reject'; reason: string; seenStatus?: RedemptionStatus }
 
 const isValidDay = (day: string) => DAY.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day
 const validEmail = (email: string) => isAddress(email)
@@ -259,7 +259,42 @@ export function saveReward(
   return { id: inserted }
 }
 
-/** A reward someone asked for can be hidden, not deleted (SPEC line 841). */
+export function orderRewards(
+  storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
+  ids: number[],
+  now = Date.now(),
+): { ok: true } | { errors: Record<string, string> } {
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    for (const id of ids) {
+      if (!sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length) {
+        return { errors: { ids: 'Hadiah tidak ditemukan.' } }
+      }
+    }
+    ids.forEach((id, position) => {
+      sql.exec('UPDATE shopkit_rewards SET position = ?, updated_at = ? WHERE id = ?', position, now, id)
+    })
+    return { ok: true as const }
+  })
+}
+
+export function rewardSchedule(sql: SqlStorage): { mode: RewardScheduleMode; yearMax: number; windows: RewardWindowView[] } {
+  return {
+    mode: getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode,
+    yearMax: getSetting(sql, 'shopkit.rewardYearMax'),
+    windows: listRewardWindows(sql),
+  }
+}
+
+export const redemptionsWaiting = (sql: SqlStorage): number =>
+  sql.exec<{ n: number }>("SELECT count(*) AS n FROM shopkit_redemptions WHERE status = 'waiting'").one().n
+
+export const hasAnyRedemption = (sql: SqlStorage): boolean =>
+  sql.exec('SELECT 1 FROM shopkit_redemptions LIMIT 1').toArray().length > 0
+
+export const pointsEnabled = (sql: SqlStorage): boolean => getSetting(sql, 'shopkit.points')
+
+/** Deleting a reward someone asked for is refused; hide it instead. */
 export function deleteReward(sql: SqlStorage, id: number): { ok: true } | { status: 409; error: string } | null {
   const exists = sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length > 0
   if (!exists) return null
@@ -494,8 +529,8 @@ function formatRedemption(row: RedemptionRow, full: boolean): RedemptionView {
     requires: row.requires,
     bankName: row.bank_name,
     bankNumber: row.bank_number ? (full ? row.bank_number : maskBankNumber(row.bank_number)) : null,
-    bankOwner: row.bank_owner,
-    address,
+    bankOwner: full ? row.bank_owner : null,
+    address: full ? address : null,
     note: row.note,
     rejectReason: row.reject_reason,
     createdAt: row.created_at,
@@ -514,20 +549,32 @@ const REDEMPTION_SELECT = `SELECT r.*, c.code AS customer_code,
   LEFT JOIN shopkit_customers c ON c.id = r.customer_id
   LEFT JOIN shopkit_reward_windows w ON w.id = r.window_id`
 
+/** List redemptions (always masked: never exposes full bank number, owner name, or address). Search excludes bank/address. */
 export function listRedemptions(
   sql: SqlStorage,
-  opts: { status?: RedemptionStatus; page?: number; full?: boolean } = {},
+  opts: { status?: RedemptionStatus; q?: string; page?: number; full?: boolean } = {},
 ): { items: RedemptionView[]; total: number; page: number; pageSize: number } {
   const safePage = Math.max(1, Math.floor(opts.page ?? 1))
-  const where = opts.status ? 'WHERE r.status = ?' : ''
-  const args = opts.status ? [opts.status] : []
-  const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_redemptions r ${where}`, ...args).one().n
+  const wheres: string[] = []
+  const args: SqlStorageValue[] = []
+  if (opts.status) { wheres.push('r.status = ?'); args.push(opts.status) }
+  const q = (opts.q ?? '').trim()
+  if (q) {
+    const like = `%${q}%`
+    wheres.push("(r.code LIKE ? OR coalesce(c.code, '') LIKE ? OR coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '') LIKE ? OR r.reward_name LIKE ?)")
+    args.push(like, like, like, like)
+  }
+  const where = wheres.length ? `WHERE ${wheres.join(' AND ')}` : ''
+  const countSql = q
+    ? `SELECT count(*) AS n FROM shopkit_redemptions r LEFT JOIN shopkit_customers c ON c.id = r.customer_id ${where}`
+    : `SELECT count(*) AS n FROM shopkit_redemptions r ${where}`
+  const total = sql.exec<{ n: number }>(countSql, ...args).one().n
   const rows = sql.exec<RedemptionRow>(
     `${REDEMPTION_SELECT} ${where} ORDER BY r.id DESC LIMIT ? OFFSET ?`,
     ...args, REDEMPTION_PAGE_SIZE, (safePage - 1) * REDEMPTION_PAGE_SIZE,
   ).toArray()
   return {
-    items: rows.map((r) => formatRedemption(r, opts.full === true)),
+    items: rows.map((r) => formatRedemption(r, false)),
     total,
     page: safePage,
     pageSize: REDEMPTION_PAGE_SIZE,
@@ -889,6 +936,9 @@ export function actRedemption(
       status: RedemptionStatus
     }>('SELECT id, customer_id, reward_id, reward_name, qty, stock_taken, points_total, status FROM shopkit_redemptions WHERE code = ?', code).toArray()[0]
     if (!row) return null
+    if (input.seenStatus !== undefined && row.status !== input.seenStatus) {
+      return { status: 409 as const, error: 'Status penukaran baru saja berubah.' }
+    }
 
     const mailOrigin = origin || pointsOrigin(sql) || ''
     const commonVars = {

@@ -22,6 +22,11 @@ import { listBankAccounts } from './payments'
 import { poHasRoom, poOfOrder } from './po-list'
 import { refreshPoResults } from './po-results'
 import { settleOrder } from './settle'
+import { amountOf } from './ledger'
+import { isPeriodUsable, periodOf } from './points'
+import type { RefundPreview, RefundPreviewInput } from './points-contract'
+import { dayIn } from './report'
+import { netOf } from './turnover'
 import { queueOrderMail, type Notify } from './notifications'
 import { orderLabels, orderLabelsSql } from './labels'
 
@@ -223,6 +228,104 @@ export type StaffActionResult = { ok: true } | { status: 409; error: string } | 
 const WAITING: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
 const NOT_SENT = ['unshipped', 'packed']
 
+/** Shared refund amount computation for both `paymentAction` ('refund') and `refundPreview`. */
+function resolveOrderRefund(sql: SqlStorage, row: Pick<Row, 'id' | 'shipping_cost' | 'total'>, mode: 'total' | 'minus_shipping' | 'custom', requested?: number | null) {
+  const shippingOff = sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off
+  const shippingPaid = Math.max(0, (row.shipping_cost ?? 0) - shippingOff)
+  const itemsRefunded = itemRefunds(sql, row.id)
+  const most = Math.max(0, (row.total ?? 0) - itemsRefunded)
+  const amount = mode === 'total' ? most : mode === 'minus_shipping' ? Math.max(0, most - shippingPaid) : (requested ?? 0)
+  return { amount, most, itemsRefunded }
+}
+
+/** Previews how a hypothetical refund affects the customer's points using the exact same `netOf` formula as `settleOrder`. */
+export function refundPreview(sql: SqlStorage, number: string, input: RefundPreviewInput, now = Date.now()): RefundPreview | { status: 409; error: string } | { errors: Record<string, string> } | null {
+  const row = sql.exec<Row>('SELECT * FROM shopkit_orders WHERE number = ?', number).toArray()[0]
+  if (!row) return null
+  if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) {
+    return { status: 409, error: 'Order ini tidak bisa direfund.' }
+  }
+  let extraRefund = 0
+  if ('position' in input) {
+    const item = sql.exec<{ qty: number; price: number; po_entry_id: number | null; refund_amount: number | null }>(
+      'SELECT qty, price, po_entry_id, refund_amount FROM shopkit_order_items WHERE order_id = ? AND position = ?',
+      row.id, input.position,
+    ).toArray()[0]
+    if (!item) return null
+    if (item.po_entry_id === null) return { status: 409, error: 'Refund per produk hanya untuk order PO List.' }
+    if (item.refund_amount !== null) return { status: 409, error: 'Produk ini sudah direfund.' }
+    const most = Math.min(item.price * item.qty, row.total - itemRefunds(sql, row.id))
+    if (input.amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
+    extraRefund = input.amount
+  } else {
+    const { amount, most } = resolveOrderRefund(sql, row, input.mode, input.amount)
+    if (amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
+    extraRefund = amount
+  }
+
+  const t = sql.exec<{ customer_id: number | null; net: number; earns: number; period_id: number | null; ready: number }>(
+    'SELECT customer_id, net, earns, period_id, ready FROM shopkit_turnover WHERE order_id = ?',
+    row.id,
+  ).toArray()[0]
+  if (!t || t.earns !== 1 || t.period_id === null || t.customer_id === null) {
+    return { pointsLost: 0, pendingLost: 0, currentBalance: 0, nextBalance: 0, pointsMinus: 0, periodClosed: false, ready: false }
+  }
+  const period = periodOf(sql, t.period_id)
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const currentBalance = amountOf(sql, 'shopkit_point_entries', t.customer_id, t.period_id)
+  if (!period || !isPeriodUsable(period, today)) {
+    return { pointsLost: 0, pendingLost: 0, currentBalance, nextBalance: currentBalance, pointsMinus: 0, periodClosed: true, ready: t.ready === 1 }
+  }
+
+  const discounts = sql.exec<{ product_discount: number; shipping_discount: number }>(
+    `SELECT coalesce(sum(CASE WHEN shipping = 0 THEN amount ELSE 0 END), 0) AS product_discount,
+            coalesce(sum(CASE WHEN shipping = 1 THEN amount ELSE 0 END), 0) AS shipping_discount
+     FROM shopkit_order_discounts WHERE order_id = ?`,
+    row.id,
+  ).one()
+  const nextNet = netOf({
+    subtotal: row.subtotal,
+    productDiscount: discounts.product_discount,
+    shippingCost: row.shipping_cost ?? 0,
+    shippingDiscount: discounts.shipping_discount,
+    uniqueCode: row.unique_code,
+    total: row.total,
+    refunds: (row.refund_amount ?? 0) + itemRefunds(sql, row.id) + extraRefund,
+  })
+  const sums = sql.exec<{ ready_net: number; all_net: number }>(
+    `SELECT coalesce(sum(CASE WHEN ready = 1 THEN net ELSE 0 END), 0) AS ready_net,
+            coalesce(sum(net), 0) AS all_net
+     FROM shopkit_turnover WHERE customer_id = ? AND period_id = ? AND earns = 1`,
+    t.customer_id, t.period_id,
+  ).one()
+  if (t.ready !== 1) {
+    const curPending = Math.max(0, Math.floor(sums.all_net / period.rupiah_per_point) - Math.floor(sums.ready_net / period.rupiah_per_point))
+    const nextPending = Math.max(0, Math.floor((sums.all_net - t.net + nextNet) / period.rupiah_per_point) - Math.floor(sums.ready_net / period.rupiah_per_point))
+    return {
+      pointsLost: 0,
+      pendingLost: Math.max(0, curPending - nextPending),
+      currentBalance,
+      nextBalance: currentBalance,
+      pointsMinus: 0,
+      periodClosed: false,
+      ready: false,
+    }
+  }
+  const currentTarget = Math.floor(sums.ready_net / period.rupiah_per_point)
+  const nextTarget = Math.floor((sums.ready_net - t.net + nextNet) / period.rupiah_per_point)
+  const pointsLost = Math.max(0, currentTarget - nextTarget)
+  const nextBalance = currentBalance - pointsLost
+  return {
+    pointsLost,
+    pendingLost: 0,
+    currentBalance,
+    nextBalance,
+    pointsMinus: Math.max(0, -nextBalance),
+    periodClosed: false,
+    ready: true,
+  }
+}
+
 /**
  * Berdu's payment actions on one order, in one transaction. Stock: an order that becomes paid takes its stock if it
  * has not yet (unless the store takes stock at shipment); refusing or expiring it gives taken stock back; rejecting a buyer's report gives back what the report
@@ -304,12 +407,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
       }
       case 'refund': {
         if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) return conflict('Order ini tidak bisa direfund.')
-        // Total Dikurangi Ongkir takes off the shipping the buyer actually paid (after Gratis Ongkir and other shipping discounts).
-        const shippingOff = sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off
-        const shippingPaid = Math.max(0, (row.shipping_cost ?? 0) - shippingOff)
-        // Products refunded on their own were given back already.
-        const most = Math.max(0, row.total - itemRefunds(sql, row.id))
-        const amount = input.mode === 'total' ? most : input.mode === 'minus_shipping' ? Math.max(0, most - shippingPaid) : input.amount!
+        const { amount, most } = resolveOrderRefund(sql, row, input.mode, input.amount)
         if (amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
         // Berdu's rule: a refund leaves stock as it is (a return gives it back).
         sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = ?, refund_note = ?, updated_at = ? WHERE id = ?`, amount, input.reason, now, row.id)

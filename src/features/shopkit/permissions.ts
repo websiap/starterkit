@@ -45,6 +45,12 @@ export const PERMISSION_GROUPS = [
     { key: 'customer.login', label: 'Login sebagai pelanggan', hint: 'Termasuk mengubah password pelanggan.' },
     { key: 'reseller.manage', label: 'Atur reseller', hint: 'Grup, formulir, dan persetujuan pendaftaran.' },
   ] },
+  { section: 'Pelanggan', label: 'Poin Loyalitas', items: [
+    { key: 'point.view', label: 'Lihat poin dan penukaran', hint: 'Poin di halaman pelanggan dan Penukaran Hadiah tanpa nomor rekening.' },
+    { key: 'point.redeem', label: 'Proses penukaran hadiah', hint: 'Setujui, tolak, selesaikan; melihat nomor rekening dan alamat.' },
+    { key: 'point.edit', label: 'Ubah poin pelanggan', hint: 'Ubah Poin di halaman pelanggan.' },
+    { key: 'point.manage', label: 'Atur poin dan hadiah', hint: 'Apps > Poin Loyalitas.' },
+  ] },
   { section: 'Toko', label: 'Laporan', items: [
     { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
     { key: 'report.stock', label: 'Riwayat stok' },
@@ -73,7 +79,7 @@ export type StaffMember = { id: number; username: string; name: string; active: 
 
 export const can = (access: Access, ...any: Permission[]) => access.full || any.some((p) => access.permissions.includes(p))
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view' }
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view' }
 
 /** Known permissions once each, in list order, with the `view` that any other permission of the same records needs. */
 export function withViews(keys: readonly unknown[]): Permission[] {
@@ -122,7 +128,15 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'reviews', ['review.view']], ['POST', 'reviews/*', ['review.moderate']],
   ['GET', 'customers', ['customer.view', 'order.create', 'discount.edit']], ['POST', 'customers', ['customer.edit']],
   ['GET', 'customers/*', ['customer.view', 'order.create']], ['PUT', 'customers/*', ['customer.edit']], ['DELETE', 'customers/*', ['customer.delete']],
+  ['GET', 'customers/*/delete-info', ['customer.delete']],
+  ['GET', 'customers/*/points', ['point.view']], ['POST', 'customers/*/points', ['point.edit']],
   ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
+  ['GET PUT', 'points', ['point.manage']], ['GET', 'points/count-preview', ['point.manage']],
+  ['GET POST', 'rewards', ['point.manage']], ['POST', 'rewards/order', ['point.manage']], ['GET PUT', 'rewards/schedule', ['point.manage']],
+  ['PUT DELETE', 'rewards/*', ['point.manage']],
+  ['POST', 'reward-windows', ['point.manage']], ['PUT DELETE', 'reward-windows/*', ['point.manage']],
+  ['GET', 'redemptions', ['point.view']], ['GET', 'redemptions/*', ['point.view']], ['POST', 'redemptions/*', ['point.redeem']],
+  ['POST', 'orders/*/refund-preview', ['order.refund']],
   ['GET', 'resellers', 'staff'], ['POST', 'resellers', ['reseller.manage']], ['PUT DELETE', 'resellers/*', ['reseller.manage']],
   ['GET', 'reseller-applications', ['reseller.manage']], ['POST', 'reseller-applications/*', ['reseller.manage']], ['GET PUT', 'reseller-form', ['reseller.manage']],
   ['GET', 'discounts', ['discount.view']], ['POST', 'discounts', ['discount.edit']],
@@ -168,7 +182,7 @@ export const paymentPermission = (action: string): Permission =>
 
 /** An export needs the records' own view; the price file holds cost prices. */
 export const exportPermissions = (kind: string): Permission[] =>
-  kind === 'orders' ? ['order.view'] : kind === 'customers' ? ['customer.view'] : kind === 'prices' ? ['product.view', 'product.cost'] : ['product.view']
+  kind === 'orders' ? ['order.view'] : kind === 'customers' ? ['customer.view'] : kind === 'prices' ? ['product.view', 'product.cost'] : kind === 'points' || kind === 'redemptions' ? ['point.view'] : ['product.view']
 
 // Pages by path, for the sidebar and the section tabs. A menu shows when one of its pages does.
 const PAGES: Record<string, RouteAccess> = {

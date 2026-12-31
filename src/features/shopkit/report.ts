@@ -105,4 +105,6 @@ export type HomeFigures = {
 export type HomeView = { [K in keyof HomeFigures]: HomeFigures[K] | null } & {
   /** What buyers need before they can order physical goods; also null for a store that sells only digital products. */
   delivery: DeliverySetup | null
+  /** Waiting reward redemptions for staff with `point.view`; omitted while points are off and none wait. */
+  redemptionsWaiting?: number | null
 }

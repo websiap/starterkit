@@ -260,6 +260,37 @@ Status: **in progress (2026-12-31; decisions 20 and 21 approved by the user).**
 
 - Red-first tests in `rewards.test.ts`: TC-39 (concurrent points, stock, window limit, yearly limit, idempotency key/double-click), TC-40 (windows 1 & 2, max 2/yr), TC-41 (refuse/cancel refund once, closed-period refuse→running vs cancel→void, two-period split where only one closed), all state transitions & concurrent staff actions, window inclusive first/last minute edges in store time zone, points-off behavior, privacy (bank masking, no leaks in events/emails/logs, 404 for foreign request/address, `staff_id !== null` refused), emails (once each, off when disabled/mail off, `Poin Akan Hangus` 50-per-step batching, skip `<= 0`, skip past closing), customer deletion refusal & personal data scrub, `upgrade.test.ts` rebuild proof with existing rows/ids/indexes + `ADDED_AFTER_0_2_0`, extended randomized fuzz test (6 seeds in suite, 60+ sweep by hand), 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31`, `2027-02-01`, `2028-02-29`), and 6+ intentional rule breaks.
 
+## 16d Part 1: admin API, permissions, pacing, refund preview, deletion, exports
+
+Status: **complete (2026-12-31).** No React screens, menus, or cards yet (Part 2).
+
+- **Migration `shopkit_0046_count_pacing`** (appended after pushed `0043`–`0045`): adds `next_at`, `day`, `done_today`, `done_total`, `total` to `shopkit_settle_jobs`, and partial index `shopkit_orders_paid_at ON shopkit_orders(paid_at) WHERE paid_at IS NOT NULL`.
+- **Permissions** (`permissions.ts`): `point.view`, `point.redeem`, `point.edit`, `point.manage` (exact SPEC labels); `VIEWS` includes `point: 'point.view'`; no limited staff gets any by default; every new route has a rule (guarded by `staff.test.ts` and `points-admin.test.ts`).
+- **Contract** (`points-contract.ts`): `parseRewardPayload` (`seenStock` required on `PUT /rewards/[id]`), `parseRewardsOrder`, `parseRedemptionAction` (`seenStatus` required on `POST /redemptions/[code]`), `parseAdjustPointsPayload` (rate-limited 10/15m per customer in `adjustPoints`), `parseRefundPreview`.
+- **Privacy**: `formatRedemption` masks `bankNumber` and hides `bankOwner` (`null`) and `address` (`null`) whenever `!full` (including staff `Login Sebagai Pelanggan`). `listRedemptions` ALWAYS passes `full = false` and excludes bank/owner/address from search `q`. `GET /redemptions/[code]` and `GET /export/redemptions` return full bank/owner/address ONLY for `point.redeem`.
+- **Refund preview**: `POST /orders/[number]/refund-preview` requires only `order.refund` (per SPEC: refunding needs only `order.refund`) and returns minimum warning numbers (`pointsLost`, `pendingLost`, `currentBalance`, `nextBalance`, `pointsMinus`, `periodClosed`, `ready`) using the shared `resolveOrderRefund` helper in `order-admin.ts` and `netOf` from `turnover.ts`.
+- **Deletion**: `GET /customers/[code]/delete-info` (`customer.delete`) reuses `deleteBlockReason` with `deleteCustomer` and returns `{ canDelete, reason, waitingRedemptions, pointsLost }`.
+- **Paced count job**: `COUNT_BATCH = 200`, `COUNT_STEP_MS = 60_000`, `COUNT_DAILY_LIMIT = 8_000`; `pointsDue` returns `countJob.next_at ?? now` so order expiry, POs, mail, and ready points are never delayed; hitting the daily cap jumps `next_at` to `dayStart(addDays(today, 1), timeZone)` with zero no-progress wakeups; new orders paid during the job are counted once.
+- **Exports**: `points` and `redemptions` added to `exports.ts` / `export/[kind].ts` (`data.export` + `point.view`; full bank only with `point.redeem`), keyset-paged in chunks of 500 up to 50,000 rows, formula-safe via `table-file.ts`.
+
+### Measured row costs (1,000 customers, 5,000 paid orders, 1,000 redemptions)
+
+| Query / route | Rows read | Rows written | Notes |
+|---|---:|---:|---|
+| `GET /points` (`pointSettings`) | 14 | 0 | Constant |
+| `GET /points/count-preview` (`countPreview`) | 5,002 | 0 | Covering partial index `shopkit_orders_paid_at` |
+| `GET /rewards` (`listRewards`) | 3 | 0 | Constant per reward |
+| `GET /rewards/schedule` (`rewardSchedule`) | 2 | 0 | Constant |
+| `GET /redemptions` page 1 (no `q`) | 1,040 | 0 | Dropped unused `LEFT JOIN` from `count(*)` (was 2,040) |
+| `GET /redemptions?q=` | 4,000 | 0 | Scans 1,000 requests with customer join for `LIKE` |
+| `GET /redemptions/[code]` | 2 | 0 | Unique index |
+| `GET /home` `redemptionsWaiting` | 1,000 | 0 | Counts `waiting` index rows (only when `point.view` & on/any) |
+| `GET /customers/[code]/points` | 23 | 0 | Paginated 20/page |
+| `GET /customers/[code]/delete-info` | 14 | 0 | Uses indexes |
+| `POST /orders/[number]/refund-preview` | 11 | 0 | Uses `order_id` PK + `netOf` |
+| `exportPointsPage` (500 rows) | 1,501 | 0 | Keyset `id > ?` |
+| `exportRedemptionsPage` (500 rows) | 1,001 | 0 | Keyset `id > ?` |
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

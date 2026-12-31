@@ -12,20 +12,117 @@ import type { OrderPreOrder } from './order'
 import { TABS } from './order-admin'
 import type { Group, Opts } from './pricing'
 import { getProduct } from './products'
+import { maskBankNumber } from './rewards'
 import type { Cell, Table } from './table-file'
 
-export type ExportKind = 'orders' | 'products' | 'prices' | 'stocks' | 'weights' | 'customers'
+export type ExportKind = 'orders' | 'products' | 'prices' | 'stocks' | 'weights' | 'customers' | 'points' | 'redemptions'
 export const EXPORT_KINDS: Record<ExportKind, string> = {
   orders: 'Order', products: 'Produk Baru', prices: 'Update Harga', stocks: 'Update Stok', weights: 'Update Berat', customers: 'Pelanggan',
+  points: 'Poin', redemptions: 'Penukaran Hadiah',
 }
 /** Orders: the order list's tab and period (store dates). */
-export type ExportFilter = { tab: string; from: string; to: string; label: number | null; preorder?: boolean }
+export type ExportFilter = { tab: string; from: string; to: string; label: number | null; preorder?: boolean; fullBank?: boolean }
+
+export const EXPORT_PAGE_SIZE = 500
+const EXPORT_MAX_ROWS = 50_000
+
+const POINT_KIND_LABELS: Record<string, string> = {
+  order: 'Order', staff: 'Ubah Poin', expire: 'Hangus', carry: 'Pindah Periode', redeem: 'Penukaran', redeem_return: 'Pengembalian',
+}
+const REDEMPTION_STATUS_LABELS: Record<string, string> = {
+  waiting: 'Menunggu', approved: 'Disetujui', done: 'Selesai', rejected: 'Ditolak', cancelled: 'Dibatalkan',
+}
+const POINTS_HEADER = ['ID', 'Waktu', 'Kode Pelanggan', 'Nama Pelanggan', 'Periode', 'Jenis', 'Jumlah', 'Saldo Setelah', 'Nomor Order', 'Alasan', 'Oleh']
+const REDEMPTIONS_HEADER = ['Kode', 'Waktu', 'Status', 'Kode Pelanggan', 'Nama Pelanggan', 'Hadiah', 'Jumlah', 'Poin Satuan', 'Total Poin', 'Poin Hangus', 'Jadwal', 'Tahun Batas', 'Bank', 'Nomor Rekening', 'Pemilik Rekening', 'Alamat', 'Catatan', 'Alasan Tolak', 'Disetujui', 'Selesai', 'Ditolak', 'Dibatalkan']
 
 const timeFormat = (timeZone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' })
+
+export function exportPointsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const time = timeFormat(timeZone)
+  const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
+  const items = sql.exec<{
+    id: number; at: number; customer_code: string | null; customer_name: string | null; first_day: string; last_day: string | null
+    kind: string; delta: number; after: number; order_number: string | null; reason: string; actor: string | null
+  }>(
+    `SELECT e.id, e.at, c.code AS customer_code, trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) AS customer_name,
+            p.first_day, p.last_day, e.kind, e.delta, e.after, o.number AS order_number, e.reason, u.username AS actor
+     FROM shopkit_point_entries e
+     JOIN shopkit_point_periods p ON p.id = e.period_id
+     LEFT JOIN shopkit_customers c ON c.id = e.customer_id
+     LEFT JOIN shopkit_orders o ON o.id = e.order_id
+     LEFT JOIN users u ON u.id = e.actor_id
+     WHERE e.id > ? ORDER BY e.id ASC LIMIT ?`,
+    afterId, size,
+  ).toArray()
+  const rows: Cell[][] = items.map((r) => [
+    r.id, time.format(new Date(r.at)), r.customer_code ?? '', r.customer_name ?? '',
+    r.last_day ? `${r.first_day} s.d. ${r.last_day}` : `${r.first_day}+`,
+    POINT_KIND_LABELS[r.kind] ?? r.kind, r.delta, r.after, r.order_number ?? '', r.reason, r.actor ?? '',
+  ])
+  return { header: POINTS_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
+}
+
+export function exportRedemptionsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE, fullBank = false): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const time = timeFormat(timeZone)
+  const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
+  const items = sql.exec<{
+    id: number; code: string; created_at: number; status: string; customer_code: string | null; customer_name: string | null
+    reward_name: string; qty: number; points_each: number; points_total: number; voided_points: number; window_name: string | null; limit_year: string
+    bank_name: string | null; bank_number: string | null; bank_owner: string | null; address_json: string | null
+    note: string; reject_reason: string; approved_at: number | null; done_at: number | null; rejected_at: number | null; cancelled_at: number | null
+  }>(
+    `SELECT r.id, r.code, r.created_at, r.status, c.code AS customer_code, trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) AS customer_name,
+            r.reward_name, r.qty, r.points_each, r.points_total, r.voided_points, w.name AS window_name, r.limit_year,
+            r.bank_name, r.bank_number, r.bank_owner, r.address_json, r.note, r.reject_reason, r.approved_at, r.done_at, r.rejected_at, r.cancelled_at
+     FROM shopkit_redemptions r
+     LEFT JOIN shopkit_customers c ON c.id = r.customer_id
+     LEFT JOIN shopkit_reward_windows w ON w.id = r.window_id
+     WHERE r.id > ? ORDER BY r.id ASC LIMIT ?`,
+    afterId, size,
+  ).toArray()
+  const fmt = (ms: number | null) => ms === null ? '' : time.format(new Date(ms))
+  const fmtAddr = (json: string | null) => {
+    if (!fullBank || !json) return ''
+    try {
+      const a = JSON.parse(json) as { name?: string; phone?: string; address?: string; region?: string; postalCode?: string }
+      return [a.name, a.phone, a.address, a.region, a.postalCode].filter(Boolean).join(', ')
+    } catch { return '' }
+  }
+  const rows: Cell[][] = items.map((r) => [
+    r.code, fmt(r.created_at), REDEMPTION_STATUS_LABELS[r.status] ?? r.status, r.customer_code ?? '', r.customer_name ?? '',
+    r.reward_name, r.qty, r.points_each, r.points_total, r.voided_points, r.window_name ?? '', r.limit_year,
+    r.bank_name ?? '', r.bank_number ? (fullBank ? r.bank_number : maskBankNumber(r.bank_number)) : '',
+    fullBank ? (r.bank_owner ?? '') : '', fmtAddr(r.address_json),
+    r.note, r.reject_reason, fmt(r.approved_at), fmt(r.done_at), fmt(r.rejected_at), fmt(r.cancelled_at),
+  ])
+  return { header: REDEMPTIONS_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
+}
 
 export function exportTable(sql: SqlStorage, kind: ExportKind, origin: string, filter: ExportFilter): Table {
   if (kind === 'orders') return ordersTable(sql, filter)
   if (kind === 'customers') return customersTable(sql)
+  if (kind === 'points') {
+    const rows: Cell[][] = []
+    let afterId: number | null = 0
+    while (afterId !== null && rows.length < EXPORT_MAX_ROWS) {
+      const page = exportPointsPage(sql, afterId, EXPORT_PAGE_SIZE)
+      rows.push(...page.rows)
+      afterId = page.nextAfterId
+    }
+    return { header: POINTS_HEADER, rows }
+  }
+  if (kind === 'redemptions') {
+    const rows: Cell[][] = []
+    let afterId: number | null = 0
+    while (afterId !== null && rows.length < EXPORT_MAX_ROWS) {
+      const page = exportRedemptionsPage(sql, afterId, EXPORT_PAGE_SIZE, filter.fullBank === true)
+      rows.push(...page.rows)
+      afterId = page.nextAfterId
+    }
+    return { header: REDEMPTIONS_HEADER, rows }
+  }
   const products = sql.exec<{ code: string }>('SELECT code FROM shopkit_products WHERE archived_at IS NULL ORDER BY id').toArray().map((r) => getProduct(sql, r.code)!)
   if (kind === 'products') return newProductsTable(products, origin)
   const groups = new Map(sql.exec<{ id: number; name: string }>('SELECT id, name FROM shopkit_reseller_groups').toArray().map((g) => [g.id, g.name]))

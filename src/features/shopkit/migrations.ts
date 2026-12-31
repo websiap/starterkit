@@ -1082,4 +1082,15 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   ALTER TABLE shopkit_point_periods ADD COLUMN warn_pass_day TEXT;
   ALTER TABLE shopkit_point_periods ADD COLUMN warn_after_id INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // Paket B 16d part 1: pacing state for the "Sejak 1 Januari" count job (200/step, 1 min apart, 8,000/day) and a
+    // partial index on paid_at so count-preview and count batches stay cheap on 5,000+ orders.
+    name: 'shopkit_0046_count_pacing',
+    sql: `ALTER TABLE shopkit_settle_jobs ADD COLUMN next_at INTEGER;
+  ALTER TABLE shopkit_settle_jobs ADD COLUMN day TEXT;
+  ALTER TABLE shopkit_settle_jobs ADD COLUMN done_today INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shopkit_settle_jobs ADD COLUMN done_total INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shopkit_settle_jobs ADD COLUMN total INTEGER;
+  CREATE INDEX shopkit_orders_paid_at ON shopkit_orders(paid_at) WHERE paid_at IS NOT NULL;`,
+  },
 ]
