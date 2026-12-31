@@ -11,16 +11,10 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. The user reviews the prototypes. These are in them, or came out of the test with a real school, and are not in SPEC yet; put in SPEC what is approved, then adjust `PLAN.md` phases 3 to 5:
-   - One guided page of six steps replaces the separate screens for data, lessons and generating; each step shows what is missing.
-   - "Hitung kebutuhan guru": classes, hours per class and a full load give the teachers needed, compared with those registered; also per subject.
-   - A teacher has the subjects taught, a subject its room and whether it needs a teacher, a class its level; the school has a full load. "Bagikan otomatis" shares out the lessons with these.
-   - A lesson has 0 to 10 teachers (now 1 to 5): activities have none, a halaqah has many.
-   - A bell pattern has up to 24 entries a day (now 16): a boarding school goes from dawn to night.
-   - "Mulai dari" when generating: an empty timetable, or a draft whose locked lessons and other classes stay.
-   - "Keluarkan ..., taruh di sini" on a refused place: the lessons in the way go back to the tray.
-2. The same for the findings in [`REVIEW.md`](REVIEW.md): faults of the prototype, what the guided page misses, and what SPEC does not have.
-3. Phase 3: data.
+1. The prototypes follow the SPEC of 2026-12-31 (sections 3, 5 to 11) and lose the faults in [`REVIEW.md`](REVIEW.md): first `assets/data.js`, then the guided page and the board.
+2. The user reviews them.
+3. `spec-interactive.html` still shows the SPEC of 2026-12-30; bring it up to date or take it out.
+4. Phase 3: data.
 
 ## What exists
 

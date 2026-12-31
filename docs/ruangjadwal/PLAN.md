@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 2, step 2: waiting for the user's review (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 2: SPEC changed after the review, prototypes being changed (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -61,20 +61,23 @@ Not complete: 100% filled with teachers at 74% (1 seed, 25 s: 1,491 of 1,513 blo
 ### 2. Prototypes
 
 - [x] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
-- [ ] Reviewed by the user; changes to SPEC made first.
+- [x] One guided page, tried by five invented schools (`REVIEW.md`); changes to SPEC made first (decisions 12 to 20).
+- [ ] The prototypes follow the new SPEC; faults of `REVIEW.md` gone.
+- [ ] Reviewed by the user.
 
-Exit: the user approved the three screens. Tests: none.
+Exit: the user approved the guided page and the board. Tests: none.
 
 ### 3. Data
 
-- [ ] Terms and bell patterns, with the grid.
-- [ ] Teachers, classes, subjects, rooms (`DataTable` from `main`).
+- [ ] The schema of SPEC 3 as it is now (nothing is deployed, so the first migration is changed).
+- [ ] `rules.ts` and `solver.ts`: fixed times (H8), `all_rooms`, lessons without teachers.
+- [ ] The guided page, steps 1 to 5, with terms and bell patterns.
 - [ ] Unavailable times grid.
-- [ ] Lessons: form, for several classes, combined, per class and per teacher.
+- [ ] Pelajaran khusus; Bagikan otomatis; Ganti guru; the calculation of teachers.
 - [ ] Import: pasting (`main`) and `.xlsx` (`usecase/ruangujian`, `xlsx-read.ts`).
-- [ ] First-run wizard (pattern from `usecase/resto`), sample data, copy a term.
+- [ ] First run, sample data, copy a term.
 
-Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05.
+Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05, TC-27 to TC-32.
 
 ### 4. Generate
 
@@ -82,11 +85,12 @@ Exit: a school's data can be entered from nothing, or loaded as the sample. Test
 - [ ] The solver in a Web Worker (pattern from `usecase/silsilah`), progress, Berhenti, Coba lagi.
 - [ ] The result as a new draft; the list of drafts; reasons for blocks not placed.
 
-Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-16, TC-23.
+Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-16, TC-23, TC-33, TC-34.
 
 ### 5. Board
 
 - [ ] The board of all classes, read only, then the views of one class, teacher, and room.
+- [ ] Rekap guru.
 - [ ] Move and swap by choosing and by dragging (`@dnd-kit`, as in `usecase/ruangtim`), with every place coloured; tray, lock, undo.
 - [ ] Automatic save with `revision`; the server's own check; conflicts at the top.
 - [ ] Measure the board of 40 classes on a slow computer (CPU throttled in the browser).
