@@ -24,13 +24,50 @@ export const DEFAULT_MODELS: Record<LlmProvider, Record<ModelTier, string>> = {
     smart: 'claude-sonnet-4-6',
   },
   openai: {
-    fast: 'gpt-4o-mini',
-    smart: 'gpt-4o',
+    fast: 'gpt-6-luna',
+    smart: 'gpt-6-sol',
   },
   xai: {
-    fast: 'grok-4-fast-non-reasoning',
-    smart: 'grok-4',
+    fast: 'grok-4.3',
+    smart: 'grok-4.7',
   },
+}
+
+const RETIRING_OPENAI_MODEL = /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini)?)(?:-\d{4}-\d{2}-\d{2})?$/
+export const OPENAI_RETIREMENT_DATE = '14 Januari 2027'
+
+/** True only when a request goes to OpenAI's official API (`https://api.openai.com`), not a custom proxy/base URL. */
+function usesOfficialOpenAi(provider: string, baseUrl: string, modelId: string): boolean {
+  const url = baseUrl.trim()
+  if (url) {
+    try {
+      return new URL(url).origin === 'https://api.openai.com'
+    } catch {
+      return false
+    }
+  }
+  return provider === 'openai' || (provider === 'auto' && /^gpt-/i.test(modelId))
+}
+
+/**
+ * Plain-Indonesian warning for saved OpenAI model names that shut down on 14 Januari 2027
+ * (`https://developers.openai.com/api/docs/deprecations.md`). Only fires for OpenAI's official address.
+ */
+export function retiringOpenAiModel(
+  modelId: string,
+  provider: string,
+  baseUrl: string,
+  tier?: ModelTier,
+): { model: string; date: string; message: string } | null {
+  const model = modelId.trim()
+  if (!model || !RETIRING_OPENAI_MODEL.test(model.toLowerCase())) return null
+  if (!usesOfficialOpenAi(provider, baseUrl, model)) return null
+  const replacement = tier === 'fast' ? DEFAULT_MODELS.openai.fast : tier === 'smart' ? DEFAULT_MODELS.openai.smart : `${DEFAULT_MODELS.openai.fast} atau ${DEFAULT_MODELS.openai.smart}`
+  return {
+    model,
+    date: OPENAI_RETIREMENT_DATE,
+    message: `Model "${model}" berhenti pada ${OPENAI_RETIREMENT_DATE}. Kosongkan isian ini untuk memakai model bawaan (${replacement}).`,
+  }
 }
 
 export const FRUSTRATION_KEYWORDS: Record<string, string[]> = {

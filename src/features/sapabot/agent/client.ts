@@ -88,21 +88,81 @@ async function readAnswer<U>(endpoint: ResolvedEndpoint, res: Response, usageOf:
   return data
 }
 
+export interface ModelRequestOptions {
+  /** Use `max_completion_tokens` instead of deprecated `max_tokens` on Chat Completions. */
+  useMaxCompletionTokens: boolean
+  /** Omit `temperature` when the model rejects it or docs do not confirm support. */
+  omitTemperature: boolean
+  /** `reasoning_effort` value to send on Chat Completions, when required or recommended. */
+  reasoningEffort?: 'none' | 'low'
+  /** Minimum token limit when thinking shares the output budget (`max_tokens` / `max_completion_tokens`). */
+  minMaxTokens?: number
+}
+
+const DEFAULT_REQUEST_OPTIONS: ModelRequestOptions = {
+  useMaxCompletionTokens: false,
+  omitTemperature: false,
+}
+
+/**
+ * Per-model request compatibility matched by model ID only, so custom OpenAI-compatible
+ * base URLs with unknown models keep the exact legacy request shape.
+ */
+export function modelRequestOptions(provider: LlmProvider, modelId: string): ModelRequestOptions {
+  const id = modelId.trim().toLowerCase()
+  if (provider === 'anthropic') {
+    // Claude 4.7+ (4.7, 4.8, 5, 5.5, 5.6, ...) and Fable reject temperature/top_p/top_k and enable
+    // adaptive thinking by default (thinking shares `max_tokens`). Keep present 4.5/4.6 defaults unchanged.
+    const strictClaude = /^claude-(?:(?:opus|sonnet)-4-(?:[7-9]|\d{2})|(?:opus|sonnet|haiku)-[5-9]|fable-)/.test(id)
+    return strictClaude ? { useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 } : DEFAULT_REQUEST_OPTIONS
+  }
+  // OpenAI GPT-6 Luna & Sol: Chat Completions supports function calling ONLY with `reasoning_effort: "none"`.
+  // `max_tokens` is deprecated/rejected by reasoning models; use `max_completion_tokens`.
+  // Omit `temperature` because model pages do not confirm custom temperature with `reasoning_effort: "none"`.
+  if (/^gpt-6-(?:luna|sol)(?:$|-)/.test(id)) {
+    return { useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' }
+  }
+  // Other GPT-6 models (e.g. gpt-6.1-terra, gpt-6.1-sol, gpt-6.2-sol, gpt-6-astra): do NOT force "none"
+  // (some reject it with HTTP 400); still use `max_completion_tokens`, omit `temperature`, and give thinking room.
+  if (/^gpt-6(?:[.-]|$)/.test(id)) {
+    return { useMaxCompletionTokens: true, omitTemperature: true, minMaxTokens: 1024 }
+  }
+  // xAI Grok 4.3: supports `reasoning_effort: "none"` (disables reasoning).
+  if (/^grok-4\.3(?:$|-)/.test(id)) {
+    return { useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'none' }
+  }
+  // xAI Grok 4.5/4.6/4.7+: reasoning cannot be disabled ("none" returns 400); use "low" for chat latency.
+  // Note: on xAI, `max_completion_tokens` caps visible output only, not reasoning tokens.
+  if (/^grok-4\.[5-9](?:$|-)/.test(id)) {
+    return { useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'low' }
+  }
+  return DEFAULT_REQUEST_OPTIONS
+}
+
 async function completeOpenAiCompatible(
   endpoint: ResolvedEndpoint,
   req: CompletionRequest,
   { signal, fetchImpl = fetch, onUsage }: CallOptions,
 ): Promise<CompletionResult> {
+  const compat = modelRequestOptions(endpoint.provider, endpoint.modelId)
   const messages: ChatMessage[] = [
     ...req.system.filter(Boolean).map(content => ({ role: 'system' as const, content })),
     ...req.messages,
   ]
+  const tokenLimit = req.maxTokens !== undefined
+    ? Math.max(req.maxTokens, compat.minMaxTokens ?? 0)
+    : undefined
   const body: Record<string, unknown> = {
     model: endpoint.modelId,
     messages,
     ...(req.tools && req.tools.length > 0 ? { tools: req.tools } : {}),
-    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
-    ...(req.maxTokens !== undefined ? { max_tokens: req.maxTokens } : {}),
+    ...(compat.reasoningEffort ? { reasoning_effort: compat.reasoningEffort } : {}),
+    ...(req.temperature !== undefined && !compat.omitTemperature ? { temperature: req.temperature } : {}),
+    ...(tokenLimit !== undefined
+      ? compat.useMaxCompletionTokens
+        ? { max_completion_tokens: tokenLimit }
+        : { max_tokens: tokenLimit }
+      : {}),
   }
 
   const res = await fetchImpl(`${endpoint.baseUrl}/chat/completions`, {
@@ -180,13 +240,14 @@ async function completeAnthropic(
     input_schema: t.function.parameters,
   }))
 
+  const compat = modelRequestOptions(endpoint.provider, endpoint.modelId)
   const body: Record<string, unknown> = {
     model: endpoint.modelId,
-    max_tokens: req.maxTokens ?? 1024,
+    max_tokens: Math.max(req.maxTokens ?? 1024, compat.minMaxTokens ?? 0),
     ...(systemBlocks.length > 0 ? { system: systemBlocks } : {}),
     messages: anthropicMessages,
     ...(tools && tools.length > 0 ? { tools } : {}),
-    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+    ...(req.temperature !== undefined && !compat.omitTemperature ? { temperature: req.temperature } : {}),
   }
 
   const url = endpoint.baseUrl.endsWith('/v1') ? `${endpoint.baseUrl}/messages` : `${endpoint.baseUrl}/v1/messages`
