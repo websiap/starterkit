@@ -88,6 +88,31 @@ const plugin = definePlugin({
       name: 'servers_0004_login',
       sql: 'ALTER TABLE srv_sessions ADD COLUMN login_hash TEXT;',
     },
+    {
+      // Per-grant Linux account (existing grants and sessions stay `root`), privileged group warning cached on the grant,
+      // and access log account + `change` action.
+      name: 'servers_0005_linux_user',
+      sql: `ALTER TABLE srv_grants ADD COLUMN linux_user TEXT NOT NULL DEFAULT 'root'
+    CHECK(length(linux_user) BETWEEN 1 AND 32 AND linux_user GLOB '[a-z_]*' AND linux_user NOT GLOB '*[^a-z0-9_-]*');
+  ALTER TABLE srv_grants ADD COLUMN privileged_groups TEXT;
+  ALTER TABLE srv_sessions ADD COLUMN linux_user TEXT NOT NULL DEFAULT 'root'
+    CHECK(length(linux_user) BETWEEN 1 AND 32 AND linux_user GLOB '[a-z_]*' AND linux_user NOT GLOB '*[^a-z0-9_-]*');
+  CREATE TABLE srv_access_log_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER REFERENCES srv_servers(id) ON DELETE SET NULL,
+    server_name TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('grant', 'revoke', 'change')),
+    user_name TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    linux_user TEXT NOT NULL DEFAULT 'root',
+    at TEXT NOT NULL
+  );
+  INSERT INTO srv_access_log_new (id, server_id, server_name, action, user_name, actor_name, linux_user, at)
+  SELECT id, server_id, server_name, action, user_name, actor_name, 'root', at FROM srv_access_log;
+  DROP TABLE srv_access_log;
+  ALTER TABLE srv_access_log_new RENAME TO srv_access_log;
+  CREATE INDEX srv_access_log_server ON srv_access_log(server_id, id);`,
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
@@ -125,8 +150,10 @@ const plugin = definePlugin({
     serversResumeSession: read(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.resumeSession(storage, token, viewer, serverId, sessionId)),
     serversWithoutRights: read(({ sql }: RpcContext, ids: number[]) => sessions.withoutRights(sql, ids)),
     serversAccess: read(({ sql }: RpcContext, serverId: number) => access.serverAccess(sql, serverId)),
-    serversGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: unknown) => access.grant(sql, { id: actorId }, serverId, userId)),
+    serversGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, body: unknown) => access.grant(sql, { id: actorId }, serverId, body)),
+    serversChangeGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number, body: unknown) => access.changeGrant(sql, { id: actorId }, serverId, userId, body)),
     serversRevoke: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number) => access.revoke(sql, { id: actorId }, serverId, userId)),
+    serversSessionGroups: write(({ sql }: RpcContext, sessionId: number, groups: string[]) => access.recordPrivilegedGroups(sql, sessionId, groups)),
     serversHistory: read(({ sql }: RpcContext, viewer: Viewer, serverId: number) => recordings.sessionHistory(sql, viewer, serverId)),
     serversDeletedHistory: read(({ sql }: RpcContext) => recordings.deletedHistory(sql)),
     serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number | null, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),

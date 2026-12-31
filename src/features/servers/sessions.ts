@@ -53,13 +53,13 @@ export async function reauthStatus(storage: DurableObjectStorage, token: string 
 
 type SessionRow = TerminalSession
 
-const SESSION_COLUMNS = 'id, server_id, server_name, user_id, user_name, started_at, ended_at, end_reason'
+const SESSION_COLUMNS = 'id, server_id, server_name, user_id, user_name, linux_user, started_at, ended_at, end_reason'
 
 /**
  * Records a pending session on a server the viewer may reach, after a recent password confirmation. Pending
- * sessions never claimed are dropped here: nothing ran in them.
+ * sessions never claimed are dropped here: nothing ran in them. The Linux account is decided here inside Db.
  */
-export async function createSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number): Promise<{ id: number } | Refusal> {
+export async function createSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number): Promise<{ id: number; linux_user: string } | Refusal> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const sql = storage.sql
@@ -70,25 +70,27 @@ export async function createSession(storage: DurableObjectStorage, token: string
     if (!user || user.id !== viewer.id) return { error: 'Silakan login.', status: 401 }
     const now = Date.now()
     sql.exec('DELETE FROM srv_sessions WHERE started_at IS NULL AND created_at <= ?', now - SESSION_CONNECT_MS)
-    const { id } = sql.exec<{ id: number }>(`INSERT INTO srv_sessions (server_id, server_name, user_id, user_name, created_at)
-      VALUES (?, ?, ?, ?, ?) RETURNING id`, serverId, server.name, viewer.id, user.display_name || user.username, now).one()
-    return { id }
+    const { id } = sql.exec<{ id: number }>(`INSERT INTO srv_sessions (server_id, server_name, user_id, user_name, linux_user, created_at)
+      VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, serverId, server.name, viewer.id, user.display_name || user.username, server.linux_user, now).one()
+    return { id, linux_user: server.linux_user }
   })
 }
 
 /**
- * The WebSocket claims its pending session: same user and server, not claimed before, not too old, and the
- * confirmation still holds. Returns the limits it runs with, or null.
+ * The WebSocket claims its pending session: same user, server, and Linux account as granted right now, not claimed
+ * before, not too old, and the confirmation still holds. Returns the limits and account from Db, or null.
  */
 export async function startSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number, sessionId: number): Promise<SessionLimits | null> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const sql = storage.sql
-    if (!hash || !reauthUntil(sql, hash) || !getServer(sql, viewer, serverId)) return null
+    const server = getServer(sql, viewer, serverId)
+    if (!hash || !reauthUntil(sql, hash) || !server) return null
     const claimed = sql.exec(`UPDATE srv_sessions SET started_at = ?, login_hash = ? WHERE id = ? AND server_id = ? AND user_id = ?
-      AND started_at IS NULL AND created_at > ?`, new Date().toISOString(), hash, sessionId, serverId, viewer.id, Date.now() - SESSION_CONNECT_MS).rowsWritten
+      AND linux_user = ? AND started_at IS NULL AND created_at > ?`,
+    new Date().toISOString(), hash, sessionId, serverId, viewer.id, server.linux_user, Date.now() - SESSION_CONNECT_MS).rowsWritten
     if (!claimed) return null
-    return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000, login: hash }
+    return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000, login: hash, linuxUser: server.linux_user }
   })
 }
 
@@ -106,18 +108,21 @@ export async function resumeLogin(storage: DurableObjectStorage, token: string |
 export async function resumeSession(storage: DurableObjectStorage, token: string | null, viewer: Viewer, serverId: number, sessionId: number): Promise<{ login: string } | null> {
   const allowed = await resumeLogin(storage, token, viewer, serverId)
   if (!allowed) return null
+  const server = getServer(storage.sql, viewer, serverId)
+  if (!server) return null
   const running = storage.sql.exec(`SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND user_id = ?
-    AND started_at IS NOT NULL AND ended_at IS NULL`, sessionId, serverId, viewer.id).toArray().length > 0
+    AND linux_user = ? AND started_at IS NOT NULL AND ended_at IS NULL`, sessionId, serverId, viewer.id, server.linux_user).toArray().length > 0
   return running ? allowed : null
 }
 
 /**
  * Whether the session `s` may still run: the login session that opened it holds (signing out, a new password, a new
- * role, and a disabled or deleted account end it), and its user may still reach the server. Takes the time (epoch ms).
+ * role, and a disabled or deleted account end it), and its user may still reach the server with the same Linux account.
+ * Takes the time (epoch ms).
  */
 const HAS_RIGHTS = `EXISTS (SELECT 1 FROM auth_sessions a JOIN users u ON u.id = a.user_id
   WHERE a.token_hash = s.login_hash AND a.expires_at > ? AND u.id = s.user_id AND u.active = 1 AND s.server_id IS NOT NULL
-    AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.server_id AND g.user_id = u.id)))`
+    AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.server_id AND g.user_id = u.id AND g.linux_user = s.linux_user)))`
 
 /**
  * Running sessions that lost their rights, by server. Asked after every write to the database, so it must read only the

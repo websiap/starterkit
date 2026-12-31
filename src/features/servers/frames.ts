@@ -12,6 +12,8 @@ export const FRAME = {
   exit: 7,
   /** To the agent: continue a kept session, `{from, cols, rows}`. Back: its output continues at byte `{at}`. */
   resume: 8,
+  /** From the agent when a non-root session opens: `{privileged_groups: string[]}`. */
+  info: 9,
 } as const
 
 export type FrameType = (typeof FRAME)[keyof typeof FRAME]

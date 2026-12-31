@@ -6,6 +6,7 @@ import { SquareTerminal, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { AGENT_VERSION, agentOutdated, type ServerDetail, type TerminalSession } from '@/features/servers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
@@ -38,6 +39,7 @@ export default function ServerPage() {
   const { server, sessions } = data
   const facts: [string, string][] = [
     ['Status', ''],
+    ['Akun terminal', server.linux_user],
     ['Hostname', server.hostname ?? '-'],
     ['Sistem operasi', server.os ? `${server.os} (${server.arch})` : '-'],
     ['Versi agent', server.agent_version ?? '-'],
@@ -63,8 +65,11 @@ export default function ServerPage() {
         onClick={() => setParams(value === 'ringkasan' ? {} : { tab: value }, { replace: true })}>{label}</button>)}
     </div>
     {tab === 'riwayat' && <Card><CardContent><SessionHistory serverId={server.id} admin={admin} /></CardContent></Card>}
-    {tab === 'akses' && <AccessPanel serverId={server.id} serverName={server.name} />}
+    {tab === 'akses' && <AccessPanel serverId={server.id} serverName={server.name} serverOnline={server.online} agentSupportsLinuxUser={server.linux_user_supported} />}
     {tab === 'ringkasan' && <>
+    {server.online && server.linux_user !== 'root' && !server.linux_user_supported && <Alert variant="destructive" role="alert"><AlertDescription>
+      <p>Agent di server ini belum mendukung akun Linux non-root. Minta admin memperbarui agent di server ini terlebih dahulu.</p>
+    </AlertDescription></Alert>}
     {agentOutdated(server.agent_version) && <Alert role="status"><AlertDescription>
       <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}.{admin ? ' Untuk memperbarui, pilih "Perintah pemasangan baru" di menu aksi server, lalu jalankan perintahnya di server.' : ' Minta admin memperbaruinya.'}</p>
     </AlertDescription></Alert>}
@@ -74,7 +79,7 @@ export default function ServerPage() {
         <dl className="grid gap-3 sm:grid-cols-2">
           {facts.map(([label, value]) => <div key={label} className="space-y-1">
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd>{label === 'Status' ? <StatusBadge server={server} /> : value}</dd>
+            <dd>{label === 'Status' ? <StatusBadge server={server} /> : label === 'Akun terminal' ? <Badge variant={value === 'root' ? 'outline' : 'secondary'} className="font-mono text-xs">{value}</Badge> : value}</dd>
           </div>)}
         </dl>
       </CardContent>
@@ -91,7 +96,7 @@ export default function ServerPage() {
       <CardContent>
         {sessions.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada sesi yang berjalan.</p>
           : <ul className="divide-y">{sessions.map((session) => <li key={session.id} className="flex items-center justify-between gap-2 py-2">
-            <span className="text-sm"><span className="font-medium">{session.user_name}</span> sejak {formatDateTime(session.started_at)}</span>
+            <span className="text-sm"><span className="font-medium">{session.user_name}</span> <span className="font-mono text-xs text-muted-foreground">({session.linux_user})</span> sejak {formatDateTime(session.started_at)}</span>
             {admin && <Button size="sm" variant="outline" onClick={() => setClosing(session)}><X />Tutup paksa</Button>}
           </li>)}</ul>}
       </CardContent>

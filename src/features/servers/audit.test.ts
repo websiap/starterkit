@@ -11,7 +11,8 @@ import { dbSql, onlineServer, until } from './test-kit'
 const MEMBER_PASSWORD = 'Permanent-member-123!'
 const reauth = (cookie: string, password: string) => call('/api/servers/reauth', { method: 'POST', cookie, body: { password } })
 const userIdOf = async (cookie: string) => (await (await call('/api/auth/me', { cookie })).json<{ user: { id: number } }>()).user.id
-const grant = (cookie: string, serverId: number, userId: unknown) => call(`/api/admin/servers/${serverId}/access`, { method: 'POST', cookie, body: { user_id: userId } })
+const grant = (cookie: string, serverId: number, userId: unknown, account: object = { mode: 'root' }) =>
+  call(`/api/admin/servers/${serverId}/access`, { method: 'POST', cookie, body: { user_id: userId, ...account } })
 const revoke = (cookie: string, serverId: number, userId: number) => call(`/api/admin/servers/${serverId}/access/${userId}`, { method: 'DELETE', cookie })
 
 /** Opens a terminal page for `cookie` (already confirmed) and collects what it receives. */
@@ -53,8 +54,8 @@ describe('access', () => {
 
     expect((await call(`/api/servers/${server.id}/sessions`, { method: 'POST', cookie: member })).status).toBe(201)
     const access = await (await call(`/api/admin/servers/${server.id}/access`, { cookie: admin.cookie })).json<ServerAccess>()
-    expect(access.grants).toMatchObject([{ user_id: memberId, user_name: 'alice', granted_by: 'owner' }])
-    expect(access.log).toMatchObject([{ action: 'grant', user_name: 'alice', actor_name: 'owner' }])
+    expect(access.grants).toMatchObject([{ user_id: memberId, user_name: 'alice', linux_user: 'root', granted_by: 'owner' }])
+    expect(access.log).toMatchObject([{ action: 'grant', user_name: 'alice', linux_user: 'root', actor_name: 'owner' }])
   })
 
   it('closes the member’s running sessions when access is taken away', async () => {

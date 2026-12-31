@@ -29,7 +29,8 @@ const MAX_RETRY_MS = 10_000
 const storageKey = (serverId: string | undefined) => `terminal:${serverId}`
 
 /** Why the relay closed the terminal, for the user. */
-function endMessage(code: number, exit: number | null): string {
+function endMessage(code: number, exit: number | null, exitReason: string | null): string {
+  if (exitReason) return exitReason
   if (exit !== null) return exit === 0 ? 'Sesi selesai.' : `Shell berhenti dengan kode ${exit}.`
   switch (code) {
     case TERMINAL_CLOSE.forced: return 'Sesi ditutup oleh admin.'
@@ -74,6 +75,7 @@ export default function TerminalPage() {
   const modifier = useRef<'ctrl' | 'alt' | null>(null)
   const [activeModifier, setActiveModifier] = useState<'ctrl' | 'alt' | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'checking' })
+  const [sessionAccount, setSessionAccount] = useState<string | null>(null)
 
   const send = useCallback((data: string) => {
     if (muted.current || away.current || socket.current?.readyState !== WebSocket.OPEN) return
@@ -125,6 +127,7 @@ export default function TerminalPage() {
     socket.current = ws
     muted.current = resume
     let exit: number | null = null
+    let exitReason: string | null = null
     let opened = false
     let replaying = false
     let answer: ReturnType<typeof setTimeout> | undefined
@@ -173,7 +176,7 @@ export default function TerminalPage() {
       if (event.data === 'pong') return
       let message: TerminalEvent
       try { message = JSON.parse(event.data) as TerminalEvent } catch { return }
-      if (message.t === 'exit') exit = message.code
+      if (message.t === 'exit') { exit = message.code; exitReason = message.reason ?? null }
       else if (message.t === 'agent') {
         away.current = !message.connected
         setPhase(message.connected ? { name: 'open' } : { name: 'waiting' })
@@ -194,7 +197,7 @@ export default function TerminalPage() {
       if (!final) return lost()
       release()
       if (event.code === TERMINAL_CLOSE.gone && onGone) { session.current = null; sessionStorage.removeItem(storageKey(id)); return onGone() }
-      finish(endMessage(event.code, exit))
+      finish(endMessage(event.code, exit, exitReason))
     }
   }, [id, finish])
 
@@ -202,7 +205,9 @@ export default function TerminalPage() {
     setPhase({ name: 'connecting' })
     let sessionId: number
     try {
-      sessionId = (await request<{ id: number }>(`/api/servers/${id}/sessions`, 'POST')).id
+      const created = await request<{ id: number; linux_user: string }>(`/api/servers/${id}/sessions`, 'POST')
+      sessionId = created.id
+      setSessionAccount(created.linux_user)
     } catch (error) {
       if (error instanceof RequestError && (error.data as { code?: string } | null)?.code === 'reauth') return setPhase({ name: 'reauth' })
       return setPhase({ name: 'ended', message: error instanceof Error ? error.message : 'Gagal membuka terminal.' })
@@ -237,7 +242,8 @@ export default function TerminalPage() {
   }, [id, openNew])
 
   /** Comes back to a running session this page shows nothing of yet. */
-  const resume = useCallback((sessionId: number) => {
+  const resume = useCallback((sessionId: number, linuxUser?: string) => {
+    if (linuxUser) setSessionAccount(linuxUser)
     session.current = { id: sessionId, received: null, lostAt: null, retries: 0 }
     sessionStorage.setItem(storageKey(id), String(sessionId))
     setPhase({ name: 'resuming' })
@@ -292,7 +298,7 @@ export default function TerminalPage() {
       <Button variant="ghost" size="sm" className="text-zinc-100 hover:bg-zinc-800 hover:text-white" asChild>
         <Link to={`/app/servers/${id}`}><ArrowLeft />Kembali</Link>
       </Button>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{data?.server.name ?? 'Terminal'} <span className="text-zinc-400">· root</span></span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{data?.server.name ?? 'Terminal'} <span className="text-zinc-400">· {sessionAccount ?? data?.server.linux_user ?? '…'}</span></span>
       <span className={cn('text-xs', phase.name === 'open' ? 'text-emerald-400' : 'text-zinc-400')} role="status">{status}</span>
     </div>
     <div className="relative min-h-0 flex-1 p-1">
@@ -330,18 +336,18 @@ export default function TerminalPage() {
         <ul className="max-h-[50vh] divide-y overflow-y-auto">
           {phase.sessions.map((item) => <li key={item.id} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1 text-sm">
-              <p className="font-medium">Mulai {formatDateTime(item.startedAt)}</p>
+              <p className="font-medium">Mulai {formatDateTime(item.startedAt)} <span className="font-mono text-xs text-muted-foreground">· {item.linux_user}</span></p>
               <p className="text-muted-foreground">Ketikan terakhir {formatDateTime(item.lastInput)}</p>
               {item.connected && <p className="text-muted-foreground">Masih terbuka di tab lain, akan dipindahkan ke sini.</p>}
             </div>
-            <Button size="sm" aria-label={`Lanjutkan sesi yang mulai ${formatDateTime(item.startedAt)}`} onClick={() => resume(item.id)}>Lanjutkan</Button>
+            <Button size="sm" aria-label={`Lanjutkan sesi yang mulai ${formatDateTime(item.startedAt)}`} onClick={() => resume(item.id, item.linux_user)}>Lanjutkan</Button>
           </li>)}
         </ul>
         <DialogFooter><Button variant="outline" onClick={() => void openNew()}>Buka sesi baru</Button></DialogFooter>
       </DialogContent>
     </Dialog>}
     {phase.name === 'reauth' && <FormDialog title="Konfirmasi kata sandi" submit="Buka terminal" busyLabel="Memeriksa…"
-      description="Terminal memberi akses root ke server. Ketik kata sandi Anda lagi; konfirmasi berlaku 10 menit."
+      description="Ketik kata sandi Anda lagi untuk membuka terminal; konfirmasi berlaku 10 menit."
       onClose={() => setPhase({ name: 'ended', message: 'Terminal belum dibuka.' })}
       onSubmit={async (form) => { await request('/api/servers/reauth', 'POST', { password: form.get('password') }); void connect() }}>
       <div className="grid gap-2">

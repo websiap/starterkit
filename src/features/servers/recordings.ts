@@ -9,7 +9,7 @@ const DAY = 24 * 60 * 60 * 1000
 const PURGE_BATCH = 50
 
 type HistoryRow = Omit<SessionHistoryEntry, 'recording'> & { recording: number }
-const HISTORY_COLUMNS = 'id, server_id, server_name, user_id, user_name, started_at, ended_at, end_reason, recording_purged = 0 AS recording'
+const HISTORY_COLUMNS = 'id, server_id, server_name, user_id, user_name, linux_user, started_at, ended_at, end_reason, recording_purged = 0 AS recording'
 const toEntry = (row: HistoryRow): SessionHistoryEntry => ({ ...row, recording: !!row.recording })
 
 /** Sessions on a server that started, newest first: everyone's for an admin, the viewer's own for a member. */

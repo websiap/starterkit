@@ -17,26 +17,33 @@ type ServerRow = {
   arch: string | null
   agent_version: string | null
   created_at: string
+  linux_user?: string
 }
 
 const COLUMNS = 'id, name, secret_hash, online, last_seen, hostname, os, arch, agent_version, created_at'
+const ALIASED_COLUMNS = 's.id, s.name, s.secret_hash, s.online, s.last_seen, s.hostname, s.os, s.arch, s.agent_version, s.created_at'
 
-const toServer = ({ secret_hash, online, ...row }: ServerRow): Server => ({ ...row, enrolled: secret_hash !== null, online: online === 1 })
+const toServer = ({ secret_hash, online, linux_user, ...row }: ServerRow): Server => ({
+  ...row, enrolled: secret_hash !== null, online: online === 1, linux_user: linux_user ?? 'root',
+})
 
 const now = () => new Date().toISOString()
 
 export function listServers(sql: SqlStorage, viewer: Viewer): Server[] {
   const rows = viewer.role === 'admin'
-    ? sql.exec<ServerRow>(`SELECT ${COLUMNS} FROM srv_servers ORDER BY name COLLATE NOCASE, id`).toArray()
-    : sql.exec<ServerRow>(`SELECT ${COLUMNS} FROM srv_servers s WHERE EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.id AND g.user_id = ?)
-        ORDER BY name COLLATE NOCASE, id`, viewer.id).toArray()
+    ? sql.exec<ServerRow>(`SELECT ${COLUMNS}, 'root' AS linux_user FROM srv_servers ORDER BY name COLLATE NOCASE, id`).toArray()
+    : sql.exec<ServerRow>(`SELECT ${ALIASED_COLUMNS}, g.linux_user FROM srv_servers s
+        JOIN srv_grants g ON g.server_id = s.id AND g.user_id = ?
+        ORDER BY s.name COLLATE NOCASE, s.id`, viewer.id).toArray()
   return rows.map(toServer)
 }
 
 /** A server the viewer may reach, or null (missing and not granted look the same). */
 export function getServer(sql: SqlStorage, viewer: Viewer, id: number): Server | null {
-  const row = sql.exec<ServerRow>(`SELECT ${COLUMNS} FROM srv_servers s WHERE id = ?
-    AND (? = 'admin' OR EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.id AND g.user_id = ?))`, id, viewer.role, viewer.id).toArray()[0]
+  const row = viewer.role === 'admin'
+    ? sql.exec<ServerRow>(`SELECT ${COLUMNS}, 'root' AS linux_user FROM srv_servers WHERE id = ?`, id).toArray()[0]
+    : sql.exec<ServerRow>(`SELECT ${ALIASED_COLUMNS}, g.linux_user FROM srv_servers s
+        JOIN srv_grants g ON g.server_id = s.id AND g.user_id = ? WHERE s.id = ?`, viewer.id, id).toArray()[0]
   return row ? toServer(row) : null
 }
 

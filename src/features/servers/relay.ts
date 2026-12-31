@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { notifyServer } from '@/features/alerts/telegram'
-import { DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parseSize, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
+import { agentSupportsLinuxUser, DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parsePrivilegedGroups, parseSize, parseStoredLinuxUser, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -40,6 +40,7 @@ export const RELAY_HEADERS = {
   cols: 'X-Cols',
   rows: 'X-Rows',
   login: 'X-Login',
+  linuxUser: 'X-Linux-User',
   received: 'X-Received',
 } as const
 
@@ -56,7 +57,7 @@ type TerminalAttachment = { kind: 'terminal'; sessionId: number; ended?: true }
  * `agentLostAt`: since when its shell is out of reach; both are null while connected, and end the session after RESUME_MS.
  */
 type Session = {
-  serverId: number; sessionId: number; login: string; startedAt: number; lastInput: number; idleMs: number; maxMs: number
+  serverId: number; sessionId: number; login: string; linuxUser: string; startedAt: number; lastInput: number; idleMs: number; maxMs: number
   cols: number; rows: number; chunks: number; recorded: number; detachedAt: number | null; agentLostAt: number | null
 }
 type Attachment = AgentAttachment | TerminalAttachment
@@ -117,7 +118,9 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     // Keep-alive pings (agent and pages) are answered by the runtime and never wake the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG))
-    for (const [, session] of ctx.storage.kv.list<Session>({ prefix: SESSION })) this.sessions.set(session.sessionId, session)
+    for (const [, session] of ctx.storage.kv.list<Session>({ prefix: SESSION })) {
+      this.sessions.set(session.sessionId, { ...session, linuxUser: session.linuxUser ?? 'root' })
+    }
     for (const socket of ctx.getWebSockets(TERMINAL)) {
       const page = attachmentOf<TerminalAttachment>(socket)
       if (page && !page.ended && this.sessions.has(page.sessionId)) this.pages.set(page.sessionId, socket)
@@ -147,10 +150,11 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       const idleMs = Number(header(RELAY_HEADERS.idleMs))
       const maxMs = Number(header(RELAY_HEADERS.maxMs))
       const size = parseSize(header(RELAY_HEADERS.cols), header(RELAY_HEADERS.rows))
-      if (!Number.isSafeInteger(sessionId) || sessionId < 1 || !(idleMs > 0) || !(maxMs > 0) || !size || !login) return new Response(null, { status: 400 })
+      const linuxUser = parseStoredLinuxUser(header(RELAY_HEADERS.linuxUser))
+      if (!Number.isSafeInteger(sessionId) || sessionId < 1 || !(idleMs > 0) || !(maxMs > 0) || !size || !login || !linuxUser) return new Response(null, { status: 400 })
       const now = Date.now()
       return this.acceptTerminal({
-        serverId, sessionId, login, startedAt: now, lastInput: now, idleMs, maxMs, ...size,
+        serverId, sessionId, login, linuxUser, startedAt: now, lastInput: now, idleMs, maxMs, ...size,
         chunks: 0, recorded: 0, detachedAt: null, agentLostAt: null,
       })
     }
@@ -264,12 +268,19 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       const session = this.sessions.get(frame.session)
       const at = (frameJson(frame) as { at?: unknown } | null)?.at
       if (session && typeof at === 'number' && Number.isSafeInteger(at) && at >= 0) this.agentResumed(session, at)
+    } else if (frame.type === FRAME.info) {
+      const session = this.sessions.get(frame.session)
+      if (!session || session.linuxUser === 'root') return
+      const groups = parsePrivilegedGroups(frameJson(frame))
+      if (groups !== null) await database(this.env).serversSessionGroups(frame.session, groups)
     } else if (frame.type === FRAME.exit) {
       const session = this.sessions.get(frame.session)
       if (!session) return
-      const code = Number((frameJson(frame) as { code?: unknown } | null)?.code ?? -1)
-      this.tell(frame.session, { t: 'exit', code })
-      await this.endSessions([session], 1000, 'Sesi selesai', 'exit', false)
+      const body = frameJson(frame) as { code?: unknown; reason?: unknown } | null
+      const code = Number(body?.code ?? -1)
+      const reason = typeof body?.reason === 'string' && body.reason.length > 0 && body.reason.length <= 200 ? body.reason : undefined
+      this.tell(frame.session, { t: 'exit', code, ...(reason ? { reason } : {}) })
+      await this.endSessions([session], 1000, reason ?? 'Sesi selesai', 'exit', false)
     }
   }
 
@@ -319,14 +330,22 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
   // ---- Terminals
 
   private async acceptTerminal(session: Session): Promise<Response> {
-    const { sessionId, cols, rows } = session
-    if (!this.agent()) {
+    const { sessionId, cols, rows, linuxUser } = session
+    const agentSocket = this.agent()
+    if (!agentSocket) {
       await database(this.env).serversEndSessions([sessionId], 'agent_lost')
       return new Response(null, { status: 409 })
     }
+    // Never send a non-root open frame to an agent that did not advertise support in hello:
+    // older agents ignore unknown fields and open a root shell.
+    if (linuxUser !== 'root' && !agentSupportsLinuxUser(attachmentOf<AgentAttachment>(agentSocket)?.hello)) {
+      await database(this.env).serversEndSessions([sessionId], 'closed')
+      return new Response('Agent di server ini belum mendukung akun Linux non-root. Minta admin memperbarui agent di server ini terlebih dahulu.', { status: 409 })
+    }
     this.store(session)
     const { client } = this.openPage(sessionId)
-    this.toAgent(FRAME.open, sessionId, JSON.stringify({ cols, rows }))
+    const openPayload = linuxUser === 'root' ? { cols, rows } : { cols, rows, user: linuxUser }
+    this.toAgent(FRAME.open, sessionId, JSON.stringify(openPayload))
     const header = { version: 2, width: cols, height: rows, timestamp: Math.floor(session.startedAt / 1000), env: { TERM: 'xterm-256color' } }
     this.recording(session).lines.push(JSON.stringify(header))
     await this.scheduleAlarm()
@@ -385,7 +404,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
   /** The running sessions that login session (its hash) may resume, newest first. */
   resumable(login: string): ResumableSession[] {
     return [...this.sessions.values()].filter(session => session.login === login)
-      .map(({ sessionId, startedAt, lastInput }) => ({ id: sessionId, startedAt, lastInput, connected: this.pages.has(sessionId) }))
+      .map(({ sessionId, startedAt, lastInput, linuxUser }) => ({ id: sessionId, startedAt, lastInput, connected: this.pages.has(sessionId), linux_user: linuxUser }))
       .sort((a, b) => b.id - a.id)
   }
 

@@ -31,10 +31,69 @@ export type Server = {
   arch: string | null
   agent_version: string | null
   created_at: string
+  /** The Linux account the current viewer uses on this server (`root` for admins). */
+  linux_user: string
 }
 
 /** What an agent says about itself right after it connects (frame `hello`). */
-export type AgentHello = { version: string; os: string; arch: string; hostname: string }
+export type AgentHello = { version: string; os: string; arch: string; hostname: string; caps?: string[] }
+
+/** Capability advertised in `hello.caps` by agents that enforce non-root Linux accounts in `open` frames. */
+export const CAP_LINUX_USER = 'linux_user'
+
+/** Whether the connected agent explicitly advertised support for non-root Linux accounts. */
+export const agentSupportsLinuxUser = (hello: AgentHello | null | undefined): boolean =>
+  !!hello?.caps?.includes(CAP_LINUX_USER)
+
+/** Strict POSIX/Linux login name pattern: starts with lowercase letter or underscore, max 32 chars. */
+export const LINUX_USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}$/
+
+/** Groups that commonly allow easy escalation to root on Linux servers. */
+export const PRIVILEGED_GROUPS = [
+  'sudo', 'wheel', 'admin', 'root', 'docker', 'lxd', 'incus', 'incus-admin', 'podman', 'libvirt', 'disk', 'shadow', 'google-sudoers',
+] as const
+
+/** Validates a stored Linux account name (`root` or a valid Linux login name). */
+export function parseStoredLinuxUser(value: unknown): string | null {
+  return typeof value === 'string' && LINUX_USER_PATTERN.test(value) ? value : null
+}
+
+/** Validates the account choice sent when granting or changing access. Refuses typing `root` unless `mode` is `'root'`. */
+export function parseGrantAccount(value: unknown): { ok: true; linuxUser: string } | { ok: false; error: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'Pilih jenis akun terlebih dahulu: akun Linux biasa atau root.' }
+  }
+  const { mode, linux_user } = value as Record<string, unknown>
+  if (mode === 'root') return { ok: true, linuxUser: 'root' }
+  if (mode !== 'account') return { ok: false, error: 'Pilih jenis akun terlebih dahulu: akun Linux biasa atau root.' }
+  if (typeof linux_user !== 'string' || linux_user.length === 0) {
+    return { ok: false, error: 'Isi nama akun Linux yang sudah ada di server.' }
+  }
+  if (linux_user === 'root') {
+    return { ok: false, error: 'Untuk memberi akses root, pilih opsi Akses root secara langsung.' }
+  }
+  if (!LINUX_USER_PATTERN.test(linux_user)) {
+    return { ok: false, error: 'Nama akun Linux harus diawali huruf kecil atau garis bawah, hanya boleh huruf kecil, angka, tanda hubung (-), atau garis bawah (_), maksimal 32 karakter.' }
+  }
+  return { ok: true, linuxUser: linux_user }
+}
+
+/** Parses `privileged_groups` from an agent's `info` frame. */
+export function parsePrivilegedGroups(value: unknown): string[] | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const { privileged_groups } = value as { privileged_groups?: unknown }
+  if (!Array.isArray(privileged_groups) || privileged_groups.length > 32) return null
+  const out: string[] = []
+  for (const item of privileged_groups) {
+    if (typeof item !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(item)) return null
+    if (!out.includes(item)) out.push(item)
+  }
+  return out
+}
+
+/** Command to create an ordinary Linux account without password login (Debian/Ubuntu and RHEL-like systems). */
+export const createUserCommand = (name?: string) =>
+  `sudo useradd -m -s /bin/bash ${name && LINUX_USER_PATTERN.test(name) && name !== 'root' ? name : 'namaakun'}`
 
 /** Answer to creating a server or asking for a new token: the one-time install command, shown once. */
 export type EnrollTicket = { server: Server; command: string; expires_at: string }
@@ -62,9 +121,14 @@ const shortText = (value: unknown, max = 100) => typeof value === 'string' && va
 /** An agent's hello from untrusted JSON, or null. */
 export function parseHello(value: unknown): AgentHello | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { version, os, arch, hostname } = value as Record<string, unknown>
+  const { version, os, arch, hostname, caps } = value as Record<string, unknown>
   if (!shortText(version, 40) || !shortText(os) || !shortText(arch, 20) || !shortText(hostname, 253)) return null
-  return { version, os, arch, hostname } as AgentHello
+  const hello: AgentHello = { version, os, arch, hostname } as AgentHello
+  if (Array.isArray(caps)) {
+    const valid = caps.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 40).slice(0, 16)
+    if (valid.length) hello.caps = valid
+  }
+  return hello
 }
 
 /** The sessions an agent still runs, from its hello; null from an agent (before 0.2.0) whose shells end with its connection. */
@@ -86,6 +150,7 @@ export type TerminalSession = {
   server_name: string
   user_id: number | null
   user_name: string
+  linux_user: string
   started_at: string
   ended_at: string | null
   end_reason: SessionEnd | null
@@ -104,7 +169,7 @@ export type Metrics = {
 }
 
 /** A server with its latest metrics (null while offline or before the first report). */
-export type ServerView = Server & { metrics: Metrics | null }
+export type ServerView = Server & { metrics: Metrics | null; linux_user_supported: boolean }
 
 export type ServerDetail = { server: ServerView; sessions: TerminalSession[] }
 
@@ -146,7 +211,7 @@ export const SESSION_CONNECT_MS = 60 * 1000
 export const RESUME_MS = 10 * 60 * 1000
 
 /** Limits a session runs with, from the settings at the time it starts; `login`: hash of the login session it belongs to. */
-export type SessionLimits = { idleMs: number; maxMs: number; login: string }
+export type SessionLimits = { idleMs: number; maxMs: number; login: string; linuxUser: string }
 
 /** Terminal size from untrusted input: whole numbers from 1 to 1000. */
 export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: number } | null {
@@ -160,13 +225,13 @@ export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: n
  * `at` of the session's output; `reset`: they are not a continuation of what the page shows, so clear it first. `agent`:
  * the server lost its connection to the app, or is back; input is dropped in between.
  */
-export type TerminalEvent = { t: 'exit'; code: number } | { t: 'resumed'; at: number; replay: number; reset: boolean } | { t: 'agent'; connected: boolean }
+export type TerminalEvent = { t: 'exit'; code: number; reason?: string } | { t: 'resumed'; at: number; replay: number; reset: boolean } | { t: 'agent'; connected: boolean }
 
 /**
  * A running session this login session may come back to (times in epoch ms). `connected`: a page still shows it, and
  * loses it to the one that resumes.
  */
-export type ResumableSession = { id: number; startedAt: number; lastInput: number; connected: boolean }
+export type ResumableSession = { id: number; startedAt: number; lastInput: number; connected: boolean; linux_user: string }
 
 /** Close codes a terminal page sees, with what to tell the user. */
 export const TERMINAL_CLOSE = {
@@ -182,10 +247,18 @@ export const TERMINAL_CLOSE = {
   revoked: 4009,
 } as const
 
-/** A member's root access to a server. */
-export type Grant = { user_id: number; user_name: string; granted_by: string | null; created_at: string }
+/** A member's access to a server (`root` or an existing ordinary Linux account). */
+export type Grant = {
+  user_id: number
+  user_name: string
+  linux_user: string
+  /** Privileged groups found when a non-root session opened (`null`: not checked yet, `[]`: none found). */
+  privileged_groups: string[] | null
+  granted_by: string | null
+  created_at: string
+}
 /** One line of a server's access log. */
-export type AccessLogEntry = { id: number; action: 'grant' | 'revoke'; user_name: string; actor_name: string; at: string }
+export type AccessLogEntry = { id: number; action: 'grant' | 'revoke' | 'change'; user_name: string; actor_name: string; linux_user: string; at: string }
 /** The Akses tab: who besides admins may open terminals, and who changed it. */
 export type ServerAccess = { grants: Grant[]; log: AccessLogEntry[] }
 

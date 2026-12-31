@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
-import { ENROLL_TOKEN_MS, installCommand, type EnrollTicket, type Server, type ServerView } from './contract'
+import { agentSupportsLinuxUser, ENROLL_TOKEN_MS, installCommand, type EnrollTicket, type Server, type ServerView } from './contract'
 import { randomSecret, sha256 } from './secrets'
 
 // Worker-side helpers shared by the servers routes.
@@ -8,13 +8,14 @@ import { randomSecret, sha256 } from './secrets'
 /** The relay object of a server. */
 export const relayOf = (env: Cloudflare.Env, serverId: number) => env.RELAY.getByName(String(serverId))
 
-/** The server with its latest metrics, asked from its relay when it is online (metrics live only there). */
+/** The server with its latest metrics and agent capability, asked from its relay when it is online. */
 export async function withMetrics(env: Cloudflare.Env, server: Server): Promise<ServerView> {
-  if (!server.online) return { ...server, metrics: null }
+  if (!server.online) return { ...server, metrics: null, linux_user_supported: false }
   try {
-    return { ...server, metrics: (await relayOf(env, server.id).status()).metrics }
+    const status = await relayOf(env, server.id).status()
+    return { ...server, metrics: status.metrics, linux_user_supported: agentSupportsLinuxUser(status.hello) }
   } catch {
-    return { ...server, metrics: null }
+    return { ...server, metrics: null, linux_user_supported: false }
   }
 }
 

@@ -53,6 +53,7 @@ export const GET: Handler<Env> = async c => {
     ...headers,
     [RELAY_HEADERS.role]: TERMINAL,
     [RELAY_HEADERS.login]: limits.login,
+    [RELAY_HEADERS.linuxUser]: limits.linuxUser,
     [RELAY_HEADERS.idleMs]: String(limits.idleMs),
     [RELAY_HEADERS.maxMs]: String(limits.maxMs),
   } }))

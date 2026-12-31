@@ -18,12 +18,13 @@ export function SessionHistory({ serverId, admin }: { serverId: number | typeof 
   return <div className="overflow-x-auto">
     <table className="w-full text-sm">
       <thead className="text-left text-muted-foreground">
-        <tr>{deleted && <th className="py-2 pr-4 font-medium">Server</th>}<th className="py-2 pr-4 font-medium">Pengguna</th><th className="py-2 pr-4 font-medium">Mulai</th><th className="py-2 pr-4 font-medium">Selesai</th><th className="py-2 pr-4 font-medium">Keterangan</th><th className="py-2" /></tr>
+        <tr>{deleted && <th className="py-2 pr-4 font-medium">Server</th>}<th className="py-2 pr-4 font-medium">Pengguna</th><th className="py-2 pr-4 font-medium">Akun</th><th className="py-2 pr-4 font-medium">Mulai</th><th className="py-2 pr-4 font-medium">Selesai</th><th className="py-2 pr-4 font-medium">Keterangan</th><th className="py-2" /></tr>
       </thead>
       <tbody className="divide-y">
         {data.map((session) => <tr key={session.id}>
           {deleted && <td className="py-2 pr-4">{session.server_name}</td>}
           <td className="py-2 pr-4 font-medium">{session.user_name}</td>
+          <td className="py-2 pr-4"><Badge variant={session.linux_user === 'root' ? 'outline' : 'secondary'} className="font-mono text-xs">{session.linux_user}</Badge></td>
           <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(session.started_at)}</td>
           <td className="py-2 pr-4 whitespace-nowrap">{session.ended_at ? formatDateTime(session.ended_at) : '-'}</td>
           <td className="py-2 pr-4">{session.end_reason ? END_LABELS[session.end_reason] : <Badge variant="success">Berjalan</Badge>}</td>

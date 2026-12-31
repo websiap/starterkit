@@ -2,7 +2,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
 const declaration = defineSettings({
   sections: [
-    { id: 'servers', title: 'Terminal', description: 'Batas sesi terminal ke server. Setiap sesi adalah akses root.', order: 200 },
+    { id: 'servers', title: 'Terminal', description: 'Batas sesi terminal ke server. Admin memakai root; member memakai akun Linux yang dipilih admin.', order: 200 },
   ],
   settings: {
     'servers.idleMinutes': {

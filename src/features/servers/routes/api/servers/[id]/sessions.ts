@@ -2,22 +2,28 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
-import { DELETED_SERVERS, parseId } from '@/features/servers/contract'
+import { agentSupportsLinuxUser, DELETED_SERVERS, parseId } from '@/features/servers/contract'
 import { badId, notFound, relayOf } from '@/features/servers/relay-client'
 
+const AGENT_OUTDATED_FOR_USER = 'Agent di server ini belum mendukung akun Linux non-root. Minta admin memperbarui agent di server ini terlebih dahulu.'
+
 /**
- * Step one of opening a terminal: checks access, the password confirmation, and that the agent is online, then
- * records a pending session. Answers `{ id }`; the page opens /api/servers/:id/terminal?session=<id> within a minute.
+ * Step one of opening a terminal: checks access, the password confirmation, that the agent is online, and (for a
+ * non-root grant) that the connected agent advertised support in its hello, then records a pending session.
  */
 export const POST: Handler<Env> = async c => {
   const id = parseId(c.req.param('id'))
   if (id === null) return badId(c)
   const { id: userId, role } = c.get('user')
   const db = database(c.env)
-  if (!await db.serversGet({ id: userId, role }, id)) return notFound(c)
-  if (!(await relayOf(c.env, id).status()).connected) return c.json({ error: 'Server sedang offline: agent tidak tersambung.' }, 409)
+  const server = await db.serversGet({ id: userId, role }, id)
+  if (!server) return notFound(c)
+  const status = await relayOf(c.env, id).status()
+  if (!status.connected) return c.json({ error: 'Server sedang offline: agent tidak tersambung.' }, 409)
+  if (server.linux_user !== 'root' && !agentSupportsLinuxUser(status.hello)) return c.json({ error: AGENT_OUTDATED_FOR_USER }, 409)
   const result = await db.serversCreateSession(sessionToken(c), { id: userId, role }, id)
   if ('error' in result) return c.json({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status as 403)
+  if (result.linux_user !== 'root' && !agentSupportsLinuxUser(status.hello)) return c.json({ error: AGENT_OUTDATED_FOR_USER }, 409)
   return c.json(result, 201)
 }
 

@@ -44,7 +44,7 @@ async function setup(role: 'member' | 'admin' = 'member') {
   const online = await onlineServer(admin.cookie, 'Web 1', KEEPS)
   const cookie = await accountSession(admin.cookie, 'alice', role)
   const { user: { id } } = await (await call('/api/auth/me', { cookie })).json<{ user: { id: number } }>()
-  if (role === 'member') expect((await call(`/api/admin/servers/${online.server.id}/access`, { method: 'POST', cookie: admin.cookie, body: { user_id: id } })).status).toBe(201)
+  if (role === 'member') expect((await call(`/api/admin/servers/${online.server.id}/access`, { method: 'POST', cookie: admin.cookie, body: { user_id: id, mode: 'root' } })).status).toBe(201)
   for (const [who, password] of [[admin.cookie, PASSWORD], [cookie, OWN_PASSWORD]]) {
     expect((await call('/api/servers/reauth', { method: 'POST', cookie: who, body: { password } })).status).toBe(200)
   }
@@ -111,7 +111,7 @@ describe('losing the right to a terminal', () => {
     await dbSql(sql => sql.exec("UPDATE srv_sessions SET started_at = ?, login_hash = 'gone' WHERE id = ?", new Date().toISOString(), id))
     const response = await relayOf(server.id).fetch(new Request(ORIGIN, { headers: {
       Upgrade: 'websocket', [RELAY_HEADERS.serverId]: String(server.id), [RELAY_HEADERS.role]: TERMINAL, [RELAY_HEADERS.sessionId]: String(id),
-      [RELAY_HEADERS.login]: 'gone', [RELAY_HEADERS.idleMs]: '60000', [RELAY_HEADERS.maxMs]: '60000', [RELAY_HEADERS.cols]: '80', [RELAY_HEADERS.rows]: '24',
+      [RELAY_HEADERS.login]: 'gone', [RELAY_HEADERS.linuxUser]: 'root', [RELAY_HEADERS.idleMs]: '60000', [RELAY_HEADERS.maxMs]: '60000', [RELAY_HEADERS.cols]: '80', [RELAY_HEADERS.rows]: '24',
     } }))
     response.webSocket?.accept()
     await until(() => agent.received(FRAME.close, id).length === 1)

@@ -26,7 +26,7 @@ export default function ServerList() {
   const [adding, setAdding] = useState(false)
 
   return <div className="space-y-6">
-    <PageHeader title="Server" description={admin ? 'Server yang tersambung lewat agent. Akses terminal adalah akses root.' : 'Server yang boleh Anda akses. Akses terminal adalah akses root.'}
+    <PageHeader title="Server" description={admin ? 'Server yang tersambung lewat agent. Admin masuk sebagai root; member memakai akun Linux yang Anda pilih.' : 'Server yang boleh Anda akses. Akun Linux yang dipakai tampil di setiap server.'}
       actions={admin && <Button onClick={() => setAdding(true)}><Plus />Tambah server</Button>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat server…</p>}
@@ -45,7 +45,11 @@ export default function ServerList() {
           </div>
           {server.metrics && <MetricsLine metrics={server.metrics} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex flex-wrap gap-1.5"><StatusBadge server={server} /><OutdatedBadge server={server} /></span>
+            <span className="flex flex-wrap gap-1.5">
+              <StatusBadge server={server} />
+              <Badge variant={server.linux_user === 'root' ? 'outline' : 'secondary'} className="font-mono text-xs">{server.linux_user}</Badge>
+              <OutdatedBadge server={server} />
+            </span>
             {server.online
               ? <Button size="sm" asChild><Link to={`/app/servers/${server.id}/terminal`}><SquareTerminal />Terminal</Link></Button>
               : <Button size="sm" variant="outline" disabled><SquareTerminal />Terminal</Button>}
