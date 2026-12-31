@@ -862,7 +862,7 @@ when none), "Stok hadiah ini habis." (or "Stok tersisa <n>." when stock > 0 is b
 penukaran.", "Isi bank, nomor rekening, dan nama pemiliknya.", "Isi alasan (5 sampai 200 karakter)."
 
 **Emails** (each can be switched off): Penukaran Hadiah Baru (staff), Disetujui, Ditolak, Selesai (customer), and Poin Akan Hangus
-(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step; wording says "berlaku paling lambat" and "Tukarkan
+(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step; wording says "berlaku sampai <tanggal>. Tukarkan
 paling lambat tanggal itu" because the last day is inclusive).
 
 ### Stage 2: Saldo Pelanggan
@@ -1048,9 +1048,9 @@ follow).
 | What | Estimated | Measured (Stage 1) | Notes |
 |---|---|---|---|
 | Public pages, also through an affiliate link | 0 more | **6 read / 0 written** (cold product off vs on); Home 5,006/0 both | Identical; nothing added to cached pages |
-| One order from payment to ready points | ~14 written, ~10 read/change | **45 read / 6 written** (`when: 'paid'`) | Below estimate (~8 written when `when: 'arrived'`) |
+| One order from payment to ready points | ~14 written, ~10 read/change | **Points delta: +57 read / +11 written** (`when: 'arrived'`, incl. ready alarm); base store full lifecycle (checkout→proof→confirm→ship→delivered): **106 read / 55 written (off)**, **163 read / 66 written (on)** | `settleOrder` alone at `when: 'paid'` is 45 read / 6 written |
 | The same with balance and commission | ~31 written | *(Stage 2/3)* | Not built yet |
-| 1,000 orders a day (points alone) | 14,000 written (14%) | **~6,000–8,000 written (6–8%), ~45,000 read (0.9%)** | Plus ~2,000 written (2%) / ~33,080 read (0.7%) for 5×200 daily ready alarms |
+| 1,000 orders a day (whole lifecycle) | 14,000 written (14%, points est.) | **Off: 55,000 written (55%), 106,000 read (2.1%)**; **On: 66,000 written (66%), 163,000 read (3.3%)** | Plus ~2,000 written (2%) / ~33,080 read (0.7%) for 5×200 daily ready alarms |
 | Checkout, signed in | 2–4 more read | *(Stage 2/3)* | Stage 1 adds 0 checkout reads |
 | `/akun` (`pointsSummary`) | — | **0/0 off, 9/0 on** | Private, `no-store` |
 | `/akun/poin` (`storeRewards`) | < 200 read | **83 read / 0 written** (176 at 200 entries/100 orders/50 reqs) | Private, `no-store`, indexed |
@@ -1059,7 +1059,7 @@ follow).
 | Switching on "sejak 1 Januari" (5,000 orders) | ~3 written/order (15,000) | **164,108 read / 30,029 written** (26 batches, ~6.0/order) | +100% vs est.: turnover row + entry + index writes; daily cap 8,000 ≈ 48,000 written (48%) |
 | `Poin Akan Hangus` (500 customers, 10 steps) | — | **26,518 read / 3,010 written**; `pointsDue` before/after: **9 read** | Once/day in last 30 days, `O(periods)` idle check |
 
-**1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Stage 1 points add ~6,000–8,000 written (6–8%) + ~2,000 written (2%) for daily ready alarms (~8–10% total) and ~78k read (~1.6%), leaving plenty of headroom alongside the base store (~14% written for order lifecycle).
+**1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Base store transfer lifecycle (checkout, proof, staff confirm, 1 shipment, delivered — excluding SMTP outbox & cache rebuilds) uses **55,000 written (55%) / 106,000 read (2.1%)**. Enabling Stage 1 points (`when: 'arrived'`) adds **11,000 written (11%) / 57,000 read (1.1%)** plus ~2,000 written (2%) for daily ready alarms (~**68,000 written (68%)** total), leaving ~32,000 writes/day for redemptions, mails, sessions, and batched jobs. *(Earlier ~14% note was the pre-build estimate for points alone, not the base store.)*
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 
@@ -1167,7 +1167,7 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. | ✅ Stage 1: `points-admin.test.ts` TC-63, `rewards.test.ts` |
 | TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. | ✅ Stage 1: `stage1-proof.test.ts` (0.2.0 + 0.3.0 backup/restore), `upgrade.test.ts`, live `0.2.0`→`HEAD` upgrade (`DIFFS []`, 14 order cases; PO List item-refund covered by TC-32, not seeded in live HTTP script) |
 | TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. | ✅ Stage 1: `stage1-proof.test.ts` (see Cost table above; `count5000` is 6.0 vs est. 3 and `close500` is 4.0 vs est. 3 — explained above) |
-| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). | ✅ Stage 1: Playwright 1280 & 360 px on port 5198 (Berdu flow end-to-end + partner schedule/non-earning customer; note: partner run reused same store so open period stayed non-expiring; multi-day arrival clock rollover covered by unit tests, not real Cloudflare alarm) |
+| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). | ✅ Stage 1: Playwright 1280 & 360 px on port 5198 — Berdu flow (`shots-16e-2/berdu-*.png`) + complete fresh Partner Program flow across 7 shifted dates (`shots-16e-2/partner2-*.png`, 19 PNGs, 0 errors, 0 overflows: signup/physical checkout/address redeem at 360 px, non-earning customer, pending→ready alarm, Window 1/2 limits, staff approve/done/reject, 30-day expiring email, January 2 open periods, Feb 2 void + late order moved to 2027 + cancel-after-close void warning) |
 | TC-67 | Ubah Komisi adds and lowers with a reason, never below zero, also with two staff at once; a plus is in the next month's payout, a minus lowers the next one; without `affiliate.manage` it is refused. |
 | TC-68 | With an affiliate's coupon, the answers of preview, checkout, and invoice for a guest who types the affiliate's email or phone equal those for a stranger's (order number and secret apart); only the affiliate's own session is refused. |
 

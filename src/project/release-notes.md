@@ -2,14 +2,20 @@ Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.t
 
 ## 0.3.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.0.
-- Poin Loyalitas dan penukaran hadiah, awalnya mati: nyalakan di Apps > Poin Loyalitas. Kalau mati, halaman toko, checkout, laporan, dan unduhan tidak berubah.
-- Saat dinyalakan, pelanggan dengan akun mengumpulkan poin dari belanja bersih (per tahun atau tidak hangus, setelah sampai atau begitu dibayar, semua pelanggan atau grup reseller pilihan). Hitung belanja bisa dimulai dari hari ini atau sejak 1 Januari (bertahap tiap hari untuk banyak pesanan).
-- Pelanggan melihat poin, sisa belanja menuju poin berikutnya, hadiah, jadwal, dan riwayat di /akun/poin (tautan ada di /akun). Penukaran bisa tanpa data tambahan, nomor rekening, atau alamat kirim (toko tidak meminta foto KTP atau KK).
-- Staf mengelola permintaan di Pelanggan > Penukaran Hadiah dengan izin baru di Hak Akses. Rekening lengkap dan alamat hanya tampil untuk izin Proses penukaran hadiah. Staf terbatas tidak mendapat izin poin otomatis.
-- Ada 5 template email poin baru (aktif setelah SMTP diatur): Poin Akan Hangus, Disetujui, Ditolak, Selesai, dan Penukaran Baru untuk staf.
-- Untuk semua toko: pesanan Refund Ditolak kini bisa dikemas, dikirim, dan diunduh atau dikirim ulang untuk produk digital, serta masuk tab Berhasil; perbaikan keamanan pada tautan kembali setelah masuk akun pelanggan; pelanggan lama dengan format email lama tetap bisa masuk dan diedit selama emailnya tidak diganti.
-- Yang perlu Anda lakukan: biarkan saja bila tidak memakai poin. Kalau menyalakannya, pilih tanggal mulai, atur aturan dan hadiah, lalu cek pengaturan email bila ingin kabar otomatis.
-- Belum pernah dicoba di toko sungguhan: email poin ke kotak masuk asli, pergantian tahun otomatis di Cloudflare, dan tampilan di iPhone asli.
+Poin Loyalitas membantu pelanggan kembali belanja: mereka mengumpulkan poin dari pesanan dan menukarnya dengan hadiah. Awalnya mati; nyalakan di Apps > Poin Loyalitas kalau ingin memakainya. Kalau dibiarkan mati, toko Anda tidak berubah.
+- Atur penerima poin: semua pelanggan yang punya akun, atau grup reseller pilihan.
+- Atur belanja untuk 1 poin dan kapan poin bisa dipakai: setelah pesanan sampai atau begitu dibayar.
+- Pilih masa berlaku poin: per tahun atau tidak hangus.
+- Hitung pesanan mulai hari ini atau sejak 1 Januari. Kalau pesanan lama sangat banyak, hitungannya berjalan beberapa hari sampai selesai.
+- Buat hadiah tanpa data tambahan, dengan nomor rekening, atau dengan alamat kirim. Toko tidak meminta foto KTP atau KK.
+- Atur jadwal penukaran: kapan saja, atau pada tanggal tertentu dengan batas berapa kali per pelanggan.
+- Pelanggan melihat poin, hadiah, jadwal, dan riwayat penukaran di /akun/poin (tautan ada di /akun).
+- Staf mengurus permintaan hadiah di Pelanggan > Penukaran Hadiah.
+- Nomor rekening lengkap dan alamat hanya tampil untuk staf dengan izin Proses penukaran hadiah di Hak Akses. Staf terbatas tidak otomatis mendapat izin baru.
+- Ada 5 email poin baru: pengingat sebelum poin hangus, disetujui, ditolak, selesai, dan kabar permintaan baru untuk staf. Email baru terkirim setelah email toko diaktifkan.
+- Untuk semua toko: pesanan berstatus Refund Ditolak kini bisa dikemas, dikirim, dan masuk tab Berhasil. Untuk produk digital, file tetap bisa diunduh dan dikirim ulang.
+- Perbaikan keamanan pada tautan kembali setelah pelanggan masuk ke akunnya.
+- Belum pernah dicoba di toko sungguhan: email poin ke kotak masuk asli, pergantian tahun otomatis di server, dan tampilan di iPhone asli.
 
 ## 0.2.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.

@@ -344,7 +344,7 @@ Status: **complete (2026-12-31).** Part 2 (upgrade from 0.2.0, restored backup, 
 - **R4 (`canEarn`, negative summary)**: `canCustomerEarnPoints` (`points.ts`) drives `pointsSummary` and `storeRewards` (`nextPointIn: null` when ineligible); `/akun` and `/akun/poin` tell non-earners clearly while keeping existing points usable. Negative balance card reads `Menutup minus` to match the alert.
 - **R5 (qty & stock errors)**: `#redeem-qty` can be cleared while typing; `> 1000` says `Jumlah maksimal 1.000 per penukaran.`; stock `> 0` below `qty` says `Stok tersisa N.`.
 - **R6 (history period names)**: `storeRewards` returns `period` per entry; `/akun/poin` and admin `CustomerDetail.tsx` prefix `Saldo` with the period name whenever more than one period appears.
-- **R7 (copy & badge)**: `Diubah toko`, `Tertunda` note derived from `when`/`waitDays`, `berlaku paling lambat ...`, `limitYear` named on yearly limits (`Batas penukaran tahun 2026 sudah tercapai.`), neutral `Dibatalkan` badge, and admin `AdjustPointsDialog` states that the reason appears on the customer's history.
+- **R7 (copy & badge)**: `Diubah toko`, `Tertunda` note derived from `when`/`waitDays`, `berlaku sampai ... Tukarkan paling lambat tanggal itu`, `limitYear` named on yearly limits (`Batas penukaran tahun 2026 sudah tercapai.`), neutral `Dibatalkan` badge, and admin `AdjustPointsDialog` states that the reason appears on the customer's history.
 - **R8 (`?page=99` / `?rpage=99`)**: empty out-of-range pages show `Kembali ke halaman 1`.
 
 ## 16e Part 2: Proof of Stage 1 (TC-62, TC-64, TC-65, TC-66)
@@ -409,11 +409,31 @@ Column legend: `none` = limited staff with `[]`, `view` = `point.view`, `redeem`
 | `Poin Akan Hangus` (500 customers, 10 steps) | 26,518 | 3,010 | `dueBefore`: 9, `dueAfter`: 9 (`shopkit_point_entries_period` covering index) |
 | Close year (500 customers, 3 steps) | 46,652 | 2,001 | ~4.0 written/customer vs est. 3 (+33%: expire/carry rows + index) |
 
-### TC-66 browser check (port 5198, throwaway copy, 1280 & 360 px)
+### Base store lifecycle measurement (points off vs on) & admin Home at 50k orders
 
-- 15 PNGs captured in scratchpad `shots-16e-2/` (all inspected; 0 360 px overflows; 1 expected 404 console error checking `/akun/poin` while points were off).
-- Caught & fixed `Dibatalkan` badge in `admin/RedemptionList.tsx` (was red `destructive`, now neutral `secondary` + `text-muted-foreground` matching `PointsPage.tsx`).
-- Note: the partner-program check ran on the same store right after the Berdu run, so the open period showed `tidak hangus` (per rule: period changes apply from the next period). It still verified schedule mode `"Berdasarkan jadwal"` with 0 windows warning, non-earning group message (`"Akunmu tidak mengumpulkan poin baru."`), and `Batas tahun 2026: 0 dari 2 penukaran (sisa 2 kali).`.
+Measured in `stage1-proof.test.ts` (transfer with proof, staff confirm, 1 resi, delivered; excluding SMTP outbox & cache rebuilds):
+
+| Step | Points off (read / written) | Points on `when: 'arrived'` (read / written) | Delta |
+|---|---:|---:|---:|
+| `checkout` | 54 / 22 | 54 / 22 | 0 / 0 |
+| `proof` | 9 / 10 | 9 / 10 | 0 / 0 |
+| `confirm` | 16 / 8 | 35 / 10 | +19 / +2 |
+| `ship` | 17 / 10 | 24 / 11 | +7 / +1 |
+| `deliver` | 10 / 5 | 17 / 6 | +7 / +1 |
+| `ready` (alarm, writes entry) | 0 / 0 | 24 / 7 | +24 / +7 |
+| **Total / order** | **106 / 55** | **163 / 66** | **+57 / +11** |
+| **1,000 orders / day** | **106,000 (2.1%) / 55,000 (55%)** | **163,000 (3.3%) / 66,000 (66%)** | **+57k / +11k** |
+
+- **Admin Home (`homeFigures`) at 50,000 orders (report only, no change):** `today`/`week` use `shopkit_orders_created`, `confirmable`/`refund` use covering `shopkit_orders_payment`, while **`unshipped`** (`payment_status IN ('paid','refund_rejected','cod') AND shipping_status = 'unshipped'`) uses `shopkit_orders_payment` and filters `shipping_status` row-by-row — scanning ~47,500–50,000 orders per visit (~100 visits/day exhausts 5M read/day). **Smallest repair:** add `CREATE INDEX shopkit_orders_unshipped ON shopkit_orders(payment_status) WHERE shipping_status = 'unshipped';` in a future migration (zero changes to `reports.ts`, zero extra writes on delivered orders).
+
+### TC-66 browser check (port 5198, throwaway copies, 1280 & 360 px)
+
+- **Berdu way** (`shots-16e-2/berdu-*.png`, 15 PNGs): off/rules/rewards/earned-10/redeem+cancel/admin-redemptions/negative-minus4/recovered-6/re-enabled-6 (0 overflows; 1 expected 404 while off). Caught & fixed `Dibatalkan` badge in `admin/RedemptionList.tsx` (now neutral `secondary` + `text-muted-foreground` matching `PointsPage.tsx`).
+- **Complete fresh Partner Program flow** (`shots-16e-2/partner2-*.png`, 19 PNGs, 0 errors, 0 360 px overflows): fresh copy patched only in scratchpad (`src/tc66-clock.ts` offset on `Date.now` + `expiry.ts` mapping future/past `setAlarm` to `realDateNow()`, restarting Vite per milestone). Played through all 7 dates: `2026-05-15` (setup, `Agen` vs non-group `Siti`, 360 px `/akun/daftar` + physical `/checkout`, `Tertunda: 10`), `2026-05-24` (ready alarm fired → `10 poin`, Window 1 closed with dates), `2026-06-10` (bank redeem once, 2nd refused w/ window limit, staff approve & finish w/ note), `2026-12-10` (360 px address redeem, year limit hit, staff reject returning points/stock/limit, waiting Voucher request + late Dec order), `2027-01-02` (alarm queued real `Poin Akan Hangus` email w/ `4 poin` and exact wording `"berlaku sampai 31 Jan 2027. Tukarkan paling lambat tanggal itu di:"`), `2027-01-12` (January 2 open periods `2026: 4` + `2027: 10`, history prefixed with period names), and `2027-02-02` (closing voided `2026: -4`, late Dec 2026 order moved to `2027`, cancel waiting 2026 req showed void warning then returned stock to `10`).
+
+### Release package check (`0.3.0`)
+
+- Built `RELEASE_USECASE=shopkit RELEASE_VERSION=0.3.0 bun scripts/release.ts` in throwaway scratchpad copy (`shopkit-0.3.0.zip`, `1.1M`, Worker `551 KiB` gzipped < 3 MB limit, 65 migrations ending in `shopkit_0043`–`0047`). Verified `title`, `description`, and `notes` (`1,830/2,000` chars) inside ZIP's `release.json`. No tag, no publishing.
 
 ## Later steps
 
