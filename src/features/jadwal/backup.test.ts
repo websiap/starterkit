@@ -22,7 +22,7 @@ function everything({ sql }: Pick<DurableObjectStorage, 'sql'>) {
 const statements = (dump: string) => (dump.match(/(?:'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*\n|[^;'"])+;/g) ?? []).map(text => text.replace(/^(\s*--[^\n]*\n)+/, '').trim()).filter(text => !/^(PRAGMA foreign_keys=OFF|BEGIN TRANSACTION|COMMIT);$/.test(text)).sort((a, b) => Number(b.startsWith('CREATE TABLE')) - Number(a.startsWith('CREATE TABLE')))
 
 test('TC-36 a backup loaded into an empty database is the same school, and work goes on in it', async () => {
-  const { state, change } = await start(true), solver = createSolver(compile(await state()), { seed: 1 })
+  const { state, change } = await start('yayasan'), solver = createSolver(compile(await state()), { seed: 1 })
   solver.run(20_000)
   const placements = placementsOf(solver.result()), left = compile(await state()).blocks.length - placements.length
   // Something in every table: sites, a name with quotes, an archived and a published timetable, a draft, another term.

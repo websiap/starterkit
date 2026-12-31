@@ -33,6 +33,12 @@ export const DEFAULT_BELL = 'Umum'
 
 const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) => C extends keyof Results ? Results[C] : void } = {
   emptySchool: data => { data.empty(); addDefaultBell(data) },
+  loadSample(data, { sample }) {
+    // Only what the app itself put there may be replaced.
+    const { about } = data.read('about'), used = ['classes', 'teachers', 'subjects', 'rooms', 'lessons', 'drafts'].some(table => data.rows(`SELECT id FROM jadwal_${table} LIMIT 1`).length)
+    if (!about.sample && used) refuse('Sekolah ini sudah berisi data. Contoh hanya bisa dimuat di sekolah yang masih kosong.')
+    data.empty(); fillSample(data, sample); data.setting('jadwal.sample', true)
+  },
 
   addTerm(data, { name, copyFrom }) {
     if (!name) refuse('Nama wajib diisi.')
@@ -372,7 +378,7 @@ export function change<C extends Change>(storage: Storage, actor: number, term: 
   }
 }
 
-/** The first run: names the school and its first term, with one bell pattern or the sample school. */
+/** The first run: names the school and its first term, with one bell pattern or a sample school. */
 function start(sql: SqlStorage, actor: number, { school, city, firstDay, term, sample }: Input<'start'>): Answer<'start'> {
   if (activeTerm(sql) !== null) return refuse('Sekolah ini sudah disiapkan. Muat ulang halaman.')
   if (!school) refuse('Tulis nama sekolah.')
@@ -380,7 +386,7 @@ function start(sql: SqlStorage, actor: number, { school, city, firstDay, term, s
   const { id } = sql.exec<{ id: number }>('INSERT INTO jadwal_terms (name, active) VALUES (?, 1) RETURNING id', term).one()
   const data = new Data(sql, id, actor)
   data.setting('jadwal.school', school); data.setting('jadwal.city', city); data.setting('jadwal.firstDay', String(firstDay))
-  if (sample) { fillSample(data); data.setting('jadwal.sample', true) } else addDefaultBell(data)
+  if (sample) { fillSample(data, sample); data.setting('jadwal.sample', true) } else addDefaultBell(data)
   data.store()
   return { state: readState(sql, id)!, result: null }
 }

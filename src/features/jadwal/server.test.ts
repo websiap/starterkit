@@ -2,9 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { accountSession, call } from '../../../tests/helpers'
 import { NEW_BELL, daysOf, planOf } from './bells'
 import { checkData, statusOf } from './check'
-import type { Answer, Draft } from './contract'
+import { SAMPLES, type Answer, type Draft } from './contract'
 import { classHours, loadOf, missing, teacherFree, teacherHours, weekOf, weightsOf } from './data'
-import { WEIGHTS, compile, open as openTimetable, placementsOf, type Placement } from './rules'
+import { WEIGHTS, compile, conflicts, open as openTimetable, placementsOf, type Placement } from './rules'
 import { createSolver, keep } from './solver'
 import { start as open } from './testing/app'
 
@@ -43,20 +43,40 @@ test('the first run gives an empty school, once', async () => {
   const { post, state } = await open()
   const { bells, terms, about, lessons } = await state()
   expect({ bells: bells.map(bell => [bell.name, weekOf(bell)]), terms: terms.map(({ name, active }) => [name, active]), about, lessons }).toEqual({ bells: [['Umum', 45]], terms: [['2026/2027 Ganjil', true]], about: { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important', even: 'important' } }, lessons: [] })
-  expect((await post('start', { school: 'Lain', city: '', firstDay: 1, term: 'Lain', sample: true })).status).toBe(409)
+  expect((await post('start', { school: 'Lain', city: '', firstDay: 1, term: 'Lain', sample: 'sd' })).status).toBe(409)
 })
 
-test('the sample is a school that fits, and can be taken out', async () => {
-  const { state, change } = await open(true), school = await state()
-  expect([school.classes.length, school.teachers.length, school.lessons.length, missing(school).length, school.about.sample]).toEqual([6, 14, 71, 0, true])
-  for (const item of school.classes) expect(classHours(school, item.id), item.name).toBeLessThanOrEqual(weekOf(school.bells.find(({ id }) => id === item.bell)!))
-  for (const teacher of school.teachers) expect(teacherHours(school, teacher.id), teacher.name).toBeLessThanOrEqual(Math.min(loadOf(school, teacher), teacherFree(school, teacher.id) * 0.89))
-  const solver = createSolver(compile(school), { seed: 1 })
-  for (let steps = 0; steps < 100_000 && solver.progress().classGaps; steps += 1000) solver.run(1000)
-  const { placed, total, classGaps } = solver.progress()
-  expect([placed, classGaps]).toEqual([total, 0])
-  const { state: after } = await change('emptySchool', {})
-  expect([after.classes, after.teachers, after.subjects, after.rooms, after.lessons, after.times, after.about!.sample, after.bells!.length, after.terms!.length]).toEqual([[], [], [], [], [], [], false, 1, 1])
+describe('TC-40 the sample schools', () => {
+  test.each(SAMPLES)('$name fits, and says what it is', async ({ id, size }) => {
+    const { state } = await open(id), school = await state()
+    expect(`${school.classes.length} kelas, ${school.teachers.length} guru`).toBe(size)
+    expect([missing(school).length, school.about.sample]).toEqual([0, true])
+    expect(checkData(school)).toEqual({ errors: [], warnings: [] })
+    for (const teacher of school.teachers) {
+      expect(teacherHours(school, teacher.id), teacher.name).toBeLessThanOrEqual(loadOf(school, teacher))
+      expect(teacher.subjects.length, teacher.name).toBeGreaterThan(0)
+    }
+    const solver = createSolver(compile(school), { seed: 1, weights: weightsOf(school) })
+    for (let steps = 0; steps < 100_000 && (solver.progress().placed < solver.progress().total || solver.progress().classGaps); steps += 1000) solver.run(1000)
+    const { placed, total, classGaps } = solver.progress()
+    expect([placed, classGaps]).toEqual([total, 0])
+    expect(conflicts(solver.result())).toEqual([])
+  }, 30_000)
+
+  test('one can be loaded instead of another, and taken out, but never over data of the school', async () => {
+    const { state, change } = await open('yayasan')
+    await change('addDraft', { placements: [] })
+    await change('loadSample', { sample: 'pesantren' })
+    const now = await state()
+    expect([now.classes[0]!.name, now.sites.length, now.rules.length, now.drafts, now.about.sample, now.terms.length]).toEqual(['1 Putra', 2, 1, [], true, 1])
+    const { state: after } = await change('emptySchool', {})
+    expect([after.classes, after.teachers, after.subjects, after.rooms, after.lessons, after.times, after.sites, after.rules, after.about!.sample, after.bells!.length, after.terms!.length]).toEqual([[], [], [], [], [], [], [], [], false, 1, 1])
+    await change('loadSample', { sample: 'sd' })
+    await change('emptySchool', {})
+    await change('addRoom', { name: 'Aula', capacity: 1 })
+    await expect(change('loadSample', { sample: 'sd' })).rejects.toThrow('Sekolah ini sudah berisi data.')
+    expect((await state()).rooms.map(({ name }) => name)).toEqual(['Aula'])
+  })
 })
 
 test('TC-02 periods that overlap are refused with day and period', async () => {
@@ -236,13 +256,8 @@ test('at most 1,500 lessons in a term', async () => {
   expect([subjects.length, lessons.length]).toEqual([15, 1500])
 }, 30_000)
 
-test('TC-10 the sample has nothing to report', async () => {
-  const { state } = await open(true)
-  expect(checkData(await state())).toEqual({ errors: [], warnings: [] })
-})
-
 test('TC-16 a generated timetable is a new draft, and the others stay as they were', async () => {
-  const { state, change, cookie, post } = await open(true), school = await state(), model = compile(school)
+  const { state, change, cookie, post } = await open('yayasan'), school = await state(), model = compile(school)
   const read = async (id: number) => (await call(`/api/admin/jadwal/draft?id=${id}`, { cookie })).json<Draft>()
   const make = async (seed: number, base: Placement[] = [], classes: number[] | null = null) => {
     const solver = createSolver(model, { seed, weights: weightsOf(school), ...keep(model, base, classes) })

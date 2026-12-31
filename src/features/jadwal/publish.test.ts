@@ -13,7 +13,7 @@ import { lesson, school, teacher } from './testing/state'
 
 /** The sample school with a complete timetable as a draft. */
 async function drafted() {
-  const app = await start(true), { state, change, post, cookie } = app
+  const app = await start('yayasan'), { state, change, post, cookie } = app
   const solver = createSolver(compile(await state()), { seed: 1 })
   solver.run(20_000)
   const placements = placementsOf(solver.result()), { result: { id } } = await change('addDraft', { placements })

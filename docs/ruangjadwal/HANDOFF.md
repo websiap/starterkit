@@ -6,7 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
 - Current goal: none open. Phases 1 to 9 of `PLAN.md` are done; a trial was deployed on 2026-12-31 (Worker `ruangjadwal`, the user's account).
-- Uncommitted or half-done: nothing.
+- Uncommitted or half-done: nothing. The six sample schools are committed, not deployed.
 - Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31, before phase 9); the rules of phase 9 in a dev copy at both sizes. On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next
@@ -27,7 +27,7 @@ In `src/features/jadwal/`:
 - `publish.ts`: `freeze` (the data a published timetable keeps, a `State`) and `publicOf` (what the link and members get, every field named). `compare.ts`: `differences`. `app/timetables/`: the page Jadwal, the list of timetables (also below step 6), publishing, the link. `app/viewer/`: the published timetable for a phone, in the app (`Member.tsx`) and on `/j/<code>` (`entry.tsx`, its own small bundle). `app/board/Reading.tsx` shows a published one with the board's views; `Frozen` gives them its data.
 - `app/print/`: `pages.ts` says what goes on each sheet (pure, in millimetres), `Sheets.tsx` draws them, `Paper.tsx` puts them in their own document at the end of `<body>`, `Page.tsx` is `/app/jadwal/cetak`. `app/export/`: `sheets.ts` (what is in the Excel file, pure), `xlsx-write.ts`, `excel.ts` (`useExcel`, the download).
 - `app/generate/`: `worker.ts` runs the solver; `run.tsx` (`useRun()`) lives above the steps and saves the result. `app/guide/Make.tsx` is step 6.
-- `contract.ts`: `State`, `LIMITS`, and `CHANGES`: every change with its input. `store.ts`: SQL and the `Data` of one term; `server.ts`: what each change does; `import.ts`, `sample.ts`.
+- `contract.ts`: `State`, `LIMITS`, and `CHANGES`: every change with its input. `store.ts`: SQL and the `Data` of one term; `server.ts`: what each change does; `import.ts`, `sample.ts` (the six sample schools; `SAMPLES` in `contract.ts` names them for the page).
 - API: `GET /api/admin/jadwal?term=` and `POST /api/admin/jadwal/<change>` with `{ term, input }`, which answers only the parts of the state it touched. `GET /api/admin/jadwal/draft?id=` has the placements of one draft; `state.drafts` only names them.
 - `data.ts` (hours, sharing out, steps, names), `bells.ts` (a pattern as a few numbers), `times.ts` (marks): pure, used by page and server.
 - `app/school.tsx`: `useSchool()`: `save(name, input)`; an input that is a function gets the latest state, so quick changes do not undo each other. `app/guide/`: the page, one file per step; `app/import/`.
@@ -44,7 +44,7 @@ In `src/features/jadwal/`:
 - Publishing raises `revision`, so the page reads the timetable again with its `snapshot` (`draftKey` has the revision).
 - A term's lessons are read from `jadwal_terms.lessons`, written by `Data.store()` at the end of a change. Change lessons only through `Data`; `state()` of `testing/app.ts` compares the row with the tables in every test. `usage.test.ts` guards what a page costs.
 - A backup file is for `sqlite3`. A Durable Object takes at most 100 KB per statement and cannot turn foreign keys off, so loading one there needs the way of `backup.test.ts`, and a published timetable of 40 classes (165 KB in one statement) needs parameters. After a mistake, use Cloudflare's point-in-time recovery (30 days).
-- Empty periods of a class can be forced by the data: sections between breaks of an odd length need single periods. Cek data does not say so yet.
+- Empty periods of a class can be forced by the data: sections between breaks of an odd length need single periods. Cek data does not say so yet. Nor does it see that long blocks do not fit in one room: six blocks of 6 periods need six days, also when the hours would fit.
 - Lessons that must be at the same time only move by hand to a time that is free for all of them; in a full school other lessons must be taken out first.
 - Solver timing: `bun src/features/jadwal/testing/bench.ts`, on a quiet machine (with the test suite beside it, it takes about four times as long).
 - Choices made in `rules.ts` where SPEC is silent: only an entry of kind `other` is a break, not an unlabelled gap; a lesson without its own rooms stores `room: null` and follows its class's home room; an empty first period counts as a gap of the class, one marked "Tidak bisa" does not.

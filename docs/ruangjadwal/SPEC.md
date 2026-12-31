@@ -124,7 +124,7 @@ One row: `code` (16 random characters), `enabled`. It is made, switched on, when
 
 ## 4. First run and settings
 
-After `/setup`, an admin gives the school's name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat), and the name of the semester. Then the guided page of section 5 opens: empty, or with the sample (6 classes, 14 teachers, 71 lessons with a complete division of tasks). **Hapus data contoh** empties the school again, after a question that says it also takes what was added since; the school's name and the terms stay.
+After `/setup`, an admin gives the school's name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat), and the name of the semester. Then the guided page of section 5 opens: empty, or with one of six sample schools, each with a complete division of tasks and invented names: SD (class teachers, two bell patterns, a ceremony), SMP in mornings and afternoons (a rule for teachers in both), SMA with electives, SMK with two majors (practice of six periods), SMP and SMA of one foundation, and a pesantren (Friday off, a daily halaqah, two sites). **Ganti contoh** loads another one, after saying that everything goes, also the drafts and the published timetable; a school without any data can load one too. Over data of the school itself it is refused. **Hapus data contoh** empties the school again, after a question that says it also takes what was added since; the school's name and the terms stay.
 
 Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `jadwal.load` (full load of a teacher, 24 periods a week), `jadwal.travel` (0–240 minutes to change site, default 15), `jadwal.sample` (hidden: the sample is loaded), and the three priorities of section 9.
 
@@ -350,7 +350,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-07 | H2 across patterns: 07.00–07.45 and 07.40–08.20 clash for one teacher; 07.00–07.45 and 07.45–08.25 do not |
 | TC-08 | A mark made through one pattern applies to a class with another |
 | TC-09 | A room with capacity 2 takes two lessons at once and refuses a third |
-| TC-10 | Cek data reports each case of section 8, and nothing for the sample data |
+| TC-10 | Cek data reports each case of section 8, and nothing for the sample schools |
 | TC-11 | Solver: no result ever breaks a hard rule, over 50 generated schools |
 | TC-12 | Solver: places every block of generated schools known to have a solution, 40 classes with 75% and with 90% of periods filled, in 10 of 10 seeds each |
 | TC-13 | Solver: locked lessons and classes not chosen do not move |
@@ -380,5 +380,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-37 | With 40 classes, opening a page, saving the board, publishing, and changing hours each read fewer than 700 rows; saving the board writes one |
 | TC-38 | H10 to H14, each just inside and just outside; as Sebisanya nothing is refused and each breach is counted; the solver places every block of schools with rules and breaks none that is "Harus"; Cek data names the ones that cannot be kept |
 | TC-39 | Rules are checked when saved, never there twice, copied with the term, and follow what is deleted; lessons at the same time move together on the board and come back with one undo |
+| TC-40 | Each sample school has the size it says, nothing missing and nobody above their load, and gets a complete timetable without empty periods for its classes; another one replaces it, but never data of the school itself |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).

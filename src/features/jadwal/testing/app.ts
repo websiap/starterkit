@@ -3,11 +3,11 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { expect } from 'vitest'
 import { bootstrapAdmin, call } from '../../../../tests/helpers'
-import type { Answer, Change, Input, State } from '../contract'
+import type { Answer, Change, Input, SampleId, State } from '../contract'
 import { lessonsInTables, readLessons } from '../store'
 
-/** A school after the first run, empty or with the sample. */
-export async function start(sample = false) {
+/** A school after the first run, empty or with a sample. */
+export async function start(sample: SampleId | null = null) {
   const { cookie } = await bootstrapAdmin()
   const post = (name: string, input: unknown, term: number | null = null) => call(`/api/admin/jadwal/${name}`, { method: 'POST', cookie, body: { term, input } })
   const change = async <C extends Change>(name: C, input: Input<C>, term?: number): Promise<Answer<C>> => {

@@ -35,6 +35,17 @@ export type Published = {
   cards: Card[]
 }
 
+/** The sample schools to choose from (`sample.ts` has their data), with what each one shows. */
+export const SAMPLES = [
+  { id: 'sd', name: 'SD', size: '6 kelas, 10 guru', text: 'Guru kelas memegang sebagian besar mapel. Kelas 1–2 pulang lebih awal, dan ada upacara tiap Senin.' },
+  { id: 'smp', name: 'SMP pagi dan siang', size: '7 kelas, 14 guru', text: 'Kelas VII masuk siang. Beberapa guru mengajar pagi dan siang, paling banyak 2 hari seminggu.' },
+  { id: 'sma', name: 'SMA dengan mapel pilihan', size: '6 kelas, 13 guru', text: 'Lima hari sekolah. Kelas XI dan XII punya mapel pilihan yang berjalan bersamaan.' },
+  { id: 'smk', name: 'SMK dua jurusan', size: '6 kelas, 16 guru', text: 'Praktik 6 jam berturut-turut di lab, sebagian dengan dua guru.' },
+  { id: 'yayasan', name: 'SMP dan SMA satu yayasan', size: '6 kelas, 14 guru', text: 'Jam pelajaran SMP dan SMA berbeda, dan beberapa guru mengajar di keduanya.' },
+  { id: 'pesantren', name: 'Pesantren putra dan putri', size: '6 kelas, 15 guru', text: 'Libur hari Jumat, halaqah tahfiz tiap pagi, dan guru yang pindah antara dua kampus.' },
+] as const
+export type SampleId = (typeof SAMPLES)[number]['id']
+
 /** Everything the pages show of one term. It is also a `School`, so the rules and the solver take it as it is. */
 export type State = Omit<School, 'bells' | 'teachers' | 'subjects' | 'rooms' | 'classes' | 'lessons'> & {
   term: number | null; terms: Term[]
@@ -72,14 +83,17 @@ const day: Reader<BellEntry[]> = value => (value === undefined ? [] : list(entry
 const days: Reader<Record<number, BellEntry[]>> = object({ 1: day, 2: day, 3: day, 4: day, 5: day, 6: day, 7: day })
 const ownerKind: Reader<OwnerKind> = one('teacher', 'class', 'subject', 'room')
 const placement: Reader<Placement> = object({ lesson: id, block: int(0, LIMITS.blocks - 1), length: int(1, LIMITS.blockLength), day: int(1, 7), period: int(1, LIMITS.entries), room: maybe(id), locked: bool })
+const sample = one<SampleId>(...SAMPLES.map(({ id }) => id))
 const mark: Reader<Mark> = object({ day: int(1, 7), start: int(0, 1440), end: int(0, 1440), mark: one('no', 'avoid') })
 
 export type ImportKind = 'teachers' | 'classes' | 'subjects' | 'rooms' | 'lessons'
 
 /** Every change to the data: its name and what it needs. `POST /api/admin/jadwal/<name>` runs it. */
 export const CHANGES = {
-  start: object({ school: name, city: name, firstDay: int(1, 7), term: shortName, sample: bool }),
+  start: object({ school: name, city: name, firstDay: int(1, 7), term: shortName, sample: maybe(sample) }),
   emptySchool: object({}),
+  /** Another sample instead of the one that is loaded, or in a school that has nothing yet. */
+  loadSample: object({ sample }),
   addTerm: object({ name: shortName, copyFrom: maybe(id) }),
   renameTerm: object({ id, name: shortName }),
   activateTerm: object({ id }),
