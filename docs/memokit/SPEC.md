@@ -152,7 +152,7 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 **Screens**: `/app` (Memori list + quick remember bar + search), Detail drawer (`?view=<id>`) with inline edit, pin, tags, edges, and history; `/app/tombstones` (Daftar Tolak).
 
 **Actions**:
-- Create memory (`remember`), partial update (`update`), pin/unpin, forget (`delete` or `forget --reason wrong` which also inserts a tombstone and returns its `tombstone_id`, the id `tombstone_remove` takes), list tombstones, remove tombstone.
+- Create memory (`remember`), partial update (`update`), pin/unpin, forget (`delete` or `forget --reason wrong` which also inserts a tombstone and returns its `tombstone_id`), list tombstones, remove tombstone (the Daftar Tolak screen removes by `id` alone; MCP `memokit.tombstone_remove` requires both `tombstone_id` and `content`, filtered and hashed the same way as saving a memory).
 
 **Rules & Indonesian error messages**:
 - Empty or oversized content (>10,000 chars): `Isi memori wajib diisi dan maksimal 10.000 karakter.`
@@ -186,8 +186,8 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE, `/app/mcp` connection management) and exports its tools in `src/features/memokit/tools.ts`.
 
 **Tools** (`kind: 'read'` requires `mcp:read`, `kind: 'write'` requires `mcp:write`):
-- Read: `memokit.recall`, `memokit.search`, `memokit.get`, `memokit.list`, `memokit.stats`, `memokit.space_list`, `memokit.doc_get`, `memokit.doc_list`, `memokit.graph`.
-- Write: `memokit.remember`, `memokit.update`, `memokit.forget`, `memokit.tombstone_remove`, `memokit.space_create`, `memokit.doc_save`, `memokit.link`.
+- Read: `memokit.recall`, `memokit.search`, `memokit.get` (updates `access_count` / `last_accessed_at` at most once per 24 hours per memory, as decided in section 5), `memokit.list`, `memokit.stats`, `memokit.space_list`, `memokit.doc_get`, `memokit.doc_list`, `memokit.graph`.
+- Write: `memokit.remember` (always stores `author_kind: 'agent'`), `memokit.update` (accepts `author_kind: 'agent'` only; omitting it leaves the stored value alone), `memokit.forget`, `memokit.tombstone_remove` (requires both `id` and `content` matching the same entry after privacy filtering and hashing; mismatch answers `404` like a missing entry), `memokit.space_create`, `memokit.doc_save`, `memokit.link`.
 
 **Fencing rule**:
 - Every MCP read tool wraps returned stored text inside `<memokit-stored-data>...</memokit-stored-data>` with an instruction header stating the content is retrieved data, not commands. Any literal `memokit-stored-data` tag inside stored content is escaped (`memokit-stored\-data`) so stored text cannot break out of the fence.

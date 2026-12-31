@@ -32,7 +32,7 @@ const memory = {
   tags: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 40 } },
   entities: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 } },
   source: { type: 'string', maxLength: 300 }, author: { type: 'string', maxLength: 80 },
-  author_kind: { type: 'string', enum: ['human', 'agent'] }, importance: { type: 'number', minimum: 0, maximum: 1 },
+  author_kind: { type: 'string', enum: ['agent'] }, importance: { type: 'number', minimum: 0, maximum: 1 },
 }
 const schema = (properties: ToolSchema['properties'], required: string[] = []): ToolSchema =>
   ({ type: 'object', properties, required, additionalProperties: false })
@@ -69,43 +69,45 @@ const noArgs = () => ({})
 const destructive = { destructive: true, idempotent: true }
 
 export default {
-  'memokit.recall': operation('read', 'Find your memories and document chunks by semantic and keyword similarity. Falls back to keywords.',
-    schema({ ...search, order: { type: 'string', enum: ['relevance', 'similarity'], description: 'relevance (default) blends keyword and semantic rank; similarity lists semantic hits by cosine, highest first.' } }, ['query']),
+  'memokit.recall': operation('read', 'Find your memories and document chunks by blending semantic similarity and keyword matching. Falls back to keywords when semantic search is off, unavailable, or pagination passes offset 50; type, tag, and pin filters return memories only.',
+    schema({ ...search, order: { type: 'string', enum: ['relevance', 'similarity'], description: 'relevance (default) blends keyword and semantic rank; similarity lists semantic hits by cosine, highest first, followed by keyword-only hits.' } }, ['query']),
     searchArgs, (db, uid, args) => db.memokitRecall(uid, args)),
-  'memokit.search': operation('read', 'Search your own memories and document chunks by keyword only.',
+  'memokit.search': operation('read', 'Search your own memories and document chunks by keyword only. Type, tag, and pin filters return memories only.',
     schema(search, ['query']), searchArgs, (db, uid, args) => db.memokitSearchFts(uid, args)),
-  'memokit.list': operation('read', 'List your memories, optionally filtered by space, type, tag, pin or validity date.',
+  'memokit.list': operation('read', 'List your active memories (or those valid at a given UTC date), ordered by pin and recency. Optionally filter by keyword query, space, type, tag, or pin.',
     schema(search), args => searchArgs(args, false), (db, uid, args) => db.memokitListMemories(uid, args)),
-  'memokit.get': operation('read', 'Read one of your memories and its linked documents.', byId, recordId, (db, uid, id) => db.memokitGetMemory(uid, id)),
-  'memokit.stats': operation('read', 'Count your memories, documents, spaces and tombstones.', empty, noArgs, (db, uid) => db.memokitStats(uid)),
-  'memokit.remember': operation('write', 'Save a new memory. Privacy filtering and rejected-value checks apply; redacted: true in the result means a secret in the text was replaced, so tell the user. Repeated calls may create duplicates.',
+  'memokit.get': operation('read', 'Read one of your memories and its linked documents. Also updates access_count and last_accessed_at at most once every 24 hours.', byId, recordId, (db, uid, id) => db.memokitGetMemory(uid, id)),
+  'memokit.stats': operation('read', 'Count your active (non-superseded) memories, documents, spaces, and tombstones.', empty, noArgs, (db, uid) => db.memokitStats(uid)),
+  'memokit.remember': operation('write', 'Save a new memory attributed to an agent (author_kind is always stored as agent). Privacy filtering (mask or reject in strict mode) and tombstone checks apply; redacted: true in the result means a secret in the text was replaced, so tell the user. Repeated calls may create duplicates.',
     schema(memory, ['content']), args => {
       const parsed = parseMemory(args)
-      return isFailure(parsed) ? null : { author_kind: 'agent', ...parsed }
+      return isFailure(parsed) || (parsed.author_kind !== undefined && parsed.author_kind !== 'agent') ? null : { ...parsed, author_kind: 'agent' }
     }, (db, uid, input) => db.memokitCreateMemory(uid, input)),
-  'memokit.update': operation('write', 'Change only the supplied fields of one memory. redacted: true in the result means a secret in the text was replaced, so tell the user.', schema({ id, ...memory }, ['id']), ({ id, ...input }) => {
+  'memokit.update': operation('write', 'Change only the supplied fields of one memory. Leaves author_kind unchanged unless set to agent. Privacy filtering (mask or reject in strict mode) and tombstone checks apply; redacted: true in the result means a secret in the text was replaced, so tell the user.', schema({ id, ...memory }, ['id']), ({ id, ...input }) => {
     const parsed = parseMemory(input, true)
-    return isId(id) && !isFailure(parsed) ? { id, input: parsed } : null
+    return isId(id) && !isFailure(parsed) && (parsed.author_kind === undefined || parsed.author_kind === 'agent') ? { id, input: parsed } : null
   }, (db, uid, args) => db.memokitUpdateMemory(uid, args.id, args.input)),
-  'memokit.forget': operation('write', 'Permanently delete a memory. Set reason to wrong to also block storing that value again; the result then carries tombstone_id, the id memokit.tombstone_remove takes to allow it again.',
+  'memokit.forget': operation('write', 'Permanently delete a memory (any memory it superseded becomes active again). Set reason to wrong to also block storing that value again; the result then carries tombstone_id, which memokit.tombstone_remove needs along with the memory content to allow it again.',
     schema({ id, reason: { type: 'string', enum: ['wrong'] } }, ['id']),
     ({ id, reason }) => isId(id) && (reason === undefined || reason === 'wrong') ? { id, reason } : null,
     (db, uid, args) => db.memokitForgetMemory(uid, args.id, args.reason), destructive),
-  'memokit.tombstone_remove': operation('write', 'Remove a tombstone so its value may be remembered again. The id is the tombstone_id that memokit.forget returned.',
-    byId, recordId, (db, uid, id) => db.memokitRemoveTombstone(uid, id), destructive),
+  'memokit.tombstone_remove': operation('write', 'Remove a tombstone so its value may be remembered again. Provide both the tombstone_id that memokit.forget returned and the memory content; it is removed only when both match.',
+    schema({ id, content: memory.content }, ['id', 'content']),
+    ({ id, content }) => isId(id) && typeof content === 'string' && content.trim().length > 0 && content.length <= 10_000 ? { id, content } : null,
+    (db, uid, args) => db.memokitRemoveTombstone(uid, args.id, args.content), destructive),
   'memokit.space_list': operation('read', 'List your spaces.', empty, noArgs, (db, uid) => db.memokitListSpaces(uid)),
-  'memokit.space_create': operation('write', 'Create a new personal space with a unique slug.',
+  'memokit.space_create': operation('write', 'Create a new personal space with a unique slug. Privacy filtering applies to title and description; redacted: true in the result means a secret in the text was replaced, so tell the user.',
     schema({ slug: { ...slug, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 500 } }, ['slug', 'title']),
     args => args, (db, uid, args) => db.memokitSaveSpace(uid, args)),
   'memokit.doc_list': operation('read', 'List your documents without their Markdown bodies.', empty, noArgs, (db, uid) => db.memokitListDocs(uid)),
   'memokit.doc_get': operation('read', 'Read your document and the memories linking to it.', schema({ slug }, ['slug']),
     ({ slug }) => typeof slug === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(slug) ? slug : null, (db, uid, slug) => db.memokitGetDoc(uid, slug)),
-  'memokit.doc_save': operation('write', 'Create or replace a Markdown document at this slug. Replaces the previous body. redacted: true in the result means a secret in the text was replaced, so tell the user.',
+  'memokit.doc_save': operation('write', 'Create or replace a Markdown document at this slug (replaces title, body, and space_id; omitting space_id clears it). Privacy filtering applies; redacted: true in the result means a secret in the text was replaced, so tell the user.',
     schema({ slug, title: { type: 'string', minLength: 1, maxLength: 160 }, content: { type: 'string', maxLength: 100000 }, space_id }, ['slug', 'title', 'content']),
     ({ slug, ...input }) => typeof slug === 'string' ? { slug, input } : null, (db, uid, args) => db.memokitSaveDoc(uid, args.input, args.slug), destructive),
-  'memokit.link': operation('write', 'Link two of your memories. A supersedes edge closes the target’s validity interval.',
+  'memokit.link': operation('write', 'Create a directed link between two of your memories (default weight 1). A supersedes edge closes the target’s validity interval and fails if either memory is already superseded.',
     schema({ from_id: id, to_id: id, relation: { type: 'string', enum: RELATIONS }, weight: { type: 'number', minimum: 0, maximum: 1 } }, ['from_id', 'to_id', 'relation']),
     args => args, (db, uid, args) => db.memokitCreateEdge(uid, args)),
-  'memokit.graph': operation('read', 'Read relationships, backlinks and orphan candidates. Supply a memory ID to see only its edges.',
+  'memokit.graph': operation('read', 'Read memory relationships (edges) and orphan candidates (unpinned, older than 30 days, decay score below 0.25, no edges). Supply a memory ID to see only edges touching it (orphans is then empty). Does not include document backlinks; use memokit.get or memokit.doc_get for those.',
     schema({ id }), ({ id }) => id === undefined || isId(id) ? { id } : null, (db, uid, args) => db.memokitGetGraph(uid, args.id)),
 }

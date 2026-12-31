@@ -124,8 +124,14 @@ export function listTombstones({ sql }: RpcContext, uid: number) {
   return sql.exec<Tombstone>(`SELECT id,normalized_hash,preview,reason,created_at FROM mk_tombstones WHERE user_id=? ORDER BY id DESC`, uid).toArray()
 }
 
-export function removeTombstone({ sql }: RpcContext, uid: number, id: number) {
-  if (!isId(id) || !sql.exec('DELETE FROM mk_tombstones WHERE id=? AND user_id=? RETURNING id', id, uid).toArray().length) return fail('Entri Daftar Tolak tidak ditemukan.', 404)
+export async function removeTombstone(ctx: RpcContext, uid: number, id: number, content?: string) {
+  const prepared = content === undefined ? undefined : await prepareFields(ctx, { content }, false)
+  if (prepared && isFailure(prepared)) return prepared
+  if (!isId(id)) return fail('Entri Daftar Tolak tidak ditemukan.', 404)
+  const deleted = prepared
+    ? ctx.sql.exec('DELETE FROM mk_tombstones WHERE id=? AND user_id=? AND normalized_hash=? RETURNING id', id, uid, prepared.hash!).toArray()
+    : ctx.sql.exec('DELETE FROM mk_tombstones WHERE id=? AND user_id=? RETURNING id', id, uid).toArray()
+  if (!deleted.length) return fail('Entri Daftar Tolak tidak ditemukan.', 404)
   return { deleted: true }
 }
 

@@ -5,7 +5,7 @@ import { BASE_URL, CLAUDE, issue, latestUserId, mcpWorld } from '../mcp/testing'
 import type { McpScope } from '../mcp/contract'
 import memokitTools, { consent, CONSENT_WRITE_TOOLS } from './tools'
 
-type RpcReply = { result?: { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: unknown; tools?: { name: string }[] }; error?: unknown }
+type RpcReply = { result?: { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: unknown; tools?: { name: string; description?: string }[] }; error?: unknown }
 const REVISION = '2025-11-25'
 const rpc = (id: number, method: string, params?: unknown) => ({ jsonrpc: '2.0', id, method, params })
 const request = (token: string, body: unknown) => new Request(`${ORIGIN}/mcp`, {
@@ -126,5 +126,108 @@ describe('Memokit MCP tools over OAuth', () => {
     expect(html).toContain('membuat ruang')
     expect(html).toContain('mengganti seluruh isi dokumen')
     expect(html).not.toContain('menghapus memori, ruang, dan dokumen')
+  })
+
+  it('prevents MCP writes from setting author_kind to human', async () => {
+    const { alice, aliceId } = await mcpWorld()
+    const token = (await issue(aliceId, BOTH)).accessToken
+
+    const defaultSaved = await stored<{ id: number; author_kind: string }>(token, 'memokit.remember', { content: 'Saved without author_kind' })
+    expect(defaultSaved.author_kind).toBe('agent')
+
+    const explicitAgent = await stored<{ id: number; author_kind: string }>(token, 'memokit.remember', { content: 'Saved as agent', author_kind: 'agent' })
+    expect(explicitAgent.author_kind).toBe('agent')
+
+    const forgedRemember = await invoke(token, 'memokit.remember', { content: 'Forged human memory', author_kind: 'human' })
+    expect(forgedRemember.result?.isError).toBe(true)
+
+    const humanRes = await call('/api/memokit/memories', { method: 'POST', cookie: alice, body: { content: 'Written by human' } })
+    expect(humanRes.status).toBe(201)
+    const humanMemory = await humanRes.json<{ id: number; author_kind: string }>()
+    expect(humanMemory.author_kind).toBe('human')
+
+    const forgedUpdate = await invoke(token, 'memokit.update', { id: humanMemory.id, author_kind: 'human' })
+    expect(forgedUpdate.result?.isError).toBe(true)
+
+    const preserved = await stored<{ author_kind: string; pinned: boolean }>(token, 'memokit.update', { id: humanMemory.id, pinned: true })
+    expect(preserved).toMatchObject({ author_kind: 'human', pinned: true })
+
+    const updatedToAgent = await stored<{ author_kind: string }>(token, 'memokit.update', { id: humanMemory.id, author_kind: 'agent' })
+    expect(updatedToAgent.author_kind).toBe('agent')
+  })
+
+  it('requires matching content on memokit.tombstone_remove while keeping web removal by id', async () => {
+    const { admin, alice, aliceId, bobId } = await actors()
+    const aliceToken = (await issue(aliceId, BOTH)).accessToken
+    const bobToken = (await issue(bobId, BOTH)).accessToken
+
+    const first = await stored<{ id: number }>(aliceToken, 'memokit.remember', { content: 'Ｆakta Keliru!' })
+    const forgot = await stored<{ deleted: boolean; tombstone_id: number }>(aliceToken, 'memokit.forget', { id: first.id, reason: 'wrong' })
+    expect(forgot.tombstone_id).toBeGreaterThan(0)
+
+    const idOnly = await invoke(aliceToken, 'memokit.tombstone_remove', { id: forgot.tombstone_id })
+    expect(idOnly.result?.isError).toBe(true)
+
+    const wrongText = await invoke(aliceToken, 'memokit.tombstone_remove', { id: forgot.tombstone_id, content: 'Different text' })
+    const missingId = await invoke(aliceToken, 'memokit.tombstone_remove', { id: 999999, content: 'fakta keliru.' })
+    expect(wrongText.result?.isError).toBe(true)
+    expect(missingId.result?.isError).toBe(true)
+    expect(wrongText.result?.content[0]?.text).toBe(missingId.result?.content[0]?.text)
+
+    const otherUser = await invoke(bobToken, 'memokit.tombstone_remove', { id: forgot.tombstone_id, content: 'fakta keliru.' })
+    expect(otherUser.result?.isError).toBe(true)
+    expect(otherUser.result?.content[0]?.text).toBe(missingId.result?.content[0]?.text)
+
+    const secretText = 'Kata sandi gerbang adalah mawar42'
+    const secretMemory = await stored<{ id: number; redacted: boolean }>(aliceToken, 'memokit.remember', { content: secretText })
+    expect(secretMemory.redacted).toBe(true)
+    const secretForgot = await stored<{ deleted: boolean; tombstone_id: number }>(aliceToken, 'memokit.forget', { id: secretMemory.id, reason: 'wrong' })
+
+    const mismatch = await invoke(aliceToken, 'memokit.tombstone_remove', { id: forgot.tombstone_id, content: secretText })
+    expect(mismatch.result?.isError).toBe(true)
+    expect(mismatch.result?.content[0]?.text).toBe(missingId.result?.content[0]?.text)
+
+    const removedNormalized = await stored<{ deleted: boolean }>(aliceToken, 'memokit.tombstone_remove', { id: forgot.tombstone_id, content: '  fakta   keliru. ' })
+    expect(removedNormalized).toEqual({ deleted: true })
+    expect((await invoke(aliceToken, 'memokit.remember', { content: 'fakta keliru' })).result?.isError).toBeFalsy()
+
+    await call('/api/admin/settings/memokit', { method: 'PUT', cookie: admin, body: { changes: { 'memokit.privacyMode': 'strict' } } })
+    const strictBlocked = await invoke(aliceToken, 'memokit.tombstone_remove', { id: secretForgot.tombstone_id, content: secretText })
+    expect(strictBlocked.result?.isError).toBe(true)
+    await call('/api/admin/settings/memokit', { method: 'PUT', cookie: admin, body: { changes: { 'memokit.privacyMode': 'mask' } } })
+
+    const removedSecret = await stored<{ deleted: boolean }>(aliceToken, 'memokit.tombstone_remove', { id: secretForgot.tombstone_id, content: secretText })
+    expect(removedSecret).toEqual({ deleted: true })
+
+    // Web screen continues removing by id alone.
+    const webMemory = await stored<{ id: number }>(aliceToken, 'memokit.remember', { content: 'Removed from screen' })
+    const webForgot = await stored<{ deleted: boolean; tombstone_id: number }>(aliceToken, 'memokit.forget', { id: webMemory.id, reason: 'wrong' })
+    const webDelete = await call(`/api/memokit/tombstones/${webForgot.tombstone_id}`, { method: 'DELETE', cookie: alice })
+    expect(webDelete.status).toBe(200)
+  })
+
+  it('describes tool side effects and filters accurately', async () => {
+    const { aliceId } = await mcpWorld()
+    const token = (await issue(aliceId, BOTH)).accessToken
+    const listing = await exports.default.fetch(request(token, rpc(1, 'tools/list'))).then(response => response.json<RpcReply>())
+    const byName = new Map((listing.result?.tools ?? []).map(tool => [tool.name, tool.description]))
+
+    expect(byName.get('memokit.get')).toMatch(/access_count/i)
+    expect(byName.get('memokit.list')).toMatch(/query|keyword/i)
+    expect(byName.get('memokit.stats')).toMatch(/active/i)
+    expect(byName.get('memokit.graph')).toMatch(/does not include document backlinks/i)
+    expect(byName.get('memokit.tombstone_remove')).toMatch(/content/i)
+    expect(byName.get('memokit.forget')).toMatch(/active|supersed/i)
+    expect(byName.get('memokit.space_create')).toMatch(/redacted|privacy/i)
+    expect(byName.get('memokit.doc_save')).toMatch(/space_id/i)
+    expect(byName.get('memokit.link')).toMatch(/already superseded/i)
+    expect(byName.get('memokit.remember')).toMatch(/author_kind|agent/i)
+    expect(byName.get('memokit.update')).toMatch(/author_kind|agent/i)
+
+    // memokit.get still records access at most once per day as decided in SPEC.md.
+    const saved = await stored<{ id: number; access_count: number }>(token, 'memokit.remember', { content: 'Track access once a day' })
+    expect(saved.access_count).toBe(0)
+    expect((await stored<{ access_count: number }>(token, 'memokit.get', { id: saved.id })).access_count).toBe(1)
+    expect((await stored<{ access_count: number }>(token, 'memokit.get', { id: saved.id })).access_count).toBe(1)
   })
 })
