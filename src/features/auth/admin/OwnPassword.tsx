@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { ComponentProps } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { you } from '@/app.config'
+import { roleLabel, you } from '@/app.config'
 import { NO_OWN_PASSWORD, type AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Label } from '@/ui/components/label'
@@ -23,6 +23,6 @@ export function OwnPasswordField({ user, ...props }: Pick<ComponentProps<typeof 
   return <div className="space-y-2">
     <Label htmlFor="own-password">{you('Kata sandi Anda', 'Kata sandimu')}</Label>
     <PasswordInput {...props} id="own-password" name="current_password" autoComplete="current-password" required maxLength={128} aria-describedby="own-password-help" />
-    <p id="own-password-help" className="text-xs text-muted-foreground">{t('Diminta karena ini menyangkut akses admin. Lupa? Minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.')}</p>
+    <p id="own-password-help" className="text-xs text-muted-foreground">{t('Diminta karena ini menyangkut akses {admin}. Lupa? Minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.', { admin: roleLabel('admin') })}</p>
   </div>
 }
