@@ -10,9 +10,9 @@ import { inDatabase, saveTelegram, TELEGRAM_SECRET } from './testing'
 
 interface AiRequest { messages: { role: string; content: string | null }[]; tools?: { function: { name: string } }[] }
 type Reply = string | { tool: string; args?: Record<string, unknown> }[] | Response
-/** gpt-4o-mini: 0.15 USD for a million tokens that go in. */
+/** gpt-6-luna: 0.10 USD for a million tokens that go in. */
 const usage = { prompt_tokens: 1_000_000, completion_tokens: 0 }
-const COST = 0.15
+const COST = 0.1
 
 let cookie = '', staff = ''
 let asked: AiRequest[] = []
@@ -62,7 +62,7 @@ describe('Uji Bot', () => {
     const [kb, catalog] = outputs(asked[1]!)
     expect(kb.hits[0]).toMatchObject({ title: 'Pengiriman', content: expect.stringContaining('Rp12.000') })
     expect(catalog.matches).toEqual([expect.objectContaining({ name: 'Bolu pandan', price: 45000 })])
-    expect(answer).toMatchObject({ reply: expect.stringContaining('Bolu pandan'), instead: [], usage: { input: 2_000_000 }, modelId: 'gpt-4o-mini' })
+    expect(answer).toMatchObject({ reply: expect.stringContaining('Bolu pandan'), instead: [], usage: { input: 2_000_000 }, modelId: 'gpt-6-luna' })
     expect(answer.costUsd).toBeCloseTo(2 * COST)
     expect(await everything()).toEqual(before)
     const costs = await (await call('/api/admin/sapabot/costs', { cookie })).json<{ monthSpentUsd: number; byPurpose: { purpose: string; calls: number }[] }>()

@@ -13,9 +13,9 @@ import { inDatabase, saveTelegram } from './testing'
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const INSIGHT = JSON.stringify({ summary: 'Tanya jam buka.', missed_kb: null, lesson: null })
-/** gpt-4o-mini: 0.15 USD for a million tokens. */
+/** gpt-6-luna: 0.10 USD for a million tokens. */
 const usage = { prompt_tokens: 1_000_000, completion_tokens: 0 }
-const COST = 0.15
+const COST = 0.1
 const answer = (content: string) => Response.json({ choices: [{ message: { content } }], usage })
 
 let cookie = ''

@@ -163,7 +163,7 @@ describe('with an AI', () => {
     })
 
     it('Uji Bot', async () => {
-      expect(await (await post('sapabot/playground', { messages: [{ role: 'user', content: 'Halo' }] })).json()).toMatchObject({ reply: PLAIN, modelId: 'gpt-4o-mini' })
+      expect(await (await post('sapabot/playground', { messages: [{ role: 'user', content: 'Halo' }] })).json()).toMatchObject({ reply: PLAIN, modelId: 'gpt-6-luna' })
       expect(system()).toContain('<aturan_tetap>')
     })
 
@@ -314,7 +314,7 @@ describe('with an AI', () => {
         .toMatchObject({ ok: true, checks: [{ name: 'Penyedia AI' }, { name: 'Model pintar' }, { name: 'Penyedia cadangan' }] })
       expect(asked.map(({ url, key, body }) => [url, key, body.model]).sort()).toEqual([
         ['https://ai.example.com/v1/chat/completions', 'Bearer sk-baru', 'besar'], ['https://ai.example.com/v1/chat/completions', 'Bearer sk-baru', 'kecil'],
-        ['https://api.x.ai/v1/chat/completions', 'Bearer sk-xai', 'grok-4-fast-non-reasoning'],
+        ['https://api.x.ai/v1/chat/completions', 'Bearer sk-xai', 'grok-4.3'],
       ])
       asked = []
       expect((await test()).checks).toHaveLength(1)
@@ -334,7 +334,7 @@ describe('with an AI', () => {
     it('says what is wrong in plain words, and never repeats the key, in the answer or in the log', async () => {
       const wrong = async (response: () => Response) => { reply = response; return (await test({ 'sapabot.aiApiKey': 'sk-rahasia' })).checks[0]!.text }
       expect(await wrong(() => Response.json({ error: { message: 'Incorrect API key provided: sk-rahasia' } }, { status: 401 }))).toContain('Kunci API ditolak')
-      expect(await wrong(() => Response.json({ error: { message: 'The model `x` does not exist' } }, { status: 404 }))).toContain('Model "gpt-4o-mini"')
+      expect(await wrong(() => Response.json({ error: { message: 'The model `x` does not exist' } }, { status: 404 }))).toContain('Model "gpt-6-luna"')
       expect(await wrong(() => Response.json({ error: { message: 'insufficient_quota' } }, { status: 429 }))).toContain('saldo atau kuota')
       expect(await wrong(() => new Response('<html>hai</html>'))).toContain('Periksa Alamat API')
       expect(await wrong(() => Response.json({}))).toContain('Periksa Alamat API')

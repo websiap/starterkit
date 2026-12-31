@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import { complete, completeWithFailover } from './agent/client'
+import { complete, completeWithFailover, modelRequestOptions } from './agent/client'
 import { buildSystemPrompt } from './agent/prompt'
-import { inferProvider, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier, type ResolvedEndpoint } from './agent/provider'
-import { applyBudgetGuard, costOfUsage } from './pricing'
+import { DEFAULT_MODELS, inferProvider, resolveFallbackEndpoint, resolvePrimaryEndpoint, retiringOpenAiModel, selectTier, type ResolvedEndpoint } from './agent/provider'
+import { applyBudgetGuard, costOfUsage, ratesForModel } from './pricing'
 import { parsePlaygroundInput, type ResolvedAiConfig } from './contract'
 
 function baseAiCfg(overrides: Partial<ResolvedAiConfig> = {}): ResolvedAiConfig {
@@ -105,7 +105,47 @@ describe('sapabot provider resolution & tier selection', () => {
     expect(primary?.provider).toBe('anthropic')
     expect(primary?.supportsPromptCache).toBe(true)
     expect(fallback?.provider).toBe('openai')
-    expect(fallback?.modelId).toBe('gpt-4o-mini')
+    expect(fallback?.modelId).toBe('gpt-6-luna')
+    expect(resolveFallbackEndpoint(cfg, 'smart')?.modelId).toBe('gpt-6-sol')
+    expect(DEFAULT_MODELS.xai).toEqual({ fast: 'grok-4.3', smart: 'grok-4.7' })
+    expect(DEFAULT_MODELS.anthropic).toEqual({ fast: 'claude-haiku-4-5-20251001', smart: 'claude-sonnet-4-6' })
+  })
+
+  it('prices new and legacy models safely without false prefix matches', () => {
+    expect(ratesForModel('gpt-6-luna')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('gpt-6-sol')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.2, outputPer1M: 10.0 })
+    expect(ratesForModel('gpt-6.1-terra')).toEqual({ inputPer1M: 1.0, cachedPer1M: 0.05, outputPer1M: 5.0 })
+    expect(ratesForModel('grok-4.3')).toEqual({ inputPer1M: 1.25, cachedPer1M: 0.2, outputPer1M: 2.5 })
+    expect(ratesForModel('grok-4.7')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.5, outputPer1M: 6.0 })
+    expect(ratesForModel('grok-4.7-latest')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.5, outputPer1M: 6.0 })
+    expect(ratesForModel('grok-4.20-0309-non-reasoning')).toEqual({ inputPer1M: 1.25, cachedPer1M: 0.2, outputPer1M: 2.5 })
+    expect(ratesForModel('claude-haiku-5-5')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('claude-sonnet-5-6')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.1, outputPer1M: 10.0 })
+    expect(ratesForModel('claude-opus-5-6')).toEqual({ inputPer1M: 4.0, cachedPer1M: 0.2, outputPer1M: 20.0 })
+    // Legacy rates kept for historical usage and dated snapshots.
+    expect(ratesForModel('gpt-4o-mini')).toEqual({ inputPer1M: 0.15, cachedPer1M: 0.075, outputPer1M: 0.6 })
+    expect(ratesForModel('gpt-4o-mini-2024-07-18')).toEqual({ inputPer1M: 0.15, cachedPer1M: 0.075, outputPer1M: 0.6 })
+    expect(ratesForModel('gpt-4o')).toEqual({ inputPer1M: 2.5, cachedPer1M: 1.25, outputPer1M: 10.0 })
+    expect(ratesForModel('grok-4-fast-non-reasoning')).toEqual({ inputPer1M: 0.2, cachedPer1M: 0.05, outputPer1M: 0.5 })
+    expect(ratesForModel('grok-4')).toEqual({ inputPer1M: 3.0, cachedPer1M: 0.75, outputPer1M: 15.0 })
+    // Unknown model sharing a prefix without `-` must NOT match `grok-4`.
+    expect(ratesForModel('grok-4.9')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
+  })
+
+  it('warns on retiring OpenAI models only for the official OpenAI address', () => {
+    for (const model of ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o-2024-11-20', 'gpt-4o-mini-2024-07-18']) {
+      const warning = retiringOpenAiModel(model, 'openai', '', 'fast')
+      expect(warning?.message).toContain(model)
+      expect(warning?.message).toContain('14 Januari 2027')
+      expect(warning?.message).toContain('Kosongkan isian ini')
+    }
+    expect(retiringOpenAiModel('gpt-4o-mini', 'auto', '', 'fast')).not.toBeNull()
+    expect(retiringOpenAiModel('gpt-4o', 'openai', 'https://api.openai.com/v1', 'smart')?.message).toContain('gpt-6-sol')
+    expect(retiringOpenAiModel('gpt-4o', 'openai', 'https://my-proxy.example.com/v1', 'smart')).toBeNull()
+    expect(retiringOpenAiModel('gpt-4o-mini', 'openai', 'https://gateway.ai.cloudflare.com/v1/x/y/openai', 'fast')).toBeNull()
+    expect(retiringOpenAiModel('gpt-4o-mini', 'anthropic', '', 'fast')).toBeNull()
+    expect(retiringOpenAiModel('gpt-6-luna', 'openai', '', 'fast')).toBeNull()
+    expect(retiringOpenAiModel('gpt-4o-mini-transcribe', 'openai', '', 'fast')).toBeNull()
   })
 })
 
@@ -190,6 +230,97 @@ describe('sapabot LLM client & failover', () => {
     expect(res.failedOver).toBe(true)
     expect(res.provider).toBe('openai')
     expect(res.content).toBe('Balasan dari fallback')
+  })
+
+  it('chooses compatible request options by model name without changing legacy or custom models', async () => {
+    expect(modelRequestOptions('openai', 'gpt-4o-mini')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+    expect(modelRequestOptions('openai', 'my-custom-model')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+    expect(modelRequestOptions('openai', 'gpt-6-luna')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'gpt-6-sol')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'gpt-6.1-terra')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('xai', 'grok-4.3')).toEqual({ useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'none' })
+    expect(modelRequestOptions('xai', 'grok-4.7')).toEqual({ useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'low' })
+    expect(modelRequestOptions('anthropic', 'claude-haiku-4-5-20251001')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+    expect(modelRequestOptions('anthropic', 'claude-sonnet-4-6')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+    expect(modelRequestOptions('anthropic', 'claude-haiku-5-5')).toEqual({ useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('anthropic', 'claude-sonnet-5-6')).toEqual({ useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('anthropic', 'claude-opus-4-7')).toEqual({ useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 })
+
+    const capture = async (endpoint: ResolvedEndpoint, withTools = false, maxTokens?: number) => {
+      let body: Record<string, unknown> = {}
+      const fakeFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body ?? '{}'))
+        return new Response(
+          JSON.stringify(
+            endpoint.provider === 'anthropic'
+              ? { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }
+              : { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } },
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }) as typeof fetch
+      const tools = withTools
+        ? [{ type: 'function' as const, function: { name: 'searchKb', description: 'search', parameters: { type: 'object' } } }]
+        : undefined
+      await complete(endpoint, { system: ['s'], messages: [{ role: 'user', content: 'hi' }], tools, temperature: 0.4, maxTokens }, { fetchImpl: fakeFetch })
+      return body
+    }
+
+    // Legacy OpenAI & custom URL unknown model stay identical.
+    for (const ep of [
+      { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k', modelId: 'gpt-4o-mini', supportsPromptCache: false },
+      { provider: 'openai', baseUrl: 'https://my-proxy.example.com/v1', apiKey: 'k', modelId: 'llama-3.3-70b', supportsPromptCache: false },
+    ] satisfies ResolvedEndpoint[]) {
+      const b = await capture(ep, true, 150)
+      expect(b.max_tokens).toBe(150)
+      expect(b.max_completion_tokens).toBeUndefined()
+      expect(b.temperature).toBe(0.4)
+      expect(b.reasoning_effort).toBeUndefined()
+    }
+
+    // New OpenAI defaults (with and without tools).
+    for (const modelId of ['gpt-6-luna', 'gpt-6-sol']) {
+      for (const withTools of [false, true]) {
+        const b = await capture({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k', modelId, supportsPromptCache: false }, withTools, 200)
+        expect(b.reasoning_effort).toBe('none')
+        expect(b.max_completion_tokens).toBe(200)
+        expect(b.max_tokens).toBeUndefined()
+        expect(b.temperature).toBeUndefined()
+      }
+    }
+
+    // xAI defaults: grok-4.3 turns reasoning off; grok-4.7 uses low.
+    const g43 = await capture({ provider: 'xai', baseUrl: 'https://api.x.ai/v1', apiKey: 'k', modelId: 'grok-4.3', supportsPromptCache: false }, true, 150)
+    expect(g43).toMatchObject({ reasoning_effort: 'none', max_completion_tokens: 150, temperature: 0.4 })
+    expect(g43.max_tokens).toBeUndefined()
+    const g47 = await capture({ provider: 'xai', baseUrl: 'https://api.x.ai/v1', apiKey: 'k', modelId: 'grok-4.7', supportsPromptCache: false }, true, 400)
+    expect(g47).toMatchObject({ reasoning_effort: 'low', max_completion_tokens: 400, temperature: 0.4 })
+    expect(g47.max_tokens).toBeUndefined()
+
+    // Strict newer Claude omits temperature and bumps small max_tokens so thinking has room.
+    const c55 = await capture({ provider: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: 'k', modelId: 'claude-haiku-5-5', supportsPromptCache: true }, false, 150)
+    expect(c55.temperature).toBeUndefined()
+    expect(c55.max_tokens).toBe(1024)
+    const c45 = await capture({ provider: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: 'k', modelId: 'claude-haiku-4-5-20251001', supportsPromptCache: true }, false, 150)
+    expect(c45.temperature).toBe(0.4)
+    expect(c45.max_tokens).toBe(150)
+
+    // Backup provider failover applies new OpenAI options too.
+    let fallbackBody: Record<string, unknown> = {}
+    const failFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('anthropic')) return new Response('err', { status: 500 })
+      fallbackBody = JSON.parse(String(init?.body ?? '{}'))
+      return Response.json({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } })
+    }) as typeof fetch
+    await completeWithFailover(
+      { provider: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: 'k', modelId: 'claude-haiku-4-5-20251001', supportsPromptCache: true },
+      { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k2', modelId: 'gpt-6-luna', supportsPromptCache: false },
+      { system: ['s'], messages: [{ role: 'user', content: 'hi' }], temperature: 0.4, maxTokens: 150 },
+      { fetchImpl: failFetch, retryDelayMs: 0 },
+    )
+    expect(fallbackBody).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none', max_completion_tokens: 150 })
+    expect(fallbackBody.temperature).toBeUndefined()
+    expect(fallbackBody.max_tokens).toBeUndefined()
   })
 
   // `bun run test` fails on an unhandled rejection, also when every test passes: that is what this one is for.
