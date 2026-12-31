@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -38,14 +39,48 @@ const (
 var errRevoked = errors.New("the app no longer accepts this agent's credential")
 
 type agent struct {
-	cfg       config
-	version   string
-	terminals *sessions
+	cfg           config
+	version       string
+	terminals     *sessions
+	updater       *updater
+	updating      atomic.Bool
+	watching      atomic.Bool
+	pendingReport atomic.Bool
+	updateState   updateState
+	updateMu      sync.Mutex
+	watchdog      *time.Timer
+	settleDelay   time.Duration
 }
 
 func (a *agent) run(ctx context.Context) error {
 	a.terminals = newSessions()
 	defer a.terminals.stopAll()
+	if a.updater == nil {
+		a.updater = newUpdater(a.cfg, a.version)
+	}
+	if a.settleDelay == 0 {
+		a.settleDelay = verifySettle
+	}
+	watching, pendingReport, st := a.updater.checkStartup()
+	a.updateMu.Lock()
+	a.updateState = st
+	a.updateMu.Unlock()
+	a.watching.Store(watching)
+	a.pendingReport.Store(pendingReport)
+	if watching {
+		remaining := time.Duration(st.StartedAt+int64(a.updater.verifyTimeout.Seconds())-a.updater.now().Unix()) * time.Second
+		if remaining < time.Second {
+			remaining = time.Second
+		}
+		a.watchdog = time.AfterFunc(remaining, func() {
+			if a.watching.Load() {
+				log.Printf("update verification timed out; rolling back to %s", st.From)
+				a.terminals.stopAll()
+				a.updater.rollback(st, "Versi baru tidak berhasil tersambung ke aplikasi dalam 2 menit.")
+			}
+		})
+		defer a.watchdog.Stop()
+	}
 	backoff := time.Second
 	for {
 		started := time.Now()
@@ -83,14 +118,14 @@ func wsURL(origin string) string {
 func (a *agent) hello() []byte {
 	hostname, _ := os.Hostname()
 	// `sessions` tells the relay that this agent keeps its shells when the connection drops.
-	// `caps` advertises features the relay may rely on (here: non-root Linux accounts in `open` frames).
+	// `caps` advertises features the relay may rely on (non-root Linux accounts and self-update).
 	payload, _ := json.Marshal(map[string]any{
 		"version":  a.version,
 		"os":       osName(),
 		"arch":     runtime.GOARCH,
 		"hostname": hostname,
 		"sessions": a.terminals.ids(),
-		"caps":     []string{"linux_user"},
+		"caps":     []string{"linux_user", "self_update"},
 	})
 	return payload
 }
@@ -136,8 +171,16 @@ func (a *agent) connectOnce(ctx context.Context) error {
 	if err := send(frame{Type: frameHello, Payload: a.hello()}); err != nil {
 		return err
 	}
+	if a.watching.Load() || a.pendingReport.Load() {
+		writeCtx, cancel := context.WithTimeout(connCtx, 10*time.Second)
+		_ = conn.Write(writeCtx, websocket.MessageText, []byte("ping"))
+		cancel()
+	}
 
-	var lastRead atomic.Int64
+	var (
+		lastRead atomic.Int64
+		verified atomic.Bool
+	)
 	lastRead.Store(time.Now().UnixNano())
 	go a.keepAlive(connCtx, stop, conn, &lastRead)
 	go a.reportMetrics(connCtx, send)
@@ -151,13 +194,62 @@ func (a *agent) connectOnce(ctx context.Context) error {
 			return err
 		}
 		lastRead.Store(time.Now().UnixNano())
+		if !verified.Swap(true) && (a.watching.Load() || a.pendingReport.Load()) {
+			go a.settleUpdate(connCtx, send)
+		}
 		if kind != websocket.MessageBinary {
 			continue // pong
 		}
 		if f, err := decodeFrame(data); err == nil {
+			if f.Type == frameUpdate {
+				go a.performUpdate(send)
+				continue
+			}
 			a.terminals.handle(f)
 		}
 	}
+}
+
+func (a *agent) settleUpdate(ctx context.Context, send func(frame) error) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(a.settleDelay):
+	}
+	a.updateMu.Lock()
+	st := a.updateState
+	a.updateMu.Unlock()
+	if a.pendingReport.Load() {
+		if send(updateStatusFrame("failed", st.From, st.To, st.Reason)) == nil {
+			a.pendingReport.Store(false)
+			a.updater.clearState()
+		}
+		return
+	}
+	if a.watching.CompareAndSwap(true, false) {
+		if a.watchdog != nil {
+			a.watchdog.Stop()
+		}
+		a.updater.clearState()
+		_ = send(updateStatusFrame("ok", st.From, st.To, ""))
+		log.Printf("update to %s verified", a.version)
+	}
+}
+
+func (a *agent) performUpdate(send func(frame) error) {
+	if !a.updating.CompareAndSwap(false, true) {
+		return
+	}
+	newVer, err := a.updater.stageAndSwap(send)
+	if err != nil {
+		log.Printf("update failed: %v", err)
+		_ = send(updateStatusFrame("failed", a.version, "", err.Error()))
+		a.updating.Store(false)
+		return
+	}
+	log.Printf("swapped agent %s -> %s; exiting for systemd restart", a.version, newVer)
+	a.terminals.stopAll()
+	a.updater.exit(1)
 }
 
 // keepAlive pings every 30 s and drops a connection that has been silent for 90 s (a dead network path); every 10 s

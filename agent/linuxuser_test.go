@@ -256,10 +256,10 @@ func TestUserShellAsRoot(t *testing.T) {
 		t.Fatalf("privileged_groups = %v, want [%s]", groups, groupName)
 	}
 
-	cmd := "echo USER=$(id -un) UID=$(id -u) GID=$(id -g) GRPS=$(id -Gn) HOME=$HOME PWD=$(pwd) UMASK=$(umask) SECRET=${WEBSIAP_ROOT_SECRET:-none}; " +
+	cmd := "PS1=; stty -echo; echo USER=$(id -un) UID=$(id -u) GID=$(id -g) GRPS=$(id -Gn) HOME=$HOME PWD=$(pwd) UMASK=$(umask) SECRET=${WEBSIAP_ROOT_SECRET:-none}; " +
 		"echo TTY_OWNER=$(stat -c %U $(tty)); " +
 		"echo FDS=$(for f in /proc/self/fd/*; do readlink $f 2>/dev/null; done | tr '\\n' ','); " +
-		"echo DONE_CHECK\n"
+		"echo DONE''_CHECK\n"
 	s.handle(frame{Type: frameData, Session: 42, Payload: []byte(cmd)})
 	waitFor(t, "check output", func() bool { return strings.Contains(r.output(42), "DONE_CHECK") })
 	out := r.output(42)
@@ -283,7 +283,7 @@ func TestUserShellAsRoot(t *testing.T) {
 	}
 
 	// Foreground process must be hung up when the session closes.
-	s.handle(frame{Type: frameData, Session: 42, Payload: []byte("sh -c 'echo CHILD_PID=$$; exec sleep 60'\n")})
+	s.handle(frame{Type: frameData, Session: 42, Payload: []byte("sh -c 'echo CHILD_''PID=$$; exec sleep 60'\n")})
 	waitFor(t, "child pid", func() bool { return strings.Contains(r.output(42), "CHILD_PID=") })
 	var childPid int
 	for _, line := range strings.Split(r.output(42), "\n") {

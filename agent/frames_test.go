@@ -19,7 +19,7 @@ func TestFrameRoundTrip(t *testing.T) {
 }
 
 func TestDecodeRefusesBadFrames(t *testing.T) {
-	for _, message := range [][]byte{nil, {4, 0, 0, 0}, {0, 0, 0, 0, 0}, {10, 0, 0, 0, 0}, {99, 0, 0, 0, 0}} {
+	for _, message := range [][]byte{nil, {4, 0, 0, 0}, {0, 0, 0, 0, 0}, {11, 0, 0, 0, 0}, {99, 0, 0, 0, 0}} {
 		if _, err := decodeFrame(message); err == nil {
 			t.Errorf("accepted %v", message)
 		}
