@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOGIN, PROJECT } from '@/app.config'
+import { LOGIN, PROJECT, roleLabel } from '@/app.config'
 import { definePlugin } from '@/server/plugin'
 import { plugins } from '@/server/plugins'
 import type { AuthUser } from './contract'
@@ -154,7 +154,7 @@ describe('ProjectConfig deleteOwnAccount', () => {
     await sql(sql => { sql.exec('CREATE TABLE kept (user_id INTEGER NOT NULL REFERENCES users(id))'); sql.exec('INSERT INTO kept VALUES (?)', id) })
     const response = await remove(cookie!, { id, confirm: 'HAPUS' })
     expect(response.status).toBe(409)
-    expect(await errorOf(response)).toContain('Hubungi admin')
+    expect(await errorOf(response)).toContain(`Hubungi ${roleLabel('admin')}`)
     expect(await me(cookie!)).toMatchObject({ id, username: LOGIN === 'email' ? 'ani@example.test' : 'ani' })
   })
 })

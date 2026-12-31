@@ -1,4 +1,5 @@
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { navLabel, roleLabel, roleTitle } from '@/app.config'
 import { t } from '@/locale'
 
 const declaration = defineSettings({
@@ -10,13 +11,13 @@ const declaration = defineSettings({
     'auth.loginMode': {
       section: 'auth', type: 'select', label: t('Mode login'), default: 'password', public: true,
       options: [{ value: 'password', label: t('Password dan Google (opsional)') }, { value: 'google-only', label: t('Google-only untuk pengguna') }],
-      description: t('Pada mode Google-only, pengguna masuk lewat Google dan password hanya untuk admin.'),
+      description: t('Pada mode Google-only, pengguna masuk lewat Google dan password hanya untuk {admin}.', { admin: roleLabel('admin') }),
     },
     'auth.publicSignup': {
       section: 'auth',
       type: 'boolean',
       label: t('Pendaftaran publik'),
-      description: t('Siapa pun bisa mendaftar sendiri, langsung menjadi member, dan melihat semua yang bisa dilihat member. Jika dimatikan, hanya admin yang bisa menambah orang.'),
+      description: t('Siapa pun bisa mendaftar sendiri, langsung menjadi {member}, dan melihat semua yang bisa dilihat {member}. Jika dimatikan, hanya {admin} yang bisa menambah orang.', { member: roleLabel('member'), admin: roleLabel('admin') }),
       default: false,
       public: true,
     },
@@ -24,8 +25,8 @@ const declaration = defineSettings({
     'auth.confirmAdminChanges': {
       section: 'auth',
       type: 'boolean',
-      label: t('Minta kata sandi saat mengubah akun admin'),
-      description: t('Admin harus mengisi kata sandinya sendiri untuk mengganti kata sandi admin di halaman Pengguna, menambah admin, atau menjadikan seseorang admin. Ini melindungi aplikasi jika perangkat admin yang masih masuk dipakai orang lain. Mereset kata sandi member tidak memintanya.'),
+      label: t('Minta kata sandi saat mengubah akun {admin}', { admin: roleLabel('admin') }),
+      description: t('{Admin} harus mengisi kata sandinya sendiri untuk mengganti kata sandi {admin} di halaman {users}, menambah {admin}, atau menjadikan seseorang {admin}. Ini melindungi aplikasi jika perangkat {admin} yang masih masuk dipakai orang lain. Mereset kata sandi {member} tidak memintanya.', { Admin: roleTitle('admin'), admin: roleLabel('admin'), member: roleLabel('member'), users: navLabel('/admin/users', t('Pengguna')) }),
       default: true,
       public: true,
     },
