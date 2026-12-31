@@ -5,14 +5,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-31)
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
-- Current goal: none open. Phases 1 to 9 of `PLAN.md` are done; the app was never deployed.
+- Current goal: none open. Phases 1 to 9 of `PLAN.md` are done; a trial was deployed on 2026-12-31 (Worker `ruangjadwal`, the user's account).
 - Uncommitted or half-done: nothing.
 - Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31, before phase 9); the rules of phase 9 in a dev copy at both sizes. On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next
 
-1. The user decides: deploy a trial for one school (`bun run deploy`; not without being asked).
-2. To look at on the first deploy: CPU time in Cloudflare's logs for `saveDraft` and `publishDraft`, and rows read a day.
+1. The user makes the admin on `/setup` of the trial and tries the app. Deploy again only when asked (`bun run deploy`); the class name `RuangjadwalDb` must not change any more. The production secrets are in a private file on the user's computer, outside the repository.
+2. To look at after some use: CPU time in Cloudflare's logs for `saveDraft` and `publishDraft`, and rows read a day.
 3. Open an exported file once in Excel or LibreOffice, and print once on paper; here the file was read back as XML and the pages as PDF.
 4. To ask after some use: whether the priority "Jumlah jam kelas merata tiap hari" should stay "Penting" by default. It gives classes with many free periods some more empty ones (numbers in the log of `PLAN.md`).
 
