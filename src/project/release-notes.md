@@ -1,5 +1,15 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.1.3
+OpenAI menghentikan model gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini pada 14 Januari 2027. Perbarui aplikasi sebelum tanggal itu supaya langkah AI Anda tetap jalan.
+- Jika di langkah AI Anda mengisi sendiri nama model tersebut dengan koneksi resmi OpenAI, buka menu Alur lalu kosongkan kolom Model atau ganti dengan model aktif lainnya.
+- Langkah AI yang mengosongkan kolom Model kini memakai gpt-6-luna untuk OpenAI dan openai/gpt-6-luna untuk OpenRouter. Model bawaan Claude tidak berubah.
+- Jawaban dan biaya AI bisa berbeda setelah berubah. Coba jalankan tombol Uji langkah satu kali di alur yang memakai AI.
+- Pengaturan Temperature tidak lagi dikirim untuk gpt-6-luna dan model Claude terbaru (Claude 4.7 ke atas) karena tidak diterima atau diabaikan penyedia.
+- Jika model di sebuah alur sudah tidak tersedia atau dihentikan, pesan gagal kini menjelaskan langkah perbaikannya dalam bahasa Indonesia.
+- Jika batas Max Tokens habis sebelum ada jawaban, pesan gagal kini meminta Anda menaikkan nilai Max Tokens.
+- Model yang sudah Anda isi sendiri tidak diubah otomatis. Untuk nama lama OpenAI, peringatan kini tampil di bawah kolom Model di editor alur.
+
 ## 0.1.2
 Jadwal harian dan mingguan sekarang bisa diatur sesuai zona waktu setempat.
 - Saat membuat jadwal Setiap Hari atau Setiap Minggu, Anda bisa memilih WIB (UTC+7), WITA (UTC+8), WIT (UTC+9), atau UTC. Jadwal baru langsung memakai WIB pukul 07.00.
