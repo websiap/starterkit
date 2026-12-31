@@ -3,32 +3,14 @@
 ## Where the work stands (2026-12-31)
 
 Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starterkit-shopkit`). Released: `shopkit/v0.1.0` (`cc30da1d86`),
-`shopkit/v0.1.1` (`1a49621359`), `shopkit/v0.2.0` (`7d02cbc37b`), and `shopkit/v0.3.0` (`72a12eeb5f`: Paket B Stage 1 — points, rewards,
-redemptions, `/akun/poin`, 5 emails, `shopkit_0048_orders_unshipped`, and black-box fixes; tag on origin, package in installer). `origin/usecase/shopkit`
-is at `1091c0b151` (`main` merged in by GitHub). `shopkit_0048` and everything before it are pushed and released — never edit them.
+`shopkit/v0.1.1` (`1a49621359`), `shopkit/v0.2.0` (`7d02cbc37b`), `shopkit/v0.3.0` (`72a12eeb5f`), and `shopkit/v0.3.1` (`5e1c7e5d39`:
+trigger-maintained `shopkit_0049_order_counts`, January `/akun/poin` alignment + `nextRedeemDay`, Hak Akses prerequisites + `RequireAccess` +
+`AdminLink`, and removal of unused `shopkit.allowBackorder`; tag on origin, Release and CI green, in the installer). `origin/usecase/shopkit`
+is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and released — never edit them.
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**0.3.1 (local only, NOT pushed, NOT tagged/released)**:
-- **Part 1 redo (`3016c34784`, accepted)**: replaced local-only `shopkit_0049_orders_list_indexes` with `shopkit_0049_order_counts`
-  (`shopkit_order_counts` `WITHOUT ROWID`, `GROUP BY` backfill, SQL triggers, partial index `shopkit_orders_rare_ship`). Survives DO sleep
-  and order writes; `backup/dump.ts` dumps tables+INSERTs before `CREATE TRIGGER` (no double-count). Full lifecycle (`stage1-proof.test.ts`):
-  **110 read / 67 written (off)**, **167 read / 78 written (on)**. Realistic 5k COLD (= warm): all tabs p1/p5 **43–302**, `active` **466 / 1,702**;
-  50k spread COLD: `(all)` **48/128**, `active` **364/1,197**, `done` **49/142**; 50k all-failed-old: `failed` **123/62**. `HOME_AUDIT` 5k: `home` 55,
-  `ordAll` 45, `ordActive` 30, `ordUnshipped` 28.
-- **Part 2 (`d9320dc962`, accepted) + follow-up (`16763f342d`)**: unified `redemptionContext()` in `rewards.ts` so January `/akun/poin` schedule
-  and reward availability match `redeemReward` verbatim across all 72 combinations (`january-points.test.ts`); added `nextRedeemDay` on `/akun/poin`
-  when the yearly limit is reached (refusal text unchanged).
-- **Part 3 (`0b32b4be71` + fix `650fb1bb2c` + cross-group `AdminLink` follow-up)**: `point.edit` requires `customer.view` + `point.view` in `withViews` (existing staff DB rows stay
-  untouched on read via `withSameGroupViews`); `StaffAccess` initializes `picked` with `withViews(member.permissions)` and disables locked prerequisites
-  with `"Diperlukan oleh <label>."`; shared `RequireAccess`/`withAccess` wraps all 59 non-redirect shopkit admin routes (`product/edit/*`,
-  `discount/edit/*`, `po/edit/*` use their group's `view` permission so view-only `'Lihat'` and `product.create` save/duplicate navigation work).
-  Shared `AdminLink` (`RequireAccess.tsx`) guards cross-group `<Link>` targets across 14 admin components (enforced by a source test in `staff.test.ts`).
-  Verified in Chromium on throwaway port 5198 for `product.view`, `discount.view`, `po.view`, and `product.create`.
-- **Part 4 (done)**: removed the unused `"Tetap bisa dibeli walau stok habis (Default)"` checkbox (`shopkit.allowBackorder`) from Pengaturan > General,
-  `contract.ts`, and `settings.ts` (no migration; old stored rows stay unread harmlessly and saves from an open 0.3.0 General page are still accepted).
-  Per-product `allowBackorder` stays untouched and new products still start with it off.
-- `src/project/release-notes.md` has `## 0.3.1` ready (plain Indonesian, < 2,000 chars). No balance (16f) or affiliate code exists yet.
+**Paket B Stage 2 (16f, "Balance, base") is starting locally** — no push, tag, release, or deploy. No checkout balance use (16g) or affiliate code exists yet.
 
 Last run (2026-12-31, on `650fb1bb2c`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~2m45s each):
 shard 1/2 **77 files, 640 passed, 7 skipped**, shard 2/2 **77 files, 672 passed, 1 skipped** (total **154 files, 1,312 passed, 8 skipped, 0 failed**;
