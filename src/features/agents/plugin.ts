@@ -65,6 +65,10 @@ const plugin = definePlugin({
     agentsSignToken: read(({ sql, env }: RpcContext, token: string) => agents.signToken(sql, env, token)),
     agentsCreateSystem: write(({ storage, env }: RpcContext, name: string, tokenHash: string) =>
       agents.createSystem(storage, env, name, tokenHash)),
+    agentsRenameSystem: write(({ sql }: RpcContext, id: number, name: string) =>
+      agents.renameSystem(sql, id, name)),
+    agentsRotateToken: write(({ storage, env }: RpcContext, id: number, newTokenHash: string) =>
+      agents.rotateToken(storage, env, id, newTokenHash)),
     agentsFindSystemByTokenHash: read(({ sql }: RpcContext, tokenHash: string) =>
       agents.findSystemByTokenHash(sql, tokenHash)),
     agentsFindSystemById: read(({ sql }: RpcContext, id: number) =>
@@ -80,6 +84,16 @@ const plugin = definePlugin({
       systemId: number,
       facts: agents.SystemFacts,
     ) => agents.updateSystemFacts(sql, systemId, facts)),
+    agentsMarkSystemsDown: write((
+      { sql }: RpcContext,
+      systemIds: number[],
+      atIso?: string,
+    ) => agents.markSystemsDown(sql, systemIds, atIso)),
+    agentsMarkSystemUp: write((
+      { sql }: RpcContext,
+      systemId: number,
+      atIso?: string,
+    ) => agents.markSystemUp(sql, systemId, atIso)),
     agentsResetFingerprint: write(({ sql }: RpcContext, id: number) =>
       agents.resetFingerprint(sql, id)),
     agentsDeleteSystem: write(({ sql }: RpcContext, id: number) =>

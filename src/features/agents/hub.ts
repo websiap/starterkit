@@ -11,6 +11,7 @@ import {
   CLOSE,
   decodeAgentResponse,
   DEFAULT_DATA_CACHE_TIME_MS,
+  DOWN_AFTER_MS,
   encodeCheckFingerprintRequest,
   encodeGetDataRequest,
   HANDSHAKE_TIMEOUT_MS,
@@ -57,6 +58,8 @@ type AgentAttachment = {
   sum: HubSummary | null
   /** Running sums for the current 10-minute bucket. */
   bkt: BucketSums | null
+  /** True once this socket's server has been marked down due to 3 min without a report. */
+  dn?: true
   /** True once this socket is replaced, closed, or rejected. */
   end?: true
 }
@@ -80,6 +83,7 @@ export type HubSystemStatus = {
 }
 
 const NEXT_POLL_KEY = 'nextPollAt'
+const PENDING_DOWN_KEY = 'pendingDown'
 const textEncoder = new TextEncoder()
 
 function nextTickAt(now: number): number {
@@ -183,9 +187,38 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     }
   }
 
+  private async readPendingDown(): Promise<Record<string, number>> {
+    return (await this.ctx.storage.get<Record<string, number>>(PENDING_DOWN_KEY)) ?? {}
+  }
+
+  private async savePendingDown(map: Record<string, number>): Promise<void> {
+    if (Object.keys(map).length === 0) {
+      await this.ctx.storage.delete(PENDING_DOWN_KEY)
+    } else {
+      await this.ctx.storage.put(PENDING_DOWN_KEY, map)
+    }
+  }
+
+  private async trackPendingDown(systemId: number, lastSeenMs: number): Promise<void> {
+    if (this.activeSocketFor(systemId)) return
+    const map = await this.readPendingDown()
+    map[String(systemId)] = lastSeenMs
+    await this.savePendingDown(map)
+  }
+
+  private async clearPendingDown(systemId: number): Promise<void> {
+    const map = await this.readPendingDown()
+    const key = String(systemId)
+    if (!(key in map)) return
+    delete map[key]
+    await this.savePendingDown(map)
+  }
+
   private async scheduleNextAlarm(now = Date.now()): Promise<void> {
     const active = this.activeSockets()
-    if (active.length === 0) {
+    const pendingDown = await this.readPendingDown()
+    const pendingEntries = Object.entries(pendingDown)
+    if (active.length === 0 && pendingEntries.length === 0) {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
       await this.ctx.storage.deleteAlarm()
       return
@@ -208,6 +241,10 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       earliest = Math.min(earliest, nextPoll)
     } else {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
+    }
+
+    for (const [, lastSeenMs] of pendingEntries) {
+      earliest = Math.min(earliest, lastSeenMs + DOWN_AFTER_MS)
     }
 
     await this.ctx.storage.setAlarm(Math.max(now + 100, earliest))
@@ -283,25 +320,31 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
 
   async disconnectSystem(systemId: number, reason = 'Disconnected by admin'): Promise<void> {
     this.closeSocketsFor(systemId, CLOSE.disconnected, reason)
+    await this.clearPendingDown(systemId)
     await this.scheduleNextAlarm(Date.now())
   }
 
   override async alarm(): Promise<void> {
     const now = Date.now()
+    const nowIso = new Date(now).toISOString()
     const active = this.activeSockets()
-    if (active.length === 0) {
+    const pendingDown = await this.readPendingDown()
+    const pendingKeys = Object.keys(pendingDown)
+    if (active.length === 0 && pendingKeys.length === 0) {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
       await this.ctx.storage.deleteAlarm()
       return
     }
 
     const verified: Array<{ socket: WebSocket; att: AgentAttachment }> = []
+    const verifiedIds = new Set<number>()
     const expiredUnverified: Array<{ socket: WebSocket; att: AgentAttachment }> = []
     let futureUnverifiedCount = 0
 
     for (const entry of active) {
       if (entry.att.ok) {
         verified.push(entry)
+        verifiedIds.add(entry.att.s)
       } else if (now >= entry.att.ca + HANDSHAKE_TIMEOUT_MS) {
         expiredUnverified.push(entry)
       } else {
@@ -314,6 +357,42 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       try { socket.close(CLOSE.handshakeTimeout, 'Handshake timeout') } catch { /* already closed */ }
     }
 
+    // Check disconnected and connected-but-silent servers against the 3-minute down window.
+    const toMarkDown: number[] = []
+    const staleOpenSockets: Array<{ socket: WebSocket; att: AgentAttachment }> = []
+    let pendingChanged = false
+
+    for (const [idStr, lastSeenMs] of Object.entries(pendingDown)) {
+      const id = Number(idStr)
+      if (verifiedIds.has(id)) {
+        delete pendingDown[idStr]
+        pendingChanged = true
+      } else if (now - lastSeenMs >= DOWN_AFTER_MS) {
+        toMarkDown.push(id)
+        delete pendingDown[idStr]
+        pendingChanged = true
+      }
+    }
+
+    for (const entry of verified) {
+      const lastSeenMs = entry.att.lr ?? entry.att.ca
+      if (!entry.att.dn && now - lastSeenMs >= DOWN_AFTER_MS) {
+        toMarkDown.push(entry.att.s)
+        staleOpenSockets.push(entry)
+      }
+    }
+
+    if (toMarkDown.length > 0) {
+      await database(this.env).agentsMarkSystemsDown(toMarkDown, nowIso)
+      for (const { socket } of staleOpenSockets) {
+        const latest = attachmentOf(socket)
+        if (latest && !latest.end) saveAttachment(socket, { ...latest, dn: true })
+      }
+    }
+    if (pendingChanged) {
+      await this.savePendingDown(pendingDown)
+    }
+
     const storedNextPoll = await this.ctx.storage.get<number>(NEXT_POLL_KEY)
     const pollDue = verified.length > 0 && (
       storedNextPoll === undefined
@@ -322,7 +401,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     )
 
     if (pollDue) {
-      for (const { socket, att } of verified) {
+      for (const { socket } of verified) {
+        const att = attachmentOf(socket)
+        if (!att || att.end) continue
         const id = att.nid
         const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: true }, id))
         saveAttachment(socket, {
@@ -376,6 +457,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     if (att.ok && decoded.systemData) {
       const summary = summarizeReport(decoded.systemData, payloadBytes, nowIso)
       const bkt = addSampleToBucket(att.bkt, decoded.systemData, now)
+      const wasMarkedDown = Boolean(att.dn)
       const { err: _cleared, ...withoutErr } = att
       saveAttachment(socket, {
         ...withoutErr,
@@ -385,6 +467,17 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
         sum: summary,
         bkt,
       })
+
+      if (wasMarkedDown) {
+        const recovered = await database(this.env).agentsMarkSystemUp(att.s, nowIso)
+        if (recovered.ok) {
+          const latest = attachmentOf(socket)
+          if (latest && !latest.end) {
+            const { dn: _up, ...rest } = latest
+            saveAttachment(socket, rest)
+          }
+        }
+      }
 
       // Sync Details system facts once per connection (server.ts skips UPDATE when unchanged).
       if (!att.fs && decoded.systemData.details) {
@@ -432,7 +525,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
 
     const dataId = latest.nid
     const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: true }, dataId))
-    const { err: _cleared, ...withoutErr } = latest
+    const { err: _cleared, dn: _up, ...withoutErr } = latest
     saveAttachment(socket, {
       ...withoutErr,
       ok: true,
@@ -443,6 +536,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       fp: fp.fingerprint,
       ...(sent ? {} : { err: 'Failed to send initial GetData' }),
     })
+    await this.clearPendingDown(recorded.systemId)
     await this.scheduleNextAlarm(now)
   }
 
@@ -450,6 +544,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const att = attachmentOf(socket)
     if (att && !att.end) {
       saveAttachment(socket, { ...att, end: true })
+      if (att.ok && !att.dn) {
+        await this.trackPendingDown(att.s, att.lr ?? att.ca)
+      }
     }
     try { socket.close(code === 1005 || code === 1006 ? 1000 : code, reason) } catch { /* already closed */ }
     await this.scheduleNextAlarm(Date.now())
@@ -460,6 +557,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const msg = error instanceof Error ? error.message : String(error)
     if (att && !att.end) {
       saveAttachment(socket, { ...att, end: true, err: msg })
+      if (att.ok && !att.dn) {
+        await this.trackPendingDown(att.s, att.lr ?? att.ca)
+      }
     }
     await this.scheduleNextAlarm(Date.now())
   }

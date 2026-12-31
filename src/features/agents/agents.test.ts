@@ -3,6 +3,7 @@ import { SELF, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { decryptSecret } from '@/features/settings/crypto'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { decodeCbor, encodeCbor } from './cbor'
 import { base64ToBytes, generateHubEd25519Keypair, sha256Hex, signEd25519, verifyEd25519 } from './crypto'
 import {
@@ -12,13 +13,20 @@ import {
   BUCKET_SECONDS,
   bucketStart,
   CLOSE,
+  dockerComposeYaml,
+  DOWN_AFTER_MS,
   HANDSHAKE_TIMEOUT_MS,
   HUB_KEY_AAD,
   HUB_KEY_MISSING_ERROR,
   HUB_NAME,
+  installScriptCommand,
   MAX_ATTACHMENT_BYTES,
+  MAX_SYSTEMS,
+  SERVER_ERRORS,
   serverTag,
   type DecodedCombinedData,
+  type ServerCredentialsResponse,
+  type ServerListResponse,
 } from './contract'
 import { createSystem, ensureHubKey, signToken } from './server'
 
@@ -664,5 +672,267 @@ describe('TC-08: summary and running 10-minute bucket sums survive hibernation i
     expect(b2).toEqual({ b: bucketStart(t0), n: 2, cpu: 30, mem: 50, dsk: 80, tx: 200, rx: 400, ld: 1 })
     const b3 = addSampleToBucket(b2, sample, tNext)
     expect(b3).toEqual({ b: bucketStart(tNext), n: 1, cpu: 15, mem: 25, dsk: 40, tx: 100, rx: 200, ld: 0.5 })
+  })
+})
+
+describe('TC-01: admin-only access for Pantaw APIs', () => {
+  it('denies anonymous and member callers on every /api/admin/servers route', async () => {
+    const { cookie: adminCookie } = await bootstrapAdmin()
+    const memberCookie = await accountSession(adminCookie, 'pegawai', 'member')
+
+    const createdRes = await call('/api/admin/servers', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { name: 'Private Node' },
+    })
+    expect(createdRes.status).toBe(201)
+    const { server } = await createdRes.json<ServerCredentialsResponse>()
+
+    const endpoints: Array<[string, string, unknown?]> = [
+      ['GET', '/api/admin/servers'],
+      ['POST', '/api/admin/servers', { name: 'Blocked' }],
+      ['PATCH', `/api/admin/servers/${server.id}`, { name: 'Hacked' }],
+      ['POST', `/api/admin/servers/${server.id}/token`],
+      ['POST', `/api/admin/servers/${server.id}/reset-fingerprint`],
+      ['DELETE', `/api/admin/servers/${server.id}`],
+    ]
+
+    for (const [method, path, body] of endpoints) {
+      const anon = await call(path, { method, body })
+      expect(anon.status, `anon ${method} ${path}`).toBe(401)
+      const member = await call(path, { method, body, cookie: memberCookie })
+      expect(member.status, `member ${method} ${path}`).toBe(403)
+    }
+
+    // Anonymous /admin/servers redirects to /login (no Pantaw SPA payload).
+    const anonPage = await call('/admin/servers', { headers: { Accept: 'text/html' } })
+    expect(anonPage.status).toBe(302)
+    expect(anonPage.headers.get('location')).toMatch(/^\/login/)
+  })
+})
+
+describe('TC-02: server management, token-once, name rules, 100-server limit, and instructions', () => {
+  it('returns the token once, stores only its hash, enforces name rules and 100-server cap', async () => {
+    const { cookie } = await bootstrapAdmin()
+
+    // Empty name
+    const emptyRes = await call('/api/admin/servers', { method: 'POST', cookie, body: { name: '   ' } })
+    expect(emptyRes.status).toBe(400)
+    expect(await emptyRes.json()).toEqual({ error: SERVER_ERRORS.emptyName })
+
+    // Create valid server
+    const addRes = await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Web Prod' } })
+    expect(addRes.status).toBe(201)
+    const created = await addRes.json<ServerCredentialsResponse>()
+    expect(created.token.length).toBeGreaterThanOrEqual(32)
+    expect(created.token.length).toBeLessThanOrEqual(64)
+    expect(created.publicKeySsh.startsWith('ssh-ed25519 ')).toBe(true)
+    expect(created.hubUrl).toBe('http://example.com')
+    expect(created.server.status).toBe('pending')
+    expect(created.server.has_fingerprint).toBe(false)
+
+    // Only SHA-256 hash is stored in DB, never the raw token.
+    const row = await database(env).agentsFindSystemById(created.server.id)
+    expect(row?.token_hash).toBe(await sha256Hex(created.token))
+    expect(row?.token_hash).not.toBe(created.token)
+
+    // List never exposes raw token, token_hash, or private key.
+    const listRes = await call('/api/admin/servers', { cookie })
+    expect(listRes.status).toBe(200)
+    const listText = await listRes.text()
+    expect(listText).not.toContain(created.token)
+    expect(listText).not.toContain(row!.token_hash)
+    expect(listText).not.toContain('private_key')
+    const list = JSON.parse(listText) as ServerListResponse
+    expect(list.servers).toHaveLength(1)
+
+    // Duplicate name (case-insensitive)
+    const dupRes = await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'web prod' } })
+    expect(dupRes.status).toBe(409)
+    expect(await dupRes.json()).toEqual({ error: SERVER_ERRORS.nameTaken })
+
+    // Rename rules
+    const badRename = await call(`/api/admin/servers/${created.server.id}`, { method: 'PATCH', cookie, body: { name: '' } })
+    expect(badRename.status).toBe(400)
+    expect(await badRename.json()).toEqual({ error: SERVER_ERRORS.emptyName })
+
+    const selfRename = await call(`/api/admin/servers/${created.server.id}`, { method: 'PATCH', cookie, body: { name: 'WEB PROD' } })
+    expect(selfRename.status).toBe(200)
+    expect((await selfRename.json<{ server: { name: string } }>()).server.name).toBe('WEB PROD')
+
+    const missingRename = await call('/api/admin/servers/99999', { method: 'PATCH', cookie, body: { name: 'Ghost' } })
+    expect(missingRename.status).toBe(404)
+    expect(await missingRename.json()).toEqual({ error: SERVER_ERRORS.notFound })
+
+    // Seed up to 100 servers, verify 101st is refused.
+    await runInDurableObject(mainDb(), (_, state) => {
+      const now = new Date().toISOString()
+      for (let i = 2; i <= MAX_SYSTEMS; i++) {
+        state.storage.sql.exec(
+          `INSERT INTO agents_systems (name, token_hash, status, created_at) VALUES (?, ?, 'pending', ?)`,
+          `Node ${i}`,
+          `seed-hash-${i}`,
+          now,
+        )
+      }
+    })
+    const overLimit = await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Node 101' } })
+    expect(overLimit.status).toBe(409)
+    expect(await overLimit.json()).toEqual({ error: SERVER_ERRORS.limitReached })
+
+    // Verify generated instructions match Beszel official flags.
+    const script = installScriptCommand({
+      hubUrl: created.hubUrl,
+      publicKeySsh: created.publicKeySsh,
+      token: created.token,
+    })
+    expect(script).toContain('https://get.beszel.dev')
+    expect(script).toContain('-p 45876')
+    expect(script).toContain(`-k "${created.publicKeySsh}"`)
+    expect(script).toContain(`-t "${created.token}"`)
+    expect(script).toContain(`-url "${created.hubUrl}"`)
+
+    const compose = dockerComposeYaml({
+      hubUrl: created.hubUrl,
+      publicKeySsh: created.publicKeySsh,
+      token: created.token,
+    })
+    expect(compose).toContain('image: henrygd/beszel-agent')
+    expect(compose).toContain('network_mode: host')
+    expect(compose).toContain('LISTEN: 45876')
+    expect(compose).toContain(`KEY: '${created.publicKeySsh}'`)
+    expect(compose).toContain(`TOKEN: ${created.token}`)
+    expect(compose).toContain(`HUB_URL: ${created.hubUrl}`)
+  })
+
+  it('disconnects agent and clears fingerprint on token rotation, supports admin fingerprint reset, and deletes cleanly', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const addRes = await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'App 1' } })
+    const created = await addRes.json<ServerCredentialsResponse>()
+
+    const conn = await connectAndVerifyAgent(created.token, 'fp-initial', { hostname: 'app-1' })
+    await waitForStatus(created.server.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Admin fingerprint reset allows a new fingerprint with the same token.
+    const resetRes = await call(`/api/admin/servers/${created.server.id}/reset-fingerprint`, { method: 'POST', cookie })
+    expect(resetRes.status).toBe(200)
+    expect((await database(env).agentsFindSystemById(created.server.id))?.fingerprint).toBeNull()
+
+    // Rotate token disconnects active agent, invalidates old token, clears fingerprint, resets status to pending.
+    const closedOnRotate = waitForClose(conn.ws)
+    const rotateRes = await call(`/api/admin/servers/${created.server.id}/token`, { method: 'POST', cookie })
+    expect(rotateRes.status).toBe(200)
+    const rotated = await rotateRes.json<ServerCredentialsResponse>()
+    expect(rotated.token).not.toBe(created.token)
+    expect(rotated.server.status).toBe('pending')
+    expect(rotated.server.has_fingerprint).toBe(false)
+    expect(await closedOnRotate).toBe(CLOSE.disconnected)
+
+    const oldRejected = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
+      headers: { Upgrade: 'websocket', 'X-Token': created.token, 'X-Beszel': '0.22.0' },
+    })
+    expect(oldRejected.status).toBe(401)
+
+    // New token connects cleanly.
+    const conn2 = await connectAndVerifyAgent(rotated.token, 'fp-after-rotate', { hostname: 'app-1' })
+    await waitForStatus(created.server.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Delete disconnects agent and removes server.
+    const closedOnDelete = waitForClose(conn2.ws)
+    const delRes = await call(`/api/admin/servers/${created.server.id}`, { method: 'DELETE', cookie })
+    expect(delRes.status).toBe(200)
+    expect(await closedOnDelete).toBe(CLOSE.disconnected)
+    expect(await database(env).agentsFindSystemById(created.server.id)).toBeNull()
+
+    const delAgain = await call(`/api/admin/servers/${created.server.id}`, { method: 'DELETE', cookie })
+    expect(delAgain.status).toBe(404)
+    expect(await delAgain.json()).toEqual({ error: SERVER_ERRORS.notFound })
+  })
+})
+
+describe('Phase 2 down/up status detection in AgentHub alarm', () => {
+  it('keeps alarm alive after disconnect, marks server down after 3 minutes, and marks it up again on reconnect', async () => {
+    const srv = await createTestServer('Flaky Node', 'tok-down-up-001')
+    const pendingSrv = await createTestServer('Never Connected', 'tok-pending-001')
+
+    const conn = await connectAndVerifyAgent(srv.token, 'fp-flaky', { hostname: 'flaky-host' })
+    await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('up')
+
+    // Disconnect cleanly: alarm must remain scheduled even with 0 open sockets.
+    const closed = waitForClose(conn.ws)
+    conn.ws.close(1000, 'network drop')
+    await closed
+    await new Promise(r => setTimeout(r, 30))
+
+    const alarmAfterClose = await runInDurableObject(mainHub(), async (_, state) => ({
+      sockets: state.getWebSockets(AGENT_TAG).length,
+      alarm: await state.storage.getAlarm(),
+      pending: await state.storage.get<Record<string, number>>('pendingDown'),
+    }))
+    expect(alarmAfterClose.alarm).toBeTruthy()
+    expect(Object.keys(alarmAfterClose.pending ?? {})).toEqual([String(srv.system.id)])
+
+    // Before 3 minutes elapse, alarm keeps server up.
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('up')
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.down_since).toBeNull()
+
+    // Simulate 3 minutes + 1 s without a report: alarm marks it down and clears the alarm.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      await state.storage.put('pendingDown', { [String(srv.system.id)]: Date.now() - DOWN_AFTER_MS - 1000 })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+
+    const downRow = await database(env).agentsFindSystemById(srv.system.id)
+    expect(downRow?.status).toBe('down')
+    expect(downRow?.down_since).toBeTruthy()
+    // Never-connected server stays pending forever.
+    expect((await database(env).agentsFindSystemById(pendingSrv.system.id))?.status).toBe('pending')
+
+    const alarmAfterDown = await runInDurableObject(mainHub(), (_, state) => state.storage.getAlarm())
+    expect(alarmAfterDown).toBeNull()
+
+    // Reconnect brings the server back up and clears down_since.
+    const back = await connectAndVerifyAgent(srv.token, 'fp-flaky', { hostname: 'flaky-host' })
+    await waitForStatus(srv.system.id, s => s.reportCount >= 1)
+    const upRow = await database(env).agentsFindSystemById(srv.system.id)
+    expect(upRow?.status).toBe('up')
+    expect(upRow?.down_since).toBeNull()
+    back.ws.close(1000, 'done')
+  })
+
+  it('marks a connected-but-silent agent down after 3 minutes and up again when it reports', async () => {
+    const srv = await createTestServer('Silent Up Node', 'tok-silent-up-001')
+    const conn = await connectAndVerifyAgent(srv.token, 'fp-silent-up', { hostname: 'silent-up-host' })
+    await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Simulate 3 min + 1 s since the last report while keeping the WebSocket open.
+    const pollPromise = nextBinaryMessage(conn.ws)
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const sock = state.getWebSockets(serverTag(srv.system.id))[0]!
+      const att = sock.deserializeAttachment() as { lr: number }
+      sock.serializeAttachment({ ...att, lr: Date.now() - DOWN_AFTER_MS - 1000 })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('down')
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.down_since).toBeTruthy()
+
+    // When the agent responds to the poll, it recovers to up and clears down_since.
+    const poll = decodeCbor(await pollPromise) as Map<unknown, unknown>
+    conn.ws.send(buildCombinedDataResponse(poll.get(2) as number, { hostname: 'silent-up-host', includeDetails: false }))
+
+    await waitForStatus(srv.system.id, s => s.reportCount >= 2)
+    // Wait briefly for agentsMarkSystemUp RPC to settle.
+    let row = await database(env).agentsFindSystemById(srv.system.id)
+    for (let i = 0; i < 20 && row?.status !== 'up'; i++) {
+      await new Promise(r => setTimeout(r, 25))
+      row = await database(env).agentsFindSystemById(srv.system.id)
+    }
+    expect(row?.status).toBe('up')
+    expect(row?.down_since).toBeNull()
+
+    conn.ws.close(1000, 'done')
   })
 })

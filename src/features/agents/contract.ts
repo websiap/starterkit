@@ -18,6 +18,162 @@ export const HUB_KEY_AAD = 'agents.hub_private_key'
 export const HUB_KEY_MISSING_ERROR = 'SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan.'
 export const MAX_SYSTEMS = 100
 export const BUCKET_SECONDS = 600
+export const DOWN_AFTER_MS = 3 * 60_000
+export const DEFAULT_AGENT_PORT = 45876
+
+export const SERVER_ERRORS = {
+  emptyName: 'Nama server wajib diisi.',
+  nameTooLong: 'Nama server maksimal 100 karakter.',
+  nameTaken: 'Nama server sudah dipakai.',
+  limitReached: 'Batas 100 server sudah tercapai.',
+  notFound: 'Server tidak ditemukan.',
+  keyMissing: HUB_KEY_MISSING_ERROR,
+  invalidId: 'Server tidak ditemukan.',
+} as const
+
+export type SystemStatus = 'pending' | 'up' | 'down'
+
+export type ServerLiveSummary = {
+  connected: boolean
+  lastReportAt: string | null
+  cpu: number | null
+  mem: number | null
+  dsk: number | null
+  bwTx: number | null
+  bwRx: number | null
+  uptime: JsonNumber | null
+  loadAvg: number[]
+  containers: number
+  agentVersion: string | null
+}
+
+export type ServerView = {
+  id: number
+  name: string
+  status: SystemStatus
+  hostname: string | null
+  os_name: string | null
+  arch: string | null
+  cores: number | null
+  threads: number | null
+  memory_total: number | null
+  agent_version: string | null
+  has_fingerprint: boolean
+  last_seen_at: string | null
+  down_since: string | null
+  created_at: string
+  live: ServerLiveSummary | null
+}
+
+export type ServerListResponse = {
+  publicKeySsh: string | null
+  hubUrl: string
+  servers: ServerView[]
+}
+
+export type ServerCredentialsResponse = {
+  server: ServerView
+  token: string
+  publicKeySsh: string
+  hubUrl: string
+}
+
+export type SystemRowShape = {
+  id: number
+  name: string
+  status: SystemStatus
+  fingerprint: string | null
+  hostname: string | null
+  os_name: string | null
+  arch: string | null
+  cores: number | null
+  threads: number | null
+  memory_total: number | null
+  agent_version: string | null
+  last_seen_at: string | null
+  down_since: string | null
+  created_at: string
+}
+
+export function toServerView(row: SystemRowShape, live: ServerLiveSummary | null = null): ServerView {
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    hostname: row.hostname,
+    os_name: row.os_name,
+    arch: row.arch,
+    cores: row.cores,
+    threads: row.threads,
+    memory_total: row.memory_total,
+    agent_version: row.agent_version,
+    has_fingerprint: row.fingerprint !== null,
+    last_seen_at: row.last_seen_at,
+    down_since: row.down_since,
+    created_at: row.created_at,
+    live,
+  }
+}
+
+export function parseSystemName(raw: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') return { ok: false, error: SERVER_ERRORS.emptyName }
+  const trimmed = raw.trim()
+  if (!trimmed) return { ok: false, error: SERVER_ERRORS.emptyName }
+  if (trimmed.length > 100) return { ok: false, error: SERVER_ERRORS.nameTooLong }
+  return { ok: true, name: trimmed }
+}
+
+export function parseServerId(raw: string | undefined): number | null {
+  if (!raw || !/^\d+$/.test(raw)) return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+export function generateAgentToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+function escapeDoubleQuoted(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('$', '\\$').replaceAll('`', '\\`')
+}
+
+function escapeSingleQuotedYaml(value: string): string {
+  return value.replaceAll("'", "''")
+}
+
+/** Matches Beszel supplemental/scripts/install-agent.sh flags (-p, -k, -t, -url). */
+export function installScriptCommand({ hubUrl, publicKeySsh, token, port = DEFAULT_AGENT_PORT }: {
+  hubUrl: string
+  publicKeySsh: string
+  token: string
+  port?: number
+}): string {
+  return `curl -sL https://get.beszel.dev -o /tmp/install-agent.sh && chmod +x /tmp/install-agent.sh && /tmp/install-agent.sh -p ${port} -k "${escapeDoubleQuoted(publicKeySsh)}" -t "${escapeDoubleQuoted(token)}" -url "${escapeDoubleQuoted(hubUrl)}"`
+}
+
+/** Matches Beszel official docker-compose.yml agent configuration (WebSocket HUB_URL mode). */
+export function dockerComposeYaml({ hubUrl, publicKeySsh, token, port = DEFAULT_AGENT_PORT }: {
+  hubUrl: string
+  publicKeySsh: string
+  token: string
+  port?: number
+}): string {
+  return `services:
+  beszel-agent:
+    image: henrygd/beszel-agent
+    container_name: beszel-agent
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./beszel_agent_data:/var/lib/beszel-agent
+    environment:
+      LISTEN: ${port}
+      KEY: '${escapeSingleQuotedYaml(publicKeySsh)}'
+      TOKEN: ${token}
+      HUB_URL: ${hubUrl}`
+}
 
 export const POLL_INTERVAL_MS = 60_000
 /** Matches Beszel's `defaultDataCacheTimeMs` (agent/agent.go): required to receive Details, systemd services, and bandwidth deltas. */

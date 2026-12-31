@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: Phase 2, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 3, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -33,11 +33,12 @@ Exit: several agents stay connected and show as up in `Db`; a poll writes nothin
 
 ### 2. Server list and management (`agents`)
 
-- [ ] Admin APIs: add, rename, new token, reset fingerprint, delete; name rules and the 100-server limit.
-- [ ] Check the install script and compose flags against Beszel before writing the instructions dialog.
-- [ ] Page `/admin/servers`: cards with status and usage bars (approach of `usecase/server-manager`), 30 s refresh while visible; sidebar entry.
+- [x] Admin APIs: add, rename, new token, reset fingerprint, delete; name rules and the 100-server limit; delete and new token disconnect the agent in `AgentHub`.
+- [x] Down/up status detection (moved from Phase 5): `AgentHub` alarm marks an `up` server `down` (with `down_since`) after 3 minutes without a report and `up` again when it reports; alarm stays alive while any `up` server is pending down. No alerts yet (Phase 5).
+- [x] Check the install script and compose flags against Beszel before writing the instructions dialog.
+- [x] Page `/admin/servers`: cards with status and usage bars (approach of `usecase/server-manager`), 30 s refresh while visible; sidebar entry.
 
-Exit: an admin adds a server, copies the instructions, and sees it become active. Tests: TC-01, TC-02.
+Exit: an admin adds a server, copies the instructions, and sees it become active. Tests: TC-01, TC-02, plus down/up detection.
 
 ### 3. History and server page (`agents`)
 
@@ -55,7 +56,7 @@ Exit: the server page lists the running containers. Tests: TC-12.
 ### 5. Alerts (`src/features/alerts/`, `agents`)
 
 - [ ] Copy the `alerts` plugin of `usecase/server-manager` (settings, `telegram.ts`, log, test page) and its tests; add the three thresholds.
-- [ ] `agents_alert_state`; down after 3 minutes and recovery, decided by the hub's alarm; thresholds at each bucket boundary; sending never blocks collection.
+- [ ] `agents_alert_state`; Telegram down/recovery alerts using the status transitions from Phase 2; thresholds at each bucket boundary; sending never blocks collection.
 - [ ] Deleting a server and replacing its token clean up as the SPEC says.
 
 Exit: Telegram receives down, recovery, and threshold messages. Tests: TC-09, TC-10, TC-11.
@@ -81,4 +82,5 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 
 - 2026-12-31: project created; spike passed (`baeb9f522`).
 - 2027-01-01: SPEC approved (user, `024aa2ec8`); plan written.
-- 2027-01-01: Phase 0 complete (`notes` disabled) and Phase 1 complete (`agents_0002_systems`, encrypted hub key with `SETTINGS_KEY`, single `AgentHub` DO with hibernation attachments + bucket sums + one 60 s alarm, spike route removed, TC-03/04/05/06/08 tested, real `beszel-agent` v0.22.0 smoke test passed on port 5190).
+- 2027-01-01: Phase 0 complete (`notes` disabled) and Phase 1 complete (`agents_0002_systems`, encrypted hub key with `SETTINGS_KEY`, single `AgentHub` DO with hibernation attachments + bucket sums + one 60 s alarm, spike route removed, TC-03/04/05/06/08 tested, real `beszel-agent` v0.22.0 smoke test passed on port 5190; `256baf8aa`).
+- 2027-01-01: Phase 2 complete (admin server APIs, Beszel install script/compose flags verified against `henrygd/beszel`, `/admin/servers` cards/dialogs/sidebar, 3-minute down/up status detection moved from Phase 5 into `AgentHub`, TC-01/TC-02 + down/up tests).

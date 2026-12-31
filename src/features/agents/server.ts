@@ -2,10 +2,10 @@
 // No Hono, no Response, no await between a check and the write that depends on it.
 
 import { decryptSecret, encryptSecret, settingsKeyUsable } from '@/features/settings/crypto'
-import { HUB_KEY_AAD, HUB_KEY_MISSING_ERROR, MAX_SYSTEMS } from './contract'
+import { HUB_KEY_AAD, MAX_SYSTEMS, parseSystemName, SERVER_ERRORS, type ServerView, type SystemStatus } from './contract'
 import { bytesToBase64, generateHubEd25519Keypair, importEd25519PrivateKey, signEd25519WithKey } from './crypto'
 
-export type SystemStatus = 'pending' | 'up' | 'down'
+export type { SystemStatus }
 
 type HubKeyRow = {
   private_key_encrypted: string
@@ -80,12 +80,32 @@ export function getPublicKey(sql: SqlStorage): string | null {
   return readHubKeyRow(sql)?.public_key_ssh ?? null
 }
 
+export function toServerView(row: AgentSystemRow): ServerView {
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    hostname: row.hostname,
+    os_name: row.os_name,
+    arch: row.arch,
+    cores: row.cores,
+    threads: row.threads,
+    memory_total: row.memory_total,
+    agent_version: row.agent_version,
+    has_fingerprint: row.fingerprint !== null,
+    last_seen_at: row.last_seen_at,
+    down_since: row.down_since,
+    created_at: row.created_at,
+    live: null,
+  }
+}
+
 export async function ensureHubKey(
   storage: Storage,
   env: { SETTINGS_KEY?: unknown },
 ): Promise<{ ok: true; publicKeySsh: string } | { ok: false; error: string }> {
   if (!settingsKeyUsable(env.SETTINGS_KEY)) {
-    return { ok: false, error: HUB_KEY_MISSING_ERROR }
+    return { ok: false, error: SERVER_ERRORS.keyMissing }
   }
   const existing = readHubKeyRow(storage.sql)
   if (existing) return { ok: true, publicKeySsh: existing.public_key_ssh }
@@ -143,15 +163,13 @@ export async function createSystem(
   | { ok: false; error: string; status: 400 | 409 | 503 }
 > {
   if (!settingsKeyUsable(env.SETTINGS_KEY)) {
-    return { ok: false, error: HUB_KEY_MISSING_ERROR, status: 503 }
+    return { ok: false, error: SERVER_ERRORS.keyMissing, status: 503 }
   }
-  const trimmedName = name.trim()
-  if (!trimmedName) {
-    return { ok: false, error: 'Nama server wajib diisi.', status: 400 }
+  const parsed = parseSystemName(name)
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error, status: 400 }
   }
-  if (trimmedName.length > 100) {
-    return { ok: false, error: 'Nama server maksimal 100 karakter.', status: 400 }
-  }
+  const trimmedName = parsed.name
   if (!tokenHash) {
     return { ok: false, error: 'Token tidak valid.', status: 400 }
   }
@@ -171,11 +189,11 @@ export async function createSystem(
       trimmedName,
     ).toArray()[0]
     if (dupName) {
-      return { ok: false as const, error: 'Nama server sudah dipakai.', status: 409 as const }
+      return { ok: false as const, error: SERVER_ERRORS.nameTaken, status: 409 as const }
     }
     const count = sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM agents_systems').toArray()[0]?.count ?? 0
     if (count >= MAX_SYSTEMS) {
-      return { ok: false as const, error: 'Batas 100 server sudah tercapai.', status: 409 as const }
+      return { ok: false as const, error: SERVER_ERRORS.limitReached, status: 409 as const }
     }
     const dupToken = sql.exec<{ id: number }>(
       'SELECT id FROM agents_systems WHERE token_hash = ?',
@@ -196,7 +214,7 @@ export async function createSystem(
     }
     const hubKey = readHubKeyRow(sql)
     if (!hubKey) {
-      return { ok: false as const, error: HUB_KEY_MISSING_ERROR, status: 503 as const }
+      return { ok: false as const, error: SERVER_ERRORS.keyMissing, status: 503 as const }
     }
 
     sql.exec(
@@ -298,6 +316,124 @@ export function updateSystemFacts(
     systemId,
   )
   return { ok: true, updated: true }
+}
+
+export function renameSystem(
+  sql: SqlStorage,
+  id: number,
+  name: string,
+): { ok: true; system: AgentSystemRow } | { ok: false; error: string; status: 400 | 404 | 409 } {
+  const row = findSystemById(sql, id)
+  if (!row) return { ok: false, error: SERVER_ERRORS.notFound, status: 404 }
+  const parsed = parseSystemName(name)
+  if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 }
+
+  const dup = sql.exec<{ id: number }>(
+    'SELECT id FROM agents_systems WHERE name = ? COLLATE NOCASE AND id != ?',
+    parsed.name,
+    id,
+  ).toArray()[0]
+  if (dup) return { ok: false, error: SERVER_ERRORS.nameTaken, status: 409 }
+
+  sql.exec('UPDATE agents_systems SET name = ? WHERE id = ?', parsed.name, id)
+  const updated = findSystemById(sql, id)
+  if (!updated) return { ok: false, error: SERVER_ERRORS.notFound, status: 404 }
+  return { ok: true, system: updated }
+}
+
+export async function rotateToken(
+  storage: Storage,
+  env: { SETTINGS_KEY?: unknown },
+  id: number,
+  newTokenHash: string,
+): Promise<{ ok: true; system: AgentSystemRow; publicKeySsh: string } | { ok: false; error: string; status: 400 | 404 | 409 | 503 }> {
+  if (!settingsKeyUsable(env.SETTINGS_KEY)) {
+    return { ok: false, error: SERVER_ERRORS.keyMissing, status: 503 }
+  }
+  if (!newTokenHash) {
+    return { ok: false, error: 'Token tidak valid.', status: 400 }
+  }
+
+  let pendingKey: { encrypted: string; publicKeySsh: string } | null = null
+  if (!readHubKeyRow(storage.sql)) {
+    const generated = await generateHubEd25519Keypair()
+    const encrypted = await encryptSecret(env.SETTINGS_KEY, HUB_KEY_AAD, generated.privateKeyPkcs8)
+    pendingKey = { encrypted, publicKeySsh: generated.publicKeySsh }
+  }
+
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const row = findSystemById(sql, id)
+    if (!row) return { ok: false as const, error: SERVER_ERRORS.notFound, status: 404 as const }
+    const dup = sql.exec<{ id: number }>(
+      'SELECT id FROM agents_systems WHERE token_hash = ? AND id != ?',
+      newTokenHash,
+      id,
+    ).toArray()[0]
+    if (dup) return { ok: false as const, error: 'Token sudah dipakai.', status: 409 as const }
+
+    if (pendingKey) {
+      sql.exec(
+        'INSERT OR IGNORE INTO agents_hub_keys (id, private_key_encrypted, public_key_ssh, created_at) VALUES (1, ?, ?, ?)',
+        pendingKey.encrypted,
+        pendingKey.publicKeySsh,
+        new Date().toISOString(),
+      )
+    }
+    const hubKey = readHubKeyRow(sql)
+    if (!hubKey) return { ok: false as const, error: SERVER_ERRORS.keyMissing, status: 503 as const }
+
+    sql.exec(
+      `UPDATE agents_systems
+       SET token_hash = ?, fingerprint = NULL, status = 'pending', down_since = NULL
+       WHERE id = ?`,
+      newTokenHash,
+      id,
+    )
+    const updated = findSystemById(sql, id)
+    if (!updated) return { ok: false as const, error: SERVER_ERRORS.notFound, status: 404 as const }
+    return { ok: true as const, system: updated, publicKeySsh: hubKey.public_key_ssh }
+  })
+}
+
+export function markSystemsDown(
+  sql: SqlStorage,
+  systemIds: number[],
+  atIso = new Date().toISOString(),
+): Array<{ id: number; name: string }> {
+  const uniqueIds = [...new Set(systemIds.filter(id => Number.isSafeInteger(id) && id > 0))]
+  if (uniqueIds.length === 0) return []
+  const placeholders = uniqueIds.map(() => '?').join(', ')
+  const targets = sql.exec<{ id: number; name: string }>(
+    `SELECT id, name FROM agents_systems WHERE status = 'up' AND id IN (${placeholders})`,
+    ...uniqueIds,
+  ).toArray()
+  if (targets.length === 0) return []
+  const targetPlaceholders = targets.map(() => '?').join(', ')
+  sql.exec(
+    `UPDATE agents_systems SET status = 'down', down_since = COALESCE(down_since, ?) WHERE status = 'up' AND id IN (${targetPlaceholders})`,
+    atIso,
+    ...targets.map(t => t.id),
+  )
+  return targets
+}
+
+export function markSystemUp(
+  sql: SqlStorage,
+  systemId: number,
+  atIso = new Date().toISOString(),
+): { ok: true; wasDown: boolean; name: string } | { ok: false; error: 'not_found' } {
+  const row = findSystemById(sql, systemId)
+  if (!row) return { ok: false, error: 'not_found' }
+  const wasDown = row.status === 'down'
+  if (row.status !== 'up' || row.down_since !== null || row.last_seen_at !== atIso) {
+    sql.exec(
+      `UPDATE agents_systems SET status = 'up', last_seen_at = ?, down_since = NULL WHERE id = ?`,
+      atIso,
+      systemId,
+    )
+  }
+  return { ok: true, wasDown, name: row.name }
 }
 
 export function resetFingerprint(

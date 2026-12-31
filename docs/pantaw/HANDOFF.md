@@ -5,36 +5,37 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2027-01-01)
 
 - Branch `usecase/pantaw`, not pushed.
-- Phase 0 (all steps, including disabling `notes`) and Phase 1 (`AgentHub` and agent connection) are implemented and committed on `usecase/pantaw`.
-- Checks: `bun run check`, `bun run init-project --check`, and `bun run test` pass (see `PLAN.md` progress log; re-run when picking up).
-- Manual smoke test: real unmodified `.spike/beszel-agent` v0.22.0 connected to `AgentHub` on port `5190` over existing local `.wrangler/state` (migrated in place via `agents_0002_systems`), synced system facts (`status: "up"`, `attachmentBytes: 638`, `bucket.n: 1`, `nextAlarmAt` on the 60 s boundary), and both the dev server and agent were stopped cleanly. `/api/notes` and `/api/admin/agents/spike` returned 404.
+- Phase 0 (disable `notes`), Phase 1 (`AgentHub` and agent connection), and Phase 2 (admin APIs, verified Beszel install instructions, `/admin/servers` UI, and 3-minute down/up status detection) are implemented and committed on `usecase/pantaw`.
+- Checks: `bun run check`, `bun run init-project --check`, `bun run build`, and `bun run test` pass (see `PLAN.md` progress log; re-run when picking up).
+- Smoke check: `/admin/servers` returns 302 for anonymous and 200 for signed-in admin; `/api/admin/servers` full CRUD (list/add/rename/rotate/reset-fingerprint/delete) verified on port `5190` without exposing `token_hash` or private keys; dev server stopped cleanly.
+- Browser screenshot check at desktop and 360 px was not run in this environment (no project-local Playwright package).
 
 ## Next
 
-Phase 2, step 1 in `docs/pantaw/PLAN.md`:
-1. Add admin APIs in `src/features/agents/routes/api/admin/servers/` (add, rename, new token, reset fingerprint, delete; name rules and 100-server limit; `agentsCreateSystem`, `agentsResetFingerprint`, `agentsDeleteSystem`, and `AgentHub.disconnectSystem` already exist).
-2. Check Beszel's install script and `docker compose` flags before writing the instructions dialog.
-3. Build `/admin/servers` with status cards, usage bars (approach of `usecase/server-manager`), 30 s refresh while visible, and sidebar entry (`TC-01`, `TC-02`).
+Phase 3, step 1 in `docs/pantaw/PLAN.md`:
+1. Add migration for `agents_history` (`WITHOUT ROWID`, primary key `(system_id, bucket)`, listed in `rowlessTables`).
+2. Send finished 10-minute buckets from `AgentHub` in one batched RPC call at each bucket boundary, and purge rows older than 30 days once daily in that call.
+3. Build `/admin/servers/:id` with system facts, current values, and SVG line charts (ranges **24 jam**, **7 hari**, **30 hari**). Link server cards on `/admin/servers` to `/admin/servers/:id` (`TC-07`, `TC-13`).
 
 ## What exists
 
 - `src/project/config.ts`: `appName: 'Pantaw'`, `disabled: ['notes']`.
 - `src/durable-objects.ts`, `wrangler.jsonc`, `src/project/env.d.ts`: `AgentHub` Durable Object class, `AGENT_HUB` binding, and `v2` migration (edited in place; never deployed).
 - `src/features/agents/`:
-  - `plugin.ts`: keeps `agents_0001_spike`, appends `agents_0002_systems` (drops spike tables, creates `agents_hub_keys` with `private_key_encrypted` and `agents_systems`), `serverApi` prefix `/api/beszel`, and `Db` RPCs (`agentsPublicKey`, `agentsEnsureHubKey`, `agentsSignToken`, `agentsCreateSystem`, `agentsFindSystemByTokenHash`, `agentsFindSystemById`, `agentsListSystems`, `agentsRecordHandshake`, `agentsUpdateSystemFacts`, `agentsResetFingerprint`, `agentsDeleteSystem`).
-  - `server.ts`: AES-256-GCM encryption/decryption of the hub Ed25519 private key with `SETTINGS_KEY` (`encryptSecret`/`decryptSecret` from `src/features/settings/crypto.ts`, AAD `agents.hub_private_key`), `WeakMap<SqlStorage, ...>` cache for the non-extractable signing `CryptoKey`, name rules (1–100 chars, case-insensitive unique), 100-server cap, `agentsUpdateSystemFacts` (no-op UPDATE skip), and `agentsResetFingerprint`.
-  - `hub.ts`: single `AgentHub` DO (`getByName('main')`) with zero mutable instance fields, Hibernation API socket tags (`beszel-agent`, `sys:<id>`), compact per-socket attachment (`< 1800` B) holding `HubSummary` and running 10-minute `BucketSums`, and one 60 s aligned alarm (`nextPollAt` in DO storage) handling both handshake timeouts (30 s) and polling all verified agents.
-  - `contract.ts`, `cbor.ts`, `crypto.ts`: protocol constants, CBOR codec, Ed25519/OpenSSH helpers, `bucketStart`, `addSampleToBucket`, `summarizeReport`.
-  - `routes/api/beszel/agent-connect.ts`: validates `X-Token` + `X-Beszel` + `Upgrade: websocket`, signs the token inside `Db` (private key never leaves `Db`), and forwards to `AGENT_HUB.getByName('main')`.
-  - `agents.test.ts`: CBOR, crypto, TC-03, TC-04, TC-05, TC-06 (SQLite triggers assert zero `Db` writes during steady-state poll), and TC-08 tests.
-- `docs/pantaw/SPIKE.md`: exact v0.22.0 protocol facts and payload measurements.
-- `.spike/` (gitignored): downloaded & checksum-verified official `beszel-agent` v0.22.0 binary and local test artifacts.
+  - `plugin.ts`: `agents_0001_spike` + `agents_0002_systems`, `serverApi` `/api/beszel`, and `Db` RPCs (`agentsPublicKey`, `agentsEnsureHubKey`, `agentsSignToken`, `agentsCreateSystem`, `agentsRenameSystem`, `agentsRotateToken`, `agentsFindSystemByTokenHash`, `agentsFindSystemById`, `agentsListSystems`, `agentsRecordHandshake`, `agentsUpdateSystemFacts`, `agentsMarkSystemsDown`, `agentsMarkSystemUp`, `agentsResetFingerprint`, `agentsDeleteSystem`).
+  - `server.ts`: encrypted hub Ed25519 key (`SETTINGS_KEY`, `encryptSecret`/`decryptSecret`), `WeakMap` signing key cache, server name/limit rules, token rotation, fingerprint reset, and down/up transitions.
+  - `hub.ts`: single `AgentHub` DO (`getByName('main')`), Hibernation API tags (`beszel-agent`, `sys:<id>`), compact attachment (`< 1800` B) with `HubSummary` and `BucketSums`, `pendingDown` map in DO storage so the alarm stays alive when disconnected `up` servers await the 3-minute timeout, and one 60 s aligned alarm.
+  - `contract.ts`, `cbor.ts`, `crypto.ts`: protocol codec/constants, `toServerView`, `parseSystemName`, `parseServerId`, `generateAgentToken`, `installScriptCommand`, `dockerComposeYaml`, `DOWN_AFTER_MS`.
+  - `routes/api/beszel/agent-connect.ts`: agent WebSocket endpoint (signs token inside `Db`).
+  - `routes/api/admin/servers/`: `index.ts` (`GET`, `POST`), `[id]/index.ts` (`PATCH`, `DELETE`), `[id]/token.ts` (`POST`), `[id]/reset-fingerprint.ts` (`POST`). All admin-only via `/api/admin/**`; never return `token_hash` or private key.
+  - `client.ts`, `routes/admin/servers.tsx`, `admin/ServersPage.tsx`, `admin/ServerDialogs.tsx`, `admin/format.ts`: sidebar entry (**Server**), responsive server cards with usage bars, 30 s visible refresh, one-time instructions dialog (Skrip instalasi + Docker Compose), and rename/rotate/reset/delete dialogs.
+  - `agents.test.ts`: 17 tests covering CBOR, Ed25519, TC-01, TC-02, TC-03, TC-04, TC-05, TC-06, TC-08, and 3-minute down/up detection (both disconnected and connected-but-silent agents).
+- `.spike/` (gitignored): official `beszel-agent` v0.22.0 binary and local test artifacts.
 
 ## Good to know
 
 - Dev: `bunx vite --host 127.0.0.1 --port 5190 --strictPort` (local account `admin` / `Password123!@#`). Do not reset `.wrangler/state`.
-- `CacheTimeMs: 60_000` is required in `GetData` to receive `Details`, `SystemdServices`, and bandwidth deltas from `beszel-agent` v0.22.0.
-- Local `.wrangler/state` still has `pantaw-AgentRelay` folder from the spike; it is unused by `AgentHub`.
-- `agentsCreateSystem` already enforces `SETTINGS_KEY`, name rules, and the 100-server limit inside `Db` (`status: 400 | 409 | 503`). Phase 2 adds rename, token rotation, admin routes, and `/admin/servers`.
-- `agents_systems.token_hash` is in `agents_systems`; never return `token_hash` in browser API responses.
+- Install script and compose flags were verified against `henrygd/beszel` `main` (`supplemental/scripts/install-agent.sh` and `internal/site/src/components/install-dropdowns.tsx`).
+- Starter CSRF middleware requires `Content-Type: application/json` on `POST`/`PATCH` API requests; `request()` in `src/ui/shared.ts` sends it automatically.
+- `agentsDeleteSystem` removes the server row; Phase 3 and Phase 5 should also remove `agents_history` and `agents_alert_state` rows when deleting a server (`TC-09`).
 - Never print or commit `.dev.vars`, `.spike/token`, or cookies.
