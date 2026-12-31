@@ -34,8 +34,8 @@ export default function ServerList() {
       description={admin ? 'Tambahkan server, lalu jalankan satu perintah di sana. Server tanpa IP publik pun bisa.' : 'Minta admin memberi akses ke server.'}
       action={admin && <Button onClick={() => setAdding(true)}><Plus />Tambah server</Button>} />}
     {!!data?.length && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {data.map((server) => <Card key={server.id}>
-        <CardContent className="space-y-3">
+      {data.map((server) => <Card key={server.id} className="min-w-0">
+        <CardContent className="min-w-0 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <Link to={`/app/servers/${server.id}`} className="block truncate font-medium hover:text-primary hover:underline">{server.name}</Link>

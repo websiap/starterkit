@@ -11,15 +11,32 @@ export function statusLabel(server: Server) {
 }
 
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
+
+function byteParts(bytes: number) {
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) { value /= 1024; unit++ }
+  return { value: number.format(value), unit: BYTE_UNITS[unit] }
+}
 
 /** Bytes as "3,4 GB" (powers of 1024, the way `free` and `df -h` count). */
 export function formatBytes(bytes: number) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
-  return `${number.format(value)} ${units[unit]}`
+  const { value, unit } = byteParts(bytes)
+  return `${value} ${unit}`
 }
+
+/** Used/total bytes with percentage, writing the unit once when both share it: "1,2/4 GB (30%)". */
+export function formatUsage(used: number, total: number) {
+  const pct = percent(used, total)
+  const u = byteParts(used)
+  const t = byteParts(total)
+  const pair = u.unit === t.unit ? `${u.value}/${t.value} ${t.unit}` : `${u.value} ${u.unit}/${t.value} ${t.unit}`
+  return `${pair} (${pct}%)`
+}
+
+/** Label for a disk mount on a compact card so `/` never sits next to a slash in `used/total`. */
+export const formatDiskLabel = (mount: string) => (mount === '/' ? 'Disk utama:' : `Disk ${mount}:`)
 
 /** Share of `total` as a whole percentage; 0 when total is 0. */
 export const percent = (used: number, total: number) => (total > 0 ? Math.round((used / total) * 100) : 0)
