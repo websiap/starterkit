@@ -655,7 +655,9 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
 
 - `settleOrder` and `refundPreview` use `refund_amount` = `toBalance + toMoney`, so turnover and points after partial refunds, product refunds, and `Batalkan Refund` equal those of the same order paid all in money.
 
-## Stage 2 proof (16j part 2)
+## Stage 2 proof (16j part 2 — released in `shopkit/v0.4.0` at `771b6b0c31`)
+
+All migrations up to `shopkit_0054_point_convert` are pushed and released (`0.4.0` complete in the installer; CI and Release workflows green). Nothing is waiting to be pushed for Stage 2. Never edit `shopkit_0001`–`0054`. Next: try `0.4.0` on one real shop (real mailbox, real Duitku mixed order, real iPhone), then Stage 3 (affiliates, `16k`–`16n`, not approved to start yet).
 
 ### TC-62 HTTP permission matrix (`stage2-proof.test.ts`)
 

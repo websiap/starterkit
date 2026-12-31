@@ -1,16 +1,19 @@
 # Shopkit handoff
 
-## Where the work stands (2026-12-31)
+## Where the work stands (2027-01-01)
 
 Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starterkit-shopkit`). Released: `shopkit/v0.1.0` (`cc30da1d86`),
-`shopkit/v0.1.1` (`1a49621359`), `shopkit/v0.2.0` (`7d02cbc37b`), `shopkit/v0.3.0` (`72a12eeb5f`), and `shopkit/v0.3.1` (`5e1c7e5d39`:
-trigger-maintained `shopkit_0049_order_counts`, January `/akun/poin` alignment + `nextRedeemDay`, Hak Akses prerequisites + `RequireAccess` +
-`AdminLink`, and removal of unused `shopkit.allowBackorder`; tag on origin, Release and CI green, in the installer). `origin/usecase/shopkit`
-is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and released — never edit them.
-Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
-of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
+`shopkit/v0.1.1` (`1a49621359`), `shopkit/v0.2.0` (`7d02cbc37b`), `shopkit/v0.3.0` (`72a12eeb5f`), `shopkit/v0.3.1` (`5e1c7e5d39`), and
+`shopkit/v0.4.0` (`771b6b0c31`: Paket B Stage 2 — Saldo Pelanggan, rolling expiry per `PADG 32/2025`, paying with balance, `Sisa bayar`
+across screens/emails/reports/exports, mixed refunds, points into balance, installer listing & `0.4.0` release notes; CI green, Release
+workflow green, `0.4.0` complete in the installer). `origin/usecase/shopkit` is at `771b6b0c31`. **`shopkit_0054_point_convert` and
+everything before it are released — never edit them.**
+Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16j
+(Stage 1 and Stage 2) of [PLAN.md](PLAN.md) are done and released; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B Stage 2 (16f + 16g + 16h + 16i + 16j) is DONE and PROVED locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not bumped, not deployed):
+**Nothing is waiting to be pushed for Stage 2.** No Stage 3 affiliate code (16k–16n) exists yet, and Stage 3 has not been approved to start.
+
+Stage 2 commits included in `shopkit/v0.4.0` (`5e1c7e5d39..771b6b0c31`):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF
 - `0f4174f7db` — 16f Part 1: `shopkit_0050_balance`, `balance-contract.ts`, `balance.ts`, `ledger.ts` (`postBalance`), `Apps > Saldo Pelanggan`, `CustomerBalanceCard`, `/akun/saldo`, `balance_added` (default off), `balance.*` permissions, `balance.test.ts`
 - `e75ce964de` — Bank Indonesia compliance hints (texts only) in `Apps > Poin Loyalitas` (`Tidak hangus` + reward `requires === 'bank'`)
@@ -26,11 +29,10 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 - `606fe2d16f` — **16i review fixes J1–J4** (`reject_refund`/`cancel_refund` reclaim returned balance via `reclaimOrderBalance` or refuse with SPEC text; `refundPreview` returns `toBalance`/`toMoney`/`customerDeleted` consumed by all three refund dialogs via `useRefundPreview` + `RefundSplitNote`; pending Duitku links keep `status = 'pending'` and `check_at` while `prepare()` skips links `<= max(event.at)` and `applyTransaction` normalizes `unique_code`/`total` on late `refund_requested` matches; `ONLINE_MIN` scoped to `balance_used > 0`)
 - `dcd5524b5e` — **16j part 1** (points into balance: `shopkit_0054_point_convert` `ADD COLUMN` only with `balance_entry_id` + `shopkit_point_conversions`; settings `pointsUse`/`pointsValue`/`pointsAutoBalance`; manual `POST /api/shopkit/points/convert` with own-session TC-52, rate limit, idempotency, stale 409; `Langsung jadi saldo` inside `ledger.ts` `post()` covering minuses first and skipping `carry`/closed/off/deleted/non-login; `refundPreview.balanceUntouched`; `COUNT_DAILY_LIMIT_AUTO = 3_000`; `Saldo`-only wording across admin/storefront/emails/exports; `points-convert.test.ts`).
 - `c7bd94d208` — **16j review repairs K1–K5** (confirm dialog + 409 `autoConvertWarning` before auto-converting waiting points; shared `3,000/day` `auto_budget` across `count`/`ready`/`rate` in auto mode; `"Sisa <n> poin"` / `"Diubah jadi saldo Rp<x>"` / `"Dari <n> poin"` wording; `AdjustPointsDialog` auto-convert preview + toast; K5 refund warning under `paid`; exact independent books in 3,000-step random simulation).
-- Plus local commit: **16j part 2 (Stage 2 proof)** (`stage2-proof.test.ts`: TC-62 HTTP permission matrix, TC-52 privacy, TC-64 `0.3.1` + full Stage 2 backup/restore with continuation & `reconcileBalances`, TC-65 row costs vs `0.3.1` baseline + 500-customer expiry alarm; live `shopkit/v0.3.1` → `HEAD` HTTP upgrade on port `5198` with byte-for-byte `export-031.csv` parity; TC-66 Chromium proof at 1280 & 360 px for Default & Berdu ways; `## 0.4.0` prepared in `src/project/release-notes.md` without bumping/tagging).
+- `1c734dc173` — **16j part 2 (Stage 2 proof)** (`stage2-proof.test.ts`: TC-62 HTTP permission matrix, TC-52 privacy, TC-64 `0.3.1` + full Stage 2 backup/restore with continuation & `reconcileBalances`, TC-65 row costs vs `0.3.1` baseline + 500-customer expiry alarm; live `shopkit/v0.3.1` → `HEAD` HTTP upgrade on port `5198` with byte-for-byte `export-031.csv` parity; TC-66 Chromium proof at 1280 & 360 px for Default & Berdu ways; `## 0.4.0` in `src/project/release-notes.md`).
+- `771b6b0c31` — **release `0.4.0`** (`src/project/installer.json` adds Saldo Pelanggan; raised timeouts on 5 slow tests; pushed, tagged `shopkit/v0.4.0`, CI & Release green, complete in the installer).
 
-No Stage 3 affiliate code (16k–16n) exists yet.
-
-Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite on `c7bd94d208` **160 files, 1,376 passed, 8 skipped, 0 failed** (shard 1: 80/683/7; shard 2: 80/693/1). Re-run after adding `stage2-proof.test.ts` below.
+Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite on `1c734dc173` **161 files, 1,380 passed, 8 skipped, 0 failed** (shard 1: 81/687/7; shard 2: 80/693/1); `771b6b0c31` passed CI and Release workflow (plus 5 updated test files **97/97** locally).
 16j part 2 measured costs (`stage2-proof.test.ts`, see `phases/F16-paket-b.md`): lifecycle everything off = **112/67** (matches `0.3.1`), balance + points ON (`paid`) = **165/76**; checkout off/bal = **55/24** vs **72/33**; mixed refund = **38/21**; cancel refund = **42/18**; manual convert = **28/19**; 500-customer expiry alarm = **3 batches, 4,506/3,000** (`balanceDue` = **3/3 read**); `countStep` (50 orders) auto OFF/ON = **2,524/304 (`6.08`/o)** vs **4,076/956 (`19.12`/o)**.
 16g measured costs (see `phases/F16-paket-b.md`): migration `ADD COLUMN` only = **370 read / 2–4 written** at 5k & 50k orders (recreating `payment_method` would write **100,378** at 50k); checkout off = **72/24**, on unused = **75/22**, on used = **92/31**; order lifecycle off = **111/67** (points off) / **168/78** (points on).
 16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
@@ -67,8 +69,8 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Review and push Stage 2 (16f–16j) and approve `0.4.0` release** (orchestrator `t7` / user approval — local only right now; `## 0.4.0` release notes are ready in `src/project/release-notes.md`, not bumped/tagged/built).
-2. **Paket B Stage 3, PLAN.md Phase 16, step 16k–16n** (affiliates).
+1. **Try `0.4.0` on one real shop** (real mailbox receiving balance emails, real Duitku callback on a mixed order, and a real iPhone).
+2. **Paket B Stage 3, PLAN.md Phase 16, step 16k–16n** (affiliates) — **not approved to start yet**.
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -107,15 +109,15 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0054`, RPC methods `shopkit*`).
-- **Paket B Stage 2 (16f–16j, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0054` — all released in `0.4.0`, RPC methods `shopkit*`).
+- **Paket B Stage 2 (16f–16j, released in `shopkit/v0.4.0`)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
   `nextBalanceValidUntil`, `formatBalanceDate`), `balance.ts` (`balanceSettings`, `saveBalanceSettings`, `balanceOverview`, `reconcileBalances`,
   `customerBalance`, `adjustBalance`, `balanceSummary`, `storeBalance`, `effectiveBalanceOf`, `expireCustomerBalanceIfNeeded`, `balanceDue`,
   `runBalanceAlarm`, `holdOrderBalance`, `returnOrderBalance`, `reclaimOrderBalance`, `returnBalanceRefund`, `reclaimBalanceRefund`), `payment.ts` (`dueOf`/`ORDER_DUE_SQL`,
   `effectivePaymentMethod`/`ORDER_METHOD_SQL`, `refundableTotalOf`, `splitRefund`, `isCodReturned`, `amountToPayOf`, `isAwaitingPayment`, `isBalanceClosed`), `ledger.ts` (`postBalance`, `balanceOf`, `maybeAutoConvertPoints` — sole writer), `points.ts` (`convertPoints`, `waitingAutoConvertImpact`, shared `auto_budget`),
   `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`, `site/BalancePage.tsx`, `site/CheckoutPage.tsx` (balance tick + `Saldo` method + `seenBalance` + `checkoutKey`),
   `routes/admin/app/balance.tsx` (read-only for `balance.view`), `routes/public/akun/saldo.tsx`, `routes/api/shopkit/points/convert.ts`, `routes/public/invoice/[number].tsx` (`Sisa bayar`),
-  `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `order-balance-screens.test.ts`, `mixed-orders.test.ts`, `points-convert.test.ts`, `stage2-proof.test.ts`, `shopkit_0050_balance`–`shopkit_0054_point_convert` (local only).
+  `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `order-balance-screens.test.ts`, `mixed-orders.test.ts`, `points-convert.test.ts`, `stage2-proof.test.ts`, `shopkit_0050_balance`–`shopkit_0054_point_convert` (released).
 - **Paket B (16a + 16b + 16c + 16d + 16e part 1)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
   `ledger.ts` (sole writer), `points.ts` (periods, `settlePoints`, idempotent `closeCustomerPeriod`, paced `count` job 200/step 1m apart 8,000/day,
   `countPreview`, `runPointsAlarm`, `pointsDue`, settings with `today`/`timeZone`, `customerPoints`, rate-limited `adjustPoints`), `rewards.ts` (rewards/windows/redemptions,
