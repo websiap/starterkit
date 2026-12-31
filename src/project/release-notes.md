@@ -1,5 +1,13 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.6
+Hanya kalau Anda menyalakan Akses MCP di Pengaturan:
+- Di halaman Koneksi MCP, tombol "Buat token" kini ada di bagian atas halaman dan di bawah panduan untuk Claude Code, Codex, Cursor, serta Aplikasi lain.
+- Tombol ini menggantikan formulir lipat sebelumnya dan membuka jendela untuk membuat token manual.
+- Tombol "Buat token" muncul setelah Pemilik mengizinkan Coding agent di Pengaturan, bagian Akses MCP. Jika belum diizinkan, Pemilik melihat petunjuk tempat mengaturnya di halaman Koneksi MCP.
+- Jika "Yang boleh memakai MCP" diatur ke "Semua pengguna", Tim CS juga bisa memakai tombol itu. Jika diatur ke "Hanya admin", hanya Pemilik yang bisa memakainya.
+- Setelah token dibuat, jendela tetap terbuka sampai Anda menekan "Saya sudah menyalin token", agar tidak tertutup sebelum token disalin.
+
 ## 0.1.5
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.4.
 
