@@ -210,6 +210,11 @@ export default function InboxPage() {
                     {item.is_paused && (
                       <Badge variant="outline" className="text-[10px]">Dijeda</Badge>
                     )}
+                    {item.last_send_state && (
+                      <Badge variant={item.last_send_state === 'uncertain' ? 'outline' : 'destructive'} className="text-[10px]">
+                        {item.last_send_state === 'uncertain' ? 'Belum pasti terkirim' : 'Gagal terkirim'}
+                      </Badge>
+                    )}
                   </div>
                 </button>
               ))

@@ -12,6 +12,7 @@ import type {
   AppendMessageInput,
   ChannelId,
   ConversationRow,
+  ConversationTicketAlert,
   FixedReply,
   InboxConversationItem,
   LeadInput,
@@ -190,6 +191,30 @@ export function setSendError(sql: SqlStorage, id: string, error: string) {
   sql.exec('UPDATE sb_messages SET send_error = ? WHERE id = ?', error, id)
 }
 
+/** True for a campaign message id (`<convId>:campaign:<key>`). */
+export const isCampaignMessage = (messageId: string) => /^[^:]+:campaign:/s.test(messageId)
+
+/**
+ * Opens one ticket for a failed ordinary reply (not a campaign), unless the conversation already has an open ticket.
+ * Caller notifies the owner outside `Db`'s write lock.
+ */
+export function openFailedSendTicket(sql: SqlStorage, conversationId: string, error: string): ConversationTicketAlert | null {
+  const conv = getConversationById(sql, conversationId)
+  if (!conv || conv.open_ticket_id) return null
+  const { problem, uncertain } = explainSendError(conv.channel, error)
+  return { ...openTicket(sql, conv, uncertain ? 'Belum pasti terkirim' : 'Gagal terkirim', problem), conversationId }
+}
+
+/** Stores why a send failed and, for the first failure of an ordinary reply, opens a ticket unless one is already open. */
+export function recordSendError(sql: SqlStorage, id: string, error: string): ConversationTicketAlert | null {
+  const msg = sql.exec<{ conversation_id: string; send_error: string | null }>(
+    'SELECT conversation_id, send_error FROM sb_messages WHERE id = ?', id,
+  ).toArray()[0]
+  setSendError(sql, id, error)
+  if (!msg || msg.send_error !== null || isCampaignMessage(id)) return null
+  return openFailedSendTicket(sql, msg.conversation_id, error)
+}
+
 /**
  * Handles one incoming customer message in one step, all or nothing: finds or creates the conversation, stores the message
  * (also in a paused conversation, so staff see it), stores the fixed reply it gets (SPEC 7.3), and says what is left to do.
@@ -296,7 +321,7 @@ function openTicket(sql: SqlStorage, conv: ConversationRow, reason: string, text
 
 /**
  * The buffer ended without an AI to ask, or the AI failed: the customer gets the text for that and a menu, and the team a
- * ticket. Not twice within 10 minutes.
+ * ticket (at most one open ticket per conversation, no repeated alerts). Not twice within 10 minutes when there is no AI.
  */
 export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerInput, now = Date.now()): Pick<ReceivedMessage, 'replies' | 'alert' | 'auto'> {
   const { sql } = storage
@@ -309,7 +334,7 @@ export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerIn
     const { sends, state } = noAnswer(failed ? null : getSetting(sql, 'sapabot.fallbackMessage'), auto, { entries: activeEntries(sql), now })
     const replies = storeReplies(sql, conversationId, `${input.messageId}:unanswered`, sends, now, true)
     if (replies.length > 0) touchConversation(sql, conversationId, now)
-    const alert = failed || conv.open_ticket_id ? null : openTicket(sql, conv, 'Pesan belum terjawab', input.text)
+    const alert = conv.open_ticket_id ? null : openTicket(sql, conv, failed ? 'Gangguan AI' : 'Pesan belum terjawab', input.text)
     return { replies, alert, auto: { ...auto, ...state, last: null, found: null } }
   })
 }
@@ -536,6 +561,7 @@ export function createTicket(sql: SqlStorage, input: TicketInput): string {
 type RawInboxItem = RawConv & {
   last_message: string | null
   last_role: string | null
+  last_out_error: string | null
   message_count: number
 }
 
@@ -570,6 +596,7 @@ export function listConversations(
       `SELECT c.*,
               (SELECT m.content FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message,
               (SELECT m.role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_role,
+              (SELECT m.send_error FROM sb_messages m WHERE m.conversation_id = c.id AND m.role IN ('assistant', 'owner') ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_out_error,
               (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) AS message_count
        FROM sb_conversations c
        ${clause}
@@ -587,6 +614,7 @@ export function listConversations(
     message_count: Number(r.message_count ?? 0),
     is_paused: Boolean(r.paused_until && r.paused_until > now),
     has_open_ticket: Boolean(r.open_ticket_id),
+    last_send_state: r.last_out_error === null ? null : explainSendError(r.channel as ChannelId, r.last_out_error).uncertain ? 'uncertain' : 'failed',
   }))
 }
 

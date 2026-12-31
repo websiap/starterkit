@@ -62,6 +62,7 @@ export const POST: Handler<Env> = async (c) => {
     const total = (key: keyof AiCall['usage']) => calls.reduce((sum, { usage }) => sum + usage[key], 0)
     const payload: PlaygroundResult = {
       reply: answer.text,
+      ...(answer.noAnswer && { noAnswer: answer.noAnswer }),
       ...(c.get('user').role === 'admin' && { modelId: answer.modelId }),
       tier,
       downgradedByBudget: budget.downgraded,

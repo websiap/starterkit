@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { timingSafeEqualStr } from '@/features/sapabot/channels/shared'
 import { sendErrorOf } from '@/features/sapabot/channels/send-error'
+import { fetchInTime, notifyTicket } from '@/features/sapabot/channels/sender'
 import { parseWhatsAppEvents, parseWhatsAppIdentityChanges, parseWhatsAppReports, verifyWhatsAppSignature } from '@/features/sapabot/channels/whatsapp'
 
 export const GET: Handler<Env> = async (c) => {
@@ -33,7 +34,10 @@ export const POST: Handler<Env> = async (c) => {
 
   // Reports go to the database only: no agent wakes up for one.
   const reports = parseWhatsAppReports(body).map(report => ({ ...report, error: report.error && sendErrorOf(report.error, cfg) }))
-  if (reports.length > 0) await db.sapabotWaReports(reports)
+  if (reports.length > 0) {
+    const alerts = await db.sapabotWaReports(reports)
+    for (const alert of alerts) await notifyTicket(c.env, cfg, alert, alert.conversationId, fetchInTime())
+  }
 
   for (const change of parseWhatsAppIdentityChanges(body)) await db.sapabotChangeWaIdentity(change)
 

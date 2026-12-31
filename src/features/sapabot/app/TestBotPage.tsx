@@ -59,6 +59,13 @@ export default function TestBotPage() {
               <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3.5 py-2 text-sm ${role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
                 {content}
               </div>
+              {meta?.noAnswer && (
+                <p className="mt-1 max-w-[85%] text-xs text-destructive">
+                  {meta.noAnswer === 'rounds'
+                    ? 'AI berhenti sebelum memberi jawaban teks. Di percakapan sungguhan, ini dianggap gagal dan tim diberi tahu.'
+                    : 'AI tidak memberi jawaban teks. Di percakapan sungguhan, ini dianggap gagal dan tim diberi tahu.'}
+                </p>
+              )}
               {meta && meta.instead.length > 0 && (
                 <p className="mt-1 max-w-[85%] text-xs text-muted-foreground">Di percakapan sungguhan: {meta.instead.join('; ')}.</p>
               )}

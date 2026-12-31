@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { explainSendError, sendErrorOf } from '@/features/sapabot/channels/send-error'
-import { fetchInTime, sendText } from '@/features/sapabot/channels/sender'
+import { fetchInTime, notifyTicket, sendText } from '@/features/sapabot/channels/sender'
 import { SPAM_SNOOZE_MS } from '@/features/sapabot/conversations'
 
 export const POST: Handler<Env> = async (c) => {
@@ -28,6 +28,13 @@ export const POST: Handler<Env> = async (c) => {
   const messageId = await db.sapabotAppendMessage({ conversationId: id, role: 'owner', content: text })
   await db.sapabotSetConvPaused(id, Date.now() + SPAM_SNOOZE_MS)
   // Sent and stored: a failure here must not make staff send it again.
-  if (waId) await db.sapabotKeepWaId(waId, messageId).catch(err => console.error('[sapabot/inbox] WhatsApp id not kept:', err))
+  if (waId) {
+    try {
+      const alert = await db.sapabotKeepWaId(waId, messageId)
+      if (alert) await notifyTicket(c.env, chCfg, alert, alert.conversationId, fetchInTime())
+    } catch (err) {
+      console.error('[sapabot/inbox] WhatsApp id not kept:', err)
+    }
+  }
   return c.json({ ok: true })
 }

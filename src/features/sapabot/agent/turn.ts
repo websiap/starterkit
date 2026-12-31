@@ -19,7 +19,14 @@ export interface AnswerParts {
   useTool: (name: string, rawArgs: string) => Promise<unknown>
 }
 
-export async function answerWithTools({ system, messages, tools, temperature, ask, useTool }: AnswerParts): Promise<{ text: string; modelId: string; failedOver: boolean }> {
+export type AnswerResult = {
+  text: string
+  modelId: string
+  failedOver: boolean
+  noAnswer?: 'empty' | 'rounds'
+}
+
+export async function answerWithTools({ system, messages, tools, temperature, ask, useTool }: AnswerParts): Promise<AnswerResult> {
   const talk = [...messages]
   const allowed = new Set(tools.map(tool => tool.function.name))
   let modelId = '', failedOver = false
@@ -27,7 +34,10 @@ export async function answerWithTools({ system, messages, tools, temperature, as
     const res = await ask({ system, messages: talk, tools, temperature })
     modelId = res.modelId
     failedOver ||= res.failedOver
-    if (res.toolCalls.length === 0) return { text: plainReply(res.content) || NO_ANSWER, modelId, failedOver }
+    if (res.toolCalls.length === 0) {
+      const text = plainReply(res.content)
+      return text ? { text, modelId, failedOver } : { text: NO_ANSWER, modelId, failedOver, noAnswer: 'empty' }
+    }
 
     talk.push({ role: 'assistant', content: res.content || null, tool_calls: res.toolCalls })
     for (const { id, function: { name, arguments: rawArgs } } of res.toolCalls) {
@@ -35,5 +45,5 @@ export async function answerWithTools({ system, messages, tools, temperature, as
       talk.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(output) })
     }
   }
-  return { text: NO_ANSWER, modelId, failedOver }
+  return { text: NO_ANSWER, modelId, failedOver, noAnswer: 'rounds' }
 }

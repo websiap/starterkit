@@ -139,12 +139,16 @@ const plugin = definePlugin({
     sapabotPhotoOf: read(({ sql }, conversationId: string, messageId: string) => convs.photoOf(sql, conversationId, messageId)),
     sapabotReceive: write(async (ctx, input: ReceiveInput) => convs.receiveMessage(ctx.storage, input, await sapabot.hasAi(ctx))),
     sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
-    sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),
+    sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.recordSendError(sql, messageId, error)),
     sapabotKeepWaId: write(({ sql, state }, waId: string, messageId: string, part?: number, parts?: number) => {
-      if (delivery.keepWaId(sql, waId, messageId, part, parts)) live.broadcast(state, 'sapabotKeepWaId')
+      const { changed, alert } = delivery.keepWaId(sql, waId, messageId, part, parts)
+      if (changed) live.broadcast(state, 'sapabotKeepWaId')
+      return alert
     }),
     sapabotWaReports: write(({ sql, state }, reports: WaReport[]) => {
-      if (delivery.applyWaReports(sql, reports)) live.broadcast(state, 'sapabotWaReports')
+      const { changed, alerts } = delivery.applyWaReports(sql, reports)
+      if (changed) live.broadcast(state, 'sapabotWaReports')
+      return alerts
     }),
     sapabotStartTurn: write(({ sql }, conversationId: string) => convs.startTurn(sql, conversationId)),
     sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[]) =>

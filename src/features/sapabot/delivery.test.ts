@@ -8,9 +8,9 @@ import { runFollowups } from './automation/followup'
 import { sendCampaign, type CampaignSummary } from './campaigns'
 import { hmacSha256Hex } from './channels/shared'
 import { parseWhatsAppReports } from './channels/whatsapp'
-import type { ThreadMessage } from './contract'
+import type { InboxConversationItem, ThreadMessage } from './contract'
 import { applyWaReports, forgetOldWaIds, keepWaId } from './delivery'
-import { inDatabase } from './testing'
+import { inDatabase, saveTelegram } from './testing'
 
 const SECRET = 'test-secret'
 const HOUR = 60 * 60 * 1000
@@ -22,12 +22,15 @@ let cookie: string
 let sent: { to: string; text: string; inTime: boolean }[]
 /** What WhatsApp does with the next messages, in place of taking them. */
 let whatsapp: (() => Response | Promise<Response>)[]
+/** Owner alerts sent via Telegram. */
+let ownerAlerts: string[]
 let aiAnswer: string
 let aiAsked: number
 
 beforeEach(async () => {
   sent = []
   whatsapp = []
+  ownerAlerts = []
   aiAnswer = 'Baik, Kak.'
   aiAsked = 0
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,6 +39,10 @@ beforeEach(async () => {
     if (url.startsWith('https://api.openai.com/')) {
       aiAsked++
       return Response.json({ choices: [{ message: { content: aiAnswer } }], usage: { prompt_tokens: 10, completion_tokens: 5 } })
+    }
+    if (url.startsWith('https://api.telegram.org/')) {
+      ownerAlerts.push(body.text)
+      return Response.json({ ok: true })
     }
     sent.push({ to: body.to ?? body.phone, text: body.text?.body ?? body.message ?? body.interactive?.body.text, inTime: init?.signal instanceof AbortSignal })
     if (!url.startsWith('https://graph.facebook.com/')) return Response.json({ code: 'SUCCESS' })
@@ -152,6 +159,93 @@ describe('a failure that WhatsApp reports later', () => {
     await answer()
     await failed(1, { code: 190, title: 'Bad token wa-token' })
     expect(await last()).toMatchObject({ send_error: expect.stringContaining('Bad token <TOKEN>'), send_problem: expect.stringContaining('menolak token') })
+  })
+
+  it('marks the conversation in the Inbox list until a later outgoing message arrives or succeeds', async () => {
+    const listItem = async (user = '628') => {
+      const id = await conversation(user)
+      const { items } = await (await call('/api/sapabot/inbox', { cookie })).json<{ items: InboxConversationItem[] }>()
+      return items.find(item => item.id === id)!
+    }
+    await write('Halo')
+    await answer()
+    expect((await listItem()).last_send_state).toBeNull()
+
+    await failed(1)
+    expect((await listItem()).last_send_state).toBe('failed')
+
+    // A customer message after the failure does not clear the mark.
+    await write('Kok belum balas?')
+    expect((await listItem()).last_send_state).toBe('failed')
+
+    // A later message from the bot clears the mark, even if the older message fails again later.
+    await answer()
+    expect((await listItem()).last_send_state).toBeNull()
+    await failed(1)
+    expect((await listItem()).last_send_state).toBeNull()
+
+    // Failing the newest outgoing message brings the mark back; delivering it removes it.
+    await failed(2)
+    expect((await listItem()).last_send_state).toBe('failed')
+    await report(2, 'delivered')
+    expect((await listItem()).last_send_state).toBeNull()
+  })
+
+  it('opens one ticket and alerts once for a failed ordinary reply, not twice while open, and never for a campaign', async () => {
+    await saveTelegram('123:tg')
+    await settings('/api/admin/settings/sapabot-channels', { 'sapabot.ownerTelegramChatId': '999' })
+    const tickets = () => inDatabase(({ sql }) => sql.exec<{ summary: string; status: string }>('SELECT summary, status FROM sb_tickets ORDER BY rowid').toArray())
+
+    // Ordinary AI reply fails later -> 1 ticket, 1 alert.
+    await write('Halo')
+    await answer()
+    await failed(1)
+    expect(await tickets()).toMatchObject([{ summary: expect.stringContaining('[Gagal terkirim]'), status: 'open' }])
+    expect(ownerAlerts).toHaveLength(1)
+
+    // Another ordinary reply fails on the same conversation while the ticket is open -> no duplicate ticket or alert.
+    await write('Lagi?')
+    await answer()
+    await failed(2)
+    expect(await tickets()).toHaveLength(1)
+    expect(ownerAlerts).toHaveLength(1)
+
+    // Campaign failure on another conversation -> no ticket, no alert.
+    await database(env).sapabotAppendMessage({ conversationId: await conversation('629'), role: 'user', content: 'Hai' })
+    await sendCampaign(env, { segmentId: 'in_window_24h', campaignKey: 'promo-1', messageText: 'Diskon' })
+    await failed(4)
+    await failed(3)
+    expect(await tickets()).toHaveLength(1)
+    expect(ownerAlerts).toHaveLength(1)
+  })
+
+  it('opens one ticket and alerts once when a failure report arrives before keepWaId', async () => {
+    await saveTelegram('123:tg')
+    await settings('/api/admin/settings/sapabot-channels', { 'sapabot.ownerTelegramChatId': '999' })
+    whatsapp = [async () => {
+      await failed(1)
+      return Response.json({ messages: [{ id: 'wamid.1' }] })
+    }]
+    await write('Halo')
+    await answer()
+    const tickets = await inDatabase(({ sql }) => sql.exec<{ summary: string }>('SELECT summary FROM sb_tickets').toArray())
+    expect(tickets).toMatchObject([{ summary: expect.stringContaining('[Gagal terkirim]') }])
+    expect(ownerAlerts).toHaveLength(1)
+  })
+
+  it('uses an index for the newest outgoing send_error in the Inbox list', async () => {
+    const plan = await inDatabase(({ sql }) =>
+      sql.exec<{ detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT c.*,
+                (SELECT m.send_error FROM sb_messages m WHERE m.conversation_id = c.id AND m.role IN ('assistant', 'owner') ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_out_error
+         FROM sb_conversations c
+         ORDER BY c.last_message_at DESC
+         LIMIT 50`,
+      ).toArray().map(r => r.detail),
+    )
+    expect(plan.some(d => d.includes('USING INDEX idx_sb_msg_conv_created'))).toBe(true)
+    expect(plan.some(d => d.includes('SCAN m'))).toBe(false)
   })
 })
 
@@ -341,10 +435,10 @@ describe('follow-ups', () => {
 
 describe('the free plan', () => {
   /** Rows read and written by one report. */
-  const cost = (run: (sql: SqlStorage) => boolean) => inDatabase(({ sql }) => {
+  const cost = (run: (sql: SqlStorage) => { changed: boolean }) => inDatabase(({ sql }) => {
     const cursors: SqlStorageCursor<Record<string, SqlStorageValue>>[] = []
     const counted = { exec: (query: string, ...values: unknown[]) => { const cursor = sql.exec(query, ...values); cursors.push(cursor); return cursor } } as unknown as SqlStorage
-    const changed = run(counted)
+    const { changed } = run(counted)
     return { read: cursors.reduce((sum, c) => sum + c.rowsRead, 0), written: cursors.reduce((sum, c) => sum + c.rowsWritten, 0), changed }
   })
   const one = (waId: string, error: string | null) => cost(sql => applyWaReports(sql, [{ waId, error }]))
@@ -352,13 +446,17 @@ describe('the free plan', () => {
   it('pays one row for a message and one for its arrival, and nothing for what comes after', async () => {
     const id = await conversation()
     const message = await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Halo' })
+    const second = await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Lagi' })
     expect(await cost(sql => keepWaId(sql, 'w1', message))).toMatchObject({ written: 1, changed: false })
     expect(await one('w1', null)).toMatchObject({ written: 1, changed: false })
     expect(await one('w1', null)).toEqual({ read: 0, written: 0, changed: false })
+    // First failure opens one ticket (+4 rows: sb_tickets row, PK autoindex, status index, open_ticket_id); repeat writes 0.
     await database(env).sapabotKeepWaId('w2', message)
-    const failure = await one('w2', 'WhatsApp Cloud API report: {}')
-    expect(failure).toMatchObject({ written: 2, changed: true })
+    expect(await one('w2', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 6, changed: true })
     expect(await one('w2', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 0, changed: false })
+    // Second failure while the ticket is open writes only sb_wa_sent and send_error.
+    await database(env).sapabotKeepWaId('w3', second)
+    expect(await one('w3', 'WhatsApp Cloud API report: {}')).toMatchObject({ written: 2, changed: true })
   })
 
   it('refreshes the pages of the staff only when something they see changed', async () => {
@@ -421,7 +519,7 @@ it('keeps every row of 0.1.4 (sapabot_0012_wa_sent), and no report changes them'
     applyMigrations(storage)
     applyMigrations(storage)
     expect(rows()).toEqual(before)
-    expect(applyWaReports(sql, [{ waId: 'wamid.old', error: 'WhatsApp Cloud API report: {}' }, { waId: 'wamid.old', error: null }])).toBe(false)
+    expect(applyWaReports(sql, [{ waId: 'wamid.old', error: 'WhatsApp Cloud API report: {}' }, { waId: 'wamid.old', error: null }]).changed).toBe(false)
     expect(rows()).toEqual(before)
     expect(sql.exec('SELECT * FROM sb_wa_sent').toArray()).toEqual([])
   })

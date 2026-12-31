@@ -5,7 +5,7 @@
 import { database } from '@/server/db'
 import { BackgroundAi } from '../agent/ask'
 import { buildSystemPrompt } from '../agent/prompt'
-import { trySend } from '../channels/sender'
+import { notifyTicket, trySend } from '../channels/sender'
 import type { ChannelId } from '../contract'
 import { plainReply } from '../replies/plain'
 import { followupMessageId } from '../delivery'
@@ -56,7 +56,8 @@ export async function runFollowups(
         continue
       }
       const outcome = await trySend(c.channel as ChannelId, c.channel_user_id, message.content, channelCfg, opts.fetchImpl)
-      await db.sapabotFinishFollowup(c.id, message, outcome)
+      const alert = await db.sapabotFinishFollowup(c.id, message, outcome)
+      if (alert) await notifyTicket(env, channelCfg, alert, alert.conversationId, opts.fetchImpl)
       if (outcome.status === 'sent') sent++
       else {
         errors++

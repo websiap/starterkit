@@ -454,10 +454,10 @@ export function claimFollowupSend(sql: SqlStorage, conversationId: string, reaso
 export function finishFollowupSend(sql: SqlStorage, conversationId: string, message: { content: string; modelUsed?: string } | null, { status, error, waId }: SendOutcome) {
   // As for a campaign (`finishCampaignSend`): an earlier try may have arrived meanwhile.
   const open = sql.exec("UPDATE sb_followup_sends SET status = ? WHERE conversation_id = ? AND status = 'unknown' RETURNING 1", status, conversationId).toArray().length > 0
-  if (!message) return
+  if (!message) return null
   const id = followupMessageId(conversationId)
   storeSent(sql, { ...message, id, conversationId }, open ? error : null)
-  if (open && waId) keepWaId(sql, waId, id)
+  return open && waId ? keepWaId(sql, waId, id).alert : null
 }
 
 export function countRecentBotFailures(sql: SqlStorage, windowMs = 30 * 60 * 1000, now = Date.now()): number {

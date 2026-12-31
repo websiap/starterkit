@@ -100,6 +100,8 @@ export interface PlaygroundInput {
 
 export interface PlaygroundResult {
   reply: string
+  /** Set when the AI gave no text (empty response or tool rounds exhausted). */
+  noAnswer?: 'empty' | 'rounds'
   /** For the Pemilik only. */
   modelId?: string
   tier: ModelTier
@@ -433,6 +435,10 @@ export interface TicketAlert {
   summary: string
 }
 
+export interface ConversationTicketAlert extends TicketAlert {
+  conversationId: string
+}
+
 export type LeadStatus = 'new' | 'contacted' | 'sold' | 'lost'
 
 export interface LeadInput {
@@ -515,6 +521,8 @@ export interface InboxConversationItem extends ConversationRow {
   message_count: number
   is_paused: boolean
   has_open_ticket: boolean
+  /** Set when the newest outgoing message failed or may not have arrived. */
+  last_send_state: 'failed' | 'uncertain' | null
 }
 
 export interface LeadRow {

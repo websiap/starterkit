@@ -21,6 +21,7 @@ import { enabledToolDefinitions, executeTool } from './tools'
 import { answerWithTools, ROUND_TIMEOUT_MS } from './turn'
 
 const STATE_KEY = 'agent_state'
+const FAILED_REPLY = 'Maaf, terjadi gangguan sementara di sisi kami. Silakan coba lagi beberapa saat.'
 
 /** How many rows of the conversation the AI may see, and how many messages they become once a burst is joined. */
 const HISTORY_ROWS = 40
@@ -192,11 +193,12 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     for (const reply of replies) {
       try {
         const waId = await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime())
-        if (waId) await this.keepWaId(waId, reply.id)
+        if (waId) await this.keepWaId(waId, reply.id, channelCfg)
       } catch (err) {
         const error = sendErrorOf(err, channelCfg)
         console.error('[SapabotAgent] fixed reply not sent:', error)
-        await db.sapabotSetSendError(reply.id, error)
+        const failedAlert = await db.sapabotSetSendError(reply.id, error)
+        if (failedAlert) await notifyTicket(this.env, channelCfg, failedAlert, failedAlert.conversationId)
       }
     }
     if (alert) await notifyTicket(this.env, channelCfg, alert, conversationId)
@@ -384,12 +386,17 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
           return output
         },
       })
-      assistantText = answer.text
+      if (answer.noAnswer) {
+        failed = true
+        assistantText = FAILED_REPLY
+      } else {
+        assistantText = answer.text
+      }
       usedModelId = answer.modelId
     } catch (err) {
       console.error('[SapabotAgent] LLM turn failed:', err)
       failed = true
-      assistantText = 'Maaf, terjadi gangguan sementara di sisi kami. Silakan coba lagi beberapa saat.'
+      assistantText = FAILED_REPLY
     }
 
     const total = (key: keyof AiCall['usage']) => calls.reduce((sum, { usage }) => sum + usage[key], 0)
@@ -418,8 +425,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
   }
 
   /** For WhatsApp's later report about it. The message is out: a database that is out of reach must not call it failed. */
-  private async keepWaId(waId: string, messageId: string, part?: number, parts?: number): Promise<void> {
-    await database(this.env).sapabotKeepWaId(waId, messageId, part, parts).catch(err => console.error('[SapabotAgent] WhatsApp id not kept:', err))
+  private async keepWaId(waId: string, messageId: string, channelCfg: ChannelConfig, part?: number, parts?: number): Promise<void> {
+    try {
+      const alert = await database(this.env).sapabotKeepWaId(waId, messageId, part, parts)
+      if (alert) await notifyTicket(this.env, channelCfg, alert, alert.conversationId)
+    } catch (err) {
+      console.error('[SapabotAgent] WhatsApp id not kept:', err)
+    }
   }
 
   /** The reply is stored already: a refused send is not repeated, and its reason is kept with the message. */
@@ -433,12 +445,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     if (chunks.length === 0) return
     const { channel, channelUserId } = to
     try {
-      const onSent = (waId: string, part: number, parts: number) => this.keepWaId(waId, messageId, part, parts)
+      const onSent = (waId: string, part: number, parts: number) => this.keepWaId(waId, messageId, channelCfg, part, parts)
       await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs, onSent }, channelCfg, fetchInTime())
     } catch (err) {
       const error = sendErrorOf(err, channelCfg)
       console.error('[SapabotAgent] reply not sent:', error)
-      await database(this.env).sapabotSetSendError(messageId, error)
+      const alert = await database(this.env).sapabotSetSendError(messageId, error)
+      if (alert) await notifyTicket(this.env, channelCfg, alert, alert.conversationId)
     }
   }
 }

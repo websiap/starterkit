@@ -1374,17 +1374,77 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
     expect(await suggest.json()).toEqual({ error: 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan. Pemilik bisa menaikkan batasnya di Biaya AI.' })
   })
 
-  it('sends the menu after the apology when the AI fails', async () => {
+  it('sends the menu after the apology when the AI fails, and opens one ticket without repeating alerts', async () => {
     await shop()
     await conversation('ai-down')
     ai = () => { throw new Error('out of credit') }
     await tell('ai-down', 'ada diskon?')
     await answer('ai-down')
     expect(got('ai-down')).toEqual([expect.stringContaining('gangguan sementara'), MAIN])
-    expect(await tickets()).toEqual([])
+    expect(await tickets()).toEqual([['[Gangguan AI] ada diskon?', 'open']])
+    expect(alerts()).toHaveLength(1)
+    await tell('ai-down', 'masih belum bisa?')
+    await answer('ai-down')
+    expect(await tickets()).toHaveLength(1)
+    expect(alerts()).toHaveLength(1)
     await later('ai-down', 6_000)
     expect(await tell('ai-down', '2')).toEqual([HOURS])
   }, 20_000)
+
+  it('treats empty AI text and exhausted tool rounds as failures, while still counting tokens and cost', async () => {
+    await shop()
+    for (const [user, responder, expectedCalls] of [
+      ['ai-empty', () => '', 1],
+      ['ai-rounds', () => ({ tool: 'catalogQuery', args: { query: 'kopi' } }), 6],
+    ] as const) {
+      await conversation(user)
+      ai = responder
+      await tell(user, 'ada diskon?')
+      await answer(user)
+      expect(got(user)).toEqual([expect.stringContaining('gangguan sementara'), MAIN])
+      const rows = await inDatabase(({ sql }) =>
+        sql.exec<{ input_tokens: number; output_tokens: number; cost_usd: number; content: string }>(
+          `SELECT input_tokens, output_tokens, cost_usd, content FROM sb_messages
+           WHERE conversation_id = (SELECT id FROM sb_conversations WHERE channel_user_id = ?)
+             AND role = 'assistant' AND model_used IS NOT NULL`,
+          user,
+        ).toArray(),
+      )
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.input_tokens).toBe(100 * expectedCalls)
+      expect(rows[0]!.output_tokens).toBe(10 * expectedCalls)
+      expect(rows[0]!.cost_usd).toBeGreaterThan(0)
+    }
+    expect(await tickets()).toEqual([
+      ['[Gangguan AI] ada diskon?', 'open'],
+      ['[Gangguan AI] ada diskon?', 'open'],
+    ])
+    expect(alerts()).toHaveLength(2)
+  })
+
+  it('opens one ticket and alerts once when a reply is refused at once by the channel', async () => {
+    await shop()
+    await conversation('refused-ai')
+    refusedChat = 'refused-ai'
+    await tell('refused-ai', 'ada diskon?')
+    await answer('refused-ai')
+    expect(await tickets()).toEqual([[expect.stringContaining('[Gagal terkirim]'), 'open']])
+    expect(alerts()).toHaveLength(1)
+    // A second refused reply on the same conversation keeps the single ticket and does not alert again.
+    await tell('refused-ai', 'Halo lagi?')
+    await answer('refused-ai')
+    expect(await tickets()).toHaveLength(1)
+    expect(alerts()).toHaveLength(1)
+  })
+
+  it('opens one ticket and alerts once when a fixed reply is refused at once by the channel', async () => {
+    await shop()
+    await entry({ name: 'Promo', keywords: ['promo'], body: 'Diskon 10%' })
+    refusedChat = 'refused-fixed'
+    await tell('refused-fixed', 'promo')
+    expect(await tickets()).toEqual([[expect.stringContaining('[Gagal terkirim]'), 'open']])
+    expect(alerts()).toHaveLength(1)
+  })
 
   it('counts a bot with auto replies and no AI as ready, and keeps the settings from members (TC-22, TC-27)', async () => {
     await withoutKey()

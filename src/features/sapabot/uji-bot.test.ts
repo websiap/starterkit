@@ -128,6 +128,7 @@ describe('Uji Bot', () => {
     const answer = await result(ask())
     expect(asked).toHaveLength(MAX_TOOL_ROUNDS)
     expect(answer.reply).toContain('belum bisa memproses')
+    expect(answer.noAnswer).toBe('rounds')
     expect(answer.costUsd).toBeCloseTo(MAX_TOOL_ROUNDS * COST)
 
     asked = []
@@ -136,6 +137,15 @@ describe('Uji Bot', () => {
     const { monthSpentUsd } = await (await call('/api/admin/sapabot/costs', { cookie })).json<{ monthSpentUsd: number }>()
     expect(monthSpentUsd).toBeCloseTo((MAX_TOOL_ROUNDS + 1) * COST)
   }, 15_000)
+
+  it('tells the caller when the AI returned no text, and still counts the tokens', async () => {
+    ai = () => Response.json({ choices: [{ message: { content: null }, finish_reason: 'length' }], usage: { prompt_tokens: 1_000_000, completion_tokens: 0 } })
+    const answer = await result(ask())
+    expect(answer.reply).toContain('belum bisa memproses')
+    expect(answer.noAnswer).toBe('empty')
+    expect(answer.usage).toMatchObject({ input: 1_000_000 })
+    expect(answer.costUsd).toBeCloseTo(COST)
+  })
 
   it('asks nothing once the limit stops the AI', async () => {
     await save({ 'sapabot.aiMonthlyBudgetUsd': 0.1, 'sapabot.aiOverBudget': 'stop' })
