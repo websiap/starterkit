@@ -49,6 +49,36 @@ export function formatUptime(raw: JsonNumber | null): string {
   return `${minutes} menit`
 }
 
+export function formatNumber(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-'
+  return numberFormatter.format(value)
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '-'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const fmt = unit === 0 ? integerFormatter : numberFormatter
+  return `${fmt.format(value)} ${units[unit]}`
+}
+
+const shortTimeFormatter = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
+const dayTimeFormatter = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+export function formatChartTime(epochSeconds: number, showDay: boolean): string {
+  const d = new Date(epochSeconds * 1000)
+  return showDay ? dayTimeFormatter.format(d) : shortTimeFormatter.format(d)
+}
+
+export function formatStatus(status: SystemStatus): { label: string; variant: 'warning' | 'success' | 'destructive' } {
+  return statusMeta(status)
+}
+
 export function statusMeta(status: SystemStatus): { label: string; variant: 'warning' | 'success' | 'destructive' } {
   if (status === 'up') return { label: 'Aktif', variant: 'success' }
   if (status === 'down') return { label: 'Mati', variant: 'destructive' }

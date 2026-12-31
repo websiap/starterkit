@@ -57,7 +57,23 @@ const plugin = definePlugin({
     created_at TEXT NOT NULL
   );`,
     },
+    {
+      name: 'agents_0003_history',
+      sql: `CREATE TABLE agents_history (
+    system_id INTEGER NOT NULL REFERENCES agents_systems(id) ON DELETE CASCADE,
+    bucket INTEGER NOT NULL,
+    cpu REAL NOT NULL,
+    mem REAL NOT NULL,
+    dsk REAL NOT NULL,
+    tx INTEGER NOT NULL,
+    rx INTEGER NOT NULL,
+    load1 REAL NOT NULL,
+    samples INTEGER NOT NULL CHECK(samples > 0),
+    PRIMARY KEY (system_id, bucket)
+  ) WITHOUT ROWID;`,
+    },
   ],
+  rowlessTables: ['agents_history'],
   serverApi: { prefix: '/api/beszel' },
   rpc: {
     agentsPublicKey: read(({ sql }: RpcContext) => agents.getPublicKey(sql)),
@@ -99,6 +115,18 @@ const plugin = definePlugin({
       agents.resetFingerprint(sql, id)),
     agentsDeleteSystem: write(({ sql }: RpcContext, id: number) =>
       agents.deleteSystem(sql, id)),
+    agentsFlushHistory: write((
+      { storage }: RpcContext,
+      rows: import('./contract').HistoryFlushRow[],
+      lastSeenEntries: agents.DownReport[],
+      purgeBeforeBucket: number | null,
+    ) => agents.flushHistory(storage, rows, lastSeenEntries, purgeBeforeBucket)),
+    agentsGetHistory: read((
+      { sql }: RpcContext,
+      systemId: number,
+      range: import('./contract').HistoryRange,
+      nowEpochSec?: number,
+    ) => agents.getHistory(sql, systemId, range, nowEpochSec)),
   },
 })
 export default plugin

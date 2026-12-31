@@ -21,6 +21,8 @@ function toLiveSummary(status: Omit<HubSystemStatus, 'summary'> & { summary: (Om
     lastReportAt: status.lastReportAt,
     cpu: status.summary?.cpu ?? null,
     mem: status.summary?.mem ?? null,
+    swapGb: status.summary?.swapGb ?? null,
+    swapUsedGb: status.summary?.swapUsedGb ?? null,
     dsk: status.summary?.dsk ?? null,
     bwTx: status.summary?.bw?.[0] ?? null,
     bwRx: status.summary?.bw?.[1] ?? null,

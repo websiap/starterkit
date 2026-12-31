@@ -8,6 +8,8 @@ import { base64ToBytes } from './crypto'
 import {
   addSampleToBucket,
   AGENT_TAG,
+  bucketStart,
+  bucketToFlushRow,
   CLOSE,
   decodeAgentResponse,
   DEFAULT_DATA_CACHE_TIME_MS,
@@ -15,13 +17,17 @@ import {
   encodeCheckFingerprintRequest,
   encodeGetDataRequest,
   HANDSHAKE_TIMEOUT_MS,
+  HISTORY_RETENTION_SECONDS,
   HUB_HEADERS,
   MAX_ATTACHMENT_BYTES,
+  mergeBucketSums,
   POLL_INTERVAL_MS,
+  PURGE_INTERVAL_MS,
   serverTag,
   summarizeReport,
   type BucketSums,
   type DecodedFingerprint,
+  type HistoryFlushRow,
   type HubSummary,
 } from './contract'
 
@@ -84,7 +90,19 @@ export type HubSystemStatus = {
 
 const NEXT_POLL_KEY = 'nextPollAt'
 const PENDING_DOWN_KEY = 'pendingDown'
+const PENDING_BUCKETS_KEY = 'pendingBuckets'
+const LAST_PURGE_KEY = 'lastPurgeAt'
 const textEncoder = new TextEncoder()
+
+type PendingBucketEntry = {
+  s: number
+  bkt: BucketSums
+  lr?: number
+}
+
+function pendingBucketKey(systemId: number, bucket: number): string {
+  return `${systemId}:${bucket}`
+}
 
 type PendingDownEntry = {
   /** Last known report or seen timestamp (epoch ms). */
@@ -282,11 +300,140 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     return pendingDown
   }
 
+  private async readPendingBuckets(): Promise<Record<string, PendingBucketEntry>> {
+    return (await this.ctx.storage.get<Record<string, PendingBucketEntry>>(PENDING_BUCKETS_KEY)) ?? {}
+  }
+
+  private async savePendingBuckets(map: Record<string, PendingBucketEntry>): Promise<void> {
+    if (Object.keys(map).length === 0) {
+      await this.ctx.storage.delete(PENDING_BUCKETS_KEY)
+    } else {
+      await this.ctx.storage.put(PENDING_BUCKETS_KEY, map)
+    }
+  }
+
+  /** Moves a bucket out of a closing/replaced/rolled socket attachment into durable staging. */
+  private async stageBucket(systemId: number, bkt: BucketSums | null, lastReportMs: number | null): Promise<void> {
+    if (!bkt || bkt.n <= 0) return
+    const map = await this.readPendingBuckets()
+    const key = pendingBucketKey(systemId, bkt.b)
+    const existing = map[key]
+    map[key] = {
+      s: systemId,
+      bkt: mergeBucketSums(existing?.bkt ?? null, bkt),
+      ...(lastReportMs !== null ? { lr: Math.max(existing?.lr ?? 0, lastReportMs) } : existing?.lr ? { lr: existing.lr } : {}),
+    }
+    await this.savePendingBuckets(map)
+  }
+
+  private async dropBucketsFor(systemId: number): Promise<void> {
+    const map = await this.readPendingBuckets()
+    let changed = false
+    for (const [key, entry] of Object.entries(map)) {
+      if (entry.s === systemId) {
+        delete map[key]
+        changed = true
+      }
+    }
+    if (changed) await this.savePendingBuckets(map)
+  }
+
+  /**
+   * Flushes all finished buckets (`bucket < currentBucket`) from both `pendingBuckets` and
+   * active socket attachments in ONE RPC call to Db. Stages socket buckets first so a failed
+   * RPC never drops data and is retried on the next alarm tick.
+   */
+  private async flushFinishedBuckets(now: number): Promise<void> {
+    const currentBucket = bucketStart(now)
+    const pending = await this.readPendingBuckets()
+    let stagedChanged = false
+
+    // First stage any finished bucket sitting in an active socket attachment, and remember
+    // which sockets had a bucket moved out so we only clear matching old buckets.
+    const movedSockets: Array<{ socket: WebSocket; bucket: number }> = []
+    for (const { socket, att } of this.activeSockets()) {
+      if (!att.bkt || att.bkt.n <= 0 || att.bkt.b >= currentBucket) continue
+      const key = pendingBucketKey(att.s, att.bkt.b)
+      const existing = pending[key]
+      pending[key] = {
+        s: att.s,
+        bkt: mergeBucketSums(existing?.bkt ?? null, att.bkt),
+        ...(att.lr !== null ? { lr: Math.max(existing?.lr ?? 0, att.lr) } : existing?.lr ? { lr: existing.lr } : {}),
+      }
+      stagedChanged = true
+      movedSockets.push({ socket, bucket: att.bkt.b })
+    }
+
+    if (stagedChanged) {
+      await this.savePendingBuckets(pending)
+      for (const { socket, bucket } of movedSockets) {
+        const latest = attachmentOf(socket)
+        if (latest && !latest.end && latest.bkt?.b === bucket) {
+          saveAttachment(socket, { ...latest, bkt: null })
+        }
+      }
+    }
+
+    const finishedKeys: string[] = []
+    const rows: HistoryFlushRow[] = []
+    const lastSeenMap = new Map<number, number>()
+
+    for (const [key, entry] of Object.entries(pending)) {
+      if (entry.bkt.b >= currentBucket || entry.bkt.n <= 0) continue
+      finishedKeys.push(key)
+      rows.push(bucketToFlushRow(entry.s, entry.bkt))
+      if (entry.lr !== undefined) {
+        lastSeenMap.set(entry.s, Math.max(lastSeenMap.get(entry.s) ?? 0, entry.lr))
+      }
+    }
+
+    if (rows.length === 0) return
+
+    // Also include the latest report time of any active verified socket at this boundary.
+    for (const { att } of this.activeSockets()) {
+      if (att.ok && att.lr !== null) {
+        lastSeenMap.set(att.s, Math.max(lastSeenMap.get(att.s) ?? 0, att.lr))
+      }
+    }
+
+    const lastSeenEntries = [...lastSeenMap.entries()].map(([id, ms]) => ({
+      id,
+      lastSeenAt: new Date(ms).toISOString(),
+    }))
+
+    const lastPurgeAt = await this.ctx.storage.get<number>(LAST_PURGE_KEY)
+    const shouldPurge = lastPurgeAt === undefined || now - lastPurgeAt >= PURGE_INTERVAL_MS
+    const purgeBefore = shouldPurge ? currentBucket - HISTORY_RETENTION_SECONDS : null
+
+    try {
+      await database(this.env).agentsFlushHistory(rows, lastSeenEntries, purgeBefore)
+    } catch (err) {
+      console.error('Failed to flush agents history; keeping buckets for retry:', err)
+      return
+    }
+
+    // Delete only the exact flushed keys (keeping any newer bucket staged during the await).
+    const afterPending = await this.readPendingBuckets()
+    let deleted = false
+    for (const key of finishedKeys) {
+      const current = afterPending[key]
+      const flushed = pending[key]
+      if (current && flushed && current.bkt.n === flushed.bkt.n && current.bkt.b === flushed.bkt.b) {
+        delete afterPending[key]
+        deleted = true
+      }
+    }
+    if (deleted) await this.savePendingBuckets(afterPending)
+    if (shouldPurge) await this.ctx.storage.put(LAST_PURGE_KEY, now)
+  }
+
   private async scheduleNextAlarm(now = Date.now()): Promise<void> {
     const active = this.activeSockets()
     const pendingDown = await this.readPendingDown()
     const pendingEntries = Object.entries(pendingDown)
-    if (active.length === 0 && pendingEntries.length === 0) {
+    const pendingBuckets = await this.readPendingBuckets()
+    const hasPendingBuckets = Object.keys(pendingBuckets).length > 0
+    if (active.length === 0 && pendingEntries.length === 0 && !hasPendingBuckets) {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
       await this.ctx.storage.deleteAlarm()
       return
@@ -315,6 +462,11 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       earliest = Math.min(earliest, entry.due)
     }
 
+    if (hasPendingBuckets) {
+      const nextBoundaryMs = (bucketStart(now) + 600) * 1000
+      earliest = Math.min(earliest, nextBoundaryMs)
+    }
+
     await this.ctx.storage.setAlarm(Math.max(now + 100, earliest))
   }
 
@@ -332,6 +484,13 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     }
 
     const signature = base64ToBytes(signatureB64)
+    // Preserve any unfinished bucket from the socket being replaced before closing it.
+    for (const existing of this.ctx.getWebSockets(serverTag(systemId))) {
+      const att = attachmentOf(existing)
+      if (att && !att.end && att.bkt && att.bkt.n > 0) {
+        await this.stageBucket(att.s, att.bkt, att.lr)
+      }
+    }
     this.closeSocketsFor(systemId, CLOSE.replaced, 'Replaced by new connection')
 
     const now = Date.now()
@@ -394,7 +553,17 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     return sent ? { sent: true, id } : { sent: false }
   }
 
-  async disconnectSystem(systemId: number, reason = 'Disconnected by admin'): Promise<void> {
+  async disconnectSystem(systemId: number, reason = 'Disconnected by admin', options?: { dropBuckets?: boolean }): Promise<void> {
+    if (options?.dropBuckets) {
+      await this.dropBucketsFor(systemId)
+    } else {
+      for (const socket of this.ctx.getWebSockets(serverTag(systemId))) {
+        const att = attachmentOf(socket)
+        if (att && !att.end && att.bkt && att.bkt.n > 0) {
+          await this.stageBucket(att.s, att.bkt, att.lr)
+        }
+      }
+    }
     this.closeSocketsFor(systemId, CLOSE.disconnected, reason)
     await this.clearPendingDown(systemId)
     await this.scheduleNextAlarm(Date.now())
@@ -406,11 +575,15 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const active = this.activeSockets()
     const pendingDown = await this.reconcileUpSystems(now)
     const pendingKeys = Object.keys(pendingDown)
-    if (active.length === 0 && pendingKeys.length === 0) {
+    const hasPendingBuckets = Object.keys(await this.readPendingBuckets()).length > 0
+    if (active.length === 0 && pendingKeys.length === 0 && !hasPendingBuckets) {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
       await this.ctx.storage.deleteAlarm()
       return
     }
+
+    // Flush any finished 10-minute buckets (bucket < currentBucket) in one RPC to Db.
+    await this.flushFinishedBuckets(now)
 
     const verified: Array<{ socket: WebSocket; att: AgentAttachment }> = []
     const verifiedIds = new Set<number>()
@@ -532,7 +705,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     // GetData response: update attachment only (zero Db writes per steady-state poll).
     if (att.ok && decoded.systemData) {
       const summary = summarizeReport(decoded.systemData, payloadBytes, nowIso)
-      const bkt = addSampleToBucket(att.bkt, decoded.systemData, now)
+      const currentBucket = bucketStart(now)
+      const rolledOverBucket = att.bkt && att.bkt.n > 0 && att.bkt.b < currentBucket ? att.bkt : null
+      const bkt = addSampleToBucket(rolledOverBucket ? null : att.bkt, decoded.systemData, now)
       const wasMarkedDown = Boolean(att.dn)
       const { err: _cleared, ...withoutErr } = att
       saveAttachment(socket, {
@@ -543,6 +718,11 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
         sum: summary,
         bkt,
       })
+
+      // Never lose a previous bucket if a sample arrives after crossing a 10-minute boundary.
+      if (rolledOverBucket) {
+        await this.stageBucket(att.s, rolledOverBucket, att.lr)
+      }
 
       if (wasMarkedDown) {
         const recovered = await database(this.env).agentsMarkSystemUp(att.s, nowIso)
@@ -620,6 +800,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const att = attachmentOf(socket)
     if (att && !att.end) {
       saveAttachment(socket, { ...att, end: true })
+      if (att.bkt && att.bkt.n > 0) {
+        await this.stageBucket(att.s, att.bkt, att.lr)
+      }
       if (att.ok && !att.dn) {
         await this.trackPendingDown(att.s, att.lr ?? att.ca)
       }
@@ -633,6 +816,9 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const msg = error instanceof Error ? error.message : String(error)
     if (att && !att.end) {
       saveAttachment(socket, { ...att, end: true, err: msg })
+      if (att.bkt && att.bkt.n > 0) {
+        await this.stageBucket(att.s, att.bkt, att.lr)
+      }
       if (att.ok && !att.dn) {
         await this.trackPendingDown(att.s, att.lr ?? att.ca)
       }

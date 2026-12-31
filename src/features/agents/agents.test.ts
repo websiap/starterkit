@@ -3,6 +3,7 @@ import { SELF, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { decryptSecret } from '@/features/settings/crypto'
+import { dumpChunks, ROWLESS_TABLES } from '@/features/backup/dump'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { decodeCbor, encodeCbor } from './cbor'
 import { base64ToBytes, generateHubEd25519Keypair, sha256Hex, signEd25519, verifyEd25519 } from './crypto'
@@ -19,6 +20,7 @@ import {
   HUB_KEY_AAD,
   HUB_KEY_MISSING_ERROR,
   HUB_NAME,
+  HISTORY_RETENTION_SECONDS,
   installScriptCommand,
   MAX_ATTACHMENT_BYTES,
   MAX_SYSTEMS,
@@ -26,6 +28,7 @@ import {
   serverTag,
   type DecodedCombinedData,
   type ServerCredentialsResponse,
+  type ServerDetailResponse,
   type ServerListResponse,
 } from './contract'
 import { createSystem, ensureHubKey, signToken } from './server'
@@ -341,7 +344,7 @@ describe('TC-03: hub private key encryption & SETTINGS_KEY enforcement', () => {
     const names = await runInDurableObject(mainDb(), (_, state) =>
       state.storage.sql.exec<{ name: string }>('SELECT name FROM _migrations WHERE name LIKE ?', 'agents_%').toArray().map(r => r.name),
     )
-    expect(names).toEqual(['agents_0001_spike', 'agents_0002_systems'])
+    expect(names).toEqual(['agents_0001_spike', 'agents_0002_systems', 'agents_0003_history'])
   })
 })
 
@@ -902,8 +905,13 @@ describe('Phase 2 down/up status detection in AgentHub alarm', () => {
     // Never-connected server stays pending forever.
     expect((await database(env).agentsFindSystemById(pendingSrv.system.id))?.status).toBe('pending')
 
-    const alarmAfterDown = await runInDurableObject(mainHub(), (_, state) => state.storage.getAlarm())
-    expect(alarmAfterDown).toBeNull()
+    // The disconnected agent's partial bucket is staged in pendingBuckets, so the alarm stays armed for the boundary flush.
+    const alarmAfterDown = await runInDurableObject(mainHub(), async (_, state) => ({
+      alarm: await state.storage.getAlarm(),
+      pendingBuckets: await state.storage.get<Record<string, unknown>>('pendingBuckets'),
+    }))
+    expect(alarmAfterDown.alarm).toBeTruthy()
+    expect(Object.keys(alarmAfterDown.pendingBuckets ?? {})).toHaveLength(1)
 
     // Reconnect brings the server back up and clears down_since.
     const back = await connectAndVerifyAgent(srv.token, 'fp-flaky', { hostname: 'flaky-host' })
@@ -1021,5 +1029,176 @@ describe('Phase 2 down/up status detection in AgentHub alarm', () => {
     expect(row?.down_since).toBeNull()
 
     conn.ws.close(1000, 'done')
+  })
+})
+
+describe('TC-07: 10-minute bucket flush, staging on close/replace, retry on failure, daily purge, and history API', () => {
+  it('flushes finished buckets in one call with averages, refreshes last_seen_at, preserves on close/replace, retries on failure, and purges >30d daily', async () => {
+    const a = await createTestServer('Hist A', 'tok-hist-a')
+    const b = await createTestServer('Hist B', 'tok-hist-b')
+
+    const connA = await connectAndVerifyAgent(a.token, 'fp-ha', { hostname: 'hist-a', cpu: 10, memPct: 20, diskPct: 30, tx: 100, rx: 200, loadAvg: [1, 1, 1] })
+    const connB = await connectAndVerifyAgent(b.token, 'fp-hb', { hostname: 'hist-b', cpu: 50, memPct: 60, diskPct: 70, tx: 500, rx: 600, loadAvg: [2, 2, 2] })
+    await waitForStatus(a.system.id, s => s.reportCount >= 1 && s.factsSynced)
+    await waitForStatus(b.system.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Backdate both sockets' running buckets to the PREVIOUS 10-minute bucket, with a newer lr than handshake.
+    const prevBucket = bucketStart(Date.now()) - BUCKET_SECONDS
+    const prevReportMs = prevBucket * 1000 + 120_000
+    const prevReportIso = new Date(prevReportMs).toISOString()
+
+    // Also replace connA's socket mid-bucket to prove staged buckets survive socket replacement!
+    await runInDurableObject(mainHub(), async (_, state) => {
+      const sockA = state.getWebSockets(serverTag(a.system.id))[0]!
+      const attA = sockA.deserializeAttachment() as Record<string, unknown>
+      sockA.serializeAttachment({
+        ...attA,
+        lr: prevReportMs,
+        bkt: { b: prevBucket, n: 2, cpu: 30, mem: 50, dsk: 60, tx: 300, rx: 500, ld: 2.5 },
+      })
+      const sockB = state.getWebSockets(serverTag(b.system.id))[0]!
+      const attB = sockB.deserializeAttachment() as Record<string, unknown>
+      sockB.serializeAttachment({
+        ...attB,
+        lr: prevReportMs,
+        bkt: { b: prevBucket, n: 1, cpu: 50, mem: 60, dsk: 70, tx: 500, rx: 600, ld: 2 },
+      })
+    })
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec('UPDATE agents_systems SET last_seen_at = ? WHERE id IN (?, ?)', new Date(prevReportMs - 300_000).toISOString(), a.system.id, b.system.id)
+    })
+
+    // Replace A (stages A's old bucket into pendingBuckets).
+    const connAClosed = waitForClose(connA.ws)
+    const connA2 = await connectAndVerifyAgent(a.token, 'fp-ha', { hostname: 'hist-a', cpu: 20, memPct: 30, diskPct: 40, tx: 200, rx: 300, loadAvg: [1, 1, 1] })
+    expect(await connAClosed).toBe(CLOSE.replaced)
+    await waitForStatus(a.system.id, s => s.reportCount >= 1)
+
+    // Cleanly close B before the boundary flush (stages B's bucket into pendingBuckets).
+    const connBClosed = waitForClose(connB.ws)
+    connB.ws.close(1000, 'bye')
+    await connBClosed
+    await new Promise(r => setTimeout(r, 30))
+
+    // Seed an expired (>30 days old) row to prove the daily purge removes it during the flush.
+    const expiredBucket = prevBucket - HISTORY_RETENTION_SECONDS - 600
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples) VALUES (?, ?, 1, 2, 3, 4, 5, 0.1, 1)`,
+        a.system.id,
+        expiredBucket,
+      )
+      // First flush attempt fails via trigger: buckets must NOT be dropped silently!
+      state.storage.sql.exec(`
+        CREATE TRIGGER fail_history_insert BEFORE INSERT ON agents_history
+        BEGIN SELECT RAISE(ABORT, 'simulated history flush failure'); END;
+      `)
+    })
+
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+
+    // Confirm flush failed and pendingBuckets still holds both servers' finished buckets.
+    const pendingAfterFail = await runInDurableObject(mainHub(), (_, state) =>
+      state.storage.get<Record<string, { s: number; bkt: { b: number } }>>('pendingBuckets'),
+    )
+    expect(Object.keys(pendingAfterFail ?? {})).toContain(`${a.system.id}:${prevBucket}`)
+    expect(Object.keys(pendingAfterFail ?? {})).toContain(`${b.system.id}:${prevBucket}`)
+
+    // Drop the failure trigger and trigger the next alarm: staged buckets flush cleanly!
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec('DROP TRIGGER fail_history_insert')
+    })
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+
+    const rows = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ system_id: number; bucket: number; cpu: number; mem: number; dsk: number; tx: number; rx: number; load1: number; samples: number }>(
+        'SELECT system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples FROM agents_history ORDER BY system_id, bucket',
+      ).toArray(),
+    )
+    expect(rows).toEqual([
+      { system_id: a.system.id, bucket: prevBucket, cpu: 15, mem: 25, dsk: 30, tx: 150, rx: 250, load1: 1.25, samples: 2 },
+      { system_id: b.system.id, bucket: prevBucket, cpu: 50, mem: 60, dsk: 70, tx: 500, rx: 600, load1: 2, samples: 1 },
+    ])
+
+    // Expired row was purged, and last_seen_at was refreshed from the flushed report timestamps.
+    expect((await database(env).agentsFindSystemById(b.system.id))?.last_seen_at).toBe(prevReportIso)
+    expect(await runInDurableObject(mainHub(), (_, state) => state.storage.get<number>('lastPurgeAt'))).toBeTruthy()
+
+    // Deleting server A removes its history rows too.
+    await database(env).agentsDeleteSystem(a.system.id)
+    const afterDeleteCount = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_history WHERE system_id = ?', a.system.id).toArray()[0]!.c,
+    )
+    expect(afterDeleteCount).toBe(0)
+
+    connA2.ws.close(1000, 'done')
+  })
+
+  it('serves 24h, 7d (hourly), and 30d (4-hourly) history ranges while preserving gaps and enforcing admin access', async () => {
+    const { cookie: adminCookie } = await bootstrapAdmin()
+    const memberCookie = await accountSession(adminCookie, 'viewer', 'member')
+    const res = await call('/api/admin/servers', { method: 'POST', cookie: adminCookie, body: { name: 'Chart Node' } })
+    const { server } = await res.json<ServerCredentialsResponse>()
+
+    const nowSec = Math.floor(Date.now() / 1000)
+    // Align to an exact hour boundary so base and base + 600 always aggregate into the same hour.
+    const base = Math.floor(nowSec / 3600) * 3600 - 3600 * 6
+    await runInDurableObject(mainDb(), (_, state) => {
+      // Two points inside the same hour, then a gap of 2 hours, then one point.
+      state.storage.sql.exec(
+        `INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples) VALUES
+          (?, ?, 10, 20, 30, 100, 200, 0.5, 2),
+          (?, ?, 30, 40, 30, 300, 400, 1.5, 2),
+          (?, ?, 50, 60, 35, 500, 600, 2.5, 1)`,
+        server.id, base,
+        server.id, base + 600,
+        server.id, base + 3600 * 3,
+      )
+    })
+
+    expect((await call(`/api/admin/servers/${server.id}`)).status).toBe(401)
+    expect((await call(`/api/admin/servers/${server.id}`, { cookie: memberCookie })).status).toBe(403)
+    expect((await call('/api/admin/servers/99999', { cookie: adminCookie })).status).toBe(404)
+
+    const r24 = await (await call(`/api/admin/servers/${server.id}?range=24h`, { cookie: adminCookie })).json<ServerDetailResponse>()
+    expect(r24.stepSeconds).toBe(600)
+    expect(r24.history).toHaveLength(3)
+
+    const r7d = await (await call(`/api/admin/servers/${server.id}?range=7d`, { cookie: adminCookie })).json<ServerDetailResponse>()
+    expect(r7d.stepSeconds).toBe(3600)
+    // Hourly aggregation merges the first two points, preserves the gap (no synthetic zero point).
+    expect(r7d.history).toHaveLength(2)
+    expect(r7d.history[0]?.cpu).toBe(20)
+    expect(r7d.history[0]?.samples).toBe(4)
+    expect(r7d.history[1]?.cpu).toBe(50)
+
+    const r30d = await (await call(`/api/admin/servers/${server.id}?range=30d`, { cookie: adminCookie })).json<ServerDetailResponse>()
+    expect(r30d.stepSeconds).toBe(14_400)
+    expect(r30d.history.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('TC-13: backup includes hub key and servers, excludes agents_history rows', () => {
+  it('lists agents_history in rowlessTables and dumps schema only for history while keeping servers and hub key', async () => {
+    expect(ROWLESS_TABLES).toContain('agents_history')
+    const srv = await createTestServer('Backup Node', 'tok-backup-001')
+    const bucket = bucketStart(Date.now()) - BUCKET_SECONDS
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples) VALUES (?, ?, 42.5, 55.5, 60.0, 1234, 5678, 1.2, 5)`,
+        srv.system.id,
+        bucket,
+      )
+    })
+
+    const dump = await runInDurableObject(mainDb(), (_, state) =>
+      [...dumpChunks(state.storage.sql, { appName: 'Pantaw', username: 'owner', now: new Date() })].join(''),
+    )
+    expect(dump).toContain('CREATE TABLE agents_history')
+    expect(dump).toContain('WITHOUT ROWID')
+    expect(dump).not.toContain('INSERT INTO "agents_history"')
+    expect(dump).toContain('INSERT INTO "agents_hub_keys"')
+    expect(dump).toContain('INSERT INTO "agents_systems"')
+    expect(dump).toContain('Backup Node')
   })
 })

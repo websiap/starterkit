@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowDown,
@@ -136,7 +137,9 @@ export default function ServersPage() {
           <CardContent className="space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 space-y-1">
-                <h2 className="truncate font-semibold leading-snug">{server.name}</h2>
+                <Link to={`/admin/servers/${server.id}`} className="block truncate font-semibold leading-snug hover:text-primary hover:underline">
+                  {server.name}
+                </Link>
                 <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
               </div>
               <ServerActions

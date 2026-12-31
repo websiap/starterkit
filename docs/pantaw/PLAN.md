@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: Phase 3, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 4, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -42,8 +42,8 @@ Exit: an admin adds a server, copies the instructions, and sees it become active
 
 ### 3. History and server page (`agents`)
 
-- [ ] `agents_history` (`WITHOUT ROWID`, in `rowlessTables`); one RPC per bucket boundary; 30-day purge once a day in that call.
-- [ ] Page `/admin/servers/:id`: system facts, current values, SVG line chart with ranges 24 jam, 7 hari, 30 hari.
+- [x] `agents_history` (`WITHOUT ROWID`, in `rowlessTables`); one RPC per bucket boundary; 30-day purge once a day in that call.
+- [x] Page `/admin/servers/:id`: system facts, current values, SVG line chart with ranges 24 jam, 7 hari, 30 hari.
 
 Exit: charts fill and keep their gaps. Tests: TC-07, TC-13.
 
@@ -84,4 +84,5 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 - 2027-01-01: SPEC approved (user, `024aa2ec8`); plan written.
 - 2027-01-01: Phase 0 complete (`notes` disabled) and Phase 1 complete (`agents_0002_systems`, encrypted hub key with `SETTINGS_KEY`, single `AgentHub` DO with hibernation attachments + bucket sums + one 60 s alarm, spike route removed, TC-03/04/05/06/08 tested, real `beszel-agent` v0.22.0 smoke test passed on port 5190; `256baf8aa`).
 - 2027-01-01: Phase 2 complete (admin server APIs, Beszel install script/compose flags verified against `henrygd/beszel`, `/admin/servers` cards/dialogs/sidebar, 3-minute down/up status detection moved from Phase 5 into `AgentHub`, TC-01/TC-02 + down/up tests; `82f5dd0a6`).
-- 2027-01-01: Fixed Phase 2 down-detection bugs: reconcile orphaned `up` servers in `Db` after socket loss without close handshake (`agentsListUpSystems` once per DO wake-up, read-only, 3-min grace window), and update `last_seen_at` from the last report time when marking a server `down`.
+- 2027-01-01: Fixed Phase 2 down-detection bugs: reconcile orphaned `up` servers in `Db` after socket loss without close handshake (`agentsListUpSystems` once per DO wake-up, read-only, 3-min grace window), and update `last_seen_at` from the last report time when marking a server `down` (`2c1512106`).
+- 2027-01-01: Phase 3 complete (`agents_0003_history` `WITHOUT ROWID` in `rowlessTables`, durable `pendingBuckets` staging on close/replace/rollover with retry on failed flush, single `agentsFlushHistory` RPC per boundary refreshing `last_seen_at` and purging >30d daily, `GET /api/admin/servers/:id?range=24h|7d|30d`, dependency-free SVG `LineChart` preserving gaps, `/admin/servers/:id` page, TC-07 & TC-13 tests).

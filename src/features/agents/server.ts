@@ -2,7 +2,19 @@
 // No Hono, no Response, no await between a check and the write that depends on it.
 
 import { decryptSecret, encryptSecret, settingsKeyUsable } from '@/features/settings/crypto'
-import { HUB_KEY_AAD, MAX_SYSTEMS, parseSystemName, SERVER_ERRORS, type ServerView, type SystemStatus } from './contract'
+import {
+  bucketStart,
+  HISTORY_RANGES,
+  HUB_KEY_AAD,
+  MAX_SYSTEMS,
+  parseSystemName,
+  SERVER_ERRORS,
+  type HistoryFlushRow,
+  type HistoryPoint,
+  type HistoryRange,
+  type ServerView,
+  type SystemStatus,
+} from './contract'
 import { bytesToBase64, generateHubEd25519Keypair, importEd25519PrivateKey, signEd25519WithKey } from './crypto'
 
 export type { SystemStatus }
@@ -467,9 +479,114 @@ export function resetFingerprint(
   return { ok: true }
 }
 
+export function flushHistory(
+  storage: Storage,
+  rows: HistoryFlushRow[],
+  lastSeenEntries: DownReport[] = [],
+  purgeBeforeBucket: number | null = null,
+): { inserted: number; purged: number; lastSeenUpdated: number } {
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const existingIds = new Set(
+      sql.exec<{ id: number }>('SELECT id FROM agents_systems').toArray().map(r => r.id),
+    )
+
+    let inserted = 0
+    for (const row of rows) {
+      if (!existingIds.has(row.systemId) || !Number.isFinite(row.bucket) || row.samples <= 0) continue
+      sql.exec(
+        `INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(system_id, bucket) DO UPDATE SET
+           cpu = (agents_history.cpu * agents_history.samples + excluded.cpu * excluded.samples) / (agents_history.samples + excluded.samples),
+           mem = (agents_history.mem * agents_history.samples + excluded.mem * excluded.samples) / (agents_history.samples + excluded.samples),
+           dsk = (agents_history.dsk * agents_history.samples + excluded.dsk * excluded.samples) / (agents_history.samples + excluded.samples),
+           tx = CAST(ROUND((agents_history.tx * agents_history.samples + excluded.tx * excluded.samples) * 1.0 / (agents_history.samples + excluded.samples)) AS INTEGER),
+           rx = CAST(ROUND((agents_history.rx * agents_history.samples + excluded.rx * excluded.samples) * 1.0 / (agents_history.samples + excluded.samples)) AS INTEGER),
+           load1 = (agents_history.load1 * agents_history.samples + excluded.load1 * excluded.samples) / (agents_history.samples + excluded.samples),
+           samples = agents_history.samples + excluded.samples`,
+        row.systemId,
+        row.bucket,
+        row.cpu,
+        row.mem,
+        row.dsk,
+        Math.round(row.tx),
+        Math.round(row.rx),
+        row.load1,
+        Math.round(row.samples),
+      )
+      inserted += 1
+    }
+
+    let lastSeenUpdated = 0
+    for (const entry of lastSeenEntries) {
+      if (!existingIds.has(entry.id) || !entry.lastSeenAt) continue
+      const cursor = sql.exec(
+        `UPDATE agents_systems
+         SET last_seen_at = ?
+         WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at < ?)`,
+        entry.lastSeenAt,
+        entry.id,
+        entry.lastSeenAt,
+      )
+      lastSeenUpdated += cursor.rowsWritten
+    }
+
+    let purged = 0
+    if (purgeBeforeBucket !== null && Number.isFinite(purgeBeforeBucket)) {
+      const cursor = sql.exec('DELETE FROM agents_history WHERE bucket < ?', Math.floor(purgeBeforeBucket))
+      purged = cursor.rowsWritten
+    }
+
+    return { inserted, purged, lastSeenUpdated }
+  })
+}
+
+export function getHistory(
+  sql: SqlStorage,
+  systemId: number,
+  range: HistoryRange,
+  nowEpochSec = Math.floor(Date.now() / 1000),
+): HistoryPoint[] {
+  const cfg = HISTORY_RANGES[range]
+  const currentBucket = bucketStart(nowEpochSec * 1000)
+  const fromBucket = currentBucket - cfg.spanSeconds
+  if (cfg.stepSeconds === 600) {
+    return sql.exec<HistoryPoint>(
+      `SELECT bucket, cpu, mem, dsk, tx, rx, load1, samples
+       FROM agents_history
+       WHERE system_id = ? AND bucket >= ?
+       ORDER BY bucket ASC`,
+      systemId,
+      fromBucket,
+    ).toArray()
+  }
+  const step = cfg.stepSeconds
+  return sql.exec<HistoryPoint>(
+    `SELECT
+       CAST(bucket / ? AS INTEGER) * ? AS bucket,
+       ROUND(SUM(cpu * samples) / SUM(samples), 2) AS cpu,
+       ROUND(SUM(mem * samples) / SUM(samples), 2) AS mem,
+       ROUND(SUM(dsk * samples) / SUM(samples), 2) AS dsk,
+       CAST(ROUND(SUM(tx * samples) * 1.0 / SUM(samples)) AS INTEGER) AS tx,
+       CAST(ROUND(SUM(rx * samples) * 1.0 / SUM(samples)) AS INTEGER) AS rx,
+       ROUND(SUM(load1 * samples) / SUM(samples), 2) AS load1,
+       SUM(samples) AS samples
+     FROM agents_history
+     WHERE system_id = ? AND bucket >= ?
+     GROUP BY 1
+     ORDER BY 1 ASC`,
+    step,
+    step,
+    systemId,
+    fromBucket,
+  ).toArray()
+}
+
 export function deleteSystem(sql: SqlStorage, id: number): AgentSystemRow | null {
   const row = findSystemById(sql, id)
   if (!row) return null
+  sql.exec('DELETE FROM agents_history WHERE system_id = ?', id)
   sql.exec('DELETE FROM agents_systems WHERE id = ?', id)
   return row
 }

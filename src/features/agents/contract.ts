@@ -18,8 +18,76 @@ export const HUB_KEY_AAD = 'agents.hub_private_key'
 export const HUB_KEY_MISSING_ERROR = 'SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan.'
 export const MAX_SYSTEMS = 100
 export const BUCKET_SECONDS = 600
+export const HISTORY_RETENTION_DAYS = 30
+export const HISTORY_RETENTION_SECONDS = HISTORY_RETENTION_DAYS * 24 * 60 * 60
+export const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const DOWN_AFTER_MS = 3 * 60_000
 export const DEFAULT_AGENT_PORT = 45876
+
+export type HistoryRange = '24h' | '7d' | '30d'
+
+export const HISTORY_RANGES: Record<HistoryRange, { label: string; spanSeconds: number; stepSeconds: number }> = {
+  '24h': { label: '24 jam', spanSeconds: 24 * 3600, stepSeconds: 600 },
+  '7d': { label: '7 hari', spanSeconds: 7 * 86_400, stepSeconds: 3600 },
+  '30d': { label: '30 hari', spanSeconds: 30 * 86_400, stepSeconds: 14_400 },
+}
+
+export function parseHistoryRange(raw: string | undefined): HistoryRange {
+  if (raw === '7d' || raw === '30d') return raw
+  return '24h'
+}
+
+export type HistoryPoint = {
+  bucket: number
+  cpu: number
+  mem: number
+  dsk: number
+  tx: number
+  rx: number
+  load1: number
+  samples: number
+}
+
+export type HistoryFlushRow = {
+  systemId: number
+  bucket: number
+  cpu: number
+  mem: number
+  dsk: number
+  tx: number
+  rx: number
+  load1: number
+  samples: number
+}
+
+export function bucketToFlushRow(systemId: number, bkt: BucketSums): HistoryFlushRow {
+  const n = Math.max(1, bkt.n)
+  return {
+    systemId,
+    bucket: bkt.b,
+    cpu: round2(bkt.cpu / n),
+    mem: round2(bkt.mem / n),
+    dsk: round2(bkt.dsk / n),
+    tx: Math.round(bkt.tx / n),
+    rx: Math.round(bkt.rx / n),
+    load1: round2(bkt.ld / n),
+    samples: n,
+  }
+}
+
+export function mergeBucketSums(a: BucketSums | null, b: BucketSums): BucketSums {
+  if (!a || a.b !== b.b) return { ...b }
+  return {
+    b: b.b,
+    n: a.n + b.n,
+    cpu: round2(a.cpu + b.cpu),
+    mem: round2(a.mem + b.mem),
+    dsk: round2(a.dsk + b.dsk),
+    tx: Math.round(a.tx + b.tx),
+    rx: Math.round(a.rx + b.rx),
+    ld: round2(a.ld + b.ld),
+  }
+}
 
 export const SERVER_ERRORS = {
   emptyName: 'Nama server wajib diisi.',
@@ -38,6 +106,8 @@ export type ServerLiveSummary = {
   lastReportAt: string | null
   cpu: number | null
   mem: number | null
+  swapGb: number | null
+  swapUsedGb: number | null
   dsk: number | null
   bwTx: number | null
   bwRx: number | null
@@ -45,6 +115,13 @@ export type ServerLiveSummary = {
   loadAvg: number[]
   containers: number
   agentVersion: string | null
+}
+
+export type ServerDetailResponse = {
+  server: ServerView
+  range: HistoryRange
+  stepSeconds: number
+  history: HistoryPoint[]
 }
 
 export type ServerView = {
