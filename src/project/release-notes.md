@@ -1,5 +1,15 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.7
+Perbaikan untuk layanan AI kompatibel OpenAI, tampilan halaman lebar, dan nama peran.
+- Kalau Anda memakai layanan seperti OpenRouter, LiteLLM, atau alamat sendiri dengan nama model berawalan (misalnya openai/gpt-6-luna, cx/gpt-6-luna, cx/gpt-6.2-sol, openrouter/openai/gpt-6-sol, atau anthropic/claude-haiku-5.5), aplikasi kini mengirim permintaan dalam format yang diterima model itu. Sebelumnya jawaban pendek bisa kosong atau ditolak.
+- Nama model tetap dikirim persis seperti yang Anda ketik. Model yang tidak dikenal tetap memakai format lama.
+- Untuk perkiraan biaya AI, tarif khusus untuk nama lengkap tetap menang. Kalau tidak ada, aplikasi memakai tarif bawaan untuk nama lengkap atau nama di belakang tanda garis miring bila tersedia.
+- Petunjuk pada Model hemat (opsional) dan Model pintar (opsional) di Agen Saya, bagian Koneksi AI (di dalam Lanjutan), kini memberi contoh penulisan nama model berawalan.
+- Halaman dengan isi lebar tidak lagi membuat layar ikut bergeser ke samping.
+- Teks pada halaman masuk, Pengguna, Pengaturan, Backup, dan pesan kesalahan kini menyebut Pemilik dan Tim CS.
+- Kalau Akses MCP menyala di Pengaturan, panduan izin tulis tidak lagi menyebut catatan pengguna karena fitur itu tidak dipakai.
+
 ## 0.1.6
 Penting untuk pengguna OpenAI: model gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini berhenti pada 14 Januari 2027. Perbarui aplikasi sebelum tanggal itu agar bot tetap menjawab.
 - Kalau Anda mengisi sendiri salah satu nama model itu di Agen Saya, bagian Koneksi AI (di dalam Lanjutan), kosongkan isiannya untuk memakai model bawaan baru atau ganti ke model lain. Aplikasi menampilkan peringatan di sana.
