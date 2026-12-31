@@ -1,5 +1,15 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.7.2
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.7.1.
+
+Situs yang sudah terhubung, jadwal, backup, laporan, dan tautan laporan Anda tidak berubah. Connector tetap versi 0.6.1, jadi tidak perlu diperbarui.
+
+- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
+- Di layar selebar tablet atau laptop kecil, barisan tab di halaman satu situs tidak lagi membuat halaman melebar dan bisa digeser ke samping.
+
 ## 0.7.1
 Nama aplikasi sekarang ditulis JagaWP, bukan lagi Jagawp. Yang berubah hanya tulisannya: situs yang sudah terhubung tetap terhubung, dan data Anda tidak berubah.
 
