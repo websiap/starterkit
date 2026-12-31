@@ -127,11 +127,6 @@ export type EnrollTicket = { server: Server; command: string; expires_at: string
 export const SERVER_NAME_MAX = 100
 /** How long an enrollment token works. */
 export const ENROLL_TOKEN_MS = 15 * 60 * 1000
-/**
- * How long a pending agent credential created by reinstall stays valid while waiting for the new agent to connect.
- * Long enough for a slow download/restart, short enough that an abandoned reinstall cannot linger forever.
- */
-export const PENDING_SECRET_MS = 60 * 60 * 1000
 
 /** The server's name from untrusted input, trimmed; null when missing or too long. */
 export function parseServerName(value: unknown): string | null {

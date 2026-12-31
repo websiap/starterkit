@@ -119,13 +119,12 @@ describe('servers', () => {
     const old = await enroll(tokenOf(ticket))
     // First install writes secret_hash directly with no pending secret.
     const afterFirst = await dbSql(sql =>
-      sql.exec<{ secret_hash: string | null; pending_secret_hash: string | null; pending_secret_expires_at: number | null }>(
-        'SELECT secret_hash, pending_secret_hash, pending_secret_expires_at FROM srv_servers WHERE id = ?',
+      sql.exec<{ secret_hash: string | null; pending_secret_hash: string | null }>(
+        'SELECT secret_hash, pending_secret_hash FROM srv_servers WHERE id = ?',
         ticket.server.id,
       ).one())
     expect(afterFirst.secret_hash).not.toBeNull()
     expect(afterFirst.pending_secret_hash).toBeNull()
-    expect(afterFirst.pending_secret_expires_at).toBeNull()
 
     const oldAgent = await agent(old.credential!)
     await until(async () => (await serverOf(admin.cookie, ticket.server.id))?.online === true)
@@ -162,12 +161,11 @@ describe('servers', () => {
     await until(async () => (await serverOf(admin.cookie, ticket.server.id))?.online === true)
 
     const afterSwitch = await dbSql(sql =>
-      sql.exec<{ pending_secret_hash: string | null; pending_secret_expires_at: number | null }>(
-        'SELECT pending_secret_hash, pending_secret_expires_at FROM srv_servers WHERE id = ?',
+      sql.exec<{ pending_secret_hash: string | null }>(
+        'SELECT pending_secret_hash FROM srv_servers WHERE id = ?',
         ticket.server.id,
       ).one())
     expect(afterSwitch.pending_secret_hash).toBeNull()
-    expect(afterSwitch.pending_secret_expires_at).toBeNull()
 
     // Old terminal row is recorded as agent_lost.
     const endedReason = await dbSql(sql =>
@@ -190,7 +188,7 @@ describe('servers', () => {
     expect((await connect(fresh.credential!)).status).toBe(401)
   })
 
-  it('replaces an earlier pending secret on a second enroll, rejects expired ones, and deletes both on server delete', async () => {
+  it('replaces an earlier pending secret on a second enroll, keeps it valid across days, and deletes both on server delete', async () => {
     const admin = await bootstrapAdmin()
     const ticket = await addServer(admin.cookie)
     const old = await enroll(tokenOf(ticket))
@@ -206,19 +204,28 @@ describe('servers', () => {
     expect((await connect(pending1.credential!)).status).toBe(401)
     expect(oldAgent.closed()).toBeNull()
 
-    // Expired pending secret is cleared and refused while old credential keeps working.
-    await dbSql(sql => sql.exec('UPDATE srv_servers SET pending_secret_expires_at = ? WHERE id = ?', Date.now() - 1000, ticket.server.id))
-    expect((await connect(pending2.credential!)).status).toBe(401)
-    const cleared = await dbSql(sql =>
-      sql.exec<{ pending_secret_hash: string | null }>('SELECT pending_secret_hash FROM srv_servers WHERE id = ?', ticket.server.id).one())
-    expect(cleared.pending_secret_hash).toBeNull()
-    expect((await connect(old.credential!)).status).toBe(101)
+    // Move time far ahead (7 days): old secret still works before, and pending secret is still valid and promotes.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      const oldReconnected = await agent(old.credential!)
+      await until(() => oldAgent.closed() === CLOSE.replaced)
+      const promoted = await agent(pending2.credential!)
+      await until(() => oldReconnected.closed() === CLOSE.revoked)
+      expect(promoted.closed()).toBeNull()
+      expect((await connect(old.credential!)).status).toBe(401)
+      const cleared = await dbSql(sql =>
+        sql.exec<{ pending_secret_hash: string | null }>('SELECT pending_secret_hash FROM srv_servers WHERE id = ?', ticket.server.id).one())
+      expect(cleared.pending_secret_hash).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
 
     // A pending secret also stops working if the server is deleted before it connects.
     const t3 = await (await call(`/api/admin/servers/${ticket.server.id}/token`, { method: 'POST', cookie: admin.cookie })).json<EnrollTicket>()
     const pending3 = await enroll(tokenOf(t3))
     expect((await call(`/api/admin/servers/${ticket.server.id}`, { method: 'DELETE', cookie: admin.cookie })).status).toBe(200)
-    expect((await connect(old.credential!)).status).toBe(401)
+    expect((await connect(pending2.credential!)).status).toBe(401)
     expect((await connect(pending3.credential!)).status).toBe(401)
   })
 

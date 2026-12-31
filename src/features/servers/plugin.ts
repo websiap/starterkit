@@ -133,10 +133,10 @@ const plugin = definePlugin({
   CREATE INDEX srv_agent_updates_server ON srv_agent_updates(server_id, id);`,
     },
     {
-      // Pending credential for reinstalls: the old secret stays valid until the new agent connects and promotes it.
+      // Pending credential for reinstalls: the old secret stays valid until the new agent connects and promotes it
+      // (no expiry, so a reboot after a half-finished install never locks the agent out).
       name: 'servers_0007_pending_secret',
-      sql: `ALTER TABLE srv_servers ADD COLUMN pending_secret_hash TEXT;
-  ALTER TABLE srv_servers ADD COLUMN pending_secret_expires_at INTEGER;`,
+      sql: 'ALTER TABLE srv_servers ADD COLUMN pending_secret_hash TEXT;',
     },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups

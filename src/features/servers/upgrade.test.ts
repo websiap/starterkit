@@ -86,7 +86,6 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
 
       // Rewind a fresh database to the exact schema created by server-manager/v0.3.2.
       sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_hash')
-      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_expires_at')
       sql.exec('DROP TABLE srv_agent_updates')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN linux_user')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN privileged_groups')
@@ -195,7 +194,7 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
 
     for (const { name } of SEEDED_TABLES) {
       if (name === 'srv_servers') {
-        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null, pending_secret_expires_at: null })))
+        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null })))
       } else if (name === 'srv_grants') {
         expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, linux_user: 'root', privileged_groups: null })))
       } else if (name === 'srv_sessions' || name === 'srv_access_log') {
@@ -220,7 +219,6 @@ describe('upgrade from server-manager/v0.4.0 to 0.4.1', () => {
 
       // Rewind a fresh database to the exact schema created by server-manager/v0.4.0.
       sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_hash')
-      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_expires_at')
       for (const name of V040_NEW_MIGRATIONS) {
         sql.exec('DELETE FROM _migrations WHERE name = ?', name)
       }
@@ -314,7 +312,7 @@ describe('upgrade from server-manager/v0.4.0 to 0.4.1', () => {
 
     for (const { name } of SEEDED_TABLES) {
       if (name === 'srv_servers') {
-        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null, pending_secret_expires_at: null })))
+        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null })))
       } else {
         expect(result.after[name], name).toEqual(result.before[name])
       }
