@@ -5,6 +5,7 @@ import { bootstrapAdmin, ORIGIN } from '../../../tests/helpers'
 import type { JsonObject } from './contract'
 import {
   AI_DEFAULT_MODELS,
+  bareModelName,
   buildAnthropicPayload,
   buildChatCompletionPayload,
   formatAiApiError,
@@ -30,15 +31,74 @@ describe('AI model compatibility helpers', () => {
     })
   })
 
-  it('applies gpt-6-luna Chat Completions overrides only to gpt-6-luna variants', () => {
-    for (const model of ['gpt-6-luna', 'openai/gpt-6-luna', 'gpt-6-luna-20260922', 'openai/gpt-6-luna-2026-09-22']) {
+  it('extracts the bare model name after the last slash in lowercase', () => {
+    expect(bareModelName('openai/gpt-6-luna')).toBe('gpt-6-luna')
+    expect(bareModelName('cx/gpt-6-luna')).toBe('gpt-6-luna')
+    expect(bareModelName('cx/gpt-6.2-sol')).toBe('gpt-6.2-sol')
+    expect(bareModelName('  OpenRouter/OpenAI/GPT-6-Sol  ')).toBe('gpt-6-sol')
+    expect(bareModelName('anthropic/claude-haiku-5.5')).toBe('claude-haiku-5.5')
+    expect(bareModelName('gpt-6-luna')).toBe('gpt-6-luna')
+  })
+
+  it('applies Chat Completions overrides by bare model name across routing prefixes', () => {
+    for (const model of [
+      'gpt-6-luna',
+      'openai/gpt-6-luna',
+      'cx/gpt-6-luna',
+      'gpt-6-luna-20260922',
+      'openai/gpt-6-luna-2026-09-22',
+      'gpt-6-sol',
+      'openrouter/openai/gpt-6-sol',
+      'cx/gpt-6-sol-2026-09-22',
+    ]) {
       expect(getChatCompletionCompat(model), model).toEqual({
         omitTemperature: true,
         useMaxCompletionTokens: true,
         reasoningEffort: 'none',
       })
     }
-    for (const model of ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1', 'gpt-4.1-mini', 'openai/gpt-4o-mini', 'my-local-model', 'llama-3.1-8b']) {
+    for (const model of [
+      'cx/gpt-6.2-sol',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'openai/gpt-6-astra',
+      'openrouter/openai/gpt-6-astra',
+      'gpt-6',
+      'gpt-6-solar',
+    ]) {
+      expect(getChatCompletionCompat(model), model).toEqual({
+        omitTemperature: true,
+        useMaxCompletionTokens: true,
+        minMaxTokens: 1024,
+      })
+    }
+    for (const model of ['grok-4.3', 'x-ai/grok-4.3', 'cx/grok-4.3-beta']) {
+      expect(getChatCompletionCompat(model), model).toEqual({
+        omitTemperature: false,
+        useMaxCompletionTokens: true,
+        reasoningEffort: 'none',
+      })
+    }
+    for (const model of ['grok-4.5', 'grok-4.6', 'grok-4.7', 'x-ai/grok-4.7', 'openrouter/x-ai/grok-4.7-0101']) {
+      expect(getChatCompletionCompat(model), model).toEqual({
+        omitTemperature: false,
+        useMaxCompletionTokens: true,
+        reasoningEffort: 'low',
+      })
+    }
+    for (const model of [
+      'gpt-4o-mini',
+      'gpt-4o',
+      'gpt-4.1',
+      'gpt-4.1-mini',
+      'openai/gpt-4o-mini',
+      'gpt-60',
+      'grok-4',
+      'grok-3-mini',
+      'grok-4-fast-non-reasoning',
+      'my-local-model',
+      'llama-3.1-8b',
+    ]) {
       expect(getChatCompletionCompat(model), model).toEqual({
         omitTemperature: false,
         useMaxCompletionTokens: false,
@@ -61,7 +121,10 @@ describe('AI model compatibility helpers', () => {
       'claude-mythos-preview',
       'claude-mythos-5-2',
       'anthropic/claude-haiku-5.5',
+      'openrouter/anthropic/claude-haiku-5.5',
+      'cx/claude-haiku-5.5',
       'anthropic/claude-opus-4.7',
+      'claude-haiku-5-5-20260901',
     ]) {
       expect(omitsAnthropicTemperature(model), model).toBe(true)
       expect(getChatCompletionCompat(model), model).toEqual({
@@ -100,6 +163,54 @@ describe('AI model compatibility helpers', () => {
       messages,
       max_completion_tokens: 256,
       reasoning_effort: 'none',
+    })
+
+    expect(buildChatCompletionPayload({ model: 'cx/gpt-6-luna', messages, temperature: 0.3, maxTokens: 128, provider: 'openai' })).toEqual({
+      model: 'cx/gpt-6-luna',
+      messages,
+      max_completion_tokens: 128,
+      reasoning_effort: 'none',
+    })
+
+    expect(buildChatCompletionPayload({ model: 'openrouter/openai/gpt-6-sol', messages, temperature: 0.3, maxTokens: 128, provider: 'openrouter' })).toEqual({
+      model: 'openrouter/openai/gpt-6-sol',
+      messages,
+      max_completion_tokens: 128,
+      reasoning_effort: 'none',
+    })
+
+    expect(buildChatCompletionPayload({ model: 'cx/gpt-6.2-sol', messages, temperature: 0.3, maxTokens: 200, provider: 'openai' })).toEqual({
+      model: 'cx/gpt-6.2-sol',
+      messages,
+      max_completion_tokens: 1024,
+    })
+
+    expect(buildChatCompletionPayload({ model: 'cx/gpt-6.2-sol', messages, temperature: 0.3, maxTokens: 2048, provider: 'openai' })).toEqual({
+      model: 'cx/gpt-6.2-sol',
+      messages,
+      max_completion_tokens: 2048,
+    })
+
+    expect(buildChatCompletionPayload({ model: 'anthropic/claude-haiku-5.5', messages, temperature: 0.3, maxTokens: 256, provider: 'openrouter' })).toEqual({
+      model: 'anthropic/claude-haiku-5.5',
+      messages,
+      max_tokens: 256,
+    })
+
+    expect(buildChatCompletionPayload({ model: 'x-ai/grok-4.3', messages, temperature: 0.3, maxTokens: 256, provider: 'openrouter' })).toEqual({
+      model: 'x-ai/grok-4.3',
+      messages,
+      temperature: 0.3,
+      max_completion_tokens: 256,
+      reasoning_effort: 'none',
+    })
+
+    expect(buildChatCompletionPayload({ model: 'x-ai/grok-4.7', messages, temperature: 0.3, maxTokens: 256, provider: 'openrouter' })).toEqual({
+      model: 'x-ai/grok-4.7',
+      messages,
+      temperature: 0.3,
+      max_completion_tokens: 256,
+      reasoning_effort: 'low',
     })
 
     expect(buildChatCompletionPayload({ model: 'gpt-4o-mini', messages, temperature: 0.3, maxTokens: 256, jsonMode: true, provider: 'openai' })).toEqual({
@@ -302,6 +413,36 @@ describe('AI callLlm integration (mocked fetch)', () => {
       temperature: 0.7,
       max_tokens: 200,
     })
+  })
+
+  it.each([
+    {
+      model: 'cx/gpt-6-luna',
+      expectedBody: { model: 'cx/gpt-6-luna', messages: [{ role: 'user', content: 'Tes proxy' }], max_completion_tokens: 200, reasoning_effort: 'none' },
+    },
+    {
+      model: 'cx/gpt-6.2-sol',
+      expectedBody: { model: 'cx/gpt-6.2-sol', messages: [{ role: 'user', content: 'Tes proxy' }], max_completion_tokens: 1024 },
+    },
+    {
+      model: 'openrouter/openai/gpt-6-sol',
+      expectedBody: { model: 'openrouter/openai/gpt-6-sol', messages: [{ role: 'user', content: 'Tes proxy' }], max_completion_tokens: 200, reasoning_effort: 'none' },
+    },
+    {
+      model: 'anthropic/claude-haiku-5.5',
+      expectedBody: { model: 'anthropic/claude-haiku-5.5', messages: [{ role: 'user', content: 'Tes proxy' }], max_tokens: 200 },
+    },
+  ])('preserves prefixed model name $model as typed through a custom OpenAI-compatible baseUrl', async ({ model, expectedBody }) => {
+    const { res, captured, detail } = await runSingleAiStep({
+      credentials: { provider: 'openai', apiKey: 'sk-proxy', baseUrl: 'https://proxy.example.com/v1' },
+      actionKey: 'chatCompletion',
+      parameters: { model, prompt: 'Tes proxy', temperature: 0.2, maxTokens: 200 },
+      mockResponse: () => Response.json({ choices: [{ message: { content: 'OK' } }], usage: {} }),
+    })
+    expect(res.status).toBe(200)
+    expect(captured[0]!.url).toBe('https://proxy.example.com/v1/chat/completions')
+    expect(captured[0]!.body).toEqual(expectedBody)
+    expect(detail?.steps[1]?.output).toMatchObject({ content: 'OK', model })
   })
 
   it('keeps legacy payload for custom baseUrl with an unknown model', async () => {

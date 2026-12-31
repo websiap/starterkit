@@ -22,33 +22,54 @@ export const DEPRECATED_OPENAI_MODELS: ReadonlySet<string> = new Set([
   'gpt-4.1-mini-2025-04-14',
 ])
 
-const GPT_6_LUNA_RE = /^(?:openai\/)?gpt-6-luna(?:-\d{4}-?\d{2}-?\d{2})?$/i
-const CLAUDE_NO_TEMPERATURE_RE = /^(?:anthropic\/)?claude-(?:(?:opus|sonnet|haiku|fable|mythos)-(?:4[.-](?:[7-9]|\d{2,})|(?:[5-9]|\d{2,})(?:[.-]\d+)*)|mythos-preview)$/i
+const GPT_6_LUNA_OR_SOL_RE = /^gpt-6-(?:luna|sol)(?:$|-)/
+const GPT_6_OTHER_RE = /^gpt-6(?:[.-]|$)/
+const CLAUDE_NO_TEMPERATURE_RE = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-(?:4[.-](?:[7-9]|\d{2,})|(?:[5-9]|\d{2,})(?:[.-]\d+)*)|mythos-preview)(?:-\d{8}|-latest)?$/
+const GROK_4_3_RE = /^grok-4\.3(?:$|-)/
+const GROK_4_5_PLUS_RE = /^grok-4\.[5-9](?:$|-)/
+
+/** Bare model name without routing prefixes (e.g. "openrouter/openai/gpt-6-sol" → "gpt-6-sol"). */
+export function bareModelName(modelId: string): string {
+  const trimmed = modelId.trim().toLowerCase()
+  const slash = trimmed.lastIndexOf('/')
+  return slash >= 0 ? trimmed.slice(slash + 1) : trimmed
+}
 
 export type ChatCompletionCompat = {
   omitTemperature: boolean
   useMaxCompletionTokens: boolean
-  reasoningEffort?: 'none'
+  reasoningEffort?: 'none' | 'low'
+  minMaxTokens?: number
 }
 
 /**
- * Determine Chat Completions option overrides strictly by model name.
+ * Determine Chat Completions option overrides strictly by bare model name (ignoring routing prefixes).
  * Every other model (and unknown models on custom base URLs) keeps the legacy payload unchanged.
+ * The model ID sent in the request stays exactly as typed.
  */
 export function getChatCompletionCompat(model: string): ChatCompletionCompat {
-  const id = model.trim()
-  if (GPT_6_LUNA_RE.test(id)) {
+  const id = bareModelName(model)
+  if (GPT_6_LUNA_OR_SOL_RE.test(id)) {
     return { omitTemperature: true, useMaxCompletionTokens: true, reasoningEffort: 'none' }
+  }
+  if (GPT_6_OTHER_RE.test(id)) {
+    return { omitTemperature: true, useMaxCompletionTokens: true, minMaxTokens: 1024 }
   }
   if (CLAUDE_NO_TEMPERATURE_RE.test(id)) {
     return { omitTemperature: true, useMaxCompletionTokens: false }
+  }
+  if (GROK_4_3_RE.test(id)) {
+    return { omitTemperature: false, useMaxCompletionTokens: true, reasoningEffort: 'none' }
+  }
+  if (GROK_4_5_PLUS_RE.test(id)) {
+    return { omitTemperature: false, useMaxCompletionTokens: true, reasoningEffort: 'low' }
   }
   return { omitTemperature: false, useMaxCompletionTokens: false }
 }
 
 /** Return true for Claude models that reject `temperature` on API version 2023-06-01 (4.7+, 5+, Mythos Preview). */
 export function omitsAnthropicTemperature(model: string): boolean {
-  return CLAUDE_NO_TEMPERATURE_RE.test(model.trim())
+  return CLAUDE_NO_TEMPERATURE_RE.test(bareModelName(model))
 }
 
 /** Warn in plain Indonesian when a user saved an OpenAI model name that stops on 2027-01-14. */
@@ -68,13 +89,14 @@ export function buildChatCompletionPayload(opts: {
   provider: string
 }): Record<string, unknown> {
   const compat = getChatCompletionCompat(opts.model)
+  const tokenLimit = Math.max(opts.maxTokens, compat.minMaxTokens ?? 0)
   const payload: Record<string, unknown> = {
     model: opts.model,
     messages: opts.messages,
   }
   if (!compat.omitTemperature) payload.temperature = opts.temperature
-  if (compat.useMaxCompletionTokens) payload.max_completion_tokens = opts.maxTokens
-  else payload.max_tokens = opts.maxTokens
+  if (compat.useMaxCompletionTokens) payload.max_completion_tokens = tokenLimit
+  else payload.max_tokens = tokenLimit
   if (compat.reasoningEffort) payload.reasoning_effort = compat.reasoningEffort
   if (opts.jsonMode && opts.provider === 'openai') {
     payload.response_format = { type: 'json_object' }
