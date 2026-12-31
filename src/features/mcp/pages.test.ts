@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { accountSession, call } from '../../../tests/helpers'
 import type { McpConnection, McpListing } from './contract'
-import { you } from '@/app.config'
+import { PROJECT, you } from '@/app.config'
+import { mcpWriteNotice } from './admin/McpGuide'
 import { BASE_URL, CLAUDE, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
 // What the browser pages of Task 6 are built from: the consent page's markup and the connections API. How they look
@@ -40,6 +41,24 @@ describe('the consent page', () => {
     expect(html.match(/<input[^>]*>/g)).toHaveLength(1)
     expect(html).toMatch(/<input type="hidden" name="nonce" value="[^"]{20,}"/)
     expect(html).not.toMatch(/access_token|refresh_token|code_challenge|code_verifier/)
+  })
+
+  const ownNav = PROJECT.nav
+  afterEach(() => { if (ownNav === undefined) delete PROJECT.nav; else PROJECT.nav = ownNav })
+
+  it('uses the renamed Koneksi MCP sidebar label in its link', async () => {
+    PROJECT.nav = { rename: { '/app/mcp': 'Asisten AI' } }
+    const { alice } = await mcpWorld()
+    const html = await (await consent(alice, 'mcp:read', '198.51.100.204')).text()
+    expect(html).toContain('<a href="/app/mcp">Asisten AI</a>')
+  })
+})
+
+describe('MCP guide write notice', () => {
+  it('names notes only when the notes plugin is enabled', () => {
+    expect(mcpWriteNotice(true)).toContain('catatan pengguna')
+    expect(mcpWriteNotice(false)).not.toMatch(/catatan/i)
+    expect(mcpWriteNotice(false)).toContain('hanya dapat mengubah data pada fitur yang menyediakannya')
   })
 })
 
