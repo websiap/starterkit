@@ -21,7 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
-import { refreshAccess } from '../access-client'
+import { allowed, refreshAccess } from '../access-client'
 import { Field } from './fields'
 import { NumberInput, parseWholeInput } from './NumberInput'
 import { AdminLink } from './RequireAccess'
@@ -36,6 +36,7 @@ function monthLabel(ym: string): string {
 
 export default function BalanceSettings() {
   const queryClient = useQueryClient()
+  const canManage = allowed('balance.manage')
   const [page, setPage] = useState(1)
   const [saving, setSaving] = useState(false)
   const [months, setMonths] = useState<number | null>(12)
@@ -124,15 +125,15 @@ export default function BalanceSettings() {
                   Saat dimatikan, saldo tidak bisa ditambah atau dipakai dan tidak kedaluwarsa. Saat diaktifkan lagi, saldo yang sudah ada mendapat masa berlaku minimal 30 hari.
                 </p>
               </div>
-              <Switch id="balance-enabled" checked={data.enabled} disabled={saving} onCheckedChange={(on) => void save(on)} />
+              <Switch id="balance-enabled" checked={data.enabled} disabled={saving || !canManage} onCheckedChange={(on) => void save(on)} />
             </div>
             <form className="flex flex-wrap items-end gap-3 border-t pt-5" onSubmit={(e) => { e.preventDefault(); void saveMonths(e.currentTarget) }}>
               <div className="w-full max-w-xs">
                 <Field id="balance-months" label="Masa berlaku saldo (bulan)" error={monthsError ?? undefined} hint="Berlaku mulai saldo baru yang masuk (1–60 bulan). Tanggal saldo yang sudah ada tidak berubah.">
-                  <NumberInput id="balance-months" name="months" strict value={months} onChange={(v) => { setMonths(v); if (monthsError) setMonthsError(null) }} onError={setMonthsError} aria-invalid={!!monthsError || undefined} />
+                  <NumberInput id="balance-months" name="months" strict value={months} disabled={!canManage} onChange={(v) => { setMonths(v); if (monthsError) setMonthsError(null) }} onError={setMonthsError} aria-invalid={!!monthsError || undefined} />
                 </Field>
               </div>
-              <Button type="submit" variant="outline" disabled={saving}>{saving && <Loader2 className="animate-spin" />}Simpan Masa Berlaku</Button>
+              {canManage && <Button type="submit" variant="outline" disabled={saving}>{saving && <Loader2 className="animate-spin" />}Simpan Masa Berlaku</Button>}
             </form>
           </CardContent>
         </Card>
@@ -165,9 +166,9 @@ export default function BalanceSettings() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">Menghitung ulang seluruh catatan saldo dan membandingkannya dengan ringkasan tanpa mengubah data.</p>
-              <Button variant="outline" size="sm" disabled={checking} onClick={() => void runReconcile()}>
+              {canManage && <Button variant="outline" size="sm" disabled={checking} onClick={() => void runReconcile()}>
                 {checking && <Loader2 className="animate-spin" />}Cocokkan
-              </Button>
+              </Button>}
             </CardContent>
           </Card>
         </div>

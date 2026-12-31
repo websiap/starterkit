@@ -37,8 +37,6 @@ export type BalanceLedgerPost = {
   customerId: number
   delta: number
   kind: BalanceEntryKind
-  /** YYYY-MM in the store's time zone for the monthly in/out summary. */
-  month: string
   orderId?: number | null
   reason?: string
   actorId?: number | null
@@ -76,6 +74,7 @@ export function postBalance(
   }
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(entry.at, timeZone)
+  const month = today.slice(0, 7)
   const enabled = !!getSetting(sql, 'shopkit.balance')
   const prevRow = sql.exec<{
     amount: number; valid_until: string | null; warn_until: string | null; last_credit_day: string | null
@@ -97,9 +96,9 @@ export function postBalance(
   if (entry.delta > 0 && entry.kind !== 'expire' && before > 0 && isBalanceExpired(prevValidUntil, today, enabled)) {
     expiredAmount = before
     sql.exec(
-      `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, order_id, reason, actor_id, at)
-       VALUES (?, ?, 0, 'expire', NULL, 'Saldo kedaluwarsa', NULL, ?)`,
-      entry.customerId, -expiredAmount, entry.at,
+      `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, month, order_id, reason, actor_id, at)
+       VALUES (?, ?, 0, 'expire', ?, NULL, 'Saldo kedaluwarsa', NULL, ?)`,
+      entry.customerId, -expiredAmount, month, entry.at,
     )
     sql.exec(
       'UPDATE shopkit_balance_totals SET total_held = total_held - ?, customer_count = customer_count - 1 WHERE id = 1',
@@ -109,7 +108,7 @@ export function postBalance(
       `INSERT INTO shopkit_balance_monthly (month, kind, in_amount, out_amount)
        VALUES (?, 'expire', 0, ?)
        ON CONFLICT (month, kind) DO UPDATE SET out_amount = out_amount + excluded.out_amount`,
-      entry.month, expiredAmount,
+      month, expiredAmount,
     )
     before = 0
     prevValidUntil = null
@@ -117,17 +116,23 @@ export function postBalance(
     prevLastCreditDay = null
   }
 
+  // F1: never allow spending or subtracting from an expired balance, even if the alarm has not run yet.
+  if (entry.delta < 0 && entry.kind !== 'expire' && before > 0 && isBalanceExpired(prevValidUntil, today, enabled)) {
+    throw new Error('Balance has expired')
+  }
+
   const after = before + entry.delta
   if (after < 0) {
     throw new Error('Balance cannot go below 0')
   }
   const id = sql.exec<{ id: number }>(
-    `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, order_id, reason, actor_id, at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, month, order_id, reason, actor_id, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     entry.customerId,
     entry.delta,
     after,
     entry.kind,
+    month,
     entry.orderId ?? null,
     entry.reason ?? '',
     entry.actorId ?? null,
@@ -178,7 +183,7 @@ export function postBalance(
     `INSERT INTO shopkit_balance_monthly (month, kind, in_amount, out_amount)
      VALUES (?, ?, ?, ?)
      ON CONFLICT (month, kind) DO UPDATE SET in_amount = in_amount + excluded.in_amount, out_amount = out_amount + excluded.out_amount`,
-    entry.month, entry.kind, inDelta, outDelta,
+    month, entry.kind, inDelta, outDelta,
   )
 
   return { id, before, after, validUntil, expiredAmount }

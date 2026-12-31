@@ -117,7 +117,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
     // Database CHECK constraint itself refuses negative `after`.
     await expect(inMain((sql) => {
       sql.exec(
-        "INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, reason, at) VALUES (?, -100, -100, 'staff', 'Test', ?)",
+        "INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, month, reason, at) VALUES (?, -100, -100, 'staff', '2026-12', 'Test', ?)",
         budiId, Date.now(),
       )
     })).rejects.toThrow(/CHECK/i)
@@ -394,7 +394,7 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
           const amt = 100 + Math.floor(rand() * 20_000)
           const add = rand() < 0.55 || cur === 0
           const delta = add ? amt : -Math.min(amt, cur)
-          postBalance(sql, { customerId: cid, delta, kind, month: m, reason: `S${step}`, at: monthTs[m]! + step })
+          postBalance(sql, { customerId: cid, delta, kind, reason: `S${step}`, at: monthTs[m]! + step })
           expected.set(cid, cur + delta)
         }
       })
@@ -457,8 +457,8 @@ describe('Paket B 16f: Saldo Pelanggan (base)', () => {
           SELECT i, 'C-B' || printf('%04d', i), 'Cust', '' || i, 'c' || i || '@example.com', '0812', 0, 'login', ?, ? FROM n`, t0, t0)
         // 50,000 entries (10 credits of Rp1.000 per customer).
         sql.exec(`WITH RECURSIVE k(j) AS (SELECT 1 UNION ALL SELECT j + 1 FROM k WHERE j < 10)
-          INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, reason, actor_id, at)
-          SELECT c.id, 1000, k.j * 1000, 'staff', 'Seed', 1, ? + k.j * 1000
+          INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, month, reason, actor_id, at)
+          SELECT c.id, 1000, k.j * 1000, 'staff', '2026-12', 'Seed', 1, ? + k.j * 1000
           FROM shopkit_customers c CROSS JOIN k`, t0)
         sql.exec(`INSERT INTO shopkit_customer_balances (customer_id, amount, updated_at)
           SELECT id, 10000, ? FROM shopkit_customers`, t0)

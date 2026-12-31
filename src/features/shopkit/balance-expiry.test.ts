@@ -352,12 +352,12 @@ describe('Paket B 16f Part 2: Balance expiry (PADG 32/2025 art. 47 (2) d)', () =
           const cid = ids[Math.floor(next() * ids.length)]!
           if (next() < 0.65) {
             const delta = (1 + Math.floor(next() * 10)) * 5_000
-            postBalance(sql, { customerId: cid, delta, kind: 'staff', month: today.slice(0, 7), reason: `cr-${step}`, at: now })
+            postBalance(sql, { customerId: cid, delta, kind: 'staff', reason: `cr-${step}`, at: now })
           } else {
             const usable = effectiveBalanceOf(sql, cid, today)
             if (usable > 0) {
               const delta = -Math.min(usable, (1 + Math.floor(next() * 5)) * 5_000)
-              postBalance(sql, { customerId: cid, delta, kind: 'order_pay', month: today.slice(0, 7), reason: `sp-${step}`, at: now })
+              postBalance(sql, { customerId: cid, delta, kind: 'order_pay', reason: `sp-${step}`, at: now })
             }
           }
         }
@@ -399,7 +399,7 @@ describe('Paket B 16f Part 2: Balance expiry (PADG 32/2025 art. 47 (2) d)', () =
           `C-EXP${String(i).padStart(4, '0')}`, `E${i}`, `exp${i}@example.com`,
         ).one().id
         sql.exec(
-          `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, reason, at) VALUES (?, 10000, 10000, 'staff', 'seed', ?)`,
+          `INSERT INTO shopkit_balance_entries (customer_id, delta, after, kind, month, reason, at) VALUES (?, 10000, 10000, 'staff', '2026-03', 'seed', ?)`,
           cid, atWib('2026-03-01T10:00:00'),
         )
         sql.exec(
@@ -441,4 +441,37 @@ describe('Paket B 16f Part 2: Balance expiry (PADG 32/2025 art. 47 (2) d)', () =
       }))
     })
   }, 30_000)
+
+  it('F1: ledger postBalance refuses spending an expired balance even before the alarm runs', async () => {
+    const s = await poShop()
+    await inMain((sql) => {
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', null)
+      saveBalanceSettings(sql, 1, true, 1, ORIGIN, atWib('2027-01-10T10:00:00'))
+      const budiId = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id
+      postBalance(sql, { customerId: budiId, delta: 1_000, kind: 'staff', reason: 'Kredit', at: atWib('2027-01-10T10:00:00') })
+      expect(() =>
+        postBalance(sql, { customerId: budiId, delta: -400, kind: 'order_pay', reason: 'Pakai lewat tanggal', at: atWib('2027-03-01T10:00:00') }),
+      ).toThrow('Balance has expired')
+      // Still untouched until Hangus or a credit runs.
+      expect(sql.exec<{ amount: number }>('SELECT amount FROM shopkit_customer_balances WHERE customer_id = ?', budiId).one().amount).toBe(1_000)
+      expect(reconcileBalances(sql).ok).toBe(true)
+    })
+  })
+
+  it('F2: Cocokkan stays clean after changing shopkit.timezone because month is stored on each entry', async () => {
+    const s = await poShop()
+    await inMain((sql) => {
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', null)
+      saveBalanceSettings(sql, 1, true, 12, ORIGIN, atWib('2027-01-31T22:30:00'))
+      const budiId = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id
+      // 2027-01-31 22:30 WIB = 2027-02-01 00:30 WIT.
+      const res = postBalance(sql, { customerId: budiId, delta: 25_000, kind: 'staff', reason: 'Akhir Januari', at: atWib('2027-01-31T22:30:00') })
+      expect(sql.exec<{ month: string }>('SELECT month FROM shopkit_balance_entries WHERE id = ?', res.id).one().month).toBe('2027-01')
+      // Switch store timezone to Asia/Jayapura — reconcile must still report 0 differences.
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jayapura', null)
+      const rec = reconcileBalances(sql)
+      expect(rec.ok).toBe(true)
+      expect(rec.differences).toEqual([])
+    })
+  })
 })

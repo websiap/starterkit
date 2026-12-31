@@ -1141,10 +1141,9 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   CREATE INDEX shopkit_orders_rare_ship ON shopkit_orders(shipping_status, id)
     WHERE shipping_status IN ('packed', 'partial', 'return_sent', 'return_received');`,
   },
+  // Paket B Stage 2 (16f): balance ledger (append-only, CHECK after >= 0, stores booking month so timezone changes never break Cocokkan),
+  // per-customer cached balance row (with nullable valid_until ready for expiry), O(1) total summary, and monthly in/out by kind summary.
   {
-    // Paket B Stage 2 (16f): balance ledger (append-only, CHECK after >= 0), per-customer cached balance row
-    // (with nullable valid_until ready for optional future expiry without rebuilding tables), O(1) total summary,
-    // and monthly in/out by kind summary. No table here is rowless: backups keep all of them.
     name: 'shopkit_0050_balance',
     sql: `CREATE TABLE shopkit_balance_entries (
     id INTEGER PRIMARY KEY,
@@ -1152,6 +1151,7 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     delta INTEGER NOT NULL CHECK(delta != 0),
     after INTEGER NOT NULL CHECK(after >= 0),
     kind TEXT NOT NULL CHECK(kind IN ('staff', 'point_convert', 'commission', 'order_pay', 'order_return', 'refund', 'expire')),
+    month TEXT NOT NULL,
     order_id INTEGER REFERENCES shopkit_orders(id) ON DELETE SET NULL,
     reason TEXT NOT NULL DEFAULT '',
     actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,

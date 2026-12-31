@@ -246,7 +246,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
-  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'], '/admin/app/balance': ['balance.manage'],
+  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'], '/admin/app/balance': ['balance.view'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
   '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }

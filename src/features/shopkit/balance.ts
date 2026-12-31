@@ -83,7 +83,6 @@ export function expireCustomerBalanceIfNeeded(sql: SqlStorage, customerId: numbe
     customerId,
     delta: -row.amount,
     kind: 'expire',
-    month: today.slice(0, 7),
     reason: 'Saldo kedaluwarsa',
     actorId: null,
     at: now,
@@ -214,15 +213,14 @@ export function balanceOverview(sql: SqlStorage, opts: { page?: number; size?: n
  * `shopkit_balance_totals`, and `shopkit_balance_monthly`. Changes nothing and names every difference found.
  */
 export function reconcileBalances(sql: SqlStorage): BalanceReconcileResult {
-  const tz = getSetting(sql, 'shopkit.timezone')
   const differences: string[] = []
   const running = new Map<number, number>()
   const monthlyCalc = new Map<string, { inAmount: number; outAmount: number }>()
   let checkedEntries = 0
   let allDeltaSum = 0
 
-  const entries = sql.exec<{ id: number; customer_id: number | null; delta: number; after: number; kind: BalanceEntryKind; at: number }>(
-    'SELECT id, customer_id, delta, after, kind, at FROM shopkit_balance_entries ORDER BY id ASC',
+  const entries = sql.exec<{ id: number; customer_id: number | null; delta: number; after: number; kind: BalanceEntryKind; month: string; at: number }>(
+    'SELECT id, customer_id, delta, after, kind, month, at FROM shopkit_balance_entries ORDER BY id ASC',
   ).toArray()
 
   for (const e of entries) {
@@ -235,8 +233,7 @@ export function reconcileBalances(sql: SqlStorage): BalanceReconcileResult {
       }
       running.set(e.customer_id, e.after)
     }
-    const month = dayIn(e.at, tz).slice(0, 7)
-    const key = `${month}|${e.kind}`
+    const key = `${e.month}|${e.kind}`
     const bucket = monthlyCalc.get(key) ?? { inAmount: 0, outAmount: 0 }
     if (e.delta > 0) bucket.inAmount += e.delta
     else bucket.outAmount += -e.delta
@@ -402,12 +399,10 @@ export function adjustBalance(
     const cleanOrigin = origin.trim()
     if (cleanOrigin) putSetting(sql, 'shopkit.balanceOrigin', cleanOrigin, actorId)
 
-    const month = today.slice(0, 7)
     const entry = postBalance(sql, {
       customerId: c.id,
       delta,
       kind: 'staff',
-      month,
       reason: input.reason,
       actorId,
       at: now,
@@ -543,7 +538,6 @@ export function runBalanceAlarm(sql: SqlStorage, now = Date.now()): { expired: n
   if (!balanceEnabled(sql)) return { expired: 0, warned: 0 }
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
-  const month = today.slice(0, 7)
 
   // 1. Batched Hangus for balances past valid_until.
   const due = sql.exec<{ customer_id: number; amount: number }>(
@@ -558,7 +552,6 @@ export function runBalanceAlarm(sql: SqlStorage, now = Date.now()): { expired: n
       customerId: row.customer_id,
       delta: -row.amount,
       kind: 'expire',
-      month,
       reason: 'Saldo kedaluwarsa',
       actorId: null,
       at: now,

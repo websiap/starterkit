@@ -190,7 +190,7 @@ function AdjustBalanceDialog({ code, name, initial, onClose }: { code: string; n
           <Textarea id="bal-reason" className="field-sizing-fixed" rows={3} maxLength={BALANCE_REASON_MAX} value={reason} aria-invalid={!!errors.reason || undefined}
             onChange={(e) => { setReason(e.target.value); setErrors((prev) => ({ ...prev, reason: '' })) }}
             placeholder="Contoh: Koreksi selisih atau hadiah loyalitas" />
-          {errors.reason ? <p className="text-xs text-destructive">{errors.reason}</p> : <p className="text-xs text-muted-foreground">{BALANCE_REASON_MIN}–{BALANCE_REASON_MAX} karakter.</p>}
+          {errors.reason ? <p className="text-xs text-destructive">{errors.reason}</p> : <p className="text-xs text-muted-foreground">{BALANCE_REASON_MIN}–{BALANCE_REASON_MAX} karakter. Alasan ini terlihat oleh pelanggan.</p>}
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
