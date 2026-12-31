@@ -16,6 +16,7 @@ Poin Loyalitas membantu pelanggan kembali belanja: mereka mengumpulkan poin dari
 - Untuk semua toko: halaman Home di admin lebih ringan untuk toko dengan banyak pesanan.
 - Pesanan berstatus Refund Ditolak kini bisa dikemas, dikirim, dan masuk tab Berhasil. Untuk produk digital, file tetap bisa diunduh dan dikirim ulang.
 - Perbaikan keamanan pada tautan kembali setelah pelanggan masuk ke akunnya.
+- Saat keluar dari akun, data pembeli di halaman checkout ikut dihapus.
 - Belum pernah dicoba di toko sungguhan: email poin ke kotak masuk asli, pergantian tahun otomatis di server, dan tampilan di iPhone asli.
 
 ## 0.2.0

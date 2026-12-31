@@ -40,7 +40,12 @@ export default function ResellerGroups() {
     </ul>}
     {editing && <GroupForm group={editing === 'new' ? null : editing} onClose={close} />}
     <ConfirmDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null) }} destructive confirmLabel="Hapus"
-      title={`Hapus grup ${deleting?.name ?? ''}?`} description="Anggotanya kembali menjadi pelanggan biasa dan harga reseller grup ini dihapus dari semua produk."
+      title={`Hapus grup ${deleting?.name ?? ''}?`}
+      description={deleting ? [
+        'Anggotanya kembali menjadi pelanggan biasa dan harga reseller grup ini dihapus dari semua produk.',
+        deleting.inPointsFor && 'Grup ini sedang dipilih di Poin Loyalitas > Siapa yang mendapat poin.',
+        deleting.onlyPointsGroup && 'Ini satu-satunya grup yang dipilih, sehingga setelah dihapus tidak ada pelanggan yang mendapat poin.',
+      ].filter(Boolean).join(' ') : ''}
       onConfirm={async () => { await request(`${API}/${deleting!.id}`, 'DELETE'); toast.success('Grup dihapus.') }} />
   </div>
 }

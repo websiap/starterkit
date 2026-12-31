@@ -29,6 +29,8 @@ import { useTurnstile } from './turnstile'
 
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
 const BUYER_KEY = 'shopkit.buyer'
+const SIGNED_IN_KEY = 'shopkit.signedIn'
+const EMPTY_BUYER: Form = { email: '', name: '', phone: '', district: null, address: '', postalCode: '', dropship: false, dropName: '', dropPhone: '', note: '', newsletter: false }
 /** This browser's Checkout Tertinggal record (abandoned-cart.ts). */
 const ABANDONED_KEY = 'shopkit.abandoned'
 
@@ -61,8 +63,7 @@ const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 
 const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : o.courierId === null ? 'digital' : `courier:${o.courierId}`)
 
 function savedBuyer(): Form {
-  const empty: Form = { email: '', name: '', phone: '', district: null, address: '', postalCode: '', dropship: false, dropName: '', dropPhone: '', note: '', newsletter: false }
-  try { return { ...empty, ...JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Partial<Form>, note: '' } } catch { return empty }
+  try { return { ...EMPTY_BUYER, ...JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Partial<Form>, note: '' } } catch { return EMPTY_BUYER }
 }
 
 const addressForm = (f: Form, a: CustomerAddress): Form => ({ ...f, name: a.name || f.name, phone: a.phone || f.phone, address: a.address, postalCode: a.postalCode,
@@ -110,11 +111,21 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   useEffect(() => {
     void fetch('/api/shopkit/account').then((r) => r.json() as Promise<{ account: Account | null }>).then(({ account: mine }) => {
       setAccount(mine)
-      if (!mine) return
       // The account wins over buyer details this browser remembers from an earlier checkout (maybe someone else's).
+      if (!mine) {
+        // Session ended/deleted since a customer was previously signed in: clear their saved buyer details.
+        if (localStorage.getItem(SIGNED_IN_KEY) === '1') {
+          localStorage.removeItem(BUYER_KEY)
+          localStorage.removeItem(SIGNED_IN_KEY)
+          setForm(EMPTY_BUYER)
+        }
+        return
+      }
+      localStorage.setItem(SIGNED_IN_KEY, '1')
       const profile = { email: mine.email, name: `${mine.firstName} ${mine.lastName}`.trim(), phone: mine.phone }
       const first = mine.addresses[0]
-      setForm((f) => (first ? addressForm({ ...f, ...profile }, first) : { ...f, ...profile, phone: profile.phone || f.phone }))
+      // Never inherit another person's remembered address/contact fields when signed in.
+      setForm(first ? addressForm({ ...EMPTY_BUYER, ...profile }, first) : { ...EMPTY_BUYER, ...profile })
     }).catch(() => setAccount(null))
   }, [])
 
@@ -191,7 +202,8 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
     setBusy(true)
     try {
       const { note, newsletter, dropship, dropName, dropPhone, ...buyer } = form
-      localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
+      // Only guests keep buyer details in localStorage across visits; signed-in accounts load their own profile.
+      if (!account) localStorage.setItem(BUYER_KEY, JSON.stringify({ ...buyer, dropship, dropName, dropPhone, newsletter }))
       const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
         dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
@@ -239,7 +251,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
     </div>}
   </div>
   const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox} onEdit={po?.onEdit}
-    uniqueCode={(payment === 'transfer' || (!payment && preview.payments.transfer)) && preview.payments.uniqueCode !== 'off'} />
+    uniqueCodeMode={(payment === 'transfer' || (!payment && preview.payments.transfer)) ? preview.payments.uniqueCode : 'off'} />
   return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
     <details className="rounded-xl border bg-card lg:hidden">
       <summary className="flex cursor-pointer items-center justify-between p-4 text-sm font-medium">Ringkasan pesanan<span className="tabular-nums">{rupiah(total)}</span></summary>
@@ -359,8 +371,8 @@ function Choice({ checked, onSelect, title, note, right, image }: { checked: boo
   </button>
 }
 
-function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon, onEdit }: {
-  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCode: boolean; coupon: ReactNode; onEdit?: () => void
+function Summary({ cart, gifts, discounts, option, total, uniqueCodeMode, coupon, onEdit }: {
+  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCodeMode: 'add' | 'subtract' | 'off'; coupon: ReactNode; onEdit?: () => void
 }) {
   return <div className="space-y-4">
     <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
@@ -388,6 +400,8 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCode, coupon, on
         <dt>{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}</dt><dd className="tabular-nums">−{rupiah(d.amount)}</dd></div>)}
       <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
     </dl>
-    {uniqueCode && <p className="text-xs text-muted-foreground">Kode unik ditambahkan pada total transfer di halaman invoice.</p>}
+    {uniqueCodeMode !== 'off' && <p className="text-xs text-muted-foreground">
+      {uniqueCodeMode === 'subtract' ? 'Kode unik dikurangkan dari total transfer di halaman invoice.' : 'Kode unik ditambahkan pada total transfer di halaman invoice.'}
+    </p>}
   </div>
 }

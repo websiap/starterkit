@@ -12,6 +12,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { dateLabel, formatNumber, rupiah } from '../format'
 import type { PointEntryKind } from '../ledger'
+import { cleanBankNumber, missingPointsFor } from '../points-contract'
 import { POINT_ENTRY_KIND_LABELS, REDEMPTION_STATUS_LABELS } from '../admin/points-ui'
 import type { RedemptionStatus, StorePointsRequest, StorePointsReward, StorePointsView } from '../rewards'
 
@@ -385,9 +386,10 @@ function RedeemDialog({
     if (qty > 1000) return 'Jumlah maksimal 1.000 per penukaran.'
     if (currentReward.stock !== null && currentReward.stock === 0) return 'Stok hadiah ini habis.'
     if (outOfStock && currentReward.stock !== null) return `Stok tersisa ${formatNumber(currentReward.stock)}.`
-    if (notEnough) return `Poinmu belum cukup untuk hadiah ini. Kurang ${formatNumber(total - seen)} poin lagi.`
-    if (currentReward.requires === 'bank' && (!bankName.trim() || !bankNumber.trim() || !bankOwner.trim())) {
-      return 'Isi bank, nomor rekening, dan nama pemiliknya.'
+    if (notEnough) return `Poinmu belum cukup untuk hadiah ini. Kurang ${formatNumber(missingPointsFor(total, data.balance))} poin lagi.`
+    if (currentReward.requires === 'bank') {
+      if (!bankName.trim() || !bankNumber.trim() || !bankOwner.trim()) return 'Isi bank, nomor rekening, dan nama pemiliknya.'
+      if (!cleanBankNumber(bankNumber)) return 'Nomor rekening harus 5 sampai 30 angka (boleh dipisah spasi, titik, atau tanda hubung).'
     }
     if (currentReward.requires === 'address' && !addressId) {
       return 'Pilih alamat pengiriman.'
@@ -424,9 +426,11 @@ function RedeemDialog({
       return
     }
     const baseMsg = message.replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
-    const cannotEvenOne = !updated.availability.canRedeem && updated.availability.reason === 'insufficient_points'
-    setError(cannotEvenOne
-      ? `${baseMsg} Poinmu sekarang ${formatNumber(fresh.usable)} poin (kurang ${formatNumber(updated.availability.missingPoints)} poin lagi).`
+    const neededForQty = updated.points * (previewQty || 1)
+    const missingForQty = missingPointsFor(neededForQty, fresh.balance)
+    const cannotFulfill = fresh.usable < neededForQty
+    setError(cannotFulfill
+      ? `${baseMsg} Poinmu sekarang ${formatNumber(fresh.usable)} poin (kurang ${formatNumber(missingForQty)} poin lagi).`
       : `${baseMsg} Data hadiah dan poin terbarumu (${formatNumber(fresh.usable)} poin) sudah dimuat. Periksa lagi lalu konfirmasi.`)
   }
 

@@ -49,7 +49,7 @@ function RefundDialog({ orderNumber, item, suggested, onClose, onSave }: { order
     }}>
     <div className="space-y-4">
       <Field id="item-refund" label="Nilai refund" error={errors.amount} hint={`Yang dibayar untuk produk ini setelah diskon: ${rupiah(suggested)}. Ongkir tidak termasuk.`}><NumberInput id="item-refund" value={amount} aria-invalid={!!errors.amount} onChange={setAmount} /></Field>
-      <Field id="item-reason" label="Alasan" error={errors.reason}><Textarea id="item-reason" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field id="item-reason" label="Alasan" error={errors.reason}><Textarea id="item-reason" className="field-sizing-fixed" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <RefundPointsWarning orderNumber={orderNumber} input={amount !== null && amount >= 0 ? { position: item.position, amount } : null} />
     </div>
   </ConfirmDialog>

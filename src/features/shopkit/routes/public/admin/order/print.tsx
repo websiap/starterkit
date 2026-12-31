@@ -3,7 +3,7 @@ import type { Handler } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Env } from '@/server/types'
 import { sessionToken } from '@/features/auth/http'
-import { rupiah } from '@/features/shopkit/format'
+import { rupiah, signedRupiah } from '@/features/shopkit/format'
 import { ADMIN_PAYMENT_LABELS, isPrintKind, PRINT_LABELS, PRINT_MAX, SHIPPING_STATUS_LABELS, type AdminOrder, type PrintKind } from '@/features/shopkit/order'
 import type { PrintData } from '@/features/shopkit/order-admin'
 import { can, type Access } from '@/features/shopkit/permissions'
@@ -65,7 +65,7 @@ const totalLines = (o: AdminOrder): [string, string][] => [
   ['Subtotal', rupiah(o.subtotal)],
   ...(o.discount ? [['Diskon', `−${rupiah(o.discount)}`] as [string, string]] : []),
   [o.shipping.pickup ? 'Ambil di Toko' : `Ongkir (${o.shipping.name})`, o.shipping.cost === null ? 'Menunggu' : rupiah(o.shipping.cost)],
-  ...(o.uniqueCode ? [['Kode unik', rupiah(o.uniqueCode)] as [string, string]] : []),
+  ...(o.uniqueCode ? [['Kode unik', signedRupiah(o.uniqueCode)] as [string, string]] : []),
 ]
 const refundOf = (o: AdminOrder) => o.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
 const StoreLines = ({ store }: { store: PrintData['store'] }) => <>

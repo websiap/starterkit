@@ -676,7 +676,8 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
             String(current.id),
           )
         }
-      } else if (!prevYearly && (input.per !== prevPer || input.yearly !== prevYearly)) {
+      } else if (current.last_day === null && (input.per !== prevPer || input.yearly !== prevYearly)) {
+        // Decide by the period itself (only an open-ended period ends today), never by `prevYearly`.
         sql.exec('UPDATE shopkit_point_periods SET last_day = ? WHERE id = ?', today, current.id)
       }
     }
@@ -887,7 +888,7 @@ export function adjustPoints(
   const errors: Record<string, string> = {}
   if (reason.length < 5 || reason.length > 200) errors.reason = 'Isi alasan (5 sampai 200 karakter).'
   if (!Number.isInteger(input.delta) || input.delta === 0 || Math.abs(input.delta) > MAX_ADJUST) {
-    errors.delta = 'Jumlah poin harus antara -1.000.000 dan 1.000.000 (bukan 0).'
+    errors.delta = 'Jumlah poin maksimal 1.000.000 (bukan 0).'
   }
   if (!Number.isInteger(input.seen)) errors.seen = 'Muat ulang halaman.'
   if (Object.keys(errors).length) return { errors }

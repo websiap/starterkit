@@ -622,7 +622,7 @@ function RewardDialog({ reward, onClose, onSaved }: { reward: RewardView | null;
           <NumberInput id="reward-points" value={points} onChange={setPoints} aria-invalid={!!errors.points || undefined} />
         </Field>
         <Field id="reward-desc" label="Keterangan" error={errors.description}>
-          <Textarea id="reward-desc" rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Textarea id="reward-desc" className="field-sizing-fixed" rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <div className="space-y-1.5">
           <Label>Gambar hadiah (opsional)</Label>

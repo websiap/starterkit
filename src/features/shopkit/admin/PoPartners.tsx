@@ -89,7 +89,7 @@ function ReduceDialog({ partner, entry, onClose, onSave }: DialogProps & { entry
     onConfirm={() => run(() => onSave('lists', { entryId: entry.id, from: entry.qty, qty: qty ?? -1, reason }, 'Komitmen dikurangi.'))}>
     <div className="space-y-4">
       <Field id="reduce-qty" label="Jumlah baru" error={errors.qty}><NumberInput id="reduce-qty" value={qty} aria-invalid={!!errors.qty} onChange={setQty} /></Field>
-      <Field id="reduce-reason" label="Alasan" error={errors.reason} hint="Terlihat oleh reseller di riwayat komitmennya."><Textarea id="reduce-reason" rows={2} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field id="reduce-reason" label="Alasan" error={errors.reason} hint="Terlihat oleh reseller di riwayat komitmennya."><Textarea id="reduce-reason" className="field-sizing-fixed" rows={2} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </div>
   </ConfirmDialog>
 }
@@ -122,7 +122,7 @@ function ActDialog({ partner, onClose, onSave }: DialogProps) {
           {option('remove', 'Keluarkan dari grup', 'Harganya kembali ke harga biasa.')}</>}</fieldset>
       {action === 'move' && <Field id="act-group" label="Grup baru" error={errors.groupId}><Select id="act-group" value={group} invalid={!!errors.groupId} onChange={setGroup}
         options={[{ value: '', label: 'Pilih grup…' }, ...(groups.data ?? []).filter((g) => g.name !== partner.group).map((g) => ({ value: String(g.id), label: g.name }))]} /></Field>}
-      <Field id="act-note" label="Catatan" error={errors.note}><Textarea id="act-note" rows={2} maxLength={PO_LIMITS.reason} value={note} aria-invalid={!!errors.note} onChange={(e) => setNote(e.target.value)} /></Field>
+      <Field id="act-note" label="Catatan" error={errors.note}><Textarea id="act-note" className="field-sizing-fixed" rows={2} maxLength={PO_LIMITS.reason} value={note} aria-invalid={!!errors.note} onChange={(e) => setNote(e.target.value)} /></Field>
     </div>
   </ConfirmDialog>
 }

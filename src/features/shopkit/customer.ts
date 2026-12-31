@@ -14,7 +14,7 @@ export const CUSTOMER_LIMITS = { name: 80, email: 120, phone: 20, tags: 20, tag:
 export type CustomerAddress = { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }
 export type CustomerAddressInput = { id: number | null; name: string; phone: string; district: string; address: string; postalCode: string }
 
-export type ResellerGroup = { id: number; name: string; notes: string; members: number; created_at: number }
+export type ResellerGroup = { id: number; name: string; notes: string; members: number; created_at: number; inPointsFor?: boolean; onlyPointsGroup?: boolean }
 export type ResellerGroupInput = { name: string; notes: string }
 export const RESELLER_LIMITS = { name: 60, notes: 500 } as const
 

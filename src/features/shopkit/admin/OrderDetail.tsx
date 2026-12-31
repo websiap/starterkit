@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatNumber, orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
+import { formatNumber, orderReadyLabel, preorderLabel, rupiah, signedRupiah, whatsappLink } from '@/features/shopkit/format'
 import { isPaidActive, ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
@@ -165,7 +165,7 @@ function Items({ order }: { order: AdminOrder }) {
     ...(order.discounts.length
       ? order.discounts.map((d) => [`${d.shipping ? 'Diskon ongkir' : 'Diskon'}: ${d.name}${d.code ? ` (${d.code})` : ''}`, `−${rupiah(d.amount)}`] as [string, string])
       : order.discount ? [['Diskon', `−${rupiah(order.discount)}`] as [string, string]] : []),
-    ...(order.uniqueCode ? [['Kode unik', rupiah(order.uniqueCode)] as [string, string]] : []),
+    ...(order.uniqueCode ? [['Kode unik', signedRupiah(order.uniqueCode)] as [string, string]] : []),
   ]
   return <Tabs defaultValue="items" className="rounded-xl border bg-card">
     <div className="flex items-center justify-between gap-2 border-b px-4 py-2">

@@ -48,7 +48,7 @@ export function PoActionDialog({ dialog, recap, onClose, onDone }: { dialog: PoD
     await onDone(message)
   })
   const props = { open: true, onOpenChange: (open: boolean) => { if (!open) onClose() } }
-  const why = (hint: string): ReactNode => <Field id="po-reason" label="Alasan" error={errors.reason} hint={hint}><Textarea id="po-reason" rows={2} maxLength={PO_LIMITS.reason} value={reason} aria-invalid={!!errors.reason} onChange={(e) => setReason(e.target.value)} /></Field>
+  const why = (hint: string): ReactNode => <Field id="po-reason" label="Alasan" error={errors.reason} hint={hint}><Textarea id="po-reason" className="field-sizing-fixed" rows={2} maxLength={PO_LIMITS.reason} value={reason} aria-invalid={!!errors.reason} onChange={(e) => setReason(e.target.value)} /></Field>
   const tick = <SendEmailTick checked={email} onChange={setEmail} label="Kirim email ke reseller" />
   switch (dialog.kind) {
     case 'pay': return <ConfirmDialog {...props} title={paying ? 'Ubah batas bayar' : 'Buka pembayaran'} confirmLabel={paying ? 'Simpan' : 'Buka pembayaran'}

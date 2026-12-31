@@ -2,7 +2,7 @@
 // Order > Draft > Buat Draft / Edit Draft (`/admin/order/draft/new`, `/admin/order/draft/edit/:number`): items with a
 // price override, the customer (from the list or typed), the address, Berat, the shipping rate (computed, Gratis
 // Ongkir, or typed), payment, Jadwal, and a staff note. Tetapkan Order turns the saved draft into an order.
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentSettingsView, type UniqueCodeMode } from '../payment'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -59,6 +59,9 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [finalizing, setFinalizing] = useState<string | null>(null)
+  const { data: paymentSettings } = useQuery<PaymentSettingsView>({ queryKey: ['/api/admin/shopkit/payment'] })
+  const uniqueCodeMode: UniqueCodeMode = form.payment === 'transfer' ? (paymentSettings?.uniqueCode ?? 'off') : 'off'
+  const uniqueCodeSuffix = uniqueCodeMode === 'add' ? ' + kode unik' : uniqueCodeMode === 'subtract' ? ' − kode unik' : ''
   const [confirmDelete, setConfirmDelete] = useState(false)
   const set = <K extends keyof Form>(key: K, value: Form[K]) => { setForm((f) => ({ ...f, [key]: value })); setErrors(({ [key]: _, ...others }) => others) }
   const setLine = (key: string, patch: Partial<DraftLine>) => setLines((ls) => ls.map((l) => l.key === key ? { ...l, ...patch } : l))
@@ -199,7 +202,7 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
 
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
       <div className="text-sm">Total <span className="text-lg font-semibold tabular-nums">{total === null ? '—' : rupiah(total)}</span>
-        <span className="text-muted-foreground"> · subtotal {rupiah(subtotal)}{cost !== null && !form.pickup && ` + ongkir ${rupiah(cost)}`}{unknown && ' + barang baru (harga normal)'}{form.payment === 'transfer' && ' + kode unik'}</span></div>
+        <span className="text-muted-foreground"> · subtotal {rupiah(subtotal)}{cost !== null && !form.pickup && ` + ongkir ${rupiah(cost)}`}{unknown && ' + barang baru (harga normal)'}{uniqueCodeSuffix}</span></div>
       <div className="flex flex-wrap gap-2">
         {draft && <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>Hapus Draft</Button>}
         <Button variant="outline" disabled={busy} onClick={() => void saveDraft()}>{busy && <Loader2 className="animate-spin" />}{draft ? 'Simpan Draft' : 'Buat Draft'}</Button>
@@ -208,7 +211,7 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
     </section>
     </div>
 
-    {finalizing && <FinalizeDialog number={finalizing} email={form.email} phone={form.phone} total={total} transfer={form.payment === 'transfer'}
+    {finalizing && <FinalizeDialog number={finalizing} email={form.email} phone={form.phone} total={total} uniqueCodeSuffix={uniqueCodeSuffix}
       onClose={() => { setFinalizing(null); if (!draft) void navigate(`/admin/order/draft/edit/${finalizing}`, { replace: true }) }}
       onFieldErrors={setErrors} onDone={(orderNumber) => { void queryClient.invalidateQueries(); void navigate(`/admin/order/detail/${encodeURIComponent(orderNumber)}`) }} />}
     {draft && <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} destructive confirmLabel="Hapus Draft" title={`Hapus draft #${draft.number}?`}
@@ -218,8 +221,8 @@ function Editor({ draft }: { draft: DraftDetail | null }) {
 }
 
 /** Tetapkan Order: the buyer's email and phone, the total, Kurangi stok, and Kirim email. */
-function FinalizeDialog({ number, email: startEmail, phone: startPhone, total, transfer, onClose, onFieldErrors, onDone }: {
-  number: string; email: string; phone: string; total: number | null; transfer: boolean
+function FinalizeDialog({ number, email: startEmail, phone: startPhone, total, uniqueCodeSuffix, onClose, onFieldErrors, onDone }: {
+  number: string; email: string; phone: string; total: number | null; uniqueCodeSuffix: string
   onClose: () => void; onFieldErrors: (errors: Record<string, string>) => void; onDone: (orderNumber: string) => void
 }) {
   const [email, setEmail] = useState(startEmail)
@@ -245,7 +248,7 @@ function FinalizeDialog({ number, email: startEmail, phone: startPhone, total, t
         <div className="space-y-1.5"><Label htmlFor="final-email">Email</Label><Input id="final-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <div className="space-y-1.5"><Label htmlFor="final-phone">Telepon</Label><Input id="final-phone" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
       </div>
-      <p className="text-sm">Total <span className="font-semibold tabular-nums">{total === null ? 'menunggu ongkir' : rupiah(total)}</span>{transfer && total !== null && <span className="text-muted-foreground"> + kode unik</span>}</p>
+      <p className="text-sm">Total <span className="font-semibold tabular-nums">{total === null ? 'menunggu ongkir' : rupiah(total)}</span>{total !== null && uniqueCodeSuffix && <span className="text-muted-foreground">{uniqueCodeSuffix}</span>}</p>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={reduceStock} onChange={(e) => setReduceStock(e.target.checked)} />Kurangi stok</label>
       <SendEmailTick checked={sendEmail && !!email} onChange={setSendEmail} label="Kirim email invoice ke pembeli" />
     </div>

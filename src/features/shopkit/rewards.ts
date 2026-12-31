@@ -7,7 +7,7 @@ import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
 import { canCustomerEarnPoints, closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow, type PointsWhen } from './points'
-import { expiringRedeemNote, parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
+import { cleanBankNumber, expiringRedeemNote, parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
 import { unusedMedia } from './products'
 import { addDays, dayIn, dayStart } from './report'
 
@@ -826,6 +826,7 @@ export function storeRewards(
       rewardStock: r.stock,
       qty: 1,
       usable: effectiveUsable,
+      balance: totalBalance,
     }),
   }))
 
@@ -1052,13 +1053,17 @@ export function redeemReward(
     let addressJson: string | null = null
     if (reward.requires === 'bank') {
       const bn = typeof input.bankName === 'string' ? input.bankName.trim() : ''
-      const num = typeof input.bankNumber === 'string' ? input.bankNumber.trim() : ''
+      const rawNum = typeof input.bankNumber === 'string' ? input.bankNumber.trim() : ''
       const owner = typeof input.bankOwner === 'string' ? input.bankOwner.trim() : ''
-      if (!bn || !num || !owner) {
+      if (!bn || !rawNum || !owner) {
         return { errors: { bank: 'Isi bank, nomor rekening, dan nama pemiliknya.' } }
       }
+      const digits = cleanBankNumber(rawNum)
+      if (!digits) {
+        return { errors: { bank: 'Nomor rekening harus 5 sampai 30 angka (boleh dipisah spasi, titik, atau tanda hubung).' } }
+      }
       bankName = bn.slice(0, 80)
-      bankNumber = num.slice(0, 40)
+      bankNumber = digits
       bankOwner = owner.slice(0, 120)
     } else if (reward.requires === 'address') {
       if (typeof input.addressId !== 'number' || !Number.isInteger(input.addressId)) {
@@ -1105,6 +1110,7 @@ export function redeemReward(
 
     const open = usablePeriodsOf(sql, session.customerId, today)
     const usableTotal = usablePointsOf(open.map((x) => x.balance))
+    const signedBalance = open.reduce((s, x) => s + x.balance, 0)
     const avail = rewardAvailability({
       scheduleMode: mode,
       window: win ? { maxPerCustomer: win.max_per_customer } : null,
@@ -1117,6 +1123,7 @@ export function redeemReward(
       rewardStock: reward.stock,
       qty: input.qty,
       usable: usableTotal,
+      balance: signedBalance,
     })
     if (input.seen !== usableTotal && (avail.reason === null || avail.reason === 'out_of_stock' || avail.reason === 'insufficient_points')) {
       return { status: 409 as const, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }

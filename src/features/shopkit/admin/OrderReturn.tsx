@@ -80,7 +80,7 @@ export default function OrderReturn() {
           {errors.resi && <p className="text-sm text-destructive">{errors.resi}</p>}</div>
       </div>
       <div className="space-y-1.5"><Label htmlFor="note">Catatan</Label>
-        <Textarea id="note" rows={2} maxLength={SHIPMENT_LIMITS.note} placeholder="Misalnya alasan retur" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Textarea id="note" className="field-sizing-fixed" rows={2} maxLength={SHIPMENT_LIMITS.note} placeholder="Misalnya alasan retur" value={note} onChange={(e) => setNote(e.target.value)} />
         {errors.note && <p className="text-sm text-destructive">{errors.note}</p>}</div>
     </section>
     <div className="flex gap-2">

@@ -26,7 +26,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { request, RequestError } from '@/ui/shared'
 import { ExportMenu } from './ExportMenu'
 import { Field, Select } from './fields'
-import { NumberInput } from './NumberInput'
+import { NumberInput, parseWholeInput } from './NumberInput'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
 import { deleteCustomerDescription, periodLabel, POINT_ENTRY_KIND_LABELS } from './points-ui'
 
@@ -249,6 +249,7 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
   const [seen, setSeen] = useState<number>(defaultPeriod ? defaultPeriod.balance : 0)
   const [direction, setDirection] = useState<'add' | 'sub'>('add')
   const [amount, setAmount] = useState<number | null>(null)
+  const [amountError, setAmountError] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState('')
@@ -278,10 +279,17 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
     }
   }
 
-  async function submit() {
+  async function submit(formEl: HTMLFormElement) {
     if (busy) return
+    const rawAmount = String(new FormData(formEl).get('amount') ?? '')
+    const parsedAmount = parseWholeInput(rawAmount, { negative: false })
+    if (parsedAmount.error) {
+      setAmountError(parsedAmount.error)
+      return
+    }
+    if (amountError) return
     setBusy(true); setErrors({}); setConflict('')
-    const abs = amount ?? 0
+    const abs = parsedAmount.value ?? amount ?? 0
     const delta = direction === 'add' ? abs : -abs
     try {
       await request(`/api/admin/shopkit/customers/${code}/points`, 'POST', {
@@ -308,12 +316,12 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="min-w-0 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Ubah Poin {name}</DialogTitle>
         <DialogDescription>Tambahkan atau kurangi poin dengan alasan yang dicatat di riwayat pelanggan.</DialogDescription>
       </DialogHeader>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <form className="min-w-0 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget) }}>
         {conflict && <Alert variant="destructive" role="alert">
           <AlertDescription className="space-y-2">
             <p>{conflict}</p>
@@ -350,11 +358,11 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
             </label>
           </div>
         </fieldset>
-        <Field id="adj-amount" label="Jumlah poin" error={errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin.`}>
-          <NumberInput id="adj-amount" value={amount} onChange={setAmount} aria-invalid={!!errors.delta || undefined} />
+        <Field id="adj-amount" label="Jumlah poin" error={amountError ?? errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin. Bilangan bulat 1 sampai 1.000.000.`}>
+          <NumberInput id="adj-amount" name="amount" value={amount} onChange={(v) => { setAmount(v); if (errors.delta) setErrors(({ delta: _, ...rest }) => rest) }} onError={setAmountError} aria-invalid={!!(amountError || errors.delta) || undefined} />
         </Field>
         <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter. Alasan ini akan tampil di riwayat poin pelanggan.">
-          <Textarea id="adj-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />
+          <Textarea id="adj-reason" className="field-sizing-fixed" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />
         </Field>
         {errors.seen && <p className="text-xs text-destructive">{errors.seen}</p>}
         <DialogFooter>

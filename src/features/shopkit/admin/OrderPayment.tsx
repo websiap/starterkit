@@ -88,7 +88,7 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
         await send(number, { action: 'reject', reason }, email); done('Order ditolak.')
       }}>
       <div className="space-y-1.5"><Label htmlFor="reject-reason">Alasan</Label>
-        <Textarea id="reject-reason" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <Textarea id="reject-reason" className="field-sizing-fixed" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
       <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'method': {
@@ -139,7 +139,7 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
         </fieldset>
         {mode === 'custom' && <div className="space-y-1.5"><Label htmlFor="refund-amount">Nilai refund</Label><NumberInput id="refund-amount" value={amount} onChange={setAmount} /></div>}
         <div className="space-y-1.5"><Label htmlFor="refund-reason">Alasan</Label>
-          <Textarea id="refund-reason" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+          <Textarea id="refund-reason" className="field-sizing-fixed" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         {value !== null && <p className="text-sm">Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>}
         <RefundPointsWarning orderNumber={number} input={mode === 'custom' ? (amount !== null ? { mode, amount } : null) : { mode }} />
         <SendEmailTick checked={email} onChange={setEmail} />
@@ -152,7 +152,7 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
         await send(number, { action: 'reject_refund', reason }, email); done('Permintaan refund ditolak.')
       }}>
       <div className="space-y-1.5"><Label htmlFor="reject-refund-reason">Alasan</Label>
-        <Textarea id="reject-refund-reason" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <Textarea id="reject-refund-reason" className="field-sizing-fixed" rows={3} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
       <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'cancel_refund': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Batalkan Refund"

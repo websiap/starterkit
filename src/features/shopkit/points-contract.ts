@@ -15,6 +15,17 @@ export type RewardAvailability = {
   missingPoints: number
 }
 
+/** Points still needed for `needed` given the customer's signed balance (e.g. -1 for cost 2 needs 3). */
+export const missingPointsFor = (needed: number, balance: number) => Math.max(0, needed - balance)
+
+/** Keeps only digits from a bank account number (5–30 digits; spaces, dots, and dashes allowed on input). */
+export function cleanBankNumber(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!/^[\d\s.\-]+$/.test(trimmed)) return null
+  const digits = trimmed.replace(/\D/g, '')
+  return digits.length >= 5 && digits.length <= 30 ? digits : null
+}
+
 /**
  * Single source of truth shared by `/akun/poin` display and `redeemReward` validation.
  * Priority matches SPEC: schedule closed -> yearly limit -> window limit -> stock -> points.
@@ -31,6 +42,7 @@ export function rewardAvailability(params: {
   rewardStock: number | null
   qty: number
   usable: number
+  balance?: number
 }): RewardAvailability {
   if (params.scheduleMode === 'windows' && !params.window) {
     return {
@@ -76,7 +88,7 @@ export function rewardAvailability(params: {
       canRedeem: false,
       reason: 'insufficient_points',
       message: 'Poinmu belum cukup untuk hadiah ini.',
-      missingPoints: needed - params.usable,
+      missingPoints: missingPointsFor(needed, params.balance ?? params.usable),
     }
   }
   return { canRedeem: true, reason: null, message: null, missingPoints: 0 }
@@ -334,7 +346,7 @@ export function parseAdjustPointsPayload(value: unknown): { value: { periodId: n
   const errors: Record<string, string> = {}
   const delta = value.delta
   if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1_000_000) {
-    errors.delta = 'Jumlah poin harus antara -1.000.000 dan 1.000.000 (bukan 0).'
+    errors.delta = 'Jumlah poin maksimal 1.000.000 (bukan 0).'
   }
   const seen = value.seen
   if (typeof seen !== 'number' || !Number.isInteger(seen)) {

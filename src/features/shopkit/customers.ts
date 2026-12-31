@@ -180,8 +180,15 @@ export function checkoutCustomer(sql: SqlStorage, buyer: { email: string; name: 
 
 /** Grup Reseller: name, notes, and how many customers are in it. */
 export function listResellerGroups(sql: SqlStorage): ResellerGroup[] {
-  return sql.exec<ResellerGroup>(`SELECT g.id, g.name, g.notes, g.created_at, (SELECT count(*) FROM shopkit_customers c WHERE c.reseller_group_id = g.id) AS members
+  const rows: ResellerGroup[] = sql.exec<Omit<ResellerGroup, 'inPointsFor' | 'onlyPointsGroup'>>(`SELECT g.id, g.name, g.notes, g.created_at, (SELECT count(*) FROM shopkit_customers c WHERE c.reseller_group_id = g.id) AS members
     FROM shopkit_reseller_groups g ORDER BY g.name COLLATE NOCASE`).toArray()
+  const pointsFor = parsePointsFor(getSetting(sql, 'shopkit.pointsFor'))
+  if (!Array.isArray(pointsFor)) return rows
+  const only = pointsFor.length === 1
+  return rows.map((g) => {
+    const inPointsFor = pointsFor.includes(g.id)
+    return inPointsFor ? { ...g, inPointsFor: true, onlyPointsGroup: only } : g
+  })
 }
 
 /** Adds (`id` null) or renames a group. Null for an unknown id. */

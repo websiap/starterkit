@@ -170,7 +170,7 @@ function PoForm({ period }: { period?: PoPeriod }) {
         catch (failure) { throw new Error(fieldsOf(failure)?.reason ?? (failure as Error).message) }
         toast.success('Periode dibatalkan.')
       }}>
-      <Field id="cancel-reason" label="Alasan"><Textarea id="cancel-reason" rows={3} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field id="cancel-reason" label="Alasan"><Textarea id="cancel-reason" className="field-sizing-fixed" rows={3} maxLength={PO_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <SendEmailTick checked={sendEmail} onChange={setSendEmail} label="Kirim email ke reseller yang sudah mengisi" />
     </ConfirmDialog>
   </FormPage>

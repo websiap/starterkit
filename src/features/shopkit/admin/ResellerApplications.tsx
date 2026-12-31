@@ -86,7 +86,7 @@ function DecideDialog({ app, action, defaultGroup, onClose }: { app: Application
     } finally { setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="min-w-0 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{action === 'approve' ? 'Setujui pendaftaran?' : 'Tolak pendaftaran?'}</DialogTitle>
         <DialogDescription>{app.customer?.name} diberi tahu lewat email{action === 'approve' ? ' dan langsung melihat harga reseller grupnya.' : '. Ia bisa mendaftar lagi.'}</DialogDescription>
@@ -96,7 +96,7 @@ function DecideDialog({ app, action, defaultGroup, onClose }: { app: Application
           ? <p className="text-sm">Belum ada grup reseller. <Link to="/admin/reseller/list?new=1" className="font-medium text-primary underline">Buat grup</Link> dulu.</p>
           : <Field id="group" label="Grup reseller"><Select id="group" value={chosen} onChange={setGroup}
             options={[{ value: '', label: 'Pilih grup' }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]} /></Field>
-        : <Field id="reason" label="Alasan (dikirim ke pendaftar)" hint="Opsional."><Textarea id="reason" rows={3} maxLength={SIGNUP_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        : <Field id="reason" label="Alasan (dikirim ke pendaftar)" hint="Opsional."><Textarea id="reason" className="field-sizing-fixed" rows={3} maxLength={SIGNUP_LIMITS.reason} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Batal</Button>

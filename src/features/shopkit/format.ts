@@ -7,6 +7,9 @@ const number = new Intl.NumberFormat('id-ID')
 /** "Rp85.000". */
 export const rupiah = (value: number) => `Rp${number.format(value)}`
 
+/** "Rp254" or "−Rp254" (leading Unicode minus, matching invoices). */
+export const signedRupiah = (value: number) => (value < 0 ? `−${rupiah(-value)}` : rupiah(value))
+
 /** "Rp85.000 – Rp90.000", or one price when both ends agree; "–" without a price. */
 export function priceRange(min: number | null, max: number | null) {
   if (min === null || max === null) return '–'

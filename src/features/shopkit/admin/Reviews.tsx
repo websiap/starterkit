@@ -118,7 +118,7 @@ function HideDialog({ review, onClose }: { review: AdminReview; onClose: () => v
   const [reason, setReason] = useState<HideReason | null>(null)
   const { error, busy, run } = useAction(review.id, onClose)
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="min-w-0 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Sembunyikan ulasan ini?</DialogTitle>
         <DialogDescription>Ulasan dan bintangnya hilang dari toko. Pembeli diberi tahu di halaman invoice. Rating rendah saja bukan alasan untuk menyembunyikan.</DialogDescription>
@@ -142,12 +142,12 @@ function ReplyDialog({ review, onClose }: { review: AdminReview; onClose: () => 
   const { error, busy, run } = useAction(review.id, onClose)
   const send = (text: string) => void run({ action: 'reply', reply: text }, text.trim() ? 'Balasan tersimpan.' : 'Balasan dihapus.')
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="min-w-0 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Balas ulasan {review.name || HIDDEN_NAME}</DialogTitle>
         <DialogDescription>Balasan tampil di bawah ulasan dan bisa dibaca siapa saja.</DialogDescription>
       </DialogHeader>
-      <Field id="reply" label="Balasan" error={error || undefined}><Textarea id="reply" rows={4} maxLength={REVIEW_LIMITS.reply} value={reply} onChange={(event) => setReply(event.target.value)} /></Field>
+      <Field id="reply" label="Balasan" error={error || undefined}><Textarea id="reply" className="field-sizing-fixed" rows={4} maxLength={REVIEW_LIMITS.reply} value={reply} onChange={(event) => setReply(event.target.value)} /></Field>
       <DialogFooter>
         {review.reply && <Button variant="ghost" className="text-destructive hover:text-destructive sm:mr-auto" disabled={busy} onClick={() => send('')}>Hapus Balasan</Button>}
         <Button variant="outline" onClick={onClose}>Batal</Button>

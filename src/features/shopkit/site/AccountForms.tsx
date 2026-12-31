@@ -32,6 +32,14 @@ const Card = ({ children, onSubmit }: { children: ReactNode; onSubmit: () => voi
 const Submit = ({ busy, children }: { busy: boolean; children: ReactNode }) =>
   <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{children}</Button>
 const Alert = ({ text }: { text: string }) => text ? <p className="text-sm text-destructive" role="alert">{text}</p> : null
+const BUYER_KEY = 'shopkit.buyer'
+const SIGNED_IN_KEY = 'shopkit.signedIn'
+const clearBuyerStorage = () => {
+  try { localStorage.removeItem(BUYER_KEY); localStorage.removeItem(SIGNED_IN_KEY) } catch { /* ignore */ }
+}
+const markSignedIn = () => {
+  try { localStorage.setItem(SIGNED_IN_KEY, '1') } catch { /* ignore */ }
+}
 /** Where to go after signing in: a same-site path from `?next=`, else the account page. */
 const nextPath = () => safeNextPath(new URLSearchParams(location.search).get('next'), location.origin, '/akun')
 
@@ -43,7 +51,7 @@ export function LoginForm() {
   async function submit() {
     setBusy(true); setError('')
     const answer = await send('/api/shopkit/account/login', { email, password })
-    if (answer.ok) { location.href = nextPath(); return }
+    if (answer.ok) { markSignedIn(); location.href = nextPath(); return }
     setError(answer.error ?? 'Gagal masuk.'); setBusy(false)
   }
   return <Card onSubmit={() => void submit()}>
@@ -64,7 +72,7 @@ export function SignupForm() {
   async function submit() {
     setBusy(true); setError(''); setErrors({})
     const answer = await send('/api/shopkit/account/signup', form)
-    if (answer.ok) { location.href = nextPath(); return }
+    if (answer.ok) { markSignedIn(); location.href = nextPath(); return }
     setErrors(answer.errors ?? {}); setError(answer.error ?? ''); setBusy(false)
   }
   return <Card onSubmit={() => void submit()}>
@@ -141,7 +149,7 @@ export function AccountPage({ account }: { account: Account }) {
     else { setErrors(answer.errors ?? {}); toast.error(answer.error ?? 'Periksa isian yang ditandai.') }
     setBusy(false)
   }
-  async function logout() { await send('/api/shopkit/account/logout', {}); location.href = '/' }
+  async function logout() { await send('/api/shopkit/account/logout', {}); clearBuyerStorage(); location.href = '/' }
 
   return <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
     {account.asStaff && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-2">

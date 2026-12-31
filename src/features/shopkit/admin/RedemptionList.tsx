@@ -233,7 +233,7 @@ function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; on
       onConfirm={() => act('done')}>
       <div className="space-y-1.5">
         <Label htmlFor="rd-note">Catatan untuk pelanggan (opsional)</Label>
-        <Textarea id="rd-note" rows={2} maxLength={300} placeholder="mis. Nomor resi atau keterangan transfer" value={note} onChange={(e) => { setNote(e.target.value); setFieldError('') }} />
+        <Textarea id="rd-note" className="field-sizing-fixed" rows={2} maxLength={300} placeholder="mis. Nomor resi atau keterangan transfer" value={note} onChange={(e) => { setNote(e.target.value); setFieldError('') }} />
         {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
       </div>
     </ConfirmDialog>
@@ -247,7 +247,7 @@ function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; on
       }}>
       <div className="space-y-1.5">
         <Label htmlFor="rd-reason">Alasan penolakan</Label>
-        <Textarea id="rd-reason" rows={3} maxLength={200} value={reason} onChange={(e) => { setReason(e.target.value); setFieldError('') }} />
+        <Textarea id="rd-reason" className="field-sizing-fixed" rows={3} maxLength={200} value={reason} onChange={(e) => { setReason(e.target.value); setFieldError('') }} />
         {fieldError ? <p className="text-xs text-destructive">{fieldError}</p> : <p className="text-xs text-muted-foreground">Minimal 5 karakter. Alasan dikirim ke pelanggan.</p>}
       </div>
     </ConfirmDialog>
