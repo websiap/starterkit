@@ -1,5 +1,14 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.8.3
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.8.2.
+
+Tagihan, pembayaran, tabungan, beasiswa, laporan, bukti transfer, dan akun wali tidak berubah.
+
+- Menambah Bendahara, menjadikan seseorang Bendahara, dan mengganti kata sandi Bendahara di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun Bendahara. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login. Mematikan aturan ini juga meminta kata sandi Anda sendiri.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di halaman Siswa & tagihan, Transaksi, Verifikasi transfer, Beasiswa, Log audit, dan Pengguna tidak lagi saling membatalkan saat diubah dengan cepat. Tombol Atur ulang juga ikut mengosongkan teks pencarian yang belum sempat dikirim.
+
 ## 0.8.2
 Sebelum memperbarui, unduh backup dulu dari menu Backup. Setelah diperbarui, aplikasi tidak bisa kembali ke versi sebelumnya.
 
