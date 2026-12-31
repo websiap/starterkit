@@ -4,7 +4,7 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 OpenAI menghentikan model gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini pada 14 Januari 2027. Perbarui aplikasi sebelum tanggal itu supaya langkah AI Anda tetap jalan.
 - Jika di langkah AI Anda mengisi sendiri nama model tersebut dengan koneksi resmi OpenAI, buka menu Alur lalu kosongkan kolom Model atau ganti dengan model aktif lainnya.
 - Langkah AI yang mengosongkan kolom Model kini memakai gpt-6-luna untuk OpenAI dan openai/gpt-6-luna untuk OpenRouter. Model bawaan Claude tidak berubah.
-- Jawaban dan biaya AI bisa berbeda setelah berubah. Coba jalankan tombol Uji langkah satu kali di alur yang memakai AI.
+- Jawaban dan biaya AI bisa berbeda setelah diperbarui. Coba tekan tombol Uji langkah satu kali di langkah AI pada setiap alur yang memakainya.
 - Pengaturan Temperature tidak lagi dikirim untuk gpt-6-luna dan model Claude terbaru (Claude 4.7 ke atas) karena tidak diterima atau diabaikan penyedia.
 - Jika model di sebuah alur sudah tidak tersedia atau dihentikan, pesan gagal kini menjelaskan langkah perbaikannya dalam bahasa Indonesia.
 - Jika batas Max Tokens habis sebelum ada jawaban, pesan gagal kini meminta Anda menaikkan nilai Max Tokens.
