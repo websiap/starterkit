@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Plug, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { McpConnection, McpListing } from '@/features/mcp/contract'
-import { you } from '@/app.config'
+import { navLabel, roleLabel, you } from '@/app.config'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -46,13 +46,13 @@ export default function Connections() {
     <PageHeader title={t('Koneksi MCP')} description={you('Aplikasi AI yang Anda izinkan bertindak atas nama akun ini. Hak akses akun Anda tetap berlaku, dan Anda bisa mencabut akses kapan saja.', 'Aplikasi AI yang kamu izinkan bertindak atas nama akun ini. Hak akses akunmu tetap berlaku, dan kamu bisa mencabut akses kapan saja.')}
       actions={data?.canCreateToken && <Button type="button" onClick={event => createToken(event.currentTarget)}><KeyRound />{t('Buat token')}</Button>} />
     {/* MCP is on and open to every admin, so for an admin only the missing Coding agent takes the button away. */}
-    {data?.endpoint && !data.canCreateToken && user.role === 'admin' && <p className="text-sm text-muted-foreground">{t('Untuk membuat token akses manual, izinkan Coding agent di Pengaturan, bagian Akses MCP.')}</p>}
+    {data?.endpoint && !data.canCreateToken && user.role === 'admin' && <p className="text-sm text-muted-foreground">{t('Untuk membuat token akses manual, izinkan Coding agent di {settings}, bagian Akses MCP.', { settings: navLabel('/admin/settings', t('Pengaturan')) })}</p>}
 
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div>}
 
     {data && !data.endpoint && <Alert role="status"><AlertDescription>
-      {t('Akses MCP sedang tidak aktif di situs ini, jadi aplikasi AI tidak bisa memakai koneksi di bawah. Koneksi tetap tersimpan, dan berlaku lagi saat admin mengaktifkannya.')} {you('Anda tetap bisa mencabutnya.', 'Kamu tetap bisa mencabutnya.')}
+      {t('Akses MCP sedang tidak aktif di situs ini, jadi aplikasi AI tidak bisa memakai koneksi di bawah. Koneksi tetap tersimpan, dan berlaku lagi saat {admin} mengaktifkannya.', { admin: roleLabel('admin') })} {you('Anda tetap bisa mencabutnya.', 'Kamu tetap bisa mencabutnya.')}
     </AlertDescription></Alert>}
 
     {data?.endpoint && <>
@@ -61,13 +61,13 @@ export default function Connections() {
         <CopyText text={data.endpoint} label={t('Salin alamat')} />
       </CardContent></Card>
       {/* No app at all: MCP is open to admins only, and this account is not one. */}
-      {data.clients?.length === 0 && <Alert role="status"><AlertDescription>{t('Di situs ini hanya admin yang bisa menghubungkan aplikasi AI.')}</AlertDescription></Alert>}
+      {data.clients?.length === 0 && <Alert role="status"><AlertDescription>{t('Di situs ini hanya {admin} yang bisa menghubungkan aplikasi AI.', { admin: roleLabel('admin') })}</AlertDescription></Alert>}
       <InstallGuide clients={data.clients ?? []} endpoint={data.endpoint} onCreateToken={data.canCreateToken ? createToken : undefined} />
       <ManualToken open={creating} onOpenChange={setCreating} opener={opener} endpoint={data.endpoint} time={time} />
     </>}
 
     {data && data.connections.length === 0 && <EmptyState icon={Plug} title={t('Belum ada aplikasi yang terhubung')}
-      description={data.endpoint ? t('Aplikasi yang terhubung muncul di sini.') : you('Setelah admin mengaktifkan MCP, aplikasi yang Anda izinkan muncul di sini.', 'Setelah admin mengaktifkan MCP, aplikasi yang kamu izinkan muncul di sini.')} />}
+      description={data.endpoint ? t('Aplikasi yang terhubung muncul di sini.') : you('Setelah {admin} mengaktifkan MCP, aplikasi yang Anda izinkan muncul di sini.', 'Setelah {admin} mengaktifkan MCP, aplikasi yang kamu izinkan muncul di sini.', { admin: roleLabel('admin') })} />}
 
     {data && data.connections.length > 0 && <ul className="space-y-3">
       {data.connections.map((connection) => <li key={connection.id}><Card><CardContent className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
