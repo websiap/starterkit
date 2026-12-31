@@ -1,37 +1,70 @@
 /** @jsxImportSource react */
 // Pelanggan > detail (`/admin/customer/:code/detail`): Ringkasan (contact, type, Total Belanja, tags, notes,
-// addresses) and its orders.
-import { allowed } from '../access-client'
+// addresses), orders, and (when points are on and allowed) Poin card with Ubah Poin.
+import { allowed, pointsOn, usePointsState } from '../access-client'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { KeyRound, Loader2, LogIn, Pencil, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, KeyRound, Loader2, LogIn, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CUSTOMER_EVENT_LABELS, CUSTOMER_TYPE_LABELS, PASSWORD_MIN, type Customer } from '@/features/shopkit/customer'
-import { rupiah } from '@/features/shopkit/format'
+import { formatNumber, rupiah } from '@/features/shopkit/format'
 import type { PaymentStatus, ShippingStatus } from '@/features/shopkit/order'
+import type { CustomerPointsView } from '@/features/shopkit/points'
+import type { CustomerDeleteInfo } from '@/features/shopkit/points-contract'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Textarea } from '@/ui/components/textarea'
 import { request, RequestError } from '@/ui/shared'
+import { ExportMenu } from './ExportMenu'
+import { Field, Select } from './fields'
+import { NumberInput } from './NumberInput'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
+import { deleteCustomerDescription, periodLabel, POINT_ENTRY_KIND_LABELS } from './points-ui'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const back = { to: '/admin/customer', label: 'Pelanggan' }
 
 export default function CustomerDetail() {
+  usePointsState()
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const [password, setPassword] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState('')
   const { data: c, error } = useQuery<Customer>({ queryKey: [`/api/admin/shopkit/customers/${code}`] })
+  const showPoints = allowed('point.view') && pointsOn()
+  const { data: deleteInfo, isLoading: deleteInfoLoading } = useQuery<CustomerDeleteInfo>({
+    queryKey: [`/api/admin/shopkit/customers/${code}/delete-info`],
+    enabled: deleting && allowed('customer.delete'),
+    gcTime: 0,
+  })
   if (error) return <div className="space-y-6"><PageHeader title="Pelanggan" back={back} /><EmptyState title="Pelanggan tidak ditemukan" description={error.message} /></div>
   if (!c) return <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div>
   const name = `${c.firstName} ${c.lastName}`.trim()
+
+  async function confirmDelete() {
+    if (deleteBusy || deleteInfoLoading || deleteInfo?.canDelete === false) return
+    setDeleteBusy(true)
+    try {
+      await request(`/api/admin/shopkit/customers/${c!.code}`, 'DELETE')
+      toast.success('Pelanggan dihapus.')
+      setDeleting(false)
+      await navigate(back.to)
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Gagal menghapus pelanggan.')
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   return <div className="space-y-6">
     <PageHeader title={name} back={back} description={`${c.code} · terdaftar ${time.format(new Date(c.createdAt))}`}
       actions={<div className="flex flex-wrap gap-2">
@@ -40,24 +73,27 @@ export default function CustomerDetail() {
         {allowed('customer.edit') && <Button variant="outline" asChild><Link to={`/admin/customer/${c.code}/edit`}><Pencil />Edit</Link></Button>}
         {allowed('customer.delete') && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(true)}><Trash2 />Hapus</Button>}</div>} />
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <div className="space-y-6"><section className="rounded-xl border bg-card">
-        <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
-        {c.orders.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada order.</p> : <ul className="divide-y">
-          {c.orders.map((o) => <li key={o.number} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-            <div><Link className="font-medium hover:text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(o.number)}`}>#{o.number}</Link>
-              <p className="text-xs text-muted-foreground">{time.format(new Date(o.created_at))}</p></div>
-            <div className="flex flex-wrap items-center gap-2"><PaymentBadge status={o.payment_status as PaymentStatus} /><ShippingBadge status={o.shipping_status as ShippingStatus} />
-              <span className="w-28 text-right tabular-nums">{o.total === null ? 'Menunggu ongkir' : rupiah(o.total)}</span></div>
-          </li>)}
-        </ul>}
-      </section>
-      {c.events.length > 0 && <section className="rounded-xl border bg-card">
-        <h2 className="border-b px-4 py-3 font-medium">Riwayat</h2>
-        <ol className="space-y-3 p-4 text-sm">{c.events.map((e, i) => <li key={i}>
-          <p className="font-medium">{CUSTOMER_EVENT_LABELS[e.type] ?? e.type}{e.actor && <span className="font-normal text-muted-foreground"> · {e.actor}</span>}</p>
-          {e.detail && <p>{e.detail}</p>}<p className="text-xs text-muted-foreground">{time.format(new Date(e.at))}</p>
-        </li>)}</ol>
-      </section>}</div>
+      <div className="min-w-0 space-y-6">
+        {showPoints && <CustomerPointsCard code={c.code} name={name} />}
+        <section className="rounded-xl border bg-card">
+          <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
+          {c.orders.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada order.</p> : <ul className="divide-y">
+            {c.orders.map((o) => <li key={o.number} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+              <div><Link className="font-medium hover:text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(o.number)}`}>#{o.number}</Link>
+                <p className="text-xs text-muted-foreground">{time.format(new Date(o.created_at))}</p></div>
+              <div className="flex flex-wrap items-center gap-2"><PaymentBadge status={o.payment_status as PaymentStatus} /><ShippingBadge status={o.shipping_status as ShippingStatus} />
+                <span className="w-28 text-right tabular-nums">{o.total === null ? 'Menunggu ongkir' : rupiah(o.total)}</span></div>
+            </li>)}
+          </ul>}
+        </section>
+        {c.events.length > 0 && <section className="rounded-xl border bg-card">
+          <h2 className="border-b px-4 py-3 font-medium">Riwayat</h2>
+          <ol className="space-y-3 p-4 text-sm">{c.events.map((e, i) => <li key={i}>
+            <p className="font-medium">{CUSTOMER_EVENT_LABELS[e.type] ?? e.type}{e.actor && <span className="font-normal text-muted-foreground"> · {e.actor}</span>}</p>
+            {e.detail && <p>{e.detail}</p>}<p className="text-xs text-muted-foreground">{time.format(new Date(e.at))}</p>
+          </li>)}</ol>
+        </section>}
+      </div>
       <aside className="space-y-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-20 lg:self-start">
         <Fact label="Tipe"><Badge variant={c.type === 'login' ? 'default' : 'secondary'}>{CUSTOMER_TYPE_LABELS[c.type]}</Badge></Fact>
         <Fact label="Grup Reseller">{c.resellerGroup ? <Badge variant="outline">{c.resellerGroup.name}</Badge> : <span className="text-muted-foreground">Bukan reseller</span>}</Fact>
@@ -87,10 +123,178 @@ export default function CustomerDetail() {
         <Input id="customer-password" type="text" autoComplete="off" value={password ?? ''} onChange={(e) => { setPassword(e.target.value); setPasswordError('') }} />
         {passwordError ? <p className="text-sm text-destructive">{passwordError}</p> : <p className="text-xs text-muted-foreground">Minimal {PASSWORD_MIN} karakter.</p>}</div>
     </ConfirmDialog>
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive title={`Hapus ${name}?`} confirmLabel="Hapus"
-      description="Alamat pelanggan ikut terhapus. Order-ordernya tetap ada, tanpa pelanggan."
-      onConfirm={async () => { await request(`/api/admin/shopkit/customers/${c.code}`, 'DELETE'); toast.success('Pelanggan dihapus.'); await navigate(back.to) }} />
+    <AlertDialog open={deleting} onOpenChange={(open) => { if (!deleteBusy) setDeleting(open) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{deleteInfo?.canDelete === false ? `${name} belum bisa dihapus` : `Hapus ${name}?`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {deleteInfoLoading ? 'Memeriksa data poin dan penukaran hadiah…' : deleteCustomerDescription(deleteInfo)}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleteBusy}>{deleteInfo?.canDelete === false ? 'Tutup' : 'Batal'}</AlertDialogCancel>
+          {deleteInfo?.canDelete !== false && <Button variant="destructive" disabled={deleteBusy || deleteInfoLoading} onClick={() => void confirmDelete()}>
+            {deleteBusy ? 'Menghapus…' : 'Hapus'}
+          </Button>}
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
+}
+
+function CustomerPointsCard({ code, name }: { code: string; name: string }) {
+  const [page, setPage] = useState(1)
+  const [adjusting, setAdjusting] = useState(false)
+  const { data, error, refetch } = useQuery<CustomerPointsView>({ queryKey: [`/api/admin/shopkit/customers/${code}/points?page=${page}`] })
+  const totalPages = data ? Math.max(1, Math.ceil(data.history.total / data.history.pageSize)) : 1
+
+  return <section className="rounded-xl border bg-card">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+      <h2 className="font-medium">Poin</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <ExportMenu files={[{ kind: 'points', label: 'Riwayat Poin (semua pelanggan)' }]} />
+        {allowed('point.edit') && <Button size="sm" variant="outline" onClick={() => setAdjusting(true)}>Ubah Poin</Button>}
+      </div>
+    </div>
+    <div className="space-y-4 p-4 text-sm">
+      {error ? <p className="text-destructive">{error.message}</p>
+        : !data ? <p className="text-muted-foreground">Memuat poin…</p>
+        : <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Bisa dipakai</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.usable)}</p></div>
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Tertunda</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.pending)}</p></div>
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Saldo berjalan</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.balance)}</p></div>
+          </div>
+
+          {data.periods.length > 0 && <div className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">Per periode</h3>
+            <ul className="divide-y rounded-lg border">
+              {data.periods.map((p) => <li key={p.periodId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{periodLabel(p)}{p.closed && <Badge variant="secondary" className="ml-2">Ditutup</Badge>}</p>
+                  {!p.closed && <p className="text-xs text-muted-foreground">Tertunda: {formatNumber(p.pending)} · Poin berikutnya: {rupiah(p.nextPointIn)}</p>}
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums">{formatNumber(p.balance)} poin</span>
+              </li>)}
+            </ul>
+          </div>}
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">Riwayat poin ({formatNumber(data.history.total)})</h3>
+            {data.history.items.length === 0 ? <p className="text-muted-foreground">Belum ada transaksi poin.</p>
+              : <>
+                <ul className="divide-y rounded-lg border">
+                  {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">
+                        {POINT_ENTRY_KIND_LABELS[h.kind]}
+                        {h.orderNumber && <> · <Link className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</Link></>}
+                        {h.actor && <span className="font-normal text-muted-foreground"> · {h.actor}</span>}
+                      </p>
+                      {h.reason && <p className="text-xs text-muted-foreground">{h.reason}</p>}
+                      <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
+                        {h.delta > 0 ? `+${formatNumber(h.delta)}` : formatNumber(h.delta)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Saldo {formatNumber(h.after)}</p>
+                    </div>
+                  </li>)}
+                </ul>
+                {totalPages > 1 && <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                  <span className="text-muted-foreground tabular-nums">Halaman {page} / {totalPages}</span>
+                  <div className="flex gap-1">
+                    <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft />Sebelumnya</Button>
+                    <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Berikutnya<ChevronRight /></Button>
+                  </div>
+                </div>}
+              </>}
+          </div>
+        </>}
+    </div>
+    {adjusting && data && <AdjustPointsDialog code={code} name={name} periods={data.periods.filter((p) => !p.closed)} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); void refetch() }} />}
+  </section>
+}
+
+function AdjustPointsDialog({ code, name, periods, onClose, onSaved }: {
+  code: string
+  name: string
+  periods: CustomerPointsView['periods']
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const qc = useQueryClient()
+  const [periodId, setPeriodId] = useState<string>(periods[0] ? String(periods[0].periodId) : 'new')
+  const [direction, setDirection] = useState<'add' | 'sub'>('add')
+  const [amount, setAmount] = useState<number | null>(null)
+  const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+
+  const chosenPeriod = periods.find((p) => String(p.periodId) === periodId) ?? null
+  const seen = chosenPeriod ? chosenPeriod.balance : 0
+
+  async function submit() {
+    if (busy) return
+    setBusy(true); setErrors({})
+    const abs = amount ?? 0
+    const delta = direction === 'add' ? abs : -abs
+    try {
+      await request(`/api/admin/shopkit/customers/${code}/points`, 'POST', {
+        periodId: chosenPeriod ? chosenPeriod.periodId : null,
+        delta,
+        seen,
+        reason,
+      })
+      toast.success('Poin pelanggan diperbarui.')
+      await qc.invalidateQueries()
+      onSaved()
+    } catch (failure) {
+      const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+      if (fields) setErrors(fields)
+      toast.error(fields ? 'Periksa isian yang ditandai.' : failure instanceof Error ? failure.message : 'Gagal mengubah poin.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+    <DialogContent className="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Ubah Poin {name}</DialogTitle>
+        <DialogDescription>Tambahkan atau kurangi poin dengan alasan yang dicatat di riwayat pelanggan.</DialogDescription>
+      </DialogHeader>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        {periods.length > 0 && <Field id="adj-period" label="Periode poin">
+          <Select id="adj-period" value={periodId} onChange={setPeriodId}
+            options={periods.map((p) => ({ value: String(p.periodId), label: `${periodLabel(p)} · saldo ${formatNumber(p.balance)}` }))} />
+        </Field>}
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">Tindakan</legend>
+          <div className="flex gap-4">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="radio" name="adj-dir" className="accent-primary" checked={direction === 'add'} onChange={() => setDirection('add')} />Tambah poin
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="radio" name="adj-dir" className="accent-primary" checked={direction === 'sub'} onChange={() => setDirection('sub')} />Kurangi poin
+            </label>
+          </div>
+        </fieldset>
+        <Field id="adj-amount" label="Jumlah poin" error={errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin.`}>
+          <NumberInput id="adj-amount" value={amount} onChange={setAmount} aria-invalid={!!errors.delta || undefined} />
+        </Field>
+        <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter.">
+          <Textarea id="adj-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />
+        </Field>
+        {errors.seen && <p className="text-xs text-destructive">{errors.seen}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
+          <Button type="submit" disabled={busy}>{busy ? <><Loader2 className="animate-spin" />Menyimpan…</> : 'Simpan Poin'}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 }
 
 /** Opens the storefront in a new tab, signed in as the customer (this browser's customer session is replaced). */

@@ -1,14 +1,30 @@
 // The signed-in staff account's access in the browser, loaded by the client's `session` hook before the first page.
 // It only hides what the API would refuse (permissions.ts).
+import { useSyncExternalStore } from 'react'
 import { can, type Access, type Permission } from './permissions'
 
-let access: Access = { full: false, permissions: [] }
+type AccessState = Access & { pointsOn?: boolean; pointsOpen?: boolean }
+
+let access: AccessState = { full: false, permissions: [], pointsOn: false, pointsOpen: false }
+const listeners = new Set<() => void>()
+const emit = () => { for (const fn of listeners) fn() }
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 
 export async function loadAccess() {
   // On a failure the last known access stays: the server checks every request anyway.
   const response = await fetch('/api/admin/shopkit/access').catch(() => null)
-  if (response?.ok) access = await response.json() as Access
+  if (response?.ok) {
+    access = await response.json() as AccessState
+    emit()
+  }
 }
-export const currentAccess = () => access
+export const refreshAccess = loadAccess
+export const currentAccess = (): Access => access
 /** Whether the signed-in staff account has one of these permissions. */
 export const allowed = (...any: Permission[]) => can(access, ...any)
+/** Whether Poin Loyalitas is currently switched on. */
+export const pointsOn = () => access.pointsOn === true
+/** Whether Penukaran Hadiah should stay open (points on, or at least one waiting/approved request). */
+export const pointsOpen = () => access.pointsOn === true || access.pointsOpen === true
+/** React hook so pages re-render right after toggling points or closing the last open redemption. */
+export const usePointsState = () => useSyncExternalStore(subscribe, () => `${pointsOn() ? 1 : 0}:${pointsOpen() ? 1 : 0}`)

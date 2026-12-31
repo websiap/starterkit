@@ -191,13 +191,13 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/product/list': ['product.view'], '/admin/product/inventory': ['product.view'], '/admin/product/category/list': ['product.organize'],
   '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
   '/admin/product/review': ['review.view'],
-  '/admin/customer': ['customer.view'],
+  '/admin/customer': ['customer.view'], '/admin/customer/redemption': ['point.view'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
-  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'],
+  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'], '/admin/app/googleShopping': ['settings.marketing'], '/admin/app/points': ['point.manage'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
   '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }
@@ -205,11 +205,12 @@ const PAGES: Record<string, RouteAccess> = {
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
   '/admin/product': ['/admin/product/list', '/admin/product/review'],
+  '/admin/customer': ['/admin/customer', '/admin/customer/redemption'],
   '/admin/po': ['/admin/po/list', '/admin/po/report'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],
-  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping'],
+  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points'],
   '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
 /** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */

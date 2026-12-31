@@ -12,6 +12,7 @@ import { request, RequestError } from '@/ui/shared'
 import { allowed } from '../access-client'
 import { Field } from './fields'
 import { NumberInput } from './NumberInput'
+import { RefundPointsWarning } from './RefundPointsWarning'
 
 export function OrderItemRefund({ order, item }: { order: AdminOrder; item: AdminOrderItem }) {
   const [open, setOpen] = useState(false)
@@ -28,10 +29,10 @@ export function OrderItemRefund({ order, item }: { order: AdminOrder; item: Admi
   </div>
   if (!act || !others || item.shipped > 0) return null
   return <><Button size="sm" variant="ghost" className="-ml-3 h-7" onClick={() => setOpen(true)}>Refund produk ini</Button>
-    {open && <RefundDialog suggested={itemPaid(order, item)} item={item} onClose={() => setOpen(false)} onSave={(amount, reason) => send({ action: 'refund_item', position: item.position, amount, reason })} />}</>
+    {open && <RefundDialog orderNumber={order.number} suggested={itemPaid(order, item)} item={item} onClose={() => setOpen(false)} onSave={(amount, reason) => send({ action: 'refund_item', position: item.position, amount, reason })} />}</>
 }
 
-function RefundDialog({ item, suggested, onClose, onSave }: { item: AdminOrderItem; suggested: number; onClose: () => void; onSave: (amount: number, reason: string) => Promise<unknown> }) {
+function RefundDialog({ orderNumber, item, suggested, onClose, onSave }: { orderNumber: string; item: AdminOrderItem; suggested: number; onClose: () => void; onSave: (amount: number, reason: string) => Promise<unknown> }) {
   const [amount, setAmount] = useState<number | null>(suggested)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -49,6 +50,7 @@ function RefundDialog({ item, suggested, onClose, onSave }: { item: AdminOrderIt
     <div className="space-y-4">
       <Field id="item-refund" label="Nilai refund" error={errors.amount} hint={`Yang dibayar untuk produk ini setelah diskon: ${rupiah(suggested)}. Ongkir tidak termasuk.`}><NumberInput id="item-refund" value={amount} aria-invalid={!!errors.amount} onChange={setAmount} /></Field>
       <Field id="item-reason" label="Alasan" error={errors.reason}><Textarea id="item-reason" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <RefundPointsWarning orderNumber={orderNumber} input={amount !== null && amount >= 0 ? { position: item.position, amount } : null} />
     </div>
   </ConfirmDialog>
 }

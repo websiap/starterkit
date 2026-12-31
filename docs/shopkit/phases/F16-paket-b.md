@@ -293,6 +293,25 @@ Status: **complete (2026-12-31).** No React screens, menus, or cards yet (Part 2
 | `exportPointsPage` (500 rows) | 1,501 | 0 | Keyset `id > ?` |
 | `exportRedemptionsPage` (500 rows) | 1,001 | 0 | Keyset `id > ?` |
 
+## 16d Part 2: admin screens
+
+Status: **complete (2026-12-31).** All admin screens built using existing Shopkit patterns (`SectionNav`, `ImagesField`, `ExportMenu`, `Sheet`, `AlertDialog`, `Dialog`, `Tabs`).
+
+- **Access state without public-page cost**: `GET /api/admin/shopkit/access` returns `{ ...access, pointsOn, pointsOpen }` (`pointsOpen = pointsOn || hasOpenRedemption`); `access-client.ts` exposes `pointsOn()`, `pointsOpen()`, `refreshAccess()`, and `usePointsState()`. `client.ts` hides `/admin/customer` when `target === '/admin/customer/redemption' && !pointsOpen()`, and `CustomerList.tsx` shows `CUSTOMER_LINKS` only while `pointsOpen()` (keeping TC-30 identical while off).
+- **Screens**: `admin/PointsSettings.tsx` (`/admin/app/points`, always listed under Apps; off view + tabs Aturan, Hadiah, Jadwal; `today` and `timeZone` added to `PointSettingsView`), `admin/RedemptionList.tsx` (`/admin/customer/redemption`), `admin/RefundPointsWarning.tsx` (debounced 350 ms, `AbortController`, silent on error/closed/unchanged), `Home.tsx` (`redemptionsWaiting`), `CustomerList.tsx` (`points` export when `pointsOn()`), `CustomerDetail.tsx` (Poin card + Ubah Poin + delete-info dialog using `AlertDialog`), and pure helpers in `admin/points-ui.ts` (tested in `points-ui.test.ts`).
+- **Browser check (port 5197, throwaway copy)**: 48 screenshots across 1280 and 360 px (light and dark), 0 console/page errors, 0 360 px overflows. Visual fixes made after inspecting screenshots: sticky header/footer in `RewardDialog` (buttons were clipped at the bottom edge of 860 px viewport), masked bank line wrapping on its own line at 360 px so `••••4433` stays readable, and `<p>` wrapper for `Alasan ditolak` inside `AlertDescription`.
+
+### Page row costs (before vs after 16d Part 2)
+
+Measured on a fresh `poShop` DB (1 order, 1 customer, 20 point entries when on; 0 extra writes on all reads):
+
+| Page / API | Before | After (points off) | After (points on) | Notes |
+|---|---:|---:|---:|---|
+| `GET /access` (session load) | — | +2 read | +2 read | `pointsEnabled` + `hasOpenRedemption` |
+| Home (`GET /home`) | 9 read | +2 read | +3 read (+waiting rows) | 0 extra without `point.view` |
+| Customer detail | 6 read | +0 read | +105 read (`customerPoints`, 20 entries) | 0 extra without `point.view`; delete dialog adds +9 read only when opened |
+| Order detail | 8 read | +0 read | +0 read | `refund-preview` (2 read; 11 at 1k/5k/1k scale) runs only when Refund dialog opens |
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

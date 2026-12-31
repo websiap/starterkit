@@ -38,6 +38,8 @@ export type PointPeriodRow = {
 
 export type PointSettingsView = {
   enabled: boolean
+  today: string
+  timeZone: string
   from: string
   for: PointsFor
   per: number
@@ -473,13 +475,16 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
 }
 
 export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsView {
-  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
   const current = sql.exec<PointPeriodRow>(
     'SELECT * FROM shopkit_point_periods WHERE first_day <= ? AND (last_day IS NULL OR last_day >= ?) ORDER BY id DESC LIMIT 1',
     today, today,
   ).toArray()[0] ?? null
   return {
     enabled: getSetting(sql, 'shopkit.points'),
+    today,
+    timeZone,
     from: getSetting(sql, 'shopkit.pointsFrom'),
     for: parsePointsFor(getSetting(sql, 'shopkit.pointsFor')),
     per: getSetting(sql, 'shopkit.pointsPer'),

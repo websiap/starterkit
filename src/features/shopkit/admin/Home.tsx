@@ -20,7 +20,7 @@ type Step = { label: string; done: boolean; to?: string; note?: string }
 
 export default function Home() {
   const title = useSiteTitle()
-  const seesProducts = allowed('product.view'), seesOrders = allowed('order.view'), seesSales = allowed('report.sales')
+  const seesProducts = allowed('product.view'), seesOrders = allowed('order.view'), seesSales = allowed('report.sales'), seesPoints = allowed('point.view')
   const { data } = useQuery<GeneralSettings>({ queryKey: ['/api/admin/shopkit/general'] })
   const { data: couriers } = useQuery<CourierSummary[]>({ queryKey: ['/api/admin/shopkit/couriers'] })
   const { data: shipping } = useQuery<ShippingSettings>({ queryKey: ['/api/admin/shopkit/shipping'] })
@@ -41,10 +41,11 @@ export default function Home() {
     { label: 'Belum Dikirim', hint: 'Sudah dibayar atau Bayar di Tempat', count: figures?.needs?.unshipped, to: '/admin/order/list?tab=unshipped' },
     { label: 'Ingin Refund', hint: 'Pembeli meminta refund', count: figures?.needs?.refund, to: '/admin/order/list?payment=refund_requested' },
   ]
+  const waitingRedemptions = seesPoints && typeof figures?.redemptionsWaiting === 'number' ? figures.redemptionsWaiting : null
   return <div className="space-y-6">
     <PageHeader title="Home" description={`Ringkasan ${title}.`} />
     {figures?.delivery && <DeliveryNotice setup={figures.delivery} />}
-    {!seesProducts && !seesOrders && !seesSales && <p className="text-sm text-muted-foreground">Pilih menu di samping untuk mulai bekerja.</p>}
+    {!seesProducts && !seesOrders && !seesSales && waitingRedemptions === null && <p className="text-sm text-muted-foreground">Pilih menu di samping untuk mulai bekerja.</p>}
     {seesSales && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Figure label="Penjualan hari ini" value={figures?.today ? rupiah(figures.today.total) : '…'} note={figures?.today && `${formatNumber(figures.today.orders)} order`} />
       <Figure label="Penjualan minggu ini" value={figures?.week ? rupiah(figures.week.total) : '…'} note={figures?.week && `${formatNumber(figures.week.orders)} order sejak Senin`} />
@@ -52,12 +53,18 @@ export default function Home() {
         Lihat Laporan Penjualan<ChevronRight className="size-4 text-muted-foreground" /></Link>
     </div>}
     <div className="grid gap-6 lg:grid-cols-2">
-      {seesOrders && <Card>
-        <CardHeader><CardTitle>Perlu tindakan</CardTitle><CardDescription>Order yang menunggu staf.</CardDescription></CardHeader>
-        <CardContent className="divide-y p-0">{needs.map((n) => <Link key={n.label} to={n.to} className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
-          <div className="min-w-0 flex-1"><p className="font-medium">{n.label}</p><p className="text-muted-foreground">{n.hint}</p></div>
-          <span className={n.count ? 'rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums' : 'text-muted-foreground tabular-nums'}>{n.count ?? '…'}</span>
-          <ChevronRight className="size-4 text-muted-foreground" /></Link>)}</CardContent>
+      {(seesOrders || waitingRedemptions !== null) && <Card>
+        <CardHeader><CardTitle>Perlu tindakan</CardTitle><CardDescription>Hal yang menunggu staf.</CardDescription></CardHeader>
+        <CardContent className="divide-y p-0">
+          {seesOrders && needs.map((n) => <Link key={n.label} to={n.to} className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
+            <div className="min-w-0 flex-1"><p className="font-medium">{n.label}</p><p className="text-muted-foreground">{n.hint}</p></div>
+            <span className={n.count ? 'rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums' : 'text-muted-foreground tabular-nums'}>{n.count ?? '…'}</span>
+            <ChevronRight className="size-4 text-muted-foreground" /></Link>)}
+          {waitingRedemptions !== null && <Link to="/admin/customer/redemption?status=waiting" className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
+            <div className="min-w-0 flex-1"><p className="font-medium">Penukaran Hadiah</p><p className="text-muted-foreground">Permintaan penukaran poin menunggu diproses</p></div>
+            <span className={waitingRedemptions ? 'rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums' : 'text-muted-foreground tabular-nums'}>{waitingRedemptions}</span>
+            <ChevronRight className="size-4 text-muted-foreground" /></Link>}
+        </CardContent>
       </Card>}
       {seesProducts && <Card>
         <CardHeader><CardTitle>Stok menipis</CardTitle><CardDescription>Stok {LOW_STOCK} atau kurang, dari produk yang stoknya dihitung.</CardDescription></CardHeader>

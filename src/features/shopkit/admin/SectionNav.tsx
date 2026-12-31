@@ -2,7 +2,7 @@
 import { NavLink } from 'react-router-dom'
 import { getPublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
-import { currentAccess } from '../access-client'
+import { currentAccess, pointsOpen } from '../access-client'
 import { pageAllowed } from '../permissions'
 
 /** `when`: shown only while it is true (a feature the store can turn off). */
@@ -48,6 +48,13 @@ export const APP_LINKS: SectionLink[] = [
   { to: '/admin/app/checkoutLinks', label: 'Checkout Links' },
   { to: '/admin/app/tracking', label: 'Pelacakan' },
   { to: '/admin/app/googleShopping', label: 'Google Merchant' },
+  { to: '/admin/app/points', label: 'Poin Loyalitas' },
+]
+
+/** Pelanggan's pages. Shown only while points are on or a redemption request waits/is approved. */
+export const CUSTOMER_LINKS: SectionLink[] = [
+  { to: '/admin/customer', label: 'Pelanggan' },
+  { to: '/admin/customer/redemption', label: 'Penukaran Hadiah', when: () => pointsOpen() },
 ]
 
 /** Order's pages. */

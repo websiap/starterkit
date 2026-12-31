@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
 import { NumberInput } from './NumberInput'
 import { SendEmailTick } from './fields'
+import { RefundPointsWarning } from './RefundPointsWarning'
 
 export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost' | 'refund' | 'reject_refund' | 'cancel_refund'
 type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total'> & { shipping_cost?: number | null; shipping_paid?: number | null }
@@ -140,6 +141,7 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
         <div className="space-y-1.5"><Label htmlFor="refund-reason">Alasan</Label>
           <Textarea id="refund-reason" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         {value !== null && <p className="text-sm">Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>}
+        <RefundPointsWarning orderNumber={number} input={mode === 'custom' ? (amount !== null ? { mode, amount } : null) : { mode }} />
         <SendEmailTick checked={email} onChange={setEmail} />
       </ConfirmDialog>
     }
