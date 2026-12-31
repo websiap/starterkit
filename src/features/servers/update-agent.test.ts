@@ -71,5 +71,24 @@ describe('per-server agent update', () => {
     agent.send(FRAME.hello, 0, JSON.stringify(CURRENT_SELF_UPDATE))
     await until(async () => (await detailOf(admin.cookie, server.id)).updates?.[0]?.status === 'succeeded')
     expect((await detailOf(admin.cookie, server.id)).updates?.length).toBe(2)
+
+    // If the agent rolls back after hello already marked the newest row succeeded, its failed report corrects it.
+    agent.send(FRAME.update, 0, JSON.stringify({ state: 'failed', from: '0.2.9', to: '9.9.9', reason: 'Wrong version' }))
+    agent.send(FRAME.update, 0, JSON.stringify({ state: 'restarting', from: '0.2.9', to: AGENT_VERSION }))
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect((await detailOf(admin.cookie, server.id)).updates?.[0]?.status).toBe('succeeded')
+
+    agent.send(FRAME.update, 0, JSON.stringify({ state: 'failed', from: '0.2.9', to: AGENT_VERSION, reason: 'Rollback setelah crash.' }))
+    await until(async () => (await detailOf(admin.cookie, server.id)).updates?.[0]?.status === 'failed')
+    expect((await detailOf(admin.cookie, server.id)).updates?.[0]).toMatchObject({
+      status: 'failed',
+      to_version: AGENT_VERSION,
+      error: 'Rollback setelah crash.',
+    })
+
+    // Nothing else may change a finished failed row.
+    agent.send(FRAME.update, 0, JSON.stringify({ state: 'ok', from: '0.2.9', to: AGENT_VERSION }))
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect((await detailOf(admin.cookie, server.id)).updates?.[0]?.status).toBe('failed')
   })
 })

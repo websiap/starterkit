@@ -302,7 +302,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       const code = Number(body?.code ?? -1)
       const reason = typeof body?.reason === 'string' && body.reason.length > 0 && body.reason.length <= 200 ? body.reason : undefined
       this.tell(frame.session, { t: 'exit', code, ...(reason ? { reason } : {}) })
-      await this.endSessions([session], 1000, reason ?? 'Sesi selesai', 'exit', false)
+      await this.endSessions([session], 1000, 'Sesi selesai', 'exit', false)
     }
   }
 

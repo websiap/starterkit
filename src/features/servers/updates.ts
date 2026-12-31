@@ -44,9 +44,19 @@ export function reportUpdate(
   toVersion?: string,
   expectedId?: number,
 ) {
-  const row = expectedId
+  let row = expectedId
     ? sql.exec<{ id: number }>(`SELECT id FROM srv_agent_updates WHERE id = ? AND server_id = ? AND status IN ('requested', 'restarting')`, expectedId, serverId).toArray()[0]
     : sql.exec<{ id: number }>(`SELECT id FROM srv_agent_updates WHERE server_id = ? AND status IN ('requested', 'restarting') ORDER BY id DESC LIMIT 1`, serverId).toArray()[0]
+  // A hello can mark the newest update succeeded before the agent settles; if it then crashes and rolls back,
+  // allow its failed report to correct that same newest succeeded row (and nothing else).
+  if (!row && status === 'failed' && toVersion && !expectedId) {
+    const latest = sql.exec<{ id: number; status: string; to_version: string }>(
+      `SELECT id, status, to_version FROM srv_agent_updates WHERE server_id = ? ORDER BY id DESC LIMIT 1`, serverId,
+    ).toArray()[0]
+    if (latest && latest.status === 'succeeded' && latest.to_version === toVersion) {
+      row = { id: latest.id }
+    }
+  }
   if (!row) return
   const finished = status === 'succeeded' || status === 'failed' ? new Date().toISOString() : null
   const trimmedError = error ? error.slice(0, 300) : null

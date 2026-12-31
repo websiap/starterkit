@@ -196,12 +196,17 @@ describe('per-grant Linux accounts', () => {
     expect(JSON.parse(agent.received(FRAME.open, adminPage.id)[0]!)).toEqual({ cols: 80, rows: 24 })
   })
 
-  it('forwards exit reason from the agent to the terminal page', async () => {
+  it('forwards exit reason from the agent to the terminal page, even when it exceeds the 123-byte WebSocket close limit', async () => {
     const { admin, member, memberId, server, agent } = await setup()
     expect((await grant(admin.cookie, server.id, { user_id: memberId, mode: 'account', linux_user: 'missing' })).status).toBe(201)
     const page = await openTerminal(member, server.id)
     await until(() => agent.received(FRAME.open, page.id).length === 1)
-    agent.send(FRAME.exit, page.id, JSON.stringify({ code: -1, reason: 'Akun Linux "missing" tidak ditemukan di server.' }))
-    await until(() => page.events.some(event => event.t === 'exit' && event.reason === 'Akun Linux "missing" tidak ditemukan di server.'))
+    const longReason = ('Direktori home é—' + 'a'.repeat(185)).slice(0, 200)
+    expect(longReason.length).toBe(200)
+    expect(new TextEncoder().encode(longReason).length).toBeGreaterThan(123)
+    agent.send(FRAME.exit, page.id, JSON.stringify({ code: -1, reason: longReason }))
+    await until(() => page.events.some(event => event.t === 'exit' && event.reason === longReason))
+    await until(() => page.closed() === 1000)
+    await until(async () => await ended(page.id) === 'exit')
   })
 })

@@ -33,6 +33,7 @@ curl -fsSL "$origin/agent/SHA256SUMS" -o "$tmp/SHA256SUMS"
 install -m 0755 "$tmp/$file" /usr/local/bin/websiap-agent
 
 echo "Mendaftarkan server..."
+rm -f /etc/websiap-agent/update.json /etc/websiap-agent/update.json.tmp /usr/local/bin/websiap-agent.prev /usr/local/bin/websiap-agent.prev.tmp
 /usr/local/bin/websiap-agent enroll "$origin" "$token"
 
 cat > /etc/systemd/system/websiap-agent.service <<'UNIT'
