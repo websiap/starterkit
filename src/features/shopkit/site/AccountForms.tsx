@@ -9,7 +9,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { cn } from '@/ui/utils'
-import { PASSWORD_MIN, type Account } from '../customer'
+import { PASSWORD_MIN, safeNextPath, type Account } from '../customer'
 import { rupiah } from '../format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, type PaymentStatus } from '../order'
 import type { District } from '../region-data'
@@ -33,7 +33,7 @@ const Submit = ({ busy, children }: { busy: boolean; children: ReactNode }) =>
   <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{children}</Button>
 const Alert = ({ text }: { text: string }) => text ? <p className="text-sm text-destructive" role="alert">{text}</p> : null
 /** Where to go after signing in: a same-site path from `?next=`, else the account page. */
-const nextPath = () => { const next = new URLSearchParams(location.search).get('next') ?? ''; return /^\/(?!\/)/.test(next) ? next : '/akun' }
+const nextPath = () => safeNextPath(new URLSearchParams(location.search).get('next'), location.origin, '/akun')
 
 export function LoginForm() {
   const [email, setEmail] = useState('')

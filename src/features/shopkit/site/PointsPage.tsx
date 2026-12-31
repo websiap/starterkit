@@ -23,11 +23,18 @@ function periodHeading(p: { firstDay: string; usableUntil: string | null; runnin
   return `Periode ${p.firstDay.slice(0, 4)} · berlaku s.d. ${dateLabel(p.usableUntil)}`
 }
 
+function pendingNote(data: StorePointsView): string {
+  if (data.when === 'paid') return 'masuk saat pesanan dibayar'
+  if (data.waitDays > 0) return `masuk ${formatNumber(data.waitDays)} hari setelah pesanan sampai`
+  return 'masuk saat pesanan sampai'
+}
+
 export function PointsPage({ initial }: { initial: StorePointsView }) {
   const [data, setData] = useState<StorePointsView>(initial)
   const [loadingPage, setLoadingPage] = useState(false)
   const [redeeming, setRedeeming] = useState<StorePointsReward | null>(null)
   const [cancelling, setCancelling] = useState<StorePointsRequest | null>(null)
+  const [cancelError, setCancelError] = useState('')
   const [cancelBusy, setCancelBusy] = useState(false)
 
   async function reload(page = data.history.page, reqPage = data.requests.page) {
@@ -56,12 +63,23 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
 
   async function confirmCancel() {
     if (!cancelling || cancelBusy) return
-    setCancelBusy(true)
+    setCancelBusy(true); setCancelError('')
     try {
-      const res = await fetch(`/api/shopkit/points/${encodeURIComponent(cancelling.code)}`, { method: 'DELETE' })
+      const qs = `?seenVoidedPoints=${encodeURIComponent(String(cancelling.cancelVoidsPoints))}`
+      const res = await fetch(`/api/shopkit/points/${encodeURIComponent(cancelling.code)}${qs}`, { method: 'DELETE' })
       const body = await res.json().catch(() => ({})) as { ok?: true; error?: string; voidedPoints?: number }
+      if (res.status === 401) { location.href = `/akun/masuk?next=${encodeURIComponent('/akun/poin')}`; return }
       if (!res.ok || !body.ok) {
+        await reload()
+        if (res.status === 409 && typeof body.voidedPoints === 'number') {
+          // Period closed after the dialog opened: update warning & ask customer to confirm again (R2).
+          setCancelling({ ...cancelling, cancelVoidsPoints: body.voidedPoints })
+          setCancelError(body.error ?? 'Jumlah poin yang hangus baru saja berubah. Periksa lagi sebelum membatalkan.')
+          return
+        }
+        // Staff approved/rejected it meanwhile, request vanished, or points turned off: close & refresh (R2).
         toast.error(body.error ?? 'Gagal membatalkan penukaran.')
+        setCancelling(null)
         return
       }
       toast.success(body.voidedPoints && body.voidedPoints > 0
@@ -70,13 +88,14 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
       setCancelling(null)
       await reload()
     } catch {
-      toast.error('Gagal terhubung. Periksa koneksi.')
+      setCancelError('Gagal terhubung. Periksa koneksi.')
     } finally {
       setCancelBusy(false)
     }
   }
 
   const neg = data.balance < 0
+  const showHistoryPeriod = data.periods.length > 1 || new Set(data.history.items.map((h) => h.period)).size > 1
 
   return <div className="space-y-6">
     {data.asStaff && <div role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
@@ -88,7 +107,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     </div>}
 
     {data.expiringSoon && <div role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
-      {formatNumber(data.expiringSoon.amount)} poin akan berakhir pada {dateLabel(data.expiringSoon.usableUntil)}. Tukarkan sebelum tanggal itu.
+      {formatNumber(data.expiringSoon.amount)} poin berlaku paling lambat {dateLabel(data.expiringSoon.usableUntil)}. Tukarkan paling lambat tanggal itu.
     </div>}
 
     {/* Summary */}
@@ -101,12 +120,21 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
       <div className="rounded-xl border bg-card p-4">
         <p className="text-xs text-muted-foreground">Tertunda</p>
         <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(data.pending)}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">menunggu pesanan siap</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{pendingNote(data)}</p>
       </div>
       <div className="rounded-xl border bg-card p-4">
-        <p className="text-xs text-muted-foreground">Poin berikutnya</p>
-        <p className="mt-1 text-lg font-semibold tabular-nums">{rupiah(data.nextPointIn)}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">belanja lagi untuk 1 poin berikutnya</p>
+        <p className="text-xs text-muted-foreground">{neg ? 'Menutup minus' : 'Poin berikutnya'}</p>
+        {!data.canEarn || data.nextPointIn === null ? <>
+          <p className="mt-1 text-lg font-semibold">—</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Akunmu tidak mengumpulkan poin baru.</p>
+        </> : <>
+          <p className="mt-1 text-lg font-semibold tabular-nums">{rupiah(data.nextPointIn)}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {neg
+              ? `belanja lagi untuk menutup 1 dari ${formatNumber(Math.abs(data.balance))} poin minus`
+              : 'belanja lagi untuk 1 poin berikutnya'}
+          </p>
+        </>}
       </div>
     </section>
 
@@ -141,7 +169,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
             ? <p className="text-muted-foreground">Penukaran dibuka {dateLabel(data.nextWindow.firstDay)} sampai {dateLabel(data.nextWindow.lastDay)}.</p>
             : <p className="text-muted-foreground">Belum ada jadwal penukaran yang dibuka.</p>}
       {data.yearMax > 0 && <p className="text-xs text-muted-foreground">
-        Batas tahun ini: {formatNumber(data.yearUsed)} dari {formatNumber(data.yearMax)} penukaran
+        Batas tahun {data.limitYear}: {formatNumber(data.yearUsed)} dari {formatNumber(data.yearMax)} penukaran
         {data.yearLeft !== null ? ` (sisa ${formatNumber(data.yearLeft)} kali).` : '.'}
       </p>}
     </section>
@@ -187,7 +215,12 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Penukaran saya</h2>
       {data.requests.items.length === 0
-        ? <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada permintaan penukaran.</p>
+        ? data.requests.page > 1
+          ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 text-sm">
+            <p className="text-muted-foreground">Halaman penukaran ini kosong.</p>
+            <Button variant="outline" size="sm" disabled={loadingPage} onClick={() => void reload(data.history.page, 1)}>Kembali ke halaman 1</Button>
+          </div>
+          : <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada permintaan penukaran.</p>
         : <div className="space-y-3">
           <ul className="divide-y rounded-xl border bg-card">
             {data.requests.items.map((req) => <li key={req.code} className="space-y-2 p-4 text-sm">
@@ -210,7 +243,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
               {req.note && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Catatan:</span> {req.note}</p>}
               {req.voidedPoints > 0 && <p className="text-xs text-muted-foreground">{formatNumber(req.voidedPoints)} poin tidak kembali karena periodenya sudah ditutup.</p>}
               {req.canCancel && <div className="pt-1">
-                <Button size="sm" variant="outline" onClick={() => setCancelling(req)}>Batalkan</Button>
+                <Button size="sm" variant="outline" onClick={() => { setCancelError(''); setCancelling(req) }}>Batalkan</Button>
               </div>}
             </li>)}
           </ul>
@@ -228,13 +261,18 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Riwayat poin</h2>
       {data.history.items.length === 0
-        ? <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada catatan poin.</p>
+        ? data.history.page > 1
+          ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 text-sm">
+            <p className="text-muted-foreground">Halaman riwayat ini kosong.</p>
+            <Button variant="outline" size="sm" disabled={loadingPage} onClick={() => void reload(1, data.requests.page)}>Kembali ke halaman 1</Button>
+          </div>
+          : <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada catatan poin.</p>
         : <div className="space-y-3">
           <ul className="divide-y rounded-xl border bg-card">
             {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 p-4 text-sm">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="font-medium">
-                  {h.kind === 'order' ? 'Pesanan' : (POINT_ENTRY_KIND_LABELS[h.kind as PointEntryKind] ?? h.kind)}
+                  {h.kind === 'order' ? 'Pesanan' : h.kind === 'staff' ? 'Diubah toko' : (POINT_ENTRY_KIND_LABELS[h.kind as PointEntryKind] ?? h.kind)}
                   {h.orderNumber && <span className="text-muted-foreground"> · #{h.orderNumber}</span>}
                 </p>
                 {h.reason && <p className="break-words text-xs text-muted-foreground">{h.reason}</p>}
@@ -244,7 +282,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
                 <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
                   {h.delta > 0 ? `+${formatNumber(h.delta)}` : formatNumber(h.delta)}
                 </p>
-                <p className="text-xs text-muted-foreground">Saldo {formatNumber(h.after)}</p>
+                <p className="text-xs text-muted-foreground">{showHistoryPeriod && h.period ? `${h.period} · ` : ''}Saldo {formatNumber(h.after)}</p>
               </div>
             </li>)}
           </ul>
@@ -276,14 +314,17 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
       }}
     />}
 
-    <AlertDialog open={cancelling !== null} onOpenChange={(open) => { if (!cancelBusy && !open) setCancelling(null) }}>
+    <AlertDialog open={cancelling !== null} onOpenChange={(open) => { if (!cancelBusy && !open) { setCancelling(null); setCancelError('') } }}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Batalkan penukaran {cancelling?.code}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {cancelling && cancelling.cancelVoidsPoints > 0
-              ? `Poin sebesar ${formatNumber(cancelling.cancelVoidsPoints)} berasal dari periode yang sudah ditutup dan tidak akan kembali (hangus) jika kamu membatalkan. Yakin ingin melanjutkan?`
-              : 'Poinmu dan stok hadiah (jika dibatasi) akan dikembalikan.'}
+          <AlertDialogDescription className="space-y-2">
+            {cancelError && <span role="alert" className="block rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-destructive">{cancelError}</span>}
+            <span className="block">
+              {cancelling && cancelling.cancelVoidsPoints > 0
+                ? `Poin sebesar ${formatNumber(cancelling.cancelVoidsPoints)} berasal dari periode yang sudah ditutup dan tidak akan kembali (hangus) jika kamu membatalkan. Yakin ingin melanjutkan?`
+                : 'Poinmu dan stok hadiah (jika dibatasi) akan dikembalikan.'}
+            </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -298,8 +339,8 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
 }
 
 function RequestBadge({ status }: { status: RedemptionStatus }) {
-  const variant = status === 'done' ? 'default' : status === 'rejected' || status === 'cancelled' ? 'destructive' : status === 'approved' ? 'outline' : 'secondary'
-  return <Badge variant={variant}>{REDEMPTION_STATUS_LABELS[status]}</Badge>
+  const variant = status === 'done' ? 'default' : status === 'rejected' ? 'destructive' : status === 'cancelled' ? 'secondary' : status === 'approved' ? 'outline' : 'secondary'
+  return <Badge variant={variant} className={status === 'cancelled' ? 'text-muted-foreground' : undefined}>{REDEMPTION_STATUS_LABELS[status]}</Badge>
 }
 
 function RedeemDialog({
@@ -315,9 +356,11 @@ function RedeemDialog({
   onRefresh: () => Promise<StorePointsView | null>
   onDone: (code: string) => Promise<void>
 }) {
-  const [qty, setQty] = useState(1)
+  const [qtyText, setQtyText] = useState('1')
   const [seen, setSeen] = useState(data.usable)
   const [currentReward, setCurrentReward] = useState(reward)
+  const [addresses, setAddresses] = useState(data.addresses)
+  const [blockedReason, setBlockedReason] = useState<string | null>(null)
   const [bankName, setBankName] = useState('')
   const [bankNumber, setBankNumber] = useState('')
   const [bankOwner, setBankOwner] = useState('')
@@ -329,16 +372,20 @@ function RedeemDialog({
   const idemKey = useRef(newIdemKey())
   const rotateKey = () => { idemKey.current = newIdemKey() }
 
-  const total = currentReward.points * qty
+  const trimmedQty = qtyText.trim()
+  const qty = /^\d+$/.test(trimmedQty) ? Number(trimmedQty) : NaN
+  const previewQty = Number.isInteger(qty) && qty >= 1 ? qty : 0
+  const total = currentReward.points * previewQty
   const left = seen - total
-  const maxQty = Math.min(1000, currentReward.stock !== null ? Math.max(1, currentReward.stock) : 1000, Math.max(1, Math.floor(seen / Math.max(1, currentReward.points))))
-  const notEnough = total > seen
-  const outOfStock = currentReward.stock !== null && qty > currentReward.stock
+  const notEnough = previewQty > 0 && total > seen
+  const outOfStock = previewQty > 0 && currentReward.stock !== null && previewQty > currentReward.stock
 
   function validateInputs(): string | null {
     if (!Number.isInteger(qty) || qty < 1) return 'Jumlah harus bilangan bulat minimal 1.'
-    if (outOfStock) return 'Stok hadiah ini habis.'
-    if (notEnough) return 'Poinmu belum cukup untuk hadiah ini.'
+    if (qty > 1000) return 'Jumlah maksimal 1.000 per penukaran.'
+    if (currentReward.stock !== null && currentReward.stock === 0) return 'Stok hadiah ini habis.'
+    if (outOfStock && currentReward.stock !== null) return `Stok tersisa ${formatNumber(currentReward.stock)}.`
+    if (notEnough) return `Poinmu belum cukup untuk hadiah ini. Kurang ${formatNumber(total - seen)} poin lagi.`
     if (currentReward.requires === 'bank' && (!bankName.trim() || !bankNumber.trim() || !bankOwner.trim())) {
       return 'Isi bank, nomor rekening, dan nama pemiliknya.'
     }
@@ -348,8 +395,43 @@ function RedeemDialog({
     return null
   }
 
+  async function syncDialog(message: string) {
+    rotateKey()
+    setConfirmStep(false)
+    const fresh = await onRefresh()
+    if (!fresh) { setError(message); return }
+    setSeen(fresh.usable)
+    setAddresses(fresh.addresses)
+    const updated = fresh.rewards.find((x) => x.id === currentReward.id)
+    if (!updated) {
+      setBlockedReason('Hadiah ini sudah tidak tersedia.')
+      setError('')
+      return
+    }
+    setCurrentReward(updated)
+    if (!addressId && updated.requires === 'address' && fresh.addresses[0]) {
+      setAddressId(fresh.addresses[0].id)
+    }
+    const hardBlock = !updated.availability.canRedeem && (
+      updated.availability.reason === 'window_closed' ||
+      updated.availability.reason === 'year_limit' ||
+      updated.availability.reason === 'window_limit' ||
+      updated.stock === 0
+    )
+    if (hardBlock) {
+      setBlockedReason(updated.availability.message ?? message)
+      setError('')
+      return
+    }
+    const baseMsg = message.replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
+    const cannotEvenOne = !updated.availability.canRedeem && updated.availability.reason === 'insufficient_points'
+    setError(cannotEvenOne
+      ? `${baseMsg} Poinmu sekarang ${formatNumber(fresh.usable)} poin (kurang ${formatNumber(updated.availability.missingPoints)} poin lagi).`
+      : `${baseMsg} Data hadiah dan poin terbarumu (${formatNumber(fresh.usable)} poin) sudah dimuat. Periksa lagi lalu konfirmasi.`)
+  }
+
   async function submit() {
-    if (busy) return
+    if (busy || blockedReason) return
     const problem = validateInputs()
     if (problem) { setError(problem); setConfirmStep(false); return }
     setBusy(true); setError('')
@@ -361,6 +443,8 @@ function RedeemDialog({
           rewardId: currentReward.id,
           qty,
           seen,
+          seenPoints: currentReward.points,
+          seenRequires: currentReward.requires,
           idempotencyKey: idemKey.current,
           ...(currentReward.requires === 'bank' ? { bankName: bankName.trim(), bankNumber: bankNumber.trim(), bankOwner: bankOwner.trim() } : {}),
           ...(currentReward.requires === 'address' ? { addressId } : {}),
@@ -372,24 +456,13 @@ function RedeemDialog({
         return
       }
       if (res.status === 401) { location.href = `/akun/masuk?next=${encodeURIComponent('/akun/poin')}`; return }
-      if (res.status === 409) {
-        // Keep everything the customer typed; refresh seen points & reward state so they can decide.
-        rotateKey()
-        setConfirmStep(false)
-        const fresh = await onRefresh()
-        if (fresh) {
-          setSeen(fresh.usable)
-          const updated = fresh.rewards.find((x) => x.id === currentReward.id)
-          if (updated) setCurrentReward(updated)
-          const baseMsg = (body.error ?? 'Jumlahnya baru saja berubah.').replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
-          setError(`${baseMsg} Saldo terbaru kamu sekarang ${formatNumber(fresh.usable)} poin. Periksa lagi lalu konfirmasi.`)
-        } else {
-          setError(body.error ?? 'Jumlahnya baru saja berubah. Periksa kembali lalu coba lagi.')
-        }
+      const fieldMsg = body.errors ? Object.values(body.errors)[0] : undefined
+      const errMsg = fieldMsg ?? body.error ?? 'Gagal mengirim penukaran.'
+      if (res.status === 409 || res.status === 422 || res.status === 404) {
+        await syncDialog(errMsg)
         return
       }
-      const fieldMsg = body.errors ? Object.values(body.errors)[0] : undefined
-      setError(fieldMsg ?? body.error ?? 'Gagal mengirim penukaran.')
+      setError(errMsg)
       setConfirmStep(false)
     } catch {
       setError('Gagal terhubung. Periksa koneksi lalu coba lagi.')
@@ -403,14 +476,17 @@ function RedeemDialog({
       <DialogHeader className="border-b px-6 py-4 pr-12">
         <DialogTitle className="break-words">{confirmStep ? 'Konfirmasi penukaran' : currentReward.name}</DialogTitle>
         <DialogDescription>
-          {confirmStep
-            ? 'Poin langsung dipotong saat kamu menekan Konfirmasi.'
-            : `${formatNumber(currentReward.points)} poin per hadiah · sisa poinmu ${formatNumber(seen)}.`}
+          {blockedReason
+            ? 'Penukaran tidak dapat dilanjutkan saat ini.'
+            : confirmStep
+              ? 'Poin langsung dipotong saat kamu menekan Konfirmasi.'
+              : `${formatNumber(currentReward.points)} poin per hadiah · sisa poinmu ${formatNumber(seen)}.`}
         </DialogDescription>
       </DialogHeader>
 
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => {
         e.preventDefault()
+        if (blockedReason) return
         if (confirmStep) void submit()
         else {
           const problem = validateInputs()
@@ -419,73 +495,77 @@ function RedeemDialog({
         }
       }}>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4 text-sm">
-          {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">{error}</p>}
+          {blockedReason ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">{blockedReason}</p> : <>
+            {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">{error}</p>}
 
-          {!confirmStep ? <>
-            <div className="space-y-1.5">
-              <Label htmlFor="redeem-qty">Jumlah</Label>
-              <Input id="redeem-qty" type="number" min={1} max={maxQty} value={qty}
-                onChange={(e) => { setQty(Math.max(1, Math.floor(Number(e.target.value) || 1))); rotateKey(); setError('') }} />
-              {currentReward.stock !== null && <p className="text-xs text-muted-foreground">Stok tersisa: {formatNumber(currentReward.stock)}</p>}
-            </div>
+            {!confirmStep ? <>
+              <div className="space-y-1.5">
+                <Label htmlFor="redeem-qty">Jumlah</Label>
+                <Input id="redeem-qty" type="number" inputMode="numeric" value={qtyText}
+                  onChange={(e) => { setQtyText(e.target.value); rotateKey(); setError('') }} />
+                {currentReward.stock !== null && <p className="text-xs text-muted-foreground">Stok tersisa: {formatNumber(currentReward.stock)}</p>}
+              </div>
 
-            <div className="space-y-1 rounded-lg border bg-muted/40 p-3 tabular-nums">
-              <div className="flex justify-between"><span>Total poin</span><span className="font-semibold">{formatNumber(total)} poin</span></div>
-              <div className="flex justify-between text-muted-foreground"><span>Sisa setelah ditukar</span><span className={left < 0 ? 'font-medium text-destructive' : ''}>{formatNumber(left)} poin</span></div>
-            </div>
+              <div className="space-y-1 rounded-lg border bg-muted/40 p-3 tabular-nums">
+                <div className="flex justify-between"><span>Total poin</span><span className="font-semibold">{formatNumber(total)} poin</span></div>
+                <div className="flex justify-between text-muted-foreground"><span>Sisa setelah ditukar</span><span className={left < 0 ? 'font-medium text-destructive' : ''}>{formatNumber(left)} poin</span></div>
+              </div>
 
-            {currentReward.requires === 'bank' && <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>
-              <div className="space-y-1.5"><Label htmlFor="bank-name">Nama bank</Label>
-                <Input id="bank-name" value={bankName} maxLength={80} placeholder="mis. BCA" onChange={(e) => { setBankName(e.target.value); rotateKey() }} /></div>
-              <div className="space-y-1.5"><Label htmlFor="bank-number">Nomor rekening</Label>
-                <Input id="bank-number" inputMode="numeric" value={bankNumber} maxLength={40} onChange={(e) => { setBankNumber(e.target.value); rotateKey() }} /></div>
-              <div className="space-y-1.5"><Label htmlFor="bank-owner">Nama pemilik rekening</Label>
-                <Input id="bank-owner" value={bankOwner} maxLength={120} onChange={(e) => { setBankOwner(e.target.value); rotateKey() }} /></div>
+              {currentReward.requires === 'bank' && <div className="space-y-3">
+                <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>
+                <div className="space-y-1.5"><Label htmlFor="bank-name">Nama bank</Label>
+                  <Input id="bank-name" value={bankName} maxLength={80} placeholder="mis. BCA" onChange={(e) => { setBankName(e.target.value); rotateKey() }} /></div>
+                <div className="space-y-1.5"><Label htmlFor="bank-number">Nomor rekening</Label>
+                  <Input id="bank-number" inputMode="numeric" value={bankNumber} maxLength={40} onChange={(e) => { setBankNumber(e.target.value); rotateKey() }} /></div>
+                <div className="space-y-1.5"><Label htmlFor="bank-owner">Nama pemilik rekening</Label>
+                  <Input id="bank-owner" value={bankOwner} maxLength={120} onChange={(e) => { setBankOwner(e.target.value); rotateKey() }} /></div>
+              </div>}
+
+              {currentReward.requires === 'address' && <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>
+                <Label>Pilih alamat pengiriman</Label>
+                {addresses.length === 0
+                  ? <p className="rounded-md border p-3 text-muted-foreground">
+                    Kamu belum punya alamat tersimpan. <a href="/akun" className="font-medium text-primary underline">Tambahkan alamat di Akun Saya</a> terlebih dulu.
+                  </p>
+                  : <fieldset className="space-y-2">
+                    <legend className="sr-only">Alamat pengiriman</legend>
+                    {addresses.map((a) => <label key={a.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 hover:bg-muted/40">
+                      <input type="radio" name="redeem-addr" className="mt-0.5 size-4 accent-primary" checked={addressId === a.id} onChange={() => { setAddressId(a.id); rotateKey() }} />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{a.name}{a.phone ? ` · ${a.phone}` : ''}</span>
+                        <span className="block break-words text-xs text-muted-foreground">{a.address}{a.region ? `, ${a.region}` : ''}{a.postalCode ? ` ${a.postalCode}` : ''}</span>
+                      </span>
+                    </label>)}
+                  </fieldset>}
+              </div>}
+
+              {currentReward.requires === 'none' && <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>}
+            </> : <div className="space-y-3">
+              <dl className="space-y-2 rounded-lg border bg-muted/40 p-3">
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Hadiah</dt><dd className="text-right font-medium break-words">{currentReward.name} × {formatNumber(qty)}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Poin dipotong</dt><dd className="font-semibold tabular-nums">{formatNumber(total)} poin</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Sisa poinmu</dt><dd className="tabular-nums">{formatNumber(left)} poin</dd></div>
+                {currentReward.requires === 'bank' && <div className="border-t pt-2"><dt className="text-xs text-muted-foreground">Rekening tujuan</dt><dd className="font-medium">{bankName} · {bankNumber}<span className="block text-xs font-normal text-muted-foreground">a.n. {bankOwner}</span></dd></div>}
+                {currentReward.requires === 'address' && <div className="border-t pt-2"><dt className="text-xs text-muted-foreground">Alamat kirim</dt><dd className="text-xs">{addresses.find((a) => a.id === addressId)?.address}</dd></div>}
+              </dl>
+              <p className="text-xs text-muted-foreground">Pantau status penukaranmu di halaman ini. Kamu dapat membatalkannya selama statusnya masih Menunggu.</p>
             </div>}
-
-            {currentReward.requires === 'address' && <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>
-              <Label>Pilih alamat pengiriman</Label>
-              {data.addresses.length === 0
-                ? <p className="rounded-md border p-3 text-muted-foreground">
-                  Kamu belum punya alamat tersimpan. <a href="/akun" className="font-medium text-primary underline">Tambahkan alamat di Akun Saya</a> terlebih dulu.
-                </p>
-                : <fieldset className="space-y-2">
-                  <legend className="sr-only">Alamat pengiriman</legend>
-                  {data.addresses.map((a) => <label key={a.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 hover:bg-muted/40">
-                    <input type="radio" name="redeem-addr" className="mt-0.5 size-4 accent-primary" checked={addressId === a.id} onChange={() => { setAddressId(a.id); rotateKey() }} />
-                    <span className="min-w-0">
-                      <span className="block font-medium">{a.name}{a.phone ? ` · ${a.phone}` : ''}</span>
-                      <span className="block break-words text-xs text-muted-foreground">{a.address}{a.region ? `, ${a.region}` : ''}{a.postalCode ? ` ${a.postalCode}` : ''}</span>
-                    </span>
-                  </label>)}
-                </fieldset>}
-            </div>}
-
-            {currentReward.requires === 'none' && <p className="text-xs text-muted-foreground">Toko tidak meminta foto KTP atau KK.</p>}
-          </> : <div className="space-y-3">
-            <dl className="space-y-2 rounded-lg border bg-muted/40 p-3">
-              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Hadiah</dt><dd className="text-right font-medium break-words">{currentReward.name} × {formatNumber(qty)}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Poin dipotong</dt><dd className="font-semibold tabular-nums">{formatNumber(total)} poin</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Sisa poinmu</dt><dd className="tabular-nums">{formatNumber(left)} poin</dd></div>
-              {currentReward.requires === 'bank' && <div className="border-t pt-2"><dt className="text-xs text-muted-foreground">Rekening tujuan</dt><dd className="font-medium">{bankName} · {bankNumber}<span className="block text-xs font-normal text-muted-foreground">a.n. {bankOwner}</span></dd></div>}
-              {currentReward.requires === 'address' && <div className="border-t pt-2"><dt className="text-xs text-muted-foreground">Alamat kirim</dt><dd className="text-xs">{data.addresses.find((a) => a.id === addressId)?.address}</dd></div>}
-            </dl>
-            <p className="text-xs text-muted-foreground">Pantau status penukaranmu di halaman ini. Kamu dapat membatalkannya selama statusnya masih Menunggu.</p>
-          </div>}
+          </>}
         </div>
 
         <DialogFooter className="border-t px-6 py-4">
-          {confirmStep
-            ? <>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmStep(false)}>Kembali</Button>
-              <Button type="submit" disabled={busy}>{busy ? <><Loader2 className="animate-spin" />Mengirim…</> : 'Konfirmasi Penukaran'}</Button>
-            </>
-            : <>
-              <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
-              <Button type="submit" disabled={busy || (currentReward.requires === 'address' && data.addresses.length === 0)}>Lanjutkan</Button>
-            </>}
+          {blockedReason
+            ? <Button type="button" onClick={onClose}>Tutup</Button>
+            : confirmStep
+              ? <>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmStep(false)}>Kembali</Button>
+                <Button type="submit" disabled={busy}>{busy ? <><Loader2 className="animate-spin" />Mengirim…</> : 'Konfirmasi Penukaran'}</Button>
+              </>
+              : <>
+                <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
+                <Button type="submit" disabled={busy || (currentReward.requires === 'address' && addresses.length === 0)}>Lanjutkan</Button>
+              </>}
         </DialogFooter>
       </form>
     </DialogContent>

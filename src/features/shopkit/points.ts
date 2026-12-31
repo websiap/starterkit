@@ -116,6 +116,13 @@ export function groupAllowed(pointsFor: PointsFor, groupId: number | null): bool
   return pointsFor.includes(groupId)
 }
 
+/** Whether a customer's account type and reseller group currently earn points (matches `shouldEarnPoints`). */
+export function canCustomerEarnPoints(sql: SqlStorage, customerId: number): boolean {
+  const customer = sql.exec<{ type: string; g: number | null }>('SELECT type, reseller_group_id AS g FROM shopkit_customers WHERE id = ?', customerId).toArray()[0]
+  if (!customer || customer.type !== 'login') return false
+  return groupAllowed(parsePointsFor(getSetting(sql, 'shopkit.pointsFor')), customer.g)
+}
+
 /** Whether a newly settled order earns points. Fixed once stored on `shopkit_turnover`. */
 export function shouldEarnPoints(sql: SqlStorage, customerId: number, groupId: number | null, paidDay: string, forceFrom?: string): boolean {
   const enabled = forceFrom !== undefined ? true : getSetting(sql, 'shopkit.points')

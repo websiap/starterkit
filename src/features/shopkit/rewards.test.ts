@@ -185,7 +185,7 @@ describe('TC-39 redemption concurrency, limits, idempotency, and validation', ()
       saveRewardSchedule(sql, { mode: 'always', yearMax: 1 })
     })
     const yRes = await inMain((sql, storage) => redeemReward(storage, s.sitiSession.hash, { rewardId: rUnlimited, qty: 1, seen: 15 }, 'c2', 'https://toko.example', now))
-    expect(yRes).toMatchObject({ status: 409, error: 'Batas penukaran tahun ini sudah tercapai.' })
+    expect(yRes).toMatchObject({ status: 409, error: 'Batas penukaran tahun 2026 sudah tercapai.' })
     await inMain(assertPointRewardInvariants)
   })
 
@@ -255,12 +255,12 @@ describe('TC-40 windows, inclusive edges, yearly max, and non-expiring mode', ()
 
     // Akhir window (Jan 2027, still period 2026): Budi gets 2nd; 3rd hits yearly max = 2!
     expect(await inMain((sql, storage) => redeemReward(storage, s.budiSession.hash, { rewardId: rId, qty: 1, seen: 80 }, 'b', 'https://toko.example', jakarta(2027, 1, 31, 23, 59)))).toMatchObject({ ok: true })
-    expect(await inMain((sql, storage) => redeemReward(storage, s.budiSession.hash, { rewardId: rId, qty: 1, seen: 70 }, 'b', 'https://toko.example', jakarta(2027, 1, 31, 23, 59)))).toMatchObject({ status: 409, error: 'Batas penukaran tahun ini sudah tercapai.' })
+    expect(await inMain((sql, storage) => redeemReward(storage, s.budiSession.hash, { rewardId: rId, qty: 1, seen: 70 }, 'b', 'https://toko.example', jakarta(2027, 1, 31, 23, 59)))).toMatchObject({ status: 409, error: 'Batas penukaran tahun 2026 sudah tercapai.' })
 
     // Siti skips Tengah and redeems twice in Akhir -> allowed; 3rd refused!
     expect(await inMain((sql, storage) => redeemReward(storage, s.sitiSession.hash, { rewardId: rId, qty: 1, seen: 100 }, 's', 'https://toko.example', jakarta(2027, 1, 10, 0, 0)))).toMatchObject({ ok: true })
     expect(await inMain((sql, storage) => redeemReward(storage, s.sitiSession.hash, { rewardId: rId, qty: 1, seen: 90 }, 's', 'https://toko.example', jakarta(2027, 1, 15, 0, 0)))).toMatchObject({ ok: true })
-    expect(await inMain((sql, storage) => redeemReward(storage, s.sitiSession.hash, { rewardId: rId, qty: 1, seen: 80 }, 's', 'https://toko.example', jakarta(2027, 1, 20, 0, 0)))).toMatchObject({ status: 409, error: 'Batas penukaran tahun ini sudah tercapai.' })
+    expect(await inMain((sql, storage) => redeemReward(storage, s.sitiSession.hash, { rewardId: rId, qty: 1, seen: 80 }, 's', 'https://toko.example', jakarta(2027, 1, 20, 0, 0)))).toMatchObject({ status: 409, error: 'Batas penukaran tahun 2026 sudah tercapai.' })
 
     // Window with requests cannot be deleted.
     const winId = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_reward_windows LIMIT 1').one().id)

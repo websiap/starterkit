@@ -15,7 +15,11 @@ export const GET: Handler<Env> = async (c) => {
     ? null
     : points.balance < 0
       ? `Poinmu −${formatNumber(Math.abs(points.balance))}: ${formatNumber(Math.abs(points.balance))} poin berikutnya menutup poin dari pesanan yang direfund.`
-      : `${formatNumber(points.usable)} poin siap ditukar hadiah.`
+      : !points.canEarn
+        ? points.usable > 0
+          ? `${formatNumber(points.usable)} poin siap ditukar hadiah. Akunmu saat ini tidak mengumpulkan poin baru.`
+          : 'Akunmu tidak mengumpulkan poin.'
+        : `${formatNumber(points.usable)} poin siap ditukar hadiah.`
   return storePage(c, { title: 'Akun Saya', path: '/akun', noindex: true, cacheControl: 'private, no-store' }, <div class="space-y-5">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold tracking-tight">Halo, {account.firstName}</h1>

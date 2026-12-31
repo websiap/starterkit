@@ -121,3 +121,18 @@ export function parseSignup(value: unknown): { value: SignupInput } | FieldError
   return { value: { firstName: firstName!.slice(0, CUSTOMER_LIMITS.name), lastName: rest.join(' ').slice(0, CUSTOMER_LIMITS.name), email, password: v.password as string, newsletter: v.newsletter === true } }
 }
 export const validNewPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= PASSWORD_MIN && value.length <= 128
+
+/**
+ * Same-origin redirect path for `?next=` (blocks `//`, `/\`, backslashes, control chars, whitespace, and foreign origins).
+ * Mirrors `safeNext` in `src/features/auth/routes/api/auth/google/[action].ts` plus a URL origin check.
+ */
+export function safeNextPath(value: string | null | undefined, origin: string, fallback = '/akun'): string {
+  if (!value || !/^\/(?![/\\])[^\\\s\x00-\x1f\x7f]*$/.test(value)) return fallback
+  try {
+    const parsed = new URL(value, origin)
+    if (parsed.origin !== origin) return fallback
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+  } catch {
+    return fallback
+  }
+}

@@ -1,7 +1,7 @@
 // Paket B Stage 1 admin contract (pure: no database, no Hono, no React).
 // Shared by routes/api/admin/shopkit/*, plugin RPCs, and (in Part 2) the admin screens.
 import { MEDIA_KEY, type FieldErrors } from './contract'
-import { dateLabel } from './format'
+import { dateLabel, formatNumber } from './format'
 
 export const REDEMPTION_CODE = /^RD-[A-Z0-9]{6}$/
 export const REDEMPTION_STATUSES = ['waiting', 'approved', 'done', 'rejected', 'cancelled'] as const
@@ -25,6 +25,7 @@ export function rewardAvailability(params: {
   nextWindow: { firstDay: string; lastDay: string } | null
   yearMax: number
   yearUsed: number
+  limitYear?: string
   windowUsed: number
   rewardPoints: number
   rewardStock: number | null
@@ -45,7 +46,9 @@ export function rewardAvailability(params: {
     return {
       canRedeem: false,
       reason: 'year_limit',
-      message: 'Batas penukaran tahun ini sudah tercapai.',
+      message: params.limitYear
+        ? `Batas penukaran tahun ${params.limitYear} sudah tercapai.`
+        : 'Batas penukaran tahun ini sudah tercapai.',
       missingPoints: 0,
     }
   }
@@ -61,7 +64,9 @@ export function rewardAvailability(params: {
     return {
       canRedeem: false,
       reason: 'out_of_stock',
-      message: 'Stok hadiah ini habis.',
+      message: params.rewardStock === 0
+        ? 'Stok hadiah ini habis.'
+        : `Stok tersisa ${formatNumber(params.rewardStock)}.`,
       missingPoints: 0,
     }
   }
@@ -83,6 +88,8 @@ export function parseRedeemPayload(value: unknown): {
     rewardId: number
     qty: number
     seen: number
+    seenPoints: number
+    seenRequires: 'none' | 'bank' | 'address'
     idempotencyKey?: string
     bankName?: string
     bankNumber?: string
@@ -93,11 +100,19 @@ export function parseRedeemPayload(value: unknown): {
   if (!isRecord(value)) return null
   const errors: Record<string, string> = {}
   if (typeof value.rewardId !== 'number' || !Number.isInteger(value.rewardId) || value.rewardId < 1) return null
-  if (typeof value.qty !== 'number' || !Number.isInteger(value.qty) || value.qty < 1 || value.qty > 1000) {
+  if (typeof value.qty !== 'number' || !Number.isInteger(value.qty) || value.qty < 1) {
     errors.qty = 'Jumlah harus bilangan bulat minimal 1.'
+  } else if (value.qty > 1000) {
+    errors.qty = 'Jumlah maksimal 1.000 per penukaran.'
   }
   if (typeof value.seen !== 'number' || !Number.isInteger(value.seen)) {
     errors.seen = 'Muat ulang halaman.'
+  }
+  if (typeof value.seenPoints !== 'number' || !Number.isInteger(value.seenPoints) || value.seenPoints < 1) {
+    errors.seenPoints = 'Muat ulang halaman.'
+  }
+  if (value.seenRequires !== 'none' && value.seenRequires !== 'bank' && value.seenRequires !== 'address') {
+    errors.seenRequires = 'Muat ulang halaman.'
   }
   if (value.addressId !== undefined && value.addressId !== null && (typeof value.addressId !== 'number' || !Number.isInteger(value.addressId) || value.addressId < 1)) {
     errors.addressId = 'Pilih alamat pengiriman.'
@@ -108,6 +123,8 @@ export function parseRedeemPayload(value: unknown): {
       rewardId: value.rewardId,
       qty: value.qty as number,
       seen: value.seen as number,
+      seenPoints: value.seenPoints as number,
+      seenRequires: value.seenRequires as 'none' | 'bank' | 'address',
       ...(typeof value.idempotencyKey === 'string' && value.idempotencyKey.trim() ? { idempotencyKey: value.idempotencyKey.trim().slice(0, 80) } : {}),
       ...(typeof value.bankName === 'string' ? { bankName: value.bankName.trim() } : {}),
       ...(typeof value.bankNumber === 'string' ? { bankNumber: value.bankNumber.trim() } : {}),

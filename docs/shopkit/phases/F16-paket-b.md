@@ -332,9 +332,20 @@ Status: **complete (2026-12-31).** Part 2 (upgrade from 0.2.0, restored backup, 
 | Call | Rows read | Rows written | Notes |
 |---|---:|---:|---|
 | `pointsSummary` (`/akun`, points off) | 0 | 0 | Cached `shopkit.pointsEnabled` setting; zero reads on public storefront pages |
-| `pointsSummary` (`/akun`, points on) | 7 | 0 | Only on private `/akun` |
-| `storeRewards` (`/akun/poin`) | 170 | 0 | Down from 1,128 → 628 → 170 (target `< 200`) |
+| `pointsSummary` (`/akun`, points on) | 9 | 0 | Only on private `/akun` (+2 for `canCustomerEarnPoints` group/type check) |
+| `storeRewards` (`/akun/poin`) | 176 | 0 | Down from 1,128 → 628 → 170 → 176 after R4/R6 (`< 200`) |
 | `redeemReward` (1 request) | 120 | 12 | Atomic points + stock + request + allocation |
+
+### Review fixes R1–R8 (2026-12-31)
+
+- **R1 (`seenPoints`, `seenRequires`)**: `parseRedeemPayload` requires both and `redeemReward` returns 409 before validating bank/address fields if either changed. `RedeemDialog` refreshes `usable`, `addresses`, and reward fields on 409/422/404; when missing/hidden, out of stock, or blocked by schedule/limit, it shows only `Tutup`.
+- **R2 (`seenVoidedPoints`)**: `DELETE /api/shopkit/points/[code]` passes optional `?seenVoidedPoints=`; `cancelRedemption` returns 409 with `voidedPoints` without changing rows if a period closed meanwhile. Dialog updates the warning and asks again, or closes and refreshes when already approved/rejected.
+- **R3 (`safeNextPath`)**: `customer.ts` blocks `//`, `/\`, backslashes, control chars, whitespace, and foreign origins (tested); used by `AccountForms.tsx`.
+- **R4 (`canEarn`, negative summary)**: `canCustomerEarnPoints` (`points.ts`) drives `pointsSummary` and `storeRewards` (`nextPointIn: null` when ineligible); `/akun` and `/akun/poin` tell non-earners clearly while keeping existing points usable. Negative balance card reads `Menutup minus` to match the alert.
+- **R5 (qty & stock errors)**: `#redeem-qty` can be cleared while typing; `> 1000` says `Jumlah maksimal 1.000 per penukaran.`; stock `> 0` below `qty` says `Stok tersisa N.`.
+- **R6 (history period names)**: `storeRewards` returns `period` per entry; `/akun/poin` and admin `CustomerDetail.tsx` prefix `Saldo` with the period name whenever more than one period appears.
+- **R7 (copy & badge)**: `Diubah toko`, `Tertunda` note derived from `when`/`waitDays`, `berlaku paling lambat ...`, `limitYear` named on yearly limits (`Batas penukaran tahun 2026 sudah tercapai.`), neutral `Dibatalkan` badge, and admin `AdjustPointsDialog` states that the reason appears on the customer's history.
+- **R8 (`?page=99` / `?rpage=99`)**: empty out-of-range pages show `Kembali ke halaman 1`.
 
 ## Later steps
 

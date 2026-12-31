@@ -278,7 +278,7 @@ const plugin = definePlugin({
     shopkitPointsSummary: read(({ sql }: RpcContext, sessionHash: string | null) => rewards.pointsSummary(sql, sessionHash)),
     shopkitStoreRewards: read(({ sql }: RpcContext, sessionHash: string | null, opts?: { page?: number; reqPage?: number }) => rewards.storeRewards(sql, sessionHash, Date.now(), opts)),
     shopkitRedeemReward: write((ctx: RpcContext, sessionHash: string | null, input: rewards.RedeemInput, clientKey: string, origin = '') => expiry.rescheduled(ctx, rewards.redeemReward(ctx.storage, sessionHash, input, clientKey, origin))),
-    shopkitCancelRedemption: write((ctx: RpcContext, sessionHash: string | null, code: string) => expiry.rescheduled(ctx, rewards.cancelRedemption(ctx.storage, sessionHash, code))),
+    shopkitCancelRedemption: write((ctx: RpcContext, sessionHash: string | null, code: string, seenVoidedPoints?: number) => expiry.rescheduled(ctx, rewards.cancelRedemption(ctx.storage, sessionHash, code, Date.now(), seenVoidedPoints))),
     shopkitRedemptionsWaiting: read(({ sql }: RpcContext) => rewards.redemptionsWaiting(sql)),
     shopkitHasAnyRedemption: read(({ sql }: RpcContext) => rewards.hasAnyRedemption(sql)),
     shopkitHasOpenRedemption: read(({ sql }: RpcContext) => rewards.hasOpenRedemption(sql)),

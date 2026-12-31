@@ -6,7 +6,7 @@ import { getSetting, putSetting } from '@/features/settings/server'
 import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
-import { closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow } from './points'
+import { canCustomerEarnPoints, closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow, type PointsWhen } from './points'
 import { parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
 import { unusedMedia } from './products'
 import { addDays, dayIn, dayStart } from './report'
@@ -130,6 +130,8 @@ export type RedeemInput = {
   rewardId: number
   qty: number
   seen: number
+  seenPoints?: number
+  seenRequires?: RewardRequires
   idempotencyKey?: string
   bankName?: string
   bankNumber?: string
@@ -613,7 +615,7 @@ function nextWindow(sql: SqlStorage, today: string): WindowJoinRow | null {
 }
 
 /** Cheap summary for `/akun`: null when points are off or not signed in (zero extra reads when off). */
-export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { usable: number; balance: number; pending: number } | null {
+export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { usable: number; balance: number; pending: number; canEarn: boolean } | null {
   if (!getSetting(sql, 'shopkit.points')) return null
   const session = customerSessionOf(sql, sessionHash, now)
   if (!session) return null
@@ -625,7 +627,7 @@ export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now =
   ).toArray().map((p) => Math.min(0, amountOf(sql, 'shopkit_point_entries', session.customerId, p.id)))
   const allBalances = [...open.map((x) => x.balance), ...pastNegative]
   const balance = allBalances.reduce((s, b) => s + b, 0)
-  return { usable: usablePointsOf(allBalances), balance, pending: 0 }
+  return { usable: usablePointsOf(allBalances), balance, pending: 0, canEarn: canCustomerEarnPoints(sql, session.customerId) }
 }
 
 export type StorePointsReward = {
@@ -666,11 +668,15 @@ export type StorePointsRequest = {
 
 export type StorePointsView = {
   asStaff: boolean
+  canEarn: boolean
   today: string
+  when: PointsWhen
+  arrivalDays: number
+  waitDays: number
   usable: number
   balance: number
   pending: number
-  nextPointIn: number
+  nextPointIn: number | null
   expiringSoon: { amount: number; usableUntil: string } | null
   periods: {
     firstDay: string
@@ -679,10 +685,11 @@ export type StorePointsView = {
     balance: number
     usable: number
     pending: number
-    nextPointIn: number
+    nextPointIn: number | null
     running: boolean
   }[]
   scheduleMode: RewardScheduleMode
+  limitYear: string
   yearMax: number
   yearUsed: number
   yearLeft: number | null
@@ -691,10 +698,13 @@ export type StorePointsView = {
   rewards: StorePointsReward[]
   addresses: { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }[]
   requests: { items: StorePointsRequest[]; page: number; pageSize: number; hasMore: boolean }
-  history: { items: { id: number; delta: number; after: number; kind: string; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
+  history: { items: { id: number; period: string; delta: number; after: number; kind: string; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
 }
 
 const STORE_PAGE_SIZE = 20
+
+const shortPeriodName = (p: Pick<PointPeriodRow, 'first_day' | 'usable_until'>) =>
+  p.usable_until === null ? `Sejak ${dateLabel(p.first_day)}` : `Periode ${p.first_day.slice(0, 4)}`
 
 /**
  * Customer storefront summary for `/akun/poin` (returns null when points are off or not signed in).
@@ -712,6 +722,10 @@ export function storeRewards(
   if (!session) return null
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
+  const canEarn = canCustomerEarnPoints(sql, session.customerId)
+  const when = getSetting(sql, 'shopkit.pointsWhen') as PointsWhen
+  const arrivalDays = getSetting(sql, 'shopkit.arrivalDays')
+  const waitDays = getSetting(sql, 'shopkit.waitDays')
   const open = usablePeriodsOf(sql, session.customerId, today)
   const pastNegativeRows = sql.exec<PointPeriodRow>(
     'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until < ?',
@@ -725,7 +739,7 @@ export function storeRewards(
   const runningRow = open.find((x) => x.period.first_day <= today && (x.period.last_day === null || x.period.last_day >= today))?.period ?? null
   const defaultPer = getSetting(sql, 'shopkit.pointsPer')
   let totalPending = 0
-  let runningNextPointIn = defaultPer
+  let runningNextPointIn: number | null = canEarn ? defaultPer : null
   const periodsView: StorePointsView['periods'] = []
   let expiringSoon: { amount: number; usableUntil: string } | null = null
 
@@ -739,7 +753,7 @@ export function storeRewards(
     const target = Math.floor(sums.ready_net / period.rupiah_per_point)
     const pending = Math.max(0, Math.floor(sums.all_net / period.rupiah_per_point) - target)
     const rem = sums.all_net % period.rupiah_per_point
-    const nextPointIn = period.rupiah_per_point - rem
+    const nextPointIn = canEarn ? period.rupiah_per_point - rem : null
     const isRunning = runningRow?.id === period.id
     if (isRunning) runningNextPointIn = nextPointIn
     totalPending += pending
@@ -800,6 +814,7 @@ export function storeRewards(
       nextWindow: upcoming ? { firstDay: upcoming.first_day, lastDay: upcoming.last_day } : null,
       yearMax,
       yearUsed,
+      limitYear,
       windowUsed,
       rewardPoints: r.points,
       rewardStock: r.stock,
@@ -895,8 +910,8 @@ export function storeRewards(
 
   // Paginated history (LIMIT 21, NO users join so staff usernames never leak!).
   const histPage = Math.max(1, Math.floor(opts.page ?? 1))
-  const histRows = sql.exec<{ id: number; delta: number; after: number; kind: string; order_id: number | null; reason: string; at: number }>(
-    `SELECT id, delta, after, kind, order_id, reason, at
+  const histRows = sql.exec<{ id: number; period_id: number; delta: number; after: number; kind: string; order_id: number | null; reason: string; at: number }>(
+    `SELECT id, period_id, delta, after, kind, order_id, reason, at
      FROM shopkit_point_entries WHERE customer_id = ?
      ORDER BY id DESC LIMIT ? OFFSET ?`,
     session.customerId, STORE_PAGE_SIZE + 1, (histPage - 1) * STORE_PAGE_SIZE,
@@ -911,10 +926,22 @@ export function storeRewards(
       orderNumbers.set(o.id, o.number)
     }
   }
+  const periodIds = [...new Set(pageHistRows.map((h) => h.period_id))]
+  const periodNames = new Map<number, string>()
+  if (periodIds.length > 0) {
+    const placeholders = periodIds.map(() => '?').join(', ')
+    for (const p of sql.exec<{ id: number; first_day: string; usable_until: string | null }>(`SELECT id, first_day, usable_until FROM shopkit_point_periods WHERE id IN (${placeholders})`, ...periodIds).toArray()) {
+      periodNames.set(p.id, shortPeriodName(p))
+    }
+  }
 
   return {
     asStaff: session.isStaff,
+    canEarn,
     today,
+    when,
+    arrivalDays,
+    waitDays,
     usable: effectiveUsable,
     balance: totalBalance,
     pending: totalPending,
@@ -922,6 +949,7 @@ export function storeRewards(
     expiringSoon,
     periods: periodsView,
     scheduleMode: mode,
+    limitYear,
     yearMax,
     yearUsed,
     yearLeft: yearMax > 0 ? Math.max(0, yearMax - yearUsed) : null,
@@ -940,6 +968,7 @@ export function storeRewards(
     history: {
       items: pageHistRows.map((h) => ({
         id: h.id,
+        period: periodNames.get(h.period_id) ?? '',
         delta: h.delta,
         after: h.after,
         kind: h.kind,
@@ -990,15 +1019,26 @@ export function redeemReward(
     const limited = reserveAttemptKeys(sql, [[`shopkit-redeem:${session.customerId}`, REDEEM_LIMIT_PER_15M]])
     if (limited) return { status: 429 as const, error: limited.error }
 
-    if (!Number.isInteger(input.qty) || input.qty < 1 || input.qty > 1000) {
+    if (!Number.isInteger(input.qty) || input.qty < 1) {
       return { errors: { qty: 'Jumlah harus bilangan bulat minimal 1.' } }
+    }
+    if (input.qty > 1000) {
+      return { errors: { qty: 'Jumlah maksimal 1.000 per penukaran.' } }
     }
     if (!Number.isInteger(input.seen)) {
       return { errors: { seen: 'Muat ulang halaman.' } }
     }
 
     const reward = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE id = ? AND visible = 1', input.rewardId).toArray()[0]
-    if (!reward) return { status: 409 as const, error: 'Hadiah tidak tersedia.' }
+    if (!reward) return { status: 409 as const, error: 'Hadiah tidak lagi tersedia.' }
+
+    // R1: refuse silently taking more points or different required fields than what the customer confirmed.
+    if (input.seenPoints !== undefined && input.seenPoints !== reward.points) {
+      return { status: 409 as const, error: `Poin hadiah ini baru saja berubah menjadi ${formatNumber(reward.points)} poin.` }
+    }
+    if (input.seenRequires !== undefined && input.seenRequires !== reward.requires) {
+      return { status: 409 as const, error: 'Data yang diminta hadiah ini baru saja berubah.' }
+    }
 
     let bankName: string | null = null
     let bankNumber: string | null = null
@@ -1065,6 +1105,7 @@ export function redeemReward(
       nextWindow: upcoming ? { firstDay: upcoming.first_day, lastDay: upcoming.last_day } : null,
       yearMax,
       yearUsed,
+      limitYear,
       windowUsed,
       rewardPoints: reward.points,
       rewardStock: reward.stock,
@@ -1083,7 +1124,10 @@ export function redeemReward(
     const stockTaken = reward.stock !== null ? input.qty : 0
     if (reward.stock !== null) {
       const updated = sql.exec('UPDATE shopkit_rewards SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ? RETURNING id', input.qty, now, reward.id, input.qty).toArray()
-      if (!updated.length) return { status: 409 as const, error: 'Stok hadiah ini habis.' }
+      if (!updated.length) {
+        const leftNow = sql.exec<{ stock: number | null }>('SELECT stock FROM shopkit_rewards WHERE id = ?', reward.id).toArray()[0]?.stock ?? 0
+        return { status: 409 as const, error: leftNow === 0 || leftNow === null ? 'Stok hadiah ini habis.' : `Stok tersisa ${formatNumber(leftNow)}.` }
+      }
     }
 
     const code = newRedemptionCode(sql)
@@ -1145,7 +1189,8 @@ export function cancelRedemption(
   sessionHash: string | null,
   code: string,
   now = Date.now(),
-): { ok: true; status: 'cancelled'; voidedPoints: number } | { status: 401 | 403 | 409; error: string } | null {
+  seenVoidedPoints?: number,
+): { ok: true; status: 'cancelled'; voidedPoints: number } | { status: 401 | 403 | 409; error: string; voidedPoints?: number } | null {
   const { sql } = storage
   return storage.transactionSync(() => {
     const session = customerSessionOf(sql, sessionHash, now)
@@ -1168,10 +1213,23 @@ export function cancelRedemption(
       'SELECT period_id, points FROM shopkit_redemption_points WHERE redemption_id = ? ORDER BY period_id ASC',
       row.id,
     ).toArray()
-    let voidedPoints = 0
-    for (const share of shares) {
+    const plan = shares.map((share) => {
       const period = periodOf(sql, share.period_id)
-      if (period && isPeriodUsable(period, today)) {
+      return { share, usable: !!period && isPeriodUsable(period, today) }
+    })
+    const voidedPoints = plan.reduce((sum, item) => sum + (item.usable ? 0 : item.share.points), 0)
+
+    // R2: refuse silently voiding points if a period closed after the dialog opened.
+    if (seenVoidedPoints !== undefined && seenVoidedPoints !== voidedPoints) {
+      return {
+        status: 409 as const,
+        error: 'Jumlah poin yang hangus baru saja berubah. Periksa lagi sebelum membatalkan.',
+        voidedPoints,
+      }
+    }
+
+    for (const { share, usable } of plan) {
+      if (usable) {
         post(sql, 'shopkit_point_entries', {
           customerId: session.customerId,
           periodId: share.period_id,
@@ -1181,9 +1239,6 @@ export function cancelRedemption(
           actorId: null,
           at: now,
         })
-      } else {
-        // Customer cancel after closing voids the closed period's share (SPEC line 850).
-        voidedPoints += share.points
       }
     }
 

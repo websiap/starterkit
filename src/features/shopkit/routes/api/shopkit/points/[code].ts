@@ -1,6 +1,6 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
-import { customerHash, notFound } from '@/features/shopkit/http'
+import { customerHash, invalidRequest, notFound } from '@/features/shopkit/http'
 import { REDEMPTION_CODE } from '@/features/shopkit/points-contract'
 import { database } from '@/server/db'
 
@@ -15,8 +15,14 @@ export const DELETE: Handler<Env> = async (c) => {
   if (!hash) return c.json({ error: 'Silakan masuk ke akun pelanggan.' }, 401)
   const code = c.req.param('code') ?? ''
   if (!REDEMPTION_CODE.test(code)) return notFound(c, 'Penukaran')
-  const result = await db.shopkitCancelRedemption(hash, code)
+  const rawSeen = c.req.query('seenVoidedPoints')
+  let seenVoidedPoints: number | undefined
+  if (rawSeen !== undefined) {
+    if (!/^\d+$/.test(rawSeen)) return invalidRequest(c)
+    seenVoidedPoints = Number(rawSeen)
+  }
+  const result = await db.shopkitCancelRedemption(hash, code, seenVoidedPoints)
   if (!result) return notFound(c, 'Penukaran')
   if ('ok' in result) return c.json(result)
-  return c.json({ error: result.error }, result.status)
+  return c.json({ error: result.error, ...(result.voidedPoints !== undefined ? { voidedPoints: result.voidedPoints } : {}) }, result.status)
 }

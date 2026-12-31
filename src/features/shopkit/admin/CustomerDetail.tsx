@@ -149,6 +149,13 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
   const [adjusting, setAdjusting] = useState(false)
   const { data, error, refetch } = useQuery<CustomerPointsView>({ queryKey: [`/api/admin/shopkit/customers/${code}/points?page=${page}`] })
   const totalPages = data ? Math.max(1, Math.ceil(data.history.total / data.history.pageSize)) : 1
+  const periodNames = new Map<number, string>()
+  if (data) {
+    for (const p of data.periods) {
+      if (p.periodId !== null) periodNames.set(p.periodId, p.usableUntil === null ? `Sejak ${dateLabel(p.firstDay)}` : `Periode ${p.firstDay.slice(0, 4)}`)
+    }
+  }
+  const showHistoryPeriod = !!data && (data.periods.length > 1 || new Set(data.history.items.map((h) => h.periodId)).size > 1)
 
   return <section className="rounded-xl border bg-card">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
@@ -208,7 +215,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
                       <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
                         {h.delta > 0 ? `+${formatNumber(h.delta)}` : formatNumber(h.delta)}
                       </p>
-                      <p className="text-xs text-muted-foreground">Saldo {formatNumber(h.after)}</p>
+                      <p className="text-xs text-muted-foreground">{showHistoryPeriod && periodNames.get(h.periodId) ? `${periodNames.get(h.periodId)} · ` : ''}Saldo {formatNumber(h.after)}</p>
                     </div>
                   </li>)}
                 </ul>
@@ -346,7 +353,7 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
         <Field id="adj-amount" label="Jumlah poin" error={errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin.`}>
           <NumberInput id="adj-amount" value={amount} onChange={setAmount} aria-invalid={!!errors.delta || undefined} />
         </Field>
-        <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter.">
+        <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter. Alasan ini akan tampil di riwayat poin pelanggan.">
           <Textarea id="adj-reason" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />
         </Field>
         {errors.seen && <p className="text-xs text-destructive">{errors.seen}</p>}
