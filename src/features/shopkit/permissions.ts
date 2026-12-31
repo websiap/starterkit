@@ -46,9 +46,9 @@ export const PERMISSION_GROUPS = [
     { key: 'reseller.manage', label: 'Atur reseller', hint: 'Grup, formulir, dan persetujuan pendaftaran.' },
   ] },
   { section: 'Pelanggan', label: 'Poin Loyalitas', items: [
-    { key: 'point.view', label: 'Lihat poin dan penukaran', hint: 'Poin di halaman pelanggan dan Penukaran Hadiah tanpa nomor rekening.' },
+    { key: 'point.view', label: 'Lihat poin dan penukaran', hint: 'Penukaran Hadiah tanpa nomor rekening. Untuk melihat poin di halaman pelanggan, perlu Lihat pelanggan.' },
     { key: 'point.redeem', label: 'Proses penukaran hadiah', hint: 'Setujui, tolak, selesaikan; melihat nomor rekening dan alamat.' },
-    { key: 'point.edit', label: 'Ubah poin pelanggan', hint: 'Ubah Poin di halaman pelanggan.' },
+    { key: 'point.edit', label: 'Ubah poin pelanggan', hint: 'Ubah Poin di halaman pelanggan. Perlu Lihat pelanggan.' },
     { key: 'point.manage', label: 'Atur poin dan hadiah', hint: 'Apps > Poin Loyalitas.' },
   ] },
   { section: 'Toko', label: 'Laporan', items: [

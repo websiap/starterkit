@@ -28,7 +28,7 @@ import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { Field, Select, Side } from './fields'
 import { ImagesField } from './ImagesField'
 import { NumberInput } from './NumberInput'
-import { countEstimateText, defaultWindowDates, monthDayLabel, nextPeriodHint, periodLabel, rateHint, REQUIRES_LABELS } from './points-ui'
+import { countEstimateText, defaultWindowDates, monthDayLabel, nextPeriodHint, periodLabel, pointsExampleHint, rateHint, REQUIRES_LABELS } from './points-ui'
 import { APP_LINKS, SectionNav } from './SectionNav'
 
 const POINTS_API = '/api/admin/shopkit/points'
@@ -129,11 +129,13 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
     <CardContent className="space-y-5">
       {initial.countStopped && <Alert>
         <AlertDescription>
-          Penghitungan belanja sebelumnya (sejak {dateLabel(initial.countStopped.fromDay)}) belum selesai
-          {initial.countStopped.total !== null
-            ? ` (${formatNumber(initial.countStopped.doneTotal)} dari ${formatNumber(initial.countStopped.total)} order).`
-            : ` (${formatNumber(initial.countStopped.doneTotal)} order).`}
-          {' '}Pilih <strong>1 Januari {year}</strong> di bawah untuk melanjutkannya tanpa menghitung ganda.
+          <p>
+            Penghitungan belanja sebelumnya (sejak {dateLabel(initial.countStopped.fromDay)}) belum selesai
+            {initial.countStopped.total !== null
+              ? ` (${formatNumber(initial.countStopped.doneTotal)} dari ${formatNumber(initial.countStopped.total)} order).`
+              : ` (${formatNumber(initial.countStopped.doneTotal)} order).`}
+            {' '}Pilih <strong>1 Januari {year}</strong> di bawah untuk melanjutkannya tanpa menghitung ganda.
+          </p>
         </AlertDescription>
       </Alert>}
       <p className="text-sm text-muted-foreground">
@@ -143,11 +145,11 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
         <legend className="text-sm font-medium">Hitung belanja sejak</legend>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/50">
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === initial.today} onChange={() => setFrom(initial.today)} />
-          <span><span className="block font-medium">Hari ini ({dateLabel(initial.today)})</span><span className="block text-muted-foreground">Hanya order yang dibayar mulai hari ini yang mendapat poin.</span></span>
+          <span><span className="block font-medium">Hari ini ({dateLabel(initial.today)})</span><span className="block text-muted-foreground">Hanya order yang dibayar mulai hari ini yang mendapat poin.{initial.countStopped ? ' Penghitungan sebelumnya dihentikan dan order lama yang belum dihitung tidak ikut dihitung.' : ''}</span></span>
         </label>
         {yearStart !== initial.today && <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/50">
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === yearStart} onChange={() => setFrom(yearStart)} />
-          <span><span className="block font-medium">1 Januari {year}</span><span className="block text-muted-foreground">Order terbayar sejak awal tahun ikut dihitung bertahap di latar belakang.</span></span>
+          <span><span className="block font-medium">1 Januari {year}</span><span className="block text-muted-foreground">{initial.countStopped ? 'Melanjutkan penghitungan sebelumnya tanpa menghitung ganda.' : 'Order terbayar sejak awal tahun ikut dihitung bertahap setelah Anda menyimpan.'}</span></span>
         </label>}
         {showJanPreview && preview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{countEstimateText(preview)}</p>}
       </fieldset>
@@ -271,11 +273,13 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
 
     {!initial.countJob && initial.countStopped && <Alert>
       <AlertDescription>
-        Penghitungan belanja sejak {dateLabel(initial.countStopped.fromDay)} sebelumnya terhenti
-        {initial.countStopped.total !== null
-          ? ` (${formatNumber(initial.countStopped.doneTotal)} dari ${formatNumber(initial.countStopped.total)} order).`
-          : ` (${formatNumber(initial.countStopped.doneTotal)} order).`}
-        {' '}Pilih <strong>1 Januari {year}</strong> pada bagian &ldquo;Hitung belanja sejak&rdquo; lalu tekan Simpan Aturan untuk melanjutkannya.
+        <p>
+          Penghitungan belanja sejak {dateLabel(initial.countStopped.fromDay)} sebelumnya terhenti
+          {initial.countStopped.total !== null
+            ? ` (${formatNumber(initial.countStopped.doneTotal)} dari ${formatNumber(initial.countStopped.total)} order).`
+            : ` (${formatNumber(initial.countStopped.doneTotal)} order).`}
+          {' '}Pilih <strong>1 Januari {year}</strong> pada bagian &ldquo;Hitung belanja sejak&rdquo; lalu tekan Simpan Aturan untuk melanjutkannya.
+        </p>
       </AlertDescription>
     </Alert>}
 
@@ -338,14 +342,14 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
                 <span><span className="block font-medium">Setelah pesanan dibayar</span><span className="block text-muted-foreground">Poin dihitung saat order berstatus terbayar.</span></span>
               </label>
             </fieldset>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {form.when === 'arrived' && <Field id="arrival-days" label="Anggap sampai setelah (hari)" error={errors.arrivalDays} hint="Jika resi belum ditandai sampai (3–60 hari).">
+            {form.when === 'arrived' && <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="arrival-days" label="Anggap sampai setelah (hari)" error={errors.arrivalDays} hint="Jika resi belum ditandai sampai (3–60 hari).">
                 <NumberInput id="arrival-days" value={form.arrivalDays} onChange={(v) => set('arrivalDays', v ?? 0)} aria-invalid={!!errors.arrivalDays || undefined} />
-              </Field>}
+              </Field>
               <Field id="wait-days" label="Masa tunggu (hari)" error={errors.waitDays} hint="Tahan poin sebelum bisa ditukar (0–60 hari).">
                 <NumberInput id="wait-days" value={form.waitDays} onChange={(v) => set('waitDays', v ?? 0)} aria-invalid={!!errors.waitDays || undefined} />
               </Field>
-            </div>
+            </div>}
           </CardContent>
         </Card>
 
@@ -408,12 +412,12 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
         <Side title="Periode berjalan">
           {initial.period ? <>
             <p className="text-sm font-medium">{periodLabel(initial.period)}</p>
-            <p className="text-sm text-muted-foreground">Nilai tukar: {rupiah(initial.period.rupiahPerPoint)} per poin.</p>
-            {initial.period.hasEntries && <p className="text-xs text-muted-foreground">Perubahan nilai tukar dan tanggal berlaku sampai hanya diterapkan pada periode baru agar hitungan pelanggan yang sudah punya poin tetap konsisten.</p>}
+            <p className="text-sm text-muted-foreground">Belanja per poin: {rupiah(initial.period.rupiahPerPoint)}.</p>
+            {initial.period.hasEntries && <p className="text-xs text-muted-foreground">Perubahan belanja per poin dan tanggal berlaku sampai hanya diterapkan pada periode baru agar hitungan pelanggan yang sudah punya poin tetap konsisten.</p>}
           </> : <p className="text-sm text-muted-foreground">Periode otomatis dibuat saat order pertama yang memenuhi syarat dihitung.</p>}
         </Side>
-        <Side title="Penggunaan poin">
-          <p className="text-sm text-muted-foreground">Poin dapat ditukar dengan hadiah yang Anda atur di tab Hadiah. Akumulasi dihitung dari total belanja bersih per periode, lalu dibulatkan ke bawah.</p>
+        <Side title="Cara hitung poin">
+          <p className="text-sm text-muted-foreground">{pointsExampleHint(form.per || initial.per)}</p>
         </Side>
       </aside>
     </div>
@@ -481,19 +485,21 @@ function RewardsTab() {
     {!data ? <p role="status" className="text-sm text-muted-foreground">Memuat daftar hadiah…</p>
       : list.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Belum ada hadiah. Tambahkan hadiah pertama agar pelanggan bisa menukar poin.</CardContent></Card>
       : <ul className="divide-y rounded-xl border bg-card">
-        {list.map((r, i) => <li key={r.id} className="flex flex-wrap items-center gap-3 p-4">
-          {r.image ? <img src={`/media/${r.image}`} alt={r.name} className="size-14 shrink-0 rounded-md border object-cover" />
-            : <span className="grid size-14 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-5" /></span>}
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate font-medium">{r.name}</p>
-              {!r.visible && <Badge variant="secondary">Disembunyikan</Badge>}
+        {list.map((r, i) => <li key={r.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+            {r.image ? <img src={`/media/${r.image}`} alt={r.name} className="size-14 shrink-0 rounded-md border object-cover" />
+              : <span className="grid size-14 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-5" /></span>}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="break-words font-medium">{r.name}</p>
+                {!r.visible && <Badge variant="secondary">Disembunyikan</Badge>}
+              </div>
+              <p className="break-words text-xs text-muted-foreground">
+                {formatNumber(r.points)} poin · Stok: {r.stock === null ? 'Tak terbatas' : formatNumber(r.stock)} · {REQUIRES_LABELS[r.requires]}
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {formatNumber(r.points)} poin · Stok: {r.stock === null ? 'Tak terbatas' : formatNumber(r.stock)} · {REQUIRES_LABELS[r.requires]}
-            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center justify-end gap-1 border-t pt-2 sm:shrink-0 sm:border-0 sm:pt-0">
             <Button type="button" size="icon" variant="ghost" disabled={i === 0 || busyId !== null} aria-label={`Naikkan ${r.name}`} onClick={() => void move(i, -1)}><ArrowUp /></Button>
             <Button type="button" size="icon" variant="ghost" disabled={i === list.length - 1 || busyId !== null} aria-label={`Turunkan ${r.name}`} onClick={() => void move(i, 1)}><ArrowDown /></Button>
             <Button type="button" size="icon" variant="ghost" disabled={busyId !== null} aria-label={r.visible ? `Sembunyikan ${r.name}` : `Tampilkan ${r.name}`} onClick={() => void toggleVisible(r)}>
@@ -700,6 +706,9 @@ function ScheduleTab({ settings }: { settings: PointSettingsView }) {
               <span><span className="block font-medium">Berdasarkan jadwal</span><span className="block text-muted-foreground">Penukaran hanya dibuka pada jadwal di bawah ini.</span></span>
             </label>
           </fieldset>
+          {mode === 'windows' && data.windows.length === 0 && <Alert variant="destructive">
+            <AlertDescription>Belum ada jadwal penukaran. Saat ini pelanggan belum bisa menukar poin.</AlertDescription>
+          </Alert>}
           <Field id="year-max" label="Maksimal penukaran per pelanggan per tahun" error={errors.yearMax}
             hint="Isi 0 untuk tanpa batas. Batas ini menghitung jumlah permintaan penukaran, bukan jumlah barang.">
             <NumberInput id="year-max" value={yearMax} onChange={setYearMax} className="max-w-xs" aria-invalid={!!errors.yearMax || undefined} />
@@ -722,15 +731,15 @@ function ScheduleTab({ settings }: { settings: PointSettingsView }) {
       <CardContent>
         {data.windows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada jadwal penukaran.</p>
           : <ul className="divide-y rounded-lg border">
-            {data.windows.map((w) => <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+            {data.windows.map((w) => <li key={w.id} className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="font-medium">{w.name}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="break-words font-medium">{w.name}</p>
+                <p className="break-words text-xs text-muted-foreground">
                   {dateLabel(w.firstDay)} – {dateLabel(w.lastDay)} · {periodLabel({ firstDay: w.periodFirstDay, lastDay: w.periodLastDay, usableUntil: w.periodUsableUntil })}
                   {' · '}{w.maxPerCustomer === null ? 'Tanpa batas per pelanggan' : `Maks. ${formatNumber(w.maxPerCustomer)} permintaan/pelanggan`}
                 </p>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center justify-end gap-1 border-t pt-2 sm:shrink-0 sm:border-0 sm:pt-0">
                 <Button type="button" size="icon" variant="ghost" aria-label={`Edit ${w.name}`} onClick={() => setEditing(w)}><Pencil /></Button>
                 <Button type="button" size="icon" variant="ghost" className="text-destructive" disabled={w.hasRequests}
                   title={w.hasRequests ? 'Jadwal sudah punya penukaran.' : 'Hapus jadwal'} aria-label={`Hapus ${w.name}`} onClick={() => setDeleting(w)}><Trash2 /></Button>

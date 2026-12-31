@@ -188,7 +188,7 @@ function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; on
                 <div><dt className="text-xs text-muted-foreground">Hadiah</dt><dd>{data.rewardName} × {formatNumber(data.qty)}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Jadwal</dt><dd>{data.windowName ?? 'Kapan saja'}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Dibuat</dt><dd>{time.format(new Date(data.createdAt))}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Keperluan data</dt><dd>{REQUIRES_LABELS[data.requires]}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Data yang diminta</dt><dd>{REQUIRES_LABELS[data.requires]}</dd></div>
               </dl>
 
               {data.requires !== 'none' && <section className="space-y-2 rounded-lg border p-3">
@@ -240,7 +240,7 @@ function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; on
 
     <ConfirmDialog open={dialog === 'reject'} onOpenChange={(open) => { if (!open) setDialog(null) }} destructive
       title="Tolak penukaran ini?" confirmLabel="Tolak Penukaran"
-      description="Poin pelanggan dan stok hadiah (jika dibatasi) akan dikembalikan satu kali."
+      description="Poin pelanggan dan stok hadiah (jika dibatasi) dikembalikan."
       onConfirm={async () => {
         if (reason.trim().length < 5) { setFieldError('Isi alasan (5 sampai 200 karakter).'); throw new Error('Isi alasan penolakan minimal 5 karakter.') }
         await act('reject')

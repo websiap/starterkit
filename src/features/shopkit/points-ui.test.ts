@@ -6,6 +6,8 @@ import {
   monthDayLabel,
   nextPeriodHint,
   periodLabel,
+  POINT_ENTRY_KIND_LABELS,
+  pointsExampleHint,
   REDEMPTION_ACTIONS_FOR,
   refundWarningText,
 } from './admin/points-ui'
@@ -42,8 +44,13 @@ describe('Paket B 16d part 2: admin UI visibility & pure helpers', () => {
 
     expect(countEstimateText({ from: '2027-01-01', orders: 500, estimatedRowsWritten: 2500, dailyLimit: 8000, estimatedDays: 1 }))
       .not.toContain('hari')
+    expect(countEstimateText({ from: '2027-01-01', orders: 500, estimatedRowsWritten: 2500, dailyLimit: 8000, estimatedDays: 1 }))
+      .not.toContain('baris')
     expect(countEstimateText({ from: '2027-01-01', orders: 12000, estimatedRowsWritten: 60000, dailyLimit: 8000, estimatedDays: 2 }))
       .toContain('2 hari')
+    expect(POINT_ENTRY_KIND_LABELS.staff).toBe('Diubah staf')
+    expect(pointsExampleHint(10_000)).toBe('Contoh: dengan Rp10.000 per poin, dua belanja Rp15.000 digabung menjadi Rp30.000 dan menghasilkan 3 poin.')
+    expect(pointsExampleHint(10_001)).toContain('menghasilkan 3 poin')
 
     expect(periodLabel({ firstDay: '2026-01-01', lastDay: '2026-12-31', usableUntil: '2027-01-31' })).toContain('2026')
     expect(periodLabel({ firstDay: '2026-01-01', lastDay: null, usableUntil: null })).toContain('tidak hangus')

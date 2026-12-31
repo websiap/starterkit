@@ -628,6 +628,51 @@ describe('16d part 1 review fixes (M1-M3, O1, V1, N1, F1, J1)', () => {
     expect(r.spins).toBe(false)
   }, 30_000)
 
+  it('P1: customerPoints always includes the running period (even without a DB row yet), marking running=true', async () => {
+    const s = await poShop()
+    const june = jakarta(2026, 6, 15, 10)
+    const jan = jakarta(2027, 1, 10, 10)
+    const budiId = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id)
+    await inMain((sql, st) => {
+      savePointSettings(st, 1, { ...pointSettings(sql, june), enabled: true, from: '2026-06-15', per: 10_000, when: 'paid', yearly: true, until: '01-31' }, june, '')
+      const p = sql.exec<{ id: number }>(
+        "INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2026-01-01', '2026-12-31', '2027-01-31', 10000, NULL) RETURNING id",
+      ).one().id
+      post(sql, 'shopkit_point_entries', { customerId: budiId, periodId: p, delta: 35, kind: 'staff', reason: 'Seed', actorId: 1, at: june })
+    })
+    const { customerPoints } = await import('./points')
+    const janView = await inMain((sql) => {
+      const beforeCount = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_periods').one().n
+      const v = customerPoints(sql, s.budi.code, 1, jan)!
+      const afterCount = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_periods').one().n
+      return { v, beforeCount, afterCount }
+    })
+    expect(janView.afterCount).toBe(janView.beforeCount) // pure read: never creates a period row!
+    const run = janView.v.periods.find((p) => p.running)
+    expect(run).toMatchObject({ firstDay: '2027-01-01', lastDay: '2027-12-31', usableUntil: '2028-01-31', periodId: null, balance: 0, running: true })
+    const old = janView.v.periods.find((p) => p.firstDay === '2026-01-01')
+    expect(old).toMatchObject({ balance: 35, running: false })
+
+    // Also test a customer with nothing at all, and non-expiring ("tidak hangus") mode.
+    const { adjustPoints } = await import('./points')
+    await inMain((sql, st) => {
+      const adj = adjustPoints(st, 1, { customerCode: s.budi.code, periodId: null, delta: 10, seen: 0, reason: 'Bonus 2027' }, jan)
+      expect(adj).toMatchObject({ ok: true, balance: 10 })
+      const after = customerPoints(sql, s.budi.code, 1, jan)!
+      expect(after.periods.find((p) => p.firstDay === '2026-01-01')?.balance).toBe(35)
+      expect(after.periods.find((p) => p.firstDay === '2027-01-01')).toMatchObject({ balance: 10, running: true })
+
+      // Non-expiring mode with an ended period before today & a brand-new customer with no rows.
+      sql.exec('DELETE FROM shopkit_point_entries')
+      sql.exec('DELETE FROM shopkit_point_periods')
+      sql.exec("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2026-01-01', '2026-12-31', '2027-01-31', 10000, NULL)")
+      savePointSettings(st, 1, { ...pointSettings(sql, jan), enabled: true, from: '2027-01-01', per: 15_000, when: 'paid', yearly: false }, jan, '')
+      const ne = customerPoints(sql, s.budi.code, 1, jan)!
+      expect(ne.periods).toHaveLength(1)
+      expect(ne.periods[0]).toMatchObject({ periodId: null, firstDay: '2027-01-01', lastDay: null, usableUntil: null, rupiahPerPoint: 15_000, running: true, balance: 0 })
+    })
+  })
+
   it('audit: deleteResellerGroup strips the deleted group id from shopkit.pointsFor', async () => {
     const s = await enable()
     await inMain((sql, st) => {

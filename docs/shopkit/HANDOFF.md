@@ -10,11 +10,11 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 **Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf` + fixes through `15029cf55b`), and **16c**
 (`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, fixes L and C `a377f9f83f`) are **all pushed** to `origin/usecase/shopkit` at `a377f9f83f` (`shopkit_0043`,
 `0044`, and `0045` are pushed — never edit them). Step **16d (part 1: admin server side)** (`6f76973243` + review fixes `36e8987f86`, adds
-`shopkit_0046_count_pacing`) and **16d (part 2: admin screens)** (this commit) are local, not pushed. No `/akun/poin` (16e), balance, or
+`shopkit_0046_count_pacing`) and **16d (part 2: admin screens)** (`b07d8426da` + review fixes P1–P8 in this commit) are local, not pushed. No `/akun/poin` (16e), balance, or
 affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
 
 Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **75 files passed,
-622 passed, 7 skipped** (105.71 s), shard 2/2 **74 files passed, 646 passed, 1 skipped** (105.09 s), total **149 files passed, 1,268 passed, 8
+623 passed, 7 skipped** (119.47 s), shard 2/2 **74 files passed, 646 passed, 1 skipped** (118.59 s), total **149 files passed, 1,269 passed, 8
 skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (65 tests) passed with shifted clocks at
 `2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed extended fuzz sweep passed
 64/64. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5; `redeemReward` = 23/15;
@@ -35,7 +35,7 @@ limited staff (`point.view`, `point.redeem`, `point.edit`, `point.manage`, none,
 Not checked: real ids at Meta, TikTok, and Google (15j; their test views show what arrives); Google, Meta, or TikTok reading the feed (only
 well-formed XML with Google's fields); feed CPU time on Cloudflare (numbers and fallback in PLAN's log, 15i); Google reading the product's
 structured data; the "Order Dikirim" email arriving with its link; a real resi; a search engine reading the sitemap of a deployed store (all
-need a deployed store); live multi-day count-job progress bar and 409 stale-stock reload in browser (covered by API/unit tests); PO-item `OrderItemRefund` warning in browser.
+need a deployed store); real multi-day alarm rollover of the count job in browser (progress bar & stopped notice checked via seeded rows; pacing covered by unit tests); 409 stale-stock reload in `RewardDialog` in browser (covered by API/unit tests and `t7`'s browser check).
 
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 

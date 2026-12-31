@@ -62,11 +62,14 @@ export type PointSettingsView = {
 }
 
 export type CustomerPeriodPoints = {
-  periodId: number
+  /** Null when the running period has no DB row yet (computed from current settings; never created on read). */
+  periodId: number | null
   firstDay: string
   lastDay: string | null
   usableUntil: string | null
   rupiahPerPoint: number
+  /** True for the period that covers today in the store's time zone. */
+  running: boolean
   closed: boolean
   usable: number
   balance: number
@@ -738,16 +741,25 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
 export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, now = Date.now()): CustomerPointsView | null {
   const customer = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', customerCode).toArray()[0]
   if (!customer) return null
-  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
 
-  const periodIds = sql.exec<{ period_id: number }>(
+  const periodIdSet = new Set(sql.exec<{ period_id: number }>(
     `SELECT DISTINCT period_id FROM (
        SELECT period_id FROM shopkit_point_entries WHERE customer_id = ?
        UNION
        SELECT period_id FROM shopkit_turnover WHERE customer_id = ? AND earns = 1 AND period_id IS NOT NULL
      ) ORDER BY period_id ASC`,
     customer.id, customer.id,
-  ).toArray().map((r) => r.period_id)
+  ).toArray().map((r) => r.period_id))
+
+  // Always include the running period covering today (even if this customer has no entries/turnover in it yet).
+  const runningRow = sql.exec<PointPeriodRow>(
+    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND first_day <= ? AND (last_day IS NULL OR last_day >= ?) ORDER BY id DESC LIMIT 1',
+    today, today,
+  ).toArray()[0] ?? null
+  if (runningRow) periodIdSet.add(runningRow.id)
+  const periodIds = [...periodIdSet].sort((a, b) => a - b)
 
   const periods: CustomerPeriodPoints[] = []
   const usableBalances: number[] = []
@@ -759,6 +771,7 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
     if (!p) continue
     const balance = amountOf(sql, 'shopkit_point_entries', customer.id, periodId)
     const usableNow = isPeriodUsable(p, today)
+    const isRunning = runningRow?.id === p.id
     const usable = usableNow ? Math.max(0, balance) : 0
     const sums = sql.exec<{ ready_net: number; all_net: number }>(
       `SELECT coalesce(sum(CASE WHEN ready = 1 THEN net ELSE 0 END), 0) AS ready_net,
@@ -777,6 +790,7 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
       lastDay: p.last_day,
       usableUntil: p.usable_until,
       rupiahPerPoint: p.rupiah_per_point,
+      running: isRunning,
       closed: !usableNow,
       usable,
       balance,
@@ -792,6 +806,35 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
       usableBalances.push(balance)
       totalBalance += balance
     }
+  }
+
+  // If no running period row exists in the DB yet (e.g. January before the first order), project it without writing.
+  if (!runningRow) {
+    const yearly = getSetting(sql, 'shopkit.pointsYearly')
+    const per = getSetting(sql, 'shopkit.pointsPer')
+    const until = getSetting(sql, 'shopkit.pointsUntil') || '01-31'
+    const year = today.slice(0, 4)
+    const latestEnded = sql.exec<{ last_day: string | null }>(
+      'SELECT last_day FROM shopkit_point_periods WHERE last_day IS NOT NULL AND last_day < ? ORDER BY last_day DESC LIMIT 1',
+      today,
+    ).toArray()[0]?.last_day ?? null
+    const yearStart = `${year}-01-01`
+    const firstDay = yearly
+      ? (latestEnded && latestEnded >= yearStart ? addDays(latestEnded, 1) : yearStart)
+      : (latestEnded ? addDays(latestEnded, 1) : today)
+    periods.push({
+      periodId: null,
+      firstDay,
+      lastDay: yearly ? `${year}-12-31` : null,
+      usableUntil: yearly ? `${Number(year) + 1}-${until}` : null,
+      rupiahPerPoint: per,
+      running: true,
+      closed: false,
+      usable: 0,
+      balance: 0,
+      pending: 0,
+      nextPointIn: per,
+    })
   }
   const totalUsable = usablePointsOf(usableBalances)
 

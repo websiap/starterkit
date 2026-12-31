@@ -9,9 +9,11 @@ import { ChevronLeft, ChevronRight, KeyRound, Loader2, LogIn, Pencil, Trash2 } f
 import { toast } from 'sonner'
 import { CUSTOMER_EVENT_LABELS, CUSTOMER_TYPE_LABELS, PASSWORD_MIN, type Customer } from '@/features/shopkit/customer'
 import { formatNumber, rupiah } from '@/features/shopkit/format'
+import { dateLabel } from '@/features/shopkit/format'
 import type { PaymentStatus, ShippingStatus } from '@/features/shopkit/order'
 import type { CustomerPointsView } from '@/features/shopkit/points'
 import type { CustomerDeleteInfo } from '@/features/shopkit/points-contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -160,18 +162,26 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
       {error ? <p className="text-destructive">{error.message}</p>
         : !data ? <p className="text-muted-foreground">Memuat poin…</p>
         : <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className={`grid gap-3 ${data.totals.balance !== data.totals.usable ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Bisa dipakai</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.usable)}</p></div>
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Tertunda</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.pending)}</p></div>
-            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Saldo berjalan</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.balance)}</p></div>
+            {data.totals.balance !== data.totals.usable && <div className="rounded-lg border p-3">
+              <p className="text-xs text-muted-foreground">Saldo berjalan</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.balance)}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{data.totals.balance < 0 ? 'Termasuk minus dari periode yang belum ditutup.' : 'Berbeda karena ada periode lain yang minus.'}</p>
+            </div>}
           </div>
 
           {data.periods.length > 0 && <div className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">Per periode</h3>
             <ul className="divide-y rounded-lg border">
-              {data.periods.map((p) => <li key={p.periodId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              {data.periods.map((p) => <li key={p.periodId ?? `run-${p.firstDay}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <div className="min-w-0">
-                  <p className="font-medium">{periodLabel(p)}{p.closed && <Badge variant="secondary" className="ml-2">Ditutup</Badge>}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <span>{periodLabel(p)}</span>
+                    {p.running && <Badge variant="outline">Berjalan</Badge>}
+                    {p.closed && <Badge variant="secondary">Ditutup</Badge>}
+                  </p>
                   {!p.closed && <p className="text-xs text-muted-foreground">Tertunda: {formatNumber(p.pending)} · Poin berikutnya: {rupiah(p.nextPointIn)}</p>}
                 </div>
                 <span className="shrink-0 font-semibold tabular-nums">{formatNumber(p.balance)} poin</span>
@@ -181,7 +191,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
 
           <div className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">Riwayat poin ({formatNumber(data.history.total)})</h3>
-            {data.history.items.length === 0 ? <p className="text-muted-foreground">Belum ada transaksi poin.</p>
+            {data.history.items.length === 0 ? <p className="text-muted-foreground">Belum ada catatan poin.</p>
               : <>
                 <ul className="divide-y rounded-lg border">
                   {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2">
@@ -217,7 +227,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
   </section>
 }
 
-function AdjustPointsDialog({ code, name, periods, onClose, onSaved }: {
+function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSaved }: {
   code: string
   name: string
   periods: CustomerPointsView['periods']
@@ -225,19 +235,45 @@ function AdjustPointsDialog({ code, name, periods, onClose, onSaved }: {
   onSaved: () => void
 }) {
   const qc = useQueryClient()
-  const [periodId, setPeriodId] = useState<string>(periods[0] ? String(periods[0].periodId) : 'new')
+  const keyOf = (p: CustomerPointsView['periods'][number]) => (p.periodId === null ? 'running' : String(p.periodId))
+  const [periods, setPeriods] = useState(initialPeriods)
+  const defaultPeriod = initialPeriods.find((p) => p.running) ?? initialPeriods[0]
+  const [periodKey, setPeriodKey] = useState<string>(defaultPeriod ? keyOf(defaultPeriod) : 'running')
+  const [seen, setSeen] = useState<number>(defaultPeriod ? defaultPeriod.balance : 0)
   const [direction, setDirection] = useState<'add' | 'sub'>('add')
   const [amount, setAmount] = useState<number | null>(null)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [conflict, setConflict] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const chosenPeriod = periods.find((p) => String(p.periodId) === periodId) ?? null
-  const seen = chosenPeriod ? chosenPeriod.balance : 0
+  const chosenPeriod = periods.find((p) => keyOf(p) === periodKey) ?? null
+
+  async function refreshBalance(messagePrefix?: string) {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const fresh = await request<CustomerPointsView>(`/api/admin/shopkit/customers/${code}/points?page=1`)
+      const open = fresh.periods.filter((p) => !p.closed)
+      setPeriods(open)
+      const matched = open.find((p) => keyOf(p) === periodKey) ?? open.find((p) => p.running) ?? open[0] ?? null
+      const nextSeen = matched ? matched.balance : 0
+      setSeen(nextSeen)
+      if (matched && keyOf(matched) !== periodKey) setPeriodKey(keyOf(matched))
+      setConflict(messagePrefix ? `${messagePrefix} Saldo terbaru sekarang ${formatNumber(nextSeen)} poin. Periksa lagi lalu simpan.` : '')
+      if (!messagePrefix) toast.success(`Saldo terbaru dimuat: ${formatNumber(nextSeen)} poin.`)
+    } catch {
+      if (messagePrefix) setConflict(`${messagePrefix} Tekan "Muat saldo terbaru" untuk memperbarui saldo.`)
+      else toast.error('Gagal memuat saldo terbaru.')
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   async function submit() {
     if (busy) return
-    setBusy(true); setErrors({})
+    setBusy(true); setErrors({}); setConflict('')
     const abs = amount ?? 0
     const delta = direction === 'add' ? abs : -abs
     try {
@@ -251,9 +287,14 @@ function AdjustPointsDialog({ code, name, periods, onClose, onSaved }: {
       await qc.invalidateQueries()
       onSaved()
     } catch (failure) {
-      const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
-      if (fields) setErrors(fields)
-      toast.error(fields ? 'Periksa isian yang ditandai.' : failure instanceof Error ? failure.message : 'Gagal mengubah poin.')
+      if (failure instanceof RequestError && failure.status === 409) {
+        const cleanMsg = (failure.message || 'Saldo poin baru saja berubah.').replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
+        await refreshBalance(cleanMsg)
+      } else {
+        const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+        if (fields) setErrors(fields)
+        toast.error(fields ? 'Periksa isian yang ditandai.' : failure instanceof Error ? failure.message : 'Gagal mengubah poin.')
+      }
     } finally {
       setBusy(false)
     }
@@ -266,10 +307,31 @@ function AdjustPointsDialog({ code, name, periods, onClose, onSaved }: {
         <DialogDescription>Tambahkan atau kurangi poin dengan alasan yang dicatat di riwayat pelanggan.</DialogDescription>
       </DialogHeader>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-        {periods.length > 0 && <Field id="adj-period" label="Periode poin">
-          <Select id="adj-period" value={periodId} onChange={setPeriodId}
-            options={periods.map((p) => ({ value: String(p.periodId), label: `${periodLabel(p)} · saldo ${formatNumber(p.balance)}` }))} />
-        </Field>}
+        {conflict && <Alert variant="destructive" role="alert">
+          <AlertDescription className="space-y-2">
+            <p>{conflict}</p>
+            <Button type="button" size="sm" variant="outline" disabled={refreshing} onClick={() => void refreshBalance()}>
+              {refreshing ? 'Memuat…' : 'Muat saldo terbaru'}
+            </Button>
+          </AlertDescription>
+        </Alert>}
+        {periods.length > 0 && <div className="space-y-1.5">
+          <Field id="adj-period" label="Periode poin">
+            <Select id="adj-period" value={periodKey} onChange={(nextKey) => {
+              setPeriodKey(nextKey)
+              const p = periods.find((item) => keyOf(item) === nextKey)
+              setSeen(p ? p.balance : 0)
+              setConflict('')
+            }}
+              options={periods.map((p) => ({
+                value: keyOf(p),
+                label: `${periodLabel(p)}${p.running ? ' (berjalan)' : ''} · saldo ${formatNumber(p.balance)}`,
+              }))} />
+          </Field>
+          {chosenPeriod && !chosenPeriod.running && chosenPeriod.usableUntil && <p className="text-xs text-amber-700 dark:text-amber-400">
+            Poin di periode ini hanya berlaku sampai {dateLabel(chosenPeriod.usableUntil)}.
+          </p>}
+        </div>}
         <fieldset className="space-y-1.5">
           <legend className="text-sm font-medium">Tindakan</legend>
           <div className="flex gap-4">

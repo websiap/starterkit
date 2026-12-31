@@ -7,7 +7,7 @@ import type { RedemptionStatus, RewardRequires } from '../rewards'
 
 export const POINT_ENTRY_KIND_LABELS: Record<PointEntryKind, string> = {
   order: 'Order',
-  staff: 'Ubah staf',
+  staff: 'Diubah staf',
   expire: 'Hangus',
   carry: 'Pindah periode',
   redeem: 'Tukar hadiah',
@@ -55,18 +55,27 @@ export function periodLabel(period: { firstDay: string; lastDay: string | null; 
 /** Hint shown next to fields that apply from the next period when the running period already has ledger entries. */
 export function nextPeriodHint(period: { hasEntries: boolean; lastDay: string | null } | null): string | null {
   if (!period?.hasEntries) return null
-  if (!period.lastDay) return 'Periode ini sudah punya transaksi poin. Perubahan berlaku mulai periode baru setelah Anda menyimpan.'
+  if (!period.lastDay) return 'Periode ini sudah punya catatan poin. Perubahan berlaku mulai periode baru setelah Anda menyimpan.'
   const nextStart = addDays(period.lastDay, 1)
-  return `Periode ini sudah punya transaksi poin. Perubahan berlaku mulai periode berikutnya (${dateLabel(nextStart)}).`
+  return `Periode ini sudah punya catatan poin. Perubahan berlaku mulai periode berikutnya (${dateLabel(nextStart)}).`
 }
 
 /** Text shown before saving "Hitung belanja sejak 1 Januari". */
 export function countEstimateText(preview: CountPreview): string {
-  const base = `${formatNumber(preview.orders)} order terbayar akan dihitung (perkiraan ${formatNumber(preview.estimatedRowsWritten)} baris ditulis).`
+  const base = `${formatNumber(preview.orders)} order terbayar akan dihitung.`
   if (preview.estimatedDays > 1) {
     return `${base} Memakan waktu sekitar ${formatNumber(preview.estimatedDays)} hari (maks. ${formatNumber(preview.dailyLimit)} order per hari).`
   }
   return base
+}
+
+/** Concrete example explaining how points accumulate within a period. */
+export function pointsExampleHint(per: number): string {
+  const safePer = Math.max(1_000, Math.round(per))
+  const first = Math.floor(safePer * 1.5)
+  const second = safePer * 3 - first
+  const pairText = first === second ? `dua belanja ${rupiah(first)}` : `belanja ${rupiah(first)} dan ${rupiah(second)}`
+  return `Contoh: dengan ${rupiah(safePer)} per poin, ${pairText} digabung menjadi ${rupiah(safePer * 3)} dan menghasilkan 3 poin.`
 }
 
 /** Warning shown inside refund dialogs; null when points do not change or the period is already closed. */
