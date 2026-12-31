@@ -14,8 +14,8 @@ export const GET: Handler<Env> = async (c) => {
   const delivery = can(access, 'settings.shipping') ? await db.shopkitDeliveryNeeds() : null
   const view: HomeView = { today: sales ? figures!.today : null, week: sales ? figures!.week : null, needs: orders ? figures!.needs : null, delivery }
   if (can(access, 'point.view')) {
-    const [on, waiting] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitRedemptionsWaiting()])
-    if (on || waiting > 0) view.redemptionsWaiting = waiting
+    const [on, open, waiting] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitHasOpenRedemption(), db.shopkitRedemptionsWaiting()])
+    if (on || open) view.redemptionsWaiting = waiting
   }
   return c.json(view)
 }

@@ -262,7 +262,7 @@ export function digitalFilesOf(sql: SqlStorage, productId: number): DigitalFile[
 export function unusedMedia(sql: SqlStorage, keys: string[]): string[] {
   // EXISTS terms, not a UNION: SQLite in a Durable Object takes at most five terms in one compound SELECT.
   const uses = ['product_images WHERE key = ?1', 'couriers WHERE image = ?1', 'order_payments WHERE proof = ?1', 'digital_files WHERE key = ?1',
-    'bundles WHERE image = ?1', 'pages WHERE instr(body, ?1)'].map((from) => `EXISTS (SELECT 1 FROM shopkit_${from})`).join(' OR ')
+    'bundles WHERE image = ?1', 'rewards WHERE image = ?1', 'pages WHERE instr(body, ?1)'].map((from) => `EXISTS (SELECT 1 FROM shopkit_${from})`).join(' OR ')
   return [...new Set(keys)].filter((key) => !sql.exec<{ used: number }>(`SELECT ${uses} AS used`, key).one().used)
 }
 

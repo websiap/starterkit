@@ -9,12 +9,12 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 
 **Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf` + fixes through `15029cf55b`), and **16c**
 (`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, fixes L and C `a377f9f83f`) are **all pushed** to `origin/usecase/shopkit` at `a377f9f83f` (`shopkit_0043`,
-`0044`, and `0045` are pushed — never edit them). Step **16d (part 1: admin server side)** is done in this commit (local, not pushed; adds
-`shopkit_0046_count_pacing`). No admin React pages, menus, or cards (16d part 2), `/akun/poin` (16e), balance, or affiliate code exists yet.
-`src/project/installer.json` does not mention Paket A's features yet.
+`0044`, and `0045` are pushed — never edit them). Step **16d (part 1: admin server side)** (`6f76973243` + review fixes M1–M3, O1, V1, N1, F1,
+J1, and reseller-group cleanup in this commit) is local, not pushed (adds `shopkit_0046_count_pacing`). No admin React pages, menus, or cards
+(16d part 2), `/akun/poin` (16e), balance, or affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
 
 Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **74 files passed,
-607 passed, 7 skipped** (114.57 s), shard 2/2 **74 files passed, 647 passed, 1 skipped** (114.25 s), total **148 files passed, 1,254 passed, 8
+617 passed, 7 skipped** (107.78 s), shard 2/2 **74 files passed, 647 passed, 1 skipped** (107.67 s), total **148 files passed, 1,264 passed, 8
 skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (65 tests) passed with shifted clocks at
 `2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed extended fuzz sweep passed
 64/64. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5; `redeemReward` = 23/15;

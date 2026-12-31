@@ -13,5 +13,7 @@ export const POST: Handler<Env> = async (c) => {
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
   const result = await db.shopkitOrderRewards(parsed.value.ids)
-  return 'errors' in result ? c.json(result, 422) : c.json(result)
+  if ('errors' in result) return c.json(result, 422)
+  if ('status' in result) return c.json({ error: result.error }, result.status)
+  return c.json(result)
 }

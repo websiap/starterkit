@@ -4,7 +4,8 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { FieldErrors } from './contract'
 import type { CustomerDeleteInfo } from './points-contract'
-import { customerPointsLost } from './points'
+import { getSetting, putSetting } from '@/features/settings/server'
+import { customerPointsLost, parsePointsFor } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -193,10 +194,14 @@ export function saveResellerGroup(sql: SqlStorage, input: ResellerGroupInput, id
   return listResellerGroups(sql).find((g) => g.id === saved)!
 }
 
-/** Deletes a group: its members become ordinary customers and products drop its prices. */
+/** Deletes a group: its members become ordinary customers, products drop its prices, and `shopkit.pointsFor` drops its id. */
 export function deleteResellerGroup(sql: SqlStorage, id: number): { ok: true } | null {
   if (!sql.exec('DELETE FROM shopkit_reseller_groups WHERE id = ? RETURNING id', id).toArray().length) return null
   sql.exec('UPDATE shopkit_customers SET reseller_group_id = NULL WHERE reseller_group_id = ?', id)
   sql.exec('DELETE FROM shopkit_reseller_prices WHERE group_id = ?', id)
+  const pointsFor = parsePointsFor(getSetting(sql, 'shopkit.pointsFor'))
+  if (Array.isArray(pointsFor) && pointsFor.includes(id)) {
+    putSetting(sql, 'shopkit.pointsFor', JSON.stringify(pointsFor.filter((x) => x !== id)), null)
+  }
   return { ok: true }
 }

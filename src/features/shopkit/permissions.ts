@@ -119,7 +119,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['PUT', 'products/*', ['product.edit']], ['DELETE', 'products/*', ['product.delete']],
   ['POST', 'products/*/duplicate', ['product.create']], ['POST', 'products/*/restore', ['product.edit']],
   ['POST', 'digital-files', ['product.create', 'product.edit']],
-  ['POST', 'media', ['product.create', 'product.edit', 'product.bundle', 'settings.shipping', 'design.pages']],
+  ['POST', 'media', ['product.create', 'product.edit', 'product.bundle', 'settings.shipping', 'design.pages', 'point.manage']],
   ['GET', 'inventory', ['product.view']], ['POST', 'inventory/*', ['product.stock']],
   ['GET', 'categories', 'staff'], ['POST', 'categories', ['product.organize']], ['POST', 'categories/order', ['product.organize']], ['PUT DELETE', 'categories/*', ['product.organize']],
   ['GET', 'catalogs', 'staff'], ['POST', 'catalogs', ['product.organize']], ['POST', 'catalogs/preview', ['product.organize']], ['GET PUT DELETE', 'catalogs/*', ['product.organize']],

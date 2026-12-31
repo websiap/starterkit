@@ -2,10 +2,11 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
 import { idParam, invalidRequest, notFound } from '@/features/shopkit/http'
+import { removeUnused } from '@/features/shopkit/media'
 import { parseRewardPayload } from '@/features/shopkit/points-contract'
 import { database } from '@/server/db'
 
-/** Update an existing reward (`seenStock` is required). */
+/** Update an existing reward (`seenStock` is required). Never changes position. */
 export const PUT: Handler<Env> = async (c) => {
   const db = database(c.env)
   if (!await db.shopkitPointsEnabled()) return notFound(c, 'Poin Loyalitas')
@@ -18,15 +19,18 @@ export const PUT: Handler<Env> = async (c) => {
   if (!result) return notFound(c, 'Hadiah')
   if ('errors' in result) return c.json(result, 422)
   if ('status' in result) return c.json({ error: result.error }, result.status)
-  return c.json(result)
+  await removeUnused(c.env, result.unusedImages)
+  return c.json({ id: result.id })
 }
 
-/** Delete a reward (409 when it has redemption requests; hide instead). */
+/** Delete a reward (409 when it has redemption requests; hide instead). Removes unused image from R2. */
 export const DELETE: Handler<Env> = async (c) => {
   const db = database(c.env)
   if (!await db.shopkitPointsEnabled()) return notFound(c, 'Poin Loyalitas')
   const id = idParam(c)
   const result = id ? await db.shopkitDeleteReward(id) : null
   if (!result) return notFound(c, 'Hadiah')
-  return 'error' in result ? c.json({ error: result.error }, result.status) : c.json(result)
+  if ('error' in result) return c.json({ error: result.error }, result.status)
+  await removeUnused(c.env, result.unusedImages)
+  return c.json({ ok: true })
 }

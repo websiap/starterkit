@@ -1,6 +1,6 @@
 // Paket B Stage 1 admin contract (pure: no database, no Hono, no React).
 // Shared by routes/api/admin/shopkit/*, plugin RPCs, and (in Part 2) the admin screens.
-import type { FieldErrors } from './contract'
+import { MEDIA_KEY, type FieldErrors } from './contract'
 
 export const REDEMPTION_CODE = /^RD-[A-Z0-9]{6}$/
 export const REDEMPTION_STATUSES = ['waiting', 'approved', 'done', 'rejected', 'cancelled'] as const
@@ -13,6 +13,12 @@ export type CountJobProgress = {
   doneToday: number
   dailyLimit: number
   nextAt: number | null
+}
+
+export type CountStoppedInfo = {
+  fromDay: string
+  doneTotal: number
+  total: number | null
 }
 
 export type CountPreview = {
@@ -79,16 +85,22 @@ export function parseRewardPayload(value: unknown, opts: { requireSeenStock: boo
   if (value.requires !== undefined && value.requires !== 'none' && value.requires !== 'bank' && value.requires !== 'address') {
     errors.requires = 'Pilihan data penerima tidak valid.'
   }
+  const rawImage = value.image
+  const image = rawImage === null || rawImage === undefined || rawImage === ''
+    ? null
+    : typeof rawImage === 'string' && MEDIA_KEY.test(rawImage)
+      ? rawImage
+      : undefined
+  if (image === undefined) errors.image = 'Gambar hadiah tidak valid.'
   if (Object.keys(errors).length) return { errors }
   return {
     value: {
       name,
       points: value.points,
       description: text(value.description).slice(0, 2000),
-      image: typeof value.image === 'string' && value.image.trim() ? value.image.trim() : null,
+      image: image as string | null,
       stock,
       visible: value.visible !== false,
-      position: typeof value.position === 'number' && Number.isInteger(value.position) ? value.position : 0,
       requires: value.requires === 'bank' || value.requires === 'address' ? value.requires : 'none',
       ...(opts.requireSeenStock ? { seenStock: value.seenStock } : {}),
     },

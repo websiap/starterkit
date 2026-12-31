@@ -7,8 +7,8 @@ import { database } from '@/server/db'
 /** List redemption requests (masked only: never returns full bank number, owner name, or address). */
 export const GET: Handler<Env> = async (c) => {
   const db = database(c.env)
-  const [on, any] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitHasAnyRedemption()])
-  if (!on && !any) return notFound(c, 'Penukaran Hadiah')
+  const [on, open] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitHasOpenRedemption()])
+  if (!on && !open) return notFound(c, 'Penukaran Hadiah')
   const rawStatus = c.req.query('status') ?? ''
   const status = (REDEMPTION_STATUSES as readonly string[]).includes(rawStatus) ? rawStatus as RedemptionStatusParam : undefined
   const rawPage = Number(c.req.query('page') ?? '1')

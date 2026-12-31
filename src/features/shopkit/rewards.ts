@@ -7,6 +7,8 @@ import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
 import { closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow } from './points'
+import { parseRewardPayload } from './points-contract'
+import { unusedMedia } from './products'
 import { addDays, dayIn, dayStart } from './report'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -212,64 +214,62 @@ export function saveReward(
   raw: unknown,
   id: number | null,
   now = Date.now(),
-): { id: number } | { status: 409; error: string } | { errors: Record<string, string> } | null {
-  if (!raw || typeof raw !== 'object') return { errors: { form: 'Data tidak valid.' } }
-  const v = raw as Record<string, unknown>
-  const errors: Record<string, string> = {}
-  const name = typeof v.name === 'string' ? v.name.trim() : ''
-  if (!name || name.length > 120) errors.name = 'Isi nama hadiah (maks. 120 karakter).'
-  const points = v.points
-  if (typeof points !== 'number' || !Number.isInteger(points) || points < 1 || points > 1_000_000) {
-    errors.points = 'Poin hadiah harus bilangan bulat minimal 1.'
-  }
-  const description = typeof v.description === 'string' ? v.description.trim().slice(0, 2000) : ''
-  const image = typeof v.image === 'string' && v.image.trim() ? v.image.trim() : null
-  const stock = v.stock === null || v.stock === undefined ? null : v.stock
-  if (stock !== null && (typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0)) {
-    errors.stock = 'Stok harus kosong (tak terbatas) atau bilangan bulat >= 0.'
-  }
-  const visible = v.visible !== false
-  const position = typeof v.position === 'number' && Number.isInteger(v.position) ? v.position : 0
-  const requires = v.requires === 'bank' || v.requires === 'address' ? v.requires : 'none'
-  if (Object.keys(errors).length) return { errors }
+): { id: number; unusedImages: string[] } | { status: 409; error: string } | { errors: Record<string, string> } | null {
+  const parsed = parseRewardPayload(raw, { requireSeenStock: false })
+  if (!parsed) return { errors: { form: 'Data tidak valid.' } }
+  if ('errors' in parsed) return parsed
+  const v = parsed.value
+  const name = v.name as string
+  const points = v.points as number
+  const description = v.description as string
+  const image = v.image as string | null
+  const stock = v.stock as number | null
+  const visible = v.visible as boolean
+  const requires = v.requires as RewardRequires
 
   if (id !== null) {
-    const current = sql.exec<{ stock: number | null }>('SELECT stock FROM shopkit_rewards WHERE id = ?', id).toArray()[0]
+    const current = sql.exec<{ stock: number | null; image: string | null }>('SELECT stock, image FROM shopkit_rewards WHERE id = ?', id).toArray()[0]
     if (!current) return null
     // Guard against overwriting stock taken concurrently (P3): changing stock requires matching seenStock.
-    const hasSeen = 'seenStock' in v
-    const seenStock = v.seenStock === undefined ? undefined : (v.seenStock === null ? null : v.seenStock)
+    const rawObj = raw as Record<string, unknown>
+    const hasSeen = Object.hasOwn(rawObj, 'seenStock')
+    const seenStock = rawObj.seenStock === undefined ? undefined : (rawObj.seenStock === null ? null : rawObj.seenStock)
     if (hasSeen && seenStock !== current.stock) {
       return { status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
     }
     if (!hasSeen && stock !== current.stock) {
       return { status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
     }
+    // Position is managed exclusively by orderRewards so saving a reward never undoes a reorder (O1).
     sql.exec(
-      `UPDATE shopkit_rewards SET name = ?, points = ?, description = ?, image = ?, stock = ?, visible = ?, position = ?, requires = ?, updated_at = ? WHERE id = ?`,
-      name, points as number, description, image, stock as number | null, visible ? 1 : 0, position, requires, now, id,
+      `UPDATE shopkit_rewards SET name = ?, points = ?, description = ?, image = ?, stock = ?, visible = ?, requires = ?, updated_at = ? WHERE id = ?`,
+      name, points, description, image, stock, visible ? 1 : 0, requires, now, id,
     )
-    return { id }
+    const dropped = current.image && current.image !== image ? unusedMedia(sql, [current.image]) : []
+    return { id, unusedImages: dropped }
   }
   const inserted = sql.exec<{ id: number }>(
     `INSERT INTO shopkit_rewards (name, points, description, image, stock, visible, position, requires, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-    name, points as number, description, image, stock as number | null, visible ? 1 : 0, position, requires, now, now,
+     VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), -1) + 1 FROM shopkit_rewards), ?, ?, ?) RETURNING id`,
+    name, points, description, image, stock, visible ? 1 : 0, requires, now, now,
   ).one().id
-  return { id: inserted }
+  return { id: inserted, unusedImages: [] }
 }
 
 export function orderRewards(
   storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
   ids: number[],
   now = Date.now(),
-): { ok: true } | { errors: Record<string, string> } {
+): { ok: true } | { status: 409; error: string } | { errors: Record<string, string> } {
   const { sql } = storage
   return storage.transactionSync(() => {
-    for (const id of ids) {
-      if (!sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length) {
-        return { errors: { ids: 'Hadiah tidak ditemukan.' } }
-      }
+    const existing = sql.exec<{ id: number }>('SELECT id FROM shopkit_rewards ORDER BY id ASC').toArray().map((r) => r.id)
+    if (ids.length !== existing.length) {
+      return { status: 409 as const, error: 'Daftar hadiah baru saja berubah. Muat ulang halaman.' }
+    }
+    const existingSet = new Set(existing)
+    if (ids.some((id) => !existingSet.has(id))) {
+      return { status: 409 as const, error: 'Daftar hadiah baru saja berubah. Muat ulang halaman.' }
     }
     ids.forEach((id, position) => {
       sql.exec('UPDATE shopkit_rewards SET position = ?, updated_at = ? WHERE id = ?', position, now, id)
@@ -292,17 +292,20 @@ export const redemptionsWaiting = (sql: SqlStorage): number =>
 export const hasAnyRedemption = (sql: SqlStorage): boolean =>
   sql.exec('SELECT 1 FROM shopkit_redemptions LIMIT 1').toArray().length > 0
 
+export const hasOpenRedemption = (sql: SqlStorage): boolean =>
+  sql.exec("SELECT 1 FROM shopkit_redemptions WHERE status IN ('waiting', 'approved') LIMIT 1").toArray().length > 0
+
 export const pointsEnabled = (sql: SqlStorage): boolean => getSetting(sql, 'shopkit.points')
 
 /** Deleting a reward someone asked for is refused; hide it instead. */
-export function deleteReward(sql: SqlStorage, id: number): { ok: true } | { status: 409; error: string } | null {
-  const exists = sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length > 0
-  if (!exists) return null
+export function deleteReward(sql: SqlStorage, id: number): { ok: true; unusedImages: string[] } | { status: 409; error: string } | null {
+  const row = sql.exec<{ image: string | null }>('SELECT image FROM shopkit_rewards WHERE id = ?', id).toArray()[0]
+  if (!row) return null
   if (sql.exec('SELECT 1 FROM shopkit_redemptions WHERE reward_id = ? LIMIT 1', id).toArray().length > 0) {
     return { status: 409, error: 'Hadiah ini sudah pernah ditukar. Sembunyikan saja.' }
   }
   sql.exec('DELETE FROM shopkit_rewards WHERE id = ?', id)
-  return { ok: true }
+  return { ok: true, unusedImages: row.image ? unusedMedia(sql, [row.image]) : [] }
 }
 
 export function saveRewardSchedule(

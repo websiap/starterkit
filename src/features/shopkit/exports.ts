@@ -24,7 +24,6 @@ export const EXPORT_KINDS: Record<ExportKind, string> = {
 export type ExportFilter = { tab: string; from: string; to: string; label: number | null; preorder?: boolean; fullBank?: boolean }
 
 export const EXPORT_PAGE_SIZE = 500
-const EXPORT_MAX_ROWS = 50_000
 
 const POINT_KIND_LABELS: Record<string, string> = {
   order: 'Order', staff: 'Ubah Poin', expire: 'Hangus', carry: 'Pindah Periode', redeem: 'Penukaran', redeem_return: 'Pengembalian',
@@ -100,29 +99,9 @@ export function exportRedemptionsPage(sql: SqlStorage, afterId = 0, limit = EXPO
   return { header: REDEMPTIONS_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
 }
 
-export function exportTable(sql: SqlStorage, kind: ExportKind, origin: string, filter: ExportFilter): Table {
+export function exportTable(sql: SqlStorage, kind: Exclude<ExportKind, 'points' | 'redemptions'>, origin: string, filter: ExportFilter): Table {
   if (kind === 'orders') return ordersTable(sql, filter)
   if (kind === 'customers') return customersTable(sql)
-  if (kind === 'points') {
-    const rows: Cell[][] = []
-    let afterId: number | null = 0
-    while (afterId !== null && rows.length < EXPORT_MAX_ROWS) {
-      const page = exportPointsPage(sql, afterId, EXPORT_PAGE_SIZE)
-      rows.push(...page.rows)
-      afterId = page.nextAfterId
-    }
-    return { header: POINTS_HEADER, rows }
-  }
-  if (kind === 'redemptions') {
-    const rows: Cell[][] = []
-    let afterId: number | null = 0
-    while (afterId !== null && rows.length < EXPORT_MAX_ROWS) {
-      const page = exportRedemptionsPage(sql, afterId, EXPORT_PAGE_SIZE, filter.fullBank === true)
-      rows.push(...page.rows)
-      afterId = page.nextAfterId
-    }
-    return { header: REDEMPTIONS_HEADER, rows }
-  }
   const products = sql.exec<{ code: string }>('SELECT code FROM shopkit_products WHERE archived_at IS NULL ORDER BY id').toArray().map((r) => getProduct(sql, r.code)!)
   if (kind === 'products') return newProductsTable(products, origin)
   const groups = new Map(sql.exec<{ id: number; name: string }>('SELECT id, name FROM shopkit_reseller_groups').toArray().map((g) => [g.id, g.name]))

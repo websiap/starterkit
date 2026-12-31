@@ -1,3 +1,4 @@
+import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { putSetting } from '@/features/settings/server'
 import { sessionHash } from '@/features/auth/server'
@@ -7,9 +8,12 @@ import { inMain, poShop } from './po.sample'
 import { post } from './ledger'
 import { PERMISSIONS, withViews, type Permission } from './permissions'
 import { pointSettings, pointsDue, runPointsAlarm, savePointSettings } from './points'
+import { unusedMedia } from './products'
+import { refundPreview } from './order-admin'
 import { redeemReward, saveReward, type RewardInput } from './rewards'
 import { settleOrder } from './settle'
 import { scheduleAlarm } from './expiry'
+import { deleteResellerGroup } from './customers'
 
 const API = '/api/admin/shopkit'
 const jakarta = (year: number, month: number, day: number, hour = 0, minute = 0) =>
@@ -384,15 +388,22 @@ describe('16d part 1: permissions, TC-30, TC-62, privacy, pacing, refund preview
     const refundStaff = await createStaffWith(s.admin, 'ref_only', ['order.refund'])
     const preview = await (await call(`${API}/orders/${placed.number}/refund-preview`, {
       method: 'POST', cookie: refundStaff.cookie, body: { mode: 'minus_shipping' },
-    })).json<{ pointsLost: number; pointsMinus: number; nextBalance: number; periodClosed: boolean; ready: boolean }>()
-    expect(preview).toMatchObject({ pointsLost: 10, pointsMinus: 10, nextBalance: -10, periodClosed: false, ready: true })
+    })).json<Record<string, unknown>>()
+    expect(preview).toMatchObject({ pointsLost: 10, pointsMinus: 10, periodClosed: false, ready: true })
+    expect(preview).not.toHaveProperty('currentBalance')
+    expect(preview).not.toHaveProperty('nextBalance')
+
+    const previewWithView = await (await call(`${API}/orders/${placed.number}/refund-preview`, {
+      method: 'POST', cookie: s.admin, body: { mode: 'minus_shipping' },
+    })).json<{ nextBalance: number }>()
+    expect(previewWithView.nextBalance).toBe(-10)
 
     // Perform actual refund -> matches preview!
     await call(`${API}/orders/${placed.number}/payment`, {
       method: 'POST', cookie: refundStaff.cookie, body: { action: 'refund', mode: 'minus_shipping', reason: 'Cacat' },
     })
     const bal = await inMain((sql) => sql.exec<{ after: number }>('SELECT after FROM shopkit_point_entries WHERE customer_id = ? ORDER BY id DESC LIMIT 1', budiId).one().after)
-    expect(bal).toBe(preview.nextBalance)
+    expect(bal).toBe(previewWithView.nextBalance)
   })
 
   it('TC-63: customer delete-info shows points lost and blocks waiting/approved redemptions, then scrubs all PII', async () => {
@@ -453,4 +464,179 @@ describe('16d part 1: permissions, TC-30, TC-62, privacy, pacing, refund preview
     const lines = csv.trim().split('\r\n')
     expect(lines.length).toBe(5002) // header + 5,001 rows (1 + 2..5001)
   }, 20_000)
+})
+
+describe('16d part 1 review fixes (M1-M3, O1, V1, N1, F1, J1)', () => {
+  const R = { name: 'Voucher', points: 10, description: '', image: null as string | null, stock: null as number | null, visible: true, requires: 'none' as const }
+  async function enable() {
+    const s = await poShop()
+    const now = Date.now()
+    await inMain((sql, st) => {
+      const r = savePointSettings(st, 1, { ...pointSettings(sql, now), enabled: true, from: yearStartOf(now), per: 10_000, when: 'paid' }, now, 'https://t.example')
+      expect(r).not.toHaveProperty('errors')
+      for (let i = 0; i < 5; i++) runPointsAlarm(sql, now + i * 61_000)
+    })
+    const id = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id)
+    return { s, now, id }
+  }
+  const makeOrder = (sql: SqlStorage, no: string, cust: number, subtotal: number, ship: number, code: number, at: number, status = 'paid', shipping = 'none') =>
+    sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, customer_id, email, name, phone, district, region_label, address, postal_code,
+      pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+      VALUES (?, ?, ?, 'budi@example.com', 'Budi', '0812', '', '', '', '', 0, 'JNE', '', ?, 100, 'transfer', ?, ?, 0, ?, ?, ?, 'reduced', ?, ?, ?) RETURNING id`,
+    no, `s${no}`, cust, ship, code, subtotal, subtotal + ship + code, status, shipping, at, at, at).one().id
+
+  it('M1: reward image is tracked by unusedMedia and returned as unusedImages when replaced/deleted', async () => {
+    const { s } = await enable()
+    const key = 'm-0123456789abcdef0123456789abcdef.webp'
+    const res = await s.send('rewards', 'POST', { ...R, image: key })
+    expect(res.status).toBe(201)
+    const { id } = await res.json<{ id: number }>()
+    expect(await inMain((sql) => unusedMedia(sql, [key]))).toEqual([])
+    // Replacing image clears old one safely.
+    expect((await s.send(`rewards/${id}`, 'PUT', { ...R, image: null, seenStock: null })).status).toBe(200)
+    expect(await inMain((sql) => unusedMedia(sql, [key]))).toEqual([key])
+  })
+
+  it('M2: staff with only point.manage may upload a reward image', async () => {
+    const { s } = await enable()
+    const st = await createStaffWith(s.admin, 'mgr_img', ['point.manage'])
+    const form = new FormData()
+    form.append('file', new File([new Uint8Array([1, 2, 3])], 'a.webp', { type: 'image/webp' }))
+    const r = await exports.default.fetch(new Request(`http://example.com${API}/media`, {
+      method: 'POST', headers: { Origin: 'http://example.com', Cookie: st.cookie }, body: form,
+    }))
+    expect(r.status).not.toBe(403)
+  })
+
+  it('M3: reward image must match MEDIA_KEY (single validator)', async () => {
+    const { s } = await enable()
+    expect((await s.send('rewards', 'POST', { ...R, image: 'https://evil.example/x.png' })).status).toBe(422)
+    expect(await inMain((sql) => saveReward(sql, { ...R, image: 'https://evil.example/x.png' }, null))).toHaveProperty('errors')
+  })
+
+  it('O1: PUT rewards/:id never changes position; new reward goes last; order requires exact full id list (409 otherwise)', async () => {
+    const { s } = await enable()
+    const ids: number[] = []
+    for (const name of ['A', 'B', 'C']) ids.push((await (await s.send('rewards', 'POST', { ...R, name })).json<{ id: number }>()).id)
+    expect((await s.send('rewards/order', 'POST', { ids: [ids[2], ids[0], ids[1]] })).status).toBe(200)
+    // Stale/partial list -> 409
+    expect((await s.send('rewards/order', 'POST', { ids: [ids[0], ids[1]] })).status).toBe(409)
+    await s.send(`rewards/${ids[1]}`, 'PUT', { ...R, name: 'B2', seenStock: null })
+    await s.send('rewards', 'POST', { ...R, name: 'D' })
+    const list = await (await s.send('rewards')).json<{ name: string }[]>()
+    expect(list.map((r) => r.name)).toEqual(['C', 'A', 'B2', 'D'])
+  })
+
+  it('Q1: long and special searches answer 200', async () => {
+    const { s } = await enable()
+    for (const q of ['a'.repeat(60), 'Budi Santoso dari Kabupaten Kutai Kartanegara Utara', '%_', "'\"--", 'x'.repeat(3000)]) {
+      expect((await s.send(`redemptions?q=${encodeURIComponent(q)}`)).status, q.slice(0, 20)).toBe(200)
+    }
+  })
+
+  it('V1: refund-preview hides currentBalance and nextBalance without point.view', async () => {
+    const { s, now, id } = await enable()
+    await inMain((sql) => { const o = makeOrder(sql, 'V-1', id, 50_000, 0, 0, now); settleOrder(sql, o, now) })
+    const st = await createStaffWith(s.admin, 'ref_priv', ['order.refund'])
+    const r = await call(`${API}/orders/V-1/refund-preview`, { method: 'POST', cookie: st.cookie, body: { mode: 'total' } })
+    expect(r.status).toBe(200)
+    const b = await r.json<Record<string, unknown>>()
+    expect(b.pointsLost).toBe(5)
+    expect(b).not.toHaveProperty('currentBalance')
+    expect(b).not.toHaveProperty('nextBalance')
+  })
+
+  it('N1: pointsMinus counts only what this refund pushes further below zero across all usable periods', async () => {
+    const { now, id } = await enable()
+    // Case 1: already -3, refund loses 5 -> pointsMinus = 5 (NOT 8).
+    const r1 = await inMain((sql) => {
+      const o = makeOrder(sql, 'N-1', id, 50_000, 0, 0, now); settleOrder(sql, o, now)
+      const p1 = sql.exec<{ id: number }>('SELECT id FROM shopkit_point_periods ORDER BY id LIMIT 1').one().id
+      post(sql, 'shopkit_point_entries', { customerId: id, periodId: p1, delta: -8, kind: 'staff', reason: 'Seed', actorId: 1, at: now })
+      return refundPreview(sql, 'N-1', { mode: 'total' }, now) as { pointsLost: number; pointsMinus: number }
+    })
+    expect(r1.pointsLost).toBe(5)
+    expect(r1.pointsMinus).toBe(5)
+
+    // Case 2 (January): 2026 at 0, 2027 at 100, refund of 20 from 2026 -> usable stays +80, pointsMinus = 0!
+    const jan10 = jakarta(2027, 1, 10, 10)
+    const r2 = await inMain((sql) => {
+      sql.exec('DELETE FROM shopkit_point_entries')
+      sql.exec('DELETE FROM shopkit_turnover')
+      sql.exec('DELETE FROM shopkit_point_periods')
+      const p26 = sql.exec<{ id: number }>("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2026-01-01', '2026-12-31', '2027-01-31', 10000, NULL) RETURNING id").one().id
+      const p27 = sql.exec<{ id: number }>("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2027-01-01', '2027-12-31', '2028-01-31', 10000, NULL) RETURNING id").one().id
+      const o26 = makeOrder(sql, 'N-26', id, 200_000, 0, 0, jakarta(2026, 12, 20, 10))
+      settleOrder(sql, o26, jakarta(2026, 12, 20, 10))
+      post(sql, 'shopkit_point_entries', { customerId: id, periodId: p26, delta: -20, kind: 'staff', reason: 'Spent', actorId: 1, at: jakarta(2026, 12, 21, 10) })
+      post(sql, 'shopkit_point_entries', { customerId: id, periodId: p27, delta: 100, kind: 'staff', reason: 'Next yr', actorId: 1, at: jan10 })
+      return refundPreview(sql, 'N-26', { mode: 'total' }, jan10) as { pointsLost: number; pointsMinus: number }
+    })
+    expect(r2.pointsLost).toBe(20)
+    expect(r2.pointsMinus).toBe(0)
+  })
+
+  it('F1: while points are off, Penukaran Hadiah, detail, export, and Home close once nothing is waiting/approved', async () => {
+    const { s, now, id } = await enable()
+    const ses = await makeCustomerSession(id, now)
+    const code = await inMain((sql, st) => {
+      const p = makeOrder(sql, 'F-1', id, 200_000, 0, 0, now); settleOrder(sql, p, now)
+      const rid = (saveReward(sql, { ...R }, null, now) as { id: number }).id
+      return (redeemReward(st, ses.hash, { rewardId: rid, qty: 1, seen: 20 }, 'k', '', now) as { code: string }).code
+    })
+    await inMain((sql) => putSetting(sql, 'shopkit.points', false, 1))
+    expect((await s.send('redemptions')).status).toBe(200)
+    expect((await s.send(`redemptions/${code}`)).status).toBe(200)
+    expect((await s.send('export/redemptions?format=csv')).status).toBe(200)
+    expect((await (await s.send('home')).json<Record<string, unknown>>()).redemptionsWaiting).toBe(1)
+
+    expect((await s.send(`redemptions/${code}`, 'POST', { action: 'reject', reason: 'Tidak jadi', seenStatus: 'waiting' })).status).toBe(200)
+    expect((await s.send('redemptions')).status).toBe(404)
+    expect((await s.send(`redemptions/${code}`)).status).toBe(404)
+    expect((await s.send('export/redemptions?format=csv')).status).toBe(404)
+    expect('redemptionsWaiting' in await (await s.send('home')).json<Record<string, unknown>>()).toBe(false)
+  })
+
+  it('J1: switching off mid-count gives no more points, records countStopped, never spins, and resuming counts nobody twice', async () => {
+    const s = await poShop()
+    const now = Date.now()
+    const id = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id)
+    const r = await inMain((sql, st) => {
+      for (let i = 0; i < 450; i++) makeOrder(sql, `J-${i}`, id, 10_000, 0, 0, now - 1000)
+      const save = (enabled: boolean, from: string, t: number) => savePointSettings(st, 1, { ...pointSettings(sql, t), enabled, from, per: 10_000, when: 'paid' }, t, '')
+      const sum = () => sql.exec<{ n: number }>('SELECT coalesce(sum(delta), 0) AS n FROM shopkit_point_entries').one().n
+      save(true, yearStartOf(now), now)
+      runPointsAlarm(sql, now)
+      const a = sum()
+      save(false, yearStartOf(now), now + 1000)
+      for (let i = 1; i < 6; i++) runPointsAlarm(sql, now + i * 61_000)
+      const b = sum()
+      const stopped = pointSettings(sql, now + 1000).countStopped
+      const due = pointsDue(sql, now + 7 * 61_000)
+      // Resume with 1 January -> finishes remaining 250 with NO double counting!
+      save(true, yearStartOf(now), now + 8 * 61_000)
+      for (let i = 8; i < 15; i++) runPointsAlarm(sql, now + i * 61_000)
+      const c = sum()
+      const afterStopped = pointSettings(sql, now + 15 * 61_000).countStopped
+      return { a, b, c, stopped, afterStopped, spins: due !== null && due <= now + 7 * 61_000 }
+    })
+    expect(r.a).toBe(200)
+    expect(r.b).toBe(200)
+    expect(r.c).toBe(450)
+    expect(r.stopped).toMatchObject({ fromDay: yearStartOf(now), doneTotal: 200, total: 450 })
+    expect(r.afterStopped).toBeNull()
+    expect(r.spins).toBe(false)
+  }, 30_000)
+
+  it('audit: deleteResellerGroup strips the deleted group id from shopkit.pointsFor', async () => {
+    const s = await enable()
+    await inMain((sql, st) => {
+      const gid = sql.exec<{ id: number }>('SELECT id FROM shopkit_reseller_groups ORDER BY id LIMIT 1').one().id
+      const other = sql.exec<{ id: number }>("INSERT INTO shopkit_reseller_groups (name, notes, created_at) VALUES ('Other', '', 1) RETURNING id").one().id
+      savePointSettings(st, 1, { ...pointSettings(sql, Date.now()), enabled: true, from: yearStartOf(), for: [gid, other], per: 10_000, when: 'paid' }, Date.now(), '')
+      deleteResellerGroup(sql, gid)
+      expect(pointSettings(sql).for).toEqual([other])
+    })
+    void s
+  })
 })

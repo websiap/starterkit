@@ -4,7 +4,7 @@
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { amountOf, post, type PointEntryKind } from './ledger'
-import type { CountJobProgress, CountPreview } from './points-contract'
+import type { CountJobProgress, CountPreview, CountStoppedInfo } from './points-contract'
 import { addDays, dayIn, dayStart } from './report'
 import { pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
 import { settleOrder } from './settle'
@@ -56,6 +56,7 @@ export type PointSettingsView = {
   } | null
   busy: boolean
   countJob: CountJobProgress | null
+  countStopped: CountStoppedInfo | null
 }
 
 export type CustomerPeriodPoints = {
@@ -344,7 +345,7 @@ export function countPreview(sql: SqlStorage, fromDay?: string, now = Date.now()
 
 /** Next time (ms) the alarm should wake for points (jobs, ready_at, or closing), or null when nothing is scheduled. */
 export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
-  const jobs = sql.exec<{ kind: string; next_at: number | null }>('SELECT kind, next_at FROM shopkit_settle_jobs').toArray()
+  const jobs = sql.exec<{ kind: string; next_at: number | null }>("SELECT kind, next_at FROM shopkit_settle_jobs WHERE kind <> 'count_stopped'").toArray()
   const candidates: number[] = []
   for (const job of jobs) {
     if (job.kind === 'count') candidates.push(job.next_at ?? now)
@@ -495,7 +496,7 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
       rupiahPerPoint: current.rupiah_per_point,
       hasEntries: periodHasEntries(sql, current.id),
     } : null,
-    busy: sql.exec('SELECT 1 FROM shopkit_settle_jobs LIMIT 1').toArray().length > 0,
+    busy: sql.exec("SELECT 1 FROM shopkit_settle_jobs WHERE kind <> 'count_stopped' LIMIT 1").toArray().length > 0,
     countJob: (() => {
       const row = sql.exec<{ from_day: string; done_total: number; total: number | null; day: string | null; done_today: number; next_at: number | null }>(
         "SELECT from_day, done_total, total, day, done_today, next_at FROM shopkit_settle_jobs WHERE kind = 'count'",
@@ -509,6 +510,12 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
         dailyLimit: COUNT_DAILY_LIMIT,
         nextAt: row.next_at,
       }
+    })(),
+    countStopped: (() => {
+      const row = sql.exec<{ from_day: string; done_total: number; total: number | null }>(
+        "SELECT from_day, done_total, total FROM shopkit_settle_jobs WHERE kind = 'count_stopped'",
+      ).toArray()[0]
+      return row ? { fromDay: row.from_day, doneTotal: row.done_total, total: row.total } : null
     })(),
   }
 }
@@ -680,14 +687,25 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
       }
     }
 
-    // Switching off drops any pending count job so nothing backfills while off,
-    // while keeping any pending rate job for orders already paid while points were on (decision 19).
+    // Switching off stops any running count job and records it as stopped so the screen can tell staff it did not finish (J1).
     if (!input.enabled) {
-      sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
+      const running = sql.exec<{ from_day: string; after_id: number; done_total: number; total: number | null }>(
+        "SELECT from_day, after_id, done_total, total FROM shopkit_settle_jobs WHERE kind = 'count'",
+      ).toArray()[0]
+      if (running) {
+        sql.exec(
+          `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id, next_at, day, done_today, done_total, total)
+           VALUES ('count_stopped', ?, ?, NULL, NULL, 0, ?, ?)
+           ON CONFLICT(kind) DO UPDATE SET from_day = excluded.from_day, after_id = excluded.after_id, done_total = excluded.done_total, total = excluded.total`,
+          running.from_day, running.after_id, running.done_total, running.total,
+        )
+        sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
+      }
     } else {
       // Switching on (or moving start date earlier while on) schedules the `count` job, including today's earlier orders.
       const shouldCount = !prevEnabled || (input.from && (!prevFrom || input.from < prevFrom))
       if (shouldCount && input.from) {
+        sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count_stopped'")
         const total = countPaidOrdersFrom(sql, input.from)
         sql.exec(
           `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id, next_at, day, done_today, done_total, total)

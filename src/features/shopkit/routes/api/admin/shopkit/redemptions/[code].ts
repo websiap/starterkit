@@ -7,14 +7,16 @@ import { parseRedemptionAction, REDEMPTION_CODE } from '@/features/shopkit/point
 import { accessOf } from '@/features/shopkit/staff-access'
 import { database } from '@/server/db'
 
-/** Redemption detail: full bank number, owner name, and address ONLY with `point.redeem`. */
+/** Redemption detail: full bank number, owner name, and address ONLY with `point.redeem`. Finished requests are 404 while points are off. */
 export const GET: Handler<Env> = async (c) => {
   const code = c.req.param('code') ?? ''
   if (!REDEMPTION_CODE.test(code)) return notFound(c, 'Penukaran')
   const db = database(c.env)
-  const full = can(await accessOf(c), 'point.redeem')
-  const row = await db.shopkitGetRedemption(code, full)
-  return row ? c.json(row) : notFound(c, 'Penukaran')
+  const [on, access] = await Promise.all([db.shopkitPointsEnabled(), accessOf(c)])
+  const row = await db.shopkitGetRedemption(code, can(access, 'point.redeem'))
+  if (!row) return notFound(c, 'Penukaran')
+  if (!on && row.status !== 'waiting' && row.status !== 'approved') return notFound(c, 'Penukaran')
+  return c.json(row)
 }
 
 /** Approve, finish, or reject a redemption (`seenStatus` required). Works while points are off so staff can answer waiting requests. */

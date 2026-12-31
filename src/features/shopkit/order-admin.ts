@@ -315,12 +315,25 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
   const nextTarget = Math.floor((sums.ready_net - t.net + nextNet) / period.rupiah_per_point)
   const pointsLost = Math.max(0, currentTarget - nextTarget)
   const nextBalance = currentBalance - pointsLost
+  // Compute how much THIS refund pushes the usable total across ALL open/unclosed periods further below zero (N1).
+  const openPeriods = sql.exec<{ id: number; usable_until: string | null; closed_at: number | null }>(
+    'SELECT id, usable_until, closed_at FROM shopkit_point_periods WHERE closed_at IS NULL',
+  ).toArray()
+  let usableBefore = 0
+  for (const op of openPeriods) {
+    const bal = op.id === t.period_id ? currentBalance : amountOf(sql, 'shopkit_point_entries', t.customer_id, op.id)
+    if (isPeriodUsable(op, today) || (op.usable_until !== null && today > op.usable_until && bal < 0)) {
+      usableBefore += bal
+    }
+  }
+  const usableAfter = usableBefore - pointsLost
+  const pointsMinus = Math.max(0, Math.min(0, usableBefore) - usableAfter)
   return {
     pointsLost,
     pendingLost: 0,
     currentBalance,
     nextBalance,
-    pointsMinus: Math.max(0, -nextBalance),
+    pointsMinus,
     periodClosed: false,
     ready: true,
   }
