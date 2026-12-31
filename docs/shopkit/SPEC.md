@@ -857,11 +857,13 @@ what can be redeemed now, the next window, requests, and history (20 per page). 
 with accumulation the number would be wrong.
 
 Messages: "Poinmu belum cukup untuk hadiah ini.", "Penukaran dibuka <tanggal> sampai <tanggal>.", "Kamu sudah menukar <n> kali di jadwal
-ini.", "Batas penukaran tahun ini sudah tercapai.", "Stok hadiah ini habis.", "Isi bank, nomor rekening, dan nama pemiliknya.", "Isi
-alasan (5 sampai 200 karakter)."
+ini.", "Batas penukaran tahun <tahun> sudah tercapai." (names the window's period year, e.g. 2026 in January 2027; falls back to "tahun ini"
+when none), "Stok hadiah ini habis." (or "Stok tersisa <n>." when stock > 0 is below the requested quantity), "Jumlah maksimal 1.000 per
+penukaran.", "Isi bank, nomor rekening, dan nama pemiliknya.", "Isi alasan (5 sampai 200 karakter)."
 
 **Emails** (each can be switched off): Penukaran Hadiah Baru (staff), Disetujui, Ditolak, Selesai (customer), and Poin Akan Hangus
-(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step).
+(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step; wording says "berlaku paling lambat" and "Tukarkan
+paling lambat tanggal itu" because the last day is inclusive).
 
 ### Stage 2: Saldo Pelanggan
 
@@ -1039,22 +1041,25 @@ From migration `shopkit_0043` on, each stage only its own tables.
 
 ### Cost (Free Plan)
 
-Estimated, not measured; step tests measure the rows. An index counts as one more row written (Cloudflare, D1 pricing, which Durable
-Objects follow).
+Stage 1 numbers were **measured** on 2026-12-31 (`stage1-proof.test.ts`, 500 customers, 5,000 paid orders, 20 rewards, 500 redemptions);
+Stage 2 and Stage 3 rows remain estimated until built. An index counts as one more row written (Cloudflare D1 pricing, which Durable Objects
+follow).
 
-| What | Rows |
-|---|---|
-| Public pages, also through an affiliate link | 0 more; nothing is added to a cached page, no request per click |
-| One order from payment to ready points | about 14 written in all, 10 read per change |
-| The same with balance and commission | about 31 written |
-| 1,000 orders a day | 14,000 written (14% of the day's limit) with points, 31,000 (31%) with everything |
-| Checkout, signed in | 2 more read for the balance; up to 4 when an affiliate code is sent |
-| `/akun/poin`, `/akun/saldo`, `/akun/afiliasi` | under 200 read, not cached: they are private |
-| A point calculation | the customer's orders of that period: 50, or 1,000 for a very busy partner |
-| Becoming ready | one alarm a day, just after midnight, at most 200 orders per step, found by an index |
-| Closing a year | about 3 written per customer with points left: 1,500 for 500, 30,000 for 10,000 |
-| Switching on "sejak 1 Januari" | about 3 written per paid order; 200 orders per step |
-| Total held and "Cocokkan" | every ledger row; kept in memory until the next change, "Cocokkan" only by hand |
+| What | Estimated | Measured (Stage 1) | Notes |
+|---|---|---|---|
+| Public pages, also through an affiliate link | 0 more | **6 read / 0 written** (cold product off vs on); Home 5,006/0 both | Identical; nothing added to cached pages |
+| One order from payment to ready points | ~14 written, ~10 read/change | **45 read / 6 written** (`when: 'paid'`) | Below estimate (~8 written when `when: 'arrived'`) |
+| The same with balance and commission | ~31 written | *(Stage 2/3)* | Not built yet |
+| 1,000 orders a day (points alone) | 14,000 written (14%) | **~6,000–8,000 written (6–8%), ~45,000 read (0.9%)** | Plus ~2,000 written (2%) / ~33,080 read (0.7%) for 5×200 daily ready alarms |
+| Checkout, signed in | 2–4 more read | *(Stage 2/3)* | Stage 1 adds 0 checkout reads |
+| `/akun` (`pointsSummary`) | — | **0/0 off, 9/0 on** | Private, `no-store` |
+| `/akun/poin` (`storeRewards`) | < 200 read | **83 read / 0 written** (176 at 200 entries/100 orders/50 reqs) | Private, `no-store`, indexed |
+| Becoming ready (alarm) | 1/day, ≤ 200/step | **0 waiting: 14 read / 0 written; 200 waiting: 6,616 read / 400 written** | Partial index `shopkit_turnover_pending` |
+| Closing a year (500 customers) | ~3 written/customer (1,500) | **46,652 read / 2,001 written** (3 steps, ~4.0/customer) | +33% vs est.: expire/carry rows + index updates, once a year |
+| Switching on "sejak 1 Januari" (5,000 orders) | ~3 written/order (15,000) | **164,108 read / 30,029 written** (26 batches, ~6.0/order) | +100% vs est.: turnover row + entry + index writes; daily cap 8,000 ≈ 48,000 written (48%) |
+| `Poin Akan Hangus` (500 customers, 10 steps) | — | **26,518 read / 3,010 written**; `pointsDue` before/after: **9 read** | Once/day in last 30 days, `O(periods)` idle check |
+
+**1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Stage 1 points add ~6,000–8,000 written (6–8%) + ~2,000 written (2%) for daily ready alarms (~8–10% total) and ~78k read (~1.6%), leaving plenty of headroom alongside the base store (~14% written for order lifecycle).
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 
@@ -1126,19 +1131,19 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 
 | Id | Check |
 |---|---|
-| TC-30 | All off (default): no page, menu entry, checkout field, export column, or API of Paket B is there, and the tests from before pass unchanged. |
-| TC-31 | Random sequences of all payment, shipping, refund, expiry, and online actions: after each, every stored row equals what `recount` finds from the orders and the values fixed at the time, and each ledger's sum equals its last `after`. |
-| TC-32 | Net: product and shipping discounts, kode unik both ways (0 after a full refund and after Total Dikurangi Ongkir), Ubah Total up and down, gifts, bundles, reseller prices, a PO List product refunded alone. |
-| TC-33 | Each row of the "Arrived" table, one minute before and after the moment; Bayar di Tempat paid after delivery; a refund request holds it, Refund Ditolak lets go; a cancelled shipment starts again. |
-| TC-34 | Two ready orders of Rp30.000 at Rp50.000 per point give 1 point; a third of Rp40.000 gives the second. |
-| TC-35 | An order paid on 31 December 23:59 store time and one a minute later are in different years; the first, delivered in January, is of the old one. |
-| TC-36 | Closing: left-over points void once; waiting orders and a negative amount move; after the closing day nothing is spent, also before the alarm ran. |
-| TC-37 | A guest, a Manual customer, and a group not chosen earn nothing; turnover is there for each; moving to a chosen group does not change older orders. |
-| TC-38 | A refund takes back exactly the difference, in part and whole, also below zero; Batalkan Refund gives it again. |
-| TC-39 | Two redemptions at once with points for one: one succeeds. Stock and "maksimal" per window and per year hold in the same way. |
-| TC-40 | Windows of 1 and 2 with 2 per year allow once mid-year and once at the end, or twice at the end, and no more. |
-| TC-41 | Ditolak and Dibatalkan give points and stock back once; a refusal after closing gives them to the running period. |
-| TC-42 | A changed Belanja per poin leaves the running period as it is. "Sejak 1 Januari" gives what the orders would have given, and a second run changes nothing. |
+| TC-30 | All off (default): no page, menu entry, checkout field, export column, or API of Paket B is there, and the tests from before pass unchanged. | ✅ Stage 1: `points-admin.test.ts`, `store-points.test.ts`, live `0.2.0`→`HEAD` upgrade (TC-64) |
+| TC-31 | Random sequences of all payment, shipping, refund, expiry, and online actions: after each, every stored row equals what `recount` finds from the orders and the values fixed at the time, and each ledger's sum equals its last `after`. | ✅ Stage 1: `turnover.test.ts`, `points.test.ts` (6 seeds), `rewards.test.ts` (6 seeds; 64/64 sweep) |
+| TC-32 | Net: product and shipping discounts, kode unik both ways (0 after a full refund and after Total Dikurangi Ongkir), Ubah Total up and down, gifts, bundles, reseller prices, a PO List product refunded alone. | ✅ `turnover.test.ts` TC-32 |
+| TC-33 | Each row of the "Arrived" table, one minute before and after the moment; Bayar di Tempat paid after delivery; a refund request holds it, Refund Ditolak lets go; a cancelled shipment starts again. | ✅ `turnover.test.ts` TC-33 |
+| TC-34 | Two ready orders of Rp30.000 at Rp50.000 per point give 1 point; a third of Rp40.000 gives the second. | ✅ `points.test.ts` TC-34 |
+| TC-35 | An order paid on 31 December 23:59 store time and one a minute later are in different years; the first, delivered in January, is of the old one. | ✅ `points.test.ts` TC-35 (Jakarta & Jayapura) |
+| TC-36 | Closing: left-over points void once; waiting orders and a negative amount move; after the closing day nothing is spent, also before the alarm ran. | ✅ `points.test.ts` TC-36 (incl. late alarm, idempotent & interrupted close) |
+| TC-37 | A guest, a Manual customer, and a group not chosen earn nothing; turnover is there for each; moving to a chosen group does not change older orders. | ✅ `points.test.ts` TC-37 |
+| TC-38 | A refund takes back exactly the difference, in part and whole, also below zero; Batalkan Refund gives it again. | ✅ `points.test.ts` TC-38 |
+| TC-39 | Two redemptions at once with points for one: one succeeds. Stock and "maksimal" per window and per year hold in the same way. | ✅ `rewards.test.ts` TC-39 |
+| TC-40 | Windows of 1 and 2 with 2 per year allow once mid-year and once at the end, or twice at the end, and no more. | ✅ `rewards.test.ts` TC-40 |
+| TC-41 | Ditolak and Dibatalkan give points and stock back once; a refusal after closing gives them to the running period. | ✅ `rewards.test.ts` TC-41 |
+| TC-42 | A changed Belanja per poin leaves the running period as it is. "Sejak 1 Januari" gives what the orders would have given, and a second run changes nothing. | ✅ `points.test.ts` TC-42 (+ `points-admin.test.ts` pacing) |
 | TC-43 | Two checkouts at once with one balance: one succeeds; the other writes no order, takes no stock, and uses no coupon. The database refuses a row below zero. |
 | TC-44 | Part paid with balance, for transfer with kode unik both ways, Duitku, and Bayar di Tempat: Sisa bayar is the same on checkout, invoice, confirmation, staff pages, print, emails, and in the request to Duitku. |
 | TC-45 | Balance equal to or above the total: Terbayar at once, stock once, no kode unik or expiry, digital products delivered, one Purchase with the full total. |
@@ -1148,7 +1153,7 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-49 | Refunds of a mixed order, in one or more parts: balance first, never more than was paid by either; Batalkan Refund only while the balance is there. |
 | TC-50 | Sales reports and Home give the same numbers whether an order was paid with money or balance; the new figure equals the sum of `balance_used`. |
 | TC-51 | "Langsung jadi saldo": a paid order gives balance at once (Berdu's way), and new points cover a negative amount first. |
-| TC-52 | A staff session as the customer, a guest who types the customer's email, and another customer cannot use, see, or change a balance, points, or an affiliate account. |
+| TC-52 | A staff session as the customer, a guest who types the customer's email, and another customer cannot use, see, or change a balance, points, or an affiliate account. | ✅ Stage 1: `store-points.test.ts` TC-52, `rewards.test.ts` P4 (raw privacy, staff masking/refusal, foreign 404) |
 | TC-53 | A page's HTML and cache headers are the same with and without the affiliate parameter, and no request is made for a click. |
 | TC-54 | The last active code within Masa Aktif counts, one second before and after its end; an unknown or stopped one does not push it out. A coupon beats the link. |
 | TC-55 | `HEMAT-ABC` works as an ordinary coupon of that name, and otherwise as HEMAT with affiliate ABC; alone, unknown, and stopped are refused with their messages. |
@@ -1158,11 +1163,11 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-59 | A payout holds only what was ready by the end of last month, respects the minimum, and happens once with two staff at once; a later refund lowers the next; Batalkan Pencairan restores both ledgers. |
 | TC-60 | Commission into the balance adds the same amount to one ledger as it takes from the other, in one write. |
 | TC-61 | Terms: the link works only after agreeing; the version agreed to stays readable after a change. |
-| TC-62 | Limited staff are refused by each new route without its permission, see no menu for it, and never get a bank account without `point.redeem` or `affiliate.payout`. |
-| TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. |
-| TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. |
-| TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. |
-| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). |
+| TC-62 | Limited staff are refused by each new route without its permission, see no menu for it, and never get a bank account without `point.redeem` or `affiliate.payout`. | ✅ Stage 1: `points-admin.test.ts` TC-62 + `PRIVACY`, full table in `phases/F16-paket-b.md` |
+| TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. | ✅ Stage 1: `points-admin.test.ts` TC-63, `rewards.test.ts` |
+| TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. | ✅ Stage 1: `stage1-proof.test.ts` (0.2.0 + 0.3.0 backup/restore), `upgrade.test.ts`, live `0.2.0`→`HEAD` upgrade (`DIFFS []`, 14 order cases; PO List item-refund covered by TC-32, not seeded in live HTTP script) |
+| TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. | ✅ Stage 1: `stage1-proof.test.ts` (see Cost table above; `count5000` is 6.0 vs est. 3 and `close500` is 4.0 vs est. 3 — explained above) |
+| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). | ✅ Stage 1: Playwright 1280 & 360 px on port 5198 (Berdu flow end-to-end + partner schedule/non-earning customer; note: partner run reused same store so open period stayed non-expiring; multi-day arrival clock rollover covered by unit tests, not real Cloudflare alarm) |
 | TC-67 | Ubah Komisi adds and lowers with a reason, never below zero, also with two staff at once; a plus is in the next month's payout, a minus lowers the next one; without `affiliate.manage` it is refused. |
 | TC-68 | With an affiliate's coupon, the answers of preview, checkout, and invoice for a guest who types the affiliate's email or phone equal those for a stranger's (order number and secret apart); only the affiliate's own session is refused. |
 

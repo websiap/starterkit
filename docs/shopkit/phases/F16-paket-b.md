@@ -347,6 +347,74 @@ Status: **complete (2026-12-31).** Part 2 (upgrade from 0.2.0, restored backup, 
 - **R7 (copy & badge)**: `Diubah toko`, `Tertunda` note derived from `when`/`waitDays`, `berlaku paling lambat ...`, `limitYear` named on yearly limits (`Batas penukaran tahun 2026 sudah tercapai.`), neutral `Dibatalkan` badge, and admin `AdjustPointsDialog` states that the reason appears on the customer's history.
 - **R8 (`?page=99` / `?rpage=99`)**: empty out-of-range pages show `Kembali ke halaman 1`.
 
+## 16e Part 2: Proof of Stage 1 (TC-62, TC-64, TC-65, TC-66)
+
+Status: **complete (2026-12-31).** Fixes made during proof: `email-templates.ts` (`points_expiring` inclusive wording `"paling lambat"` instead of `"sebelum tanggal itu"`, test-first in `stage1-proof.test.ts`), and `admin/RedemptionList.tsx` (`Dibatalkan` badge changed from red `destructive` to calm neutral `secondary` + `text-muted-foreground` to match `site/PointsPage.tsx`, caught while inspecting `berdu-1280-06-admin-redemptions.png`).
+
+### TC-62 permissions matrix (every Paket B admin route)
+
+Column legend: `none` = limited staff with `[]`, `view` = `point.view`, `redeem` = `point.redeem` (includes `point.view`), `edit` = `point.edit` (includes `point.view`), `manage` = `point.manage` (includes `point.view`), `refund` = `order.refund`, `export` = `data.export` + `point.view`, `del` = `customer.delete`, `all` = full access (`full: true`). Unauthenticated and customer sessions receive `401` on all rows below. Verified automatically by `points-admin.test.ts` (including `import.meta.glob` guard ensuring no route file is omitted).
+
+| Method & Route (`/api/admin/shopkit/…`) | none | view | redeem | edit | manage | refund | export | del | all |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `GET /points` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `PUT /points` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `GET /points/count-preview` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `GET /rewards` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `POST /rewards` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `POST /rewards/order` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `PUT /rewards/[id]` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `DELETE /rewards/[id]` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `GET /rewards/schedule` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `PUT /rewards/schedule` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `POST /reward-windows` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `PUT /reward-windows/[id]` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `DELETE /reward-windows/[id]` | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+| `GET /redemptions` (always masked) | 403 | **OK** | **OK** | **OK** | **OK** | 403 | **OK** | 403 | **OK** |
+| `GET /redemptions/[code]` (full only w/ `redeem`/`all`) | 403 | masked | **full** | masked | masked | 403 | masked | 403 | **full** |
+| `POST /redemptions/[code]` | 403 | 403 | **OK** | 403 | 403 | 403 | 403 | 403 | **OK** |
+| `GET /customers/[code]/points` | 403 | **OK** | **OK** | **OK** | **OK** | 403 | **OK** | 403 | **OK** |
+| `POST /customers/[code]/points` | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | 403 | **OK** |
+| `GET /customers/[code]/delete-info` | 403 | 403 | 403 | 403 | 403 | 403 | 403 | **OK** | **OK** |
+| `POST /orders/[number]/refund-preview` (no balance w/o `point.view`) | 403 | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | **OK** |
+| `GET /export/points` | 403 | 403 | 403 | 403 | 403 | 403 | **OK** | 403 | **OK** |
+| `GET /export/redemptions` (full only w/ `redeem`/`all`) | 403 | 403 | 403 | 403 | 403 | 403 | masked | 403 | **full** |
+| `POST /media` (shared; also accepts `product.*`, `settings.shipping`, `design.pages`) | 403 | 403 | 403 | 403 | **OK** | 403 | 403 | 403 | **OK** |
+
+### TC-64 live upgrade & backups
+
+- **Live upgrade from `shopkit/v0.2.0` (`7d02cbc37b`)**: seeded via `0.2.0` APIs on a throwaway copy (port 5198; limited staff `kasir`, PNG media, reseller group `Agen`, 4 products, bundle, `free_product` discount, 3 customers, 14 order states — note: PO List item-refund was NOT seeded in the live `0.2.0` HTTP script, covered by `turnover.test.ts` TC-32). Copied `.wrangler/state` to `HEAD`, started on port 5198:
+  - Migrations `shopkit_0043_turnover`–`shopkit_0047_store_points_indexes` applied cleanly.
+  - Zero byte-for-byte diffs (`DIFFS []`) on `reports/sales`, `orders`, `customers`, `export/orders?format=csv`, `export/customers?format=csv`, and all 14 public invoices; uploaded image returned `200` (70 bytes).
+  - TC-30 confirmed while off: `/api/shopkit/points`, `/akun/poin`, `/redemptions`, `/export/points`, `/export/redemptions`, `/customers/:code/points` all `404`; `home` omits `redemptionsWaiting`; `access` reports `pointsOn: false, pointsOpen: false`.
+  - Enabled `"sejak 1 Januari"` (`per: 10000`, `when: 'paid'`, `for: 'all'`, `yearly: true`): every customer matched independent raw SQL sum (`budi@demo.test`: 28 orders, net `2,169,916` → `216`/`216`; `siti@demo.test`: 30 orders, net `1,715,000` → `171`/`171`; `manual@demo.test`: `0`/`0`; guest `tamu@demo.test`: `0`/`0`).
+- **Backups (`stage1-proof.test.ts`)**: `0.2.0` dump restored into empty DO + migrated cleanly (`orders: 1, customers: 1, turnover: 0, entries: 0`). Full `0.3.0` dump with closed+open periods, requests in all 5 states, running `count` job, and queued email restored with **all 9 Paket B tables** intact (`rowlessTables` contains 0 Paket B tables; `shopkit_point_expiry_notices` IS backed up so `Poin Akan Hangus` never resends). `mail_outbox` is intentionally in `mail`'s `rowlessTables`, so unsent queued emails are not restored (no duplicate re-send). Post-restore approve/reject-once/cancel-once, `count` job completion, and ready points all continued cleanly.
+
+### TC-65 measured row costs (500 customers, 5,000 orders, 20 rewards, 500 redemptions)
+
+| Operation | Read | Written | Index / note |
+|---|---:|---:|---|
+| Public product page (cold cache, off vs on) | 6 vs 6 | 0 vs 0 | Identical |
+| Home (off vs on) | 5,006 vs 5,006 | 0 vs 0 | Identical |
+| `/akun` (`pointsSummary`, off vs on) | 0 vs 9 | 0 vs 0 | Off uses cached setting |
+| `/akun/poin` (`storeRewards`) | 83 | 0 | `< 200` (`shopkit_point_entries_customer_id`, `shopkit_redemptions_customer_id`) |
+| `GET /points` (`pointSettings`) | 14 | 0 | Constant |
+| `GET /redemptions` page 1 | 540 | 0 | Scans 500 rows for count |
+| `exportPointsPage` (500 rows) | 2,001 | 0 | Keyset `id > ?` |
+| `exportRedemptionsPage` (500 rows) | 1,001 | 0 | Keyset `id > ?` |
+| One order paid → ready (`settleOrder`) | 45 | 6 | Better than est. 14 written (separate `when: 'arrived'` adds ~2) |
+| Refund (`settleOrder`) | 39 | 6 | Single order PK + ledger |
+| Daily alarm (0 waiting / 200 waiting) | 14 / 6,616 | 0 / 400 | `shopkit_turnover_pending` |
+| `"sejak 1 Januari"` (5,000 orders, 26 batches) | 164,108 | 30,029 | Batch 1: 4,425 / 1,204 (~6.0 written/order vs est. 3: index + turnover + entry rows) |
+| `Poin Akan Hangus` (500 customers, 10 steps) | 26,518 | 3,010 | `dueBefore`: 9, `dueAfter`: 9 (`shopkit_point_entries_period` covering index) |
+| Close year (500 customers, 3 steps) | 46,652 | 2,001 | ~4.0 written/customer vs est. 3 (+33%: expire/carry rows + index) |
+
+### TC-66 browser check (port 5198, throwaway copy, 1280 & 360 px)
+
+- 15 PNGs captured in scratchpad `shots-16e-2/` (all inspected; 0 360 px overflows; 1 expected 404 console error checking `/akun/poin` while points were off).
+- Caught & fixed `Dibatalkan` badge in `admin/RedemptionList.tsx` (was red `destructive`, now neutral `secondary` + `text-muted-foreground` matching `PointsPage.tsx`).
+- Note: the partner-program check ran on the same store right after the Berdu run, so the open period showed `tidak hangus` (per rule: period changes apply from the next period). It still verified schedule mode `"Berdasarkan jadwal"` with 0 windows warning, non-earning group message (`"Akunmu tidak mengumpulkan poin baru."`), and `Batas tahun 2026: 0 dari 2 penukaran (sisa 2 kali).`.
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

@@ -1,5 +1,16 @@
 Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.ts`).
 
+## 0.3.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.0.
+- Poin Loyalitas dan penukaran hadiah, awalnya mati: nyalakan di Apps > Poin Loyalitas. Kalau mati, halaman toko, checkout, laporan, dan unduhan tidak berubah.
+- Saat dinyalakan, pelanggan dengan akun mengumpulkan poin dari belanja bersih (per tahun atau tidak hangus, setelah sampai atau begitu dibayar, semua pelanggan atau grup reseller pilihan). Hitung belanja bisa dimulai dari hari ini atau sejak 1 Januari (bertahap tiap hari untuk banyak pesanan).
+- Pelanggan melihat poin, sisa belanja menuju poin berikutnya, hadiah, jadwal, dan riwayat di /akun/poin (tautan ada di /akun). Penukaran bisa tanpa data tambahan, nomor rekening, atau alamat kirim (toko tidak meminta foto KTP atau KK).
+- Staf mengelola permintaan di Pelanggan > Penukaran Hadiah dengan izin baru di Hak Akses. Rekening lengkap dan alamat hanya tampil untuk izin Proses penukaran hadiah. Staf terbatas tidak mendapat izin poin otomatis.
+- Ada 5 template email poin baru (aktif setelah SMTP diatur): Poin Akan Hangus, Disetujui, Ditolak, Selesai, dan Penukaran Baru untuk staf.
+- Untuk semua toko: pesanan Refund Ditolak kini bisa dikemas, dikirim, dan diunduh atau dikirim ulang untuk produk digital, serta masuk tab Berhasil; perbaikan keamanan pada tautan kembali setelah masuk akun pelanggan; pelanggan lama dengan format email lama tetap bisa masuk dan diedit selama emailnya tidak diganti.
+- Yang perlu Anda lakukan: biarkan saja bila tidak memakai poin. Kalau menyalakannya, pilih tanggal mulai, atur aturan dan hadiah, lalu cek pengaturan email bila ingin kabar otomatis.
+- Belum pernah dicoba di toko sungguhan: email poin ke kotak masuk asli, pergantian tahun otomatis di Cloudflare, dan tampilan di iPhone asli.
+
 ## 0.2.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
 - Lacak resi: tombol Lacak ada di halaman invoice dan detail pesanan. Untuk 8 kurir (J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express), hasil lacak langsung terbuka. Untuk JNE, SiCepat, dan Wahana, nomor resi disalin lalu halaman kurir dibuka. Alamat lacak kurir sendiri bisa diisi di Pengaturan > Pengiriman.
