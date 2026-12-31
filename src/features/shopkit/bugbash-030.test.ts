@@ -4,7 +4,7 @@ import { getSetting, putSetting } from '@/features/settings/server'
 import { sessionHash } from '@/features/auth/server'
 import { inMain, poShop } from './po.sample'
 import { post } from './ledger'
-import { pointSettings, parsePointsFor, savePointSettings, type PointPeriodRow } from './points'
+import { customerPoints, pointSettings, parsePointsFor, runPointsAlarm, savePointSettings, type PointPeriodRow } from './points'
 import { cleanBankNumber, missingPointsFor, rewardAvailability } from './points-contract'
 import { parseLenient, parseWholeInput } from './admin/NumberInput'
 import { deleteResellerGroup, listResellerGroups } from './customers'
@@ -228,5 +228,46 @@ describe('0.3.0 bug-bash regressions', () => {
     expect(res.before).toMatchObject({ inPointsFor: true, onlyPointsGroup: true })
     expect(res.rawPointsFor).toBe('[]')
     expect(res.parsedPointsFor).toEqual([])
+  })
+
+  it('Decision 22: order ineligible when paid stays 0 while on, then earns after off/on recount from that date', async () => {
+    const s = await poShop()
+    const day = jakarta(2027, 3, 10, 10)
+    const dayStr = '2027-03-10'
+    const budiId = await inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', s.budi.code).one().id)
+    const otherGroupId = s.gold
+
+    const out = await inMain((sql, storage) => {
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      sql.exec('UPDATE shopkit_customers SET reseller_group_id = NULL WHERE id = ?', budiId)
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: true, from: '2027-01-01', for: [otherGroupId], per: 10_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7 }, day, 'https://toko.example')
+      sql.exec(
+        `INSERT INTO shopkit_orders (id, number, secret, customer_id, source, email, name, phone, district, region_label, address, postal_code,
+          pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total,
+          payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+         VALUES (99, 'D22-1', 's99', ?, 'store', 'b@example.com', 'B', '0812', '35.78.01', 'Surabaya', 'Jl', '60222',
+          0, 'JNE', '', 0, 200, 'transfer', 0, 50000, 0, 50000, 'paid', 'none', 'reduced', ?, ?, ?)`,
+        budiId, day, day, day,
+      )
+      settleOrder(sql, 99, day)
+      runPointsAlarm(sql, day)
+      const afterPaid = customerPoints(sql, s.budi.code, 1, day)!.totals.usable
+
+      // Open rules to all WITHOUT switching off/on -> stays 0
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), for: 'all' }, day, 'https://toko.example')
+      runPointsAlarm(sql, day)
+      const afterOpenWithoutToggle = customerPoints(sql, s.budi.code, 1, day)!.totals.usable
+
+      // Switch off, then on again from the same day -> recounts with current rules ('all') and earns 5
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: false }, day, 'https://toko.example')
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: true, from: dayStr, for: 'all' }, day, 'https://toko.example')
+      runPointsAlarm(sql, day)
+      const afterOffOn = customerPoints(sql, s.budi.code, 1, day)!.totals.usable
+      return { afterPaid, afterOpenWithoutToggle, afterOffOn }
+    })
+
+    expect(out.afterPaid).toBe(0)
+    expect(out.afterOpenWithoutToggle).toBe(0)
+    expect(out.afterOffOn).toBe(5)
   })
 })

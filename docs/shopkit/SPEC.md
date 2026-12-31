@@ -802,12 +802,12 @@ Sebagai Pelanggan" they are refused: "Masuk dengan akun pelanggan sendiri untuk 
 hides everything (customers cannot make new redemption requests or cancel waiting ones while off; staff can still answer waiting requests and
 return points and stock); orders paid while points were on still give their points when they become ready after switching off, taking back after a
 refund goes on, and nothing is deleted (the points show again when switched back on). When switching on, staff choose **Hitung belanja sejak**:
-today (default) or 1 January of this year. The second counts orders already paid, with each customer's group of today, in batches.
+today (default) or 1 January of this year. Orders already paid since the chosen date are counted in batches with the rules in force NOW, including orders that previously did not earn points (only open periods count; guests and Manual customers still earn nothing; the group used is the one stored when the order was paid, or today's group if no turnover row exists yet).
 
 **Rules** (tab Aturan):
 
 - **Siapa yang mendapat poin**: every customer who can sign in (default), or chosen: reseller groups, and "Pelanggan tanpa grup".
-  Decided when the order is paid and kept. Guests and Manual customers earn nothing (Berdu's rule); their orders do count for turnover.
+  Decided when the order is paid and kept; switching points off and back on with **Hitung belanja sejak** recounts orders paid since that date with the current rules (Decision 22). Guests and Manual customers earn nothing (Berdu's rule); their orders do count for turnover.
   A draft made by staff for a customer who can sign in earns, and so do Pre Order and PO List orders.
 - **Belanja per poin**: rupiah for 1 point (default Rp50.000, Rp1.000 to Rp100.000.000).
 - **Kapan poin bisa dipakai**: "Setelah pesanan sampai" (default) or "Begitu order Terbayar". Masa tunggu and Anggap sampai setelah.
@@ -1110,6 +1110,10 @@ Added the same day:
     `Disetujui` with a reason, returning points and stock once. Customer `Dibatalkan` remains `Menunggu` only.
 21. **Window and yearly redemption limits count requests, not quantity** (the user, 2026-12-31): a request with `qty > 1` counts as one
     redemption toward window and yearly caps; points and stock already limit quantity.
+22. **Recounting after switching points back on uses today's rules** (the user, 2026-12-31): orders paid since the chosen **Hitung belanja
+    sejak** date are counted with the rules in force now, including orders that did not earn when paid (e.g., their group was excluded then).
+    Closed periods stay out, guests and Manual customers still earn nothing, and the group checked is the one stored when the order was paid
+    (or today's group when no turnover row exists yet). Both **Hitung belanja sejak** places in admin state this clearly.
 
 ### Open questions
 
@@ -1180,6 +1184,7 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-75 | Checkout and Draft forms match `shopkit.uniqueCode` (`add` / `subtract` / `off`) in copy; admin order detail and print views format negative unique codes with `signedRupiah` (`−Rp254`, matching invoices). | ✅ `bugbash-030.test.ts` (#7), `CheckoutPage.tsx`, `DraftForm.tsx`, `OrderDetail.tsx`, `print.tsx` |
 | TC-76 | Refund dialog points warning shows `"Memeriksa poin pelanggan…"` while loading (when points are on or open) and `"Poin pelanggan tidak bisa diperiksa. Refund tetap bisa dilanjutkan."` on error, never blocking the refund. | ✅ `RefundPointsWarning.tsx` |
 | TC-77 | Deleting a reseller group selected in `shopkit.pointsFor` warns in the dialog (and notes when it is the only group so nobody earns points afterwards); deleting the only group stores `[]`, never `'all'`. | ✅ `bugbash-030.test.ts` (#9), `customers.ts`, `ResellerGroups.tsx` |
+| TC-78 | When points are switched off and back on with **Hitung belanja sejak**, an order that was ineligible when paid (excluded group) earns under the new rules once recounted, while staying 0 if points were never switched off and back on (Decision 22). | ✅ `bugbash-030.test.ts` (Decision 22) |
 
 ## Notifications
 

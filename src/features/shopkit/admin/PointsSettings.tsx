@@ -143,9 +143,10 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
       </p>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Hitung belanja sejak</legend>
+        <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin.</p>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/50">
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === initial.today} onChange={() => setFrom(initial.today)} />
-          <span><span className="block font-medium">Hari ini ({dateLabel(initial.today)})</span><span className="block text-muted-foreground">Hanya order yang dibayar mulai hari ini yang mendapat poin.{initial.countStopped ? ' Penghitungan sebelumnya dihentikan dan order lama yang belum dihitung tidak ikut dihitung.' : ''}</span></span>
+          <span><span className="block font-medium">Hari ini ({dateLabel(initial.today)})</span><span className="block text-muted-foreground">Order yang dibayar mulai hari ini ikut dihitung.{initial.countStopped ? ' Penghitungan sebelumnya dihentikan dan order lama yang belum dihitung tidak ikut dihitung.' : ''}</span></span>
         </label>
         {yearStart !== initial.today && <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/50">
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === yearStart} onChange={() => setFrom(yearStart)} />
@@ -397,6 +398,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
         <Card>
           <CardHeader><CardTitle>Hitung belanja sejak</CardTitle></CardHeader>
           <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin.</p>
             {hasStoredOtherFrom && <label className="flex cursor-pointer items-start gap-2.5 text-sm">
               <input type="radio" name="points-from" className="mt-0.5 size-4 accent-primary" checked={form.from === initial.from} onChange={() => set('from', initial.from)} />
               <span><span className="block font-medium">Tetap sejak {dateLabel(initial.from)}</span><span className="block text-muted-foreground">Tanggal mulai yang sudah tersimpan sebelumnya.</span></span>
