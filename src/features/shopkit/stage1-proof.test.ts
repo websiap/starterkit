@@ -9,6 +9,9 @@ import { sessionHash } from '@/features/auth/server'
 import { invalidateStorefrontCache } from './cache'
 import { exportPointsPage, exportRedemptionsPage } from './exports'
 import { post } from './ledger'
+import { paymentAction, shippingAction } from './order-admin'
+import { createOrder, reportPayment } from './orders'
+import { SHIPPABLE_PAYMENT_SQL } from './order'
 import { pointSettings, pointsDue, runPointsAlarm, savePointSettings } from './points'
 import plugin from './plugin'
 import { homeFigures } from './reports'
@@ -415,8 +418,94 @@ describe('16e part 2: TC-65 row costs & EXPLAIN QUERY PLAN (500 customers, 5,000
     })
     console.info('PAKET_B_EMAILS', JSON.stringify(emails, null, 2))
     const expiring = emails.find((e) => e.subject.includes('akan hangus'))!
-    expect(expiring.text_body).toContain('Tukarkan paling lambat tanggal itu di:')
+    expect(expiring.text_body).toContain('berlaku sampai 31 Jan 2027. Tukarkan paling lambat tanggal itu di:')
+    expect(expiring.text_body).not.toContain('berlaku paling lambat')
     expect(expiring.text_body).not.toContain('sebelum tanggal itu')
     expect(emails.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('measures real base store order lifecycle (checkout -> proof -> confirm -> ship -> delivered) points off vs on, and Home query plans', async () => {
+    const t0 = jakarta(2026, 12, 20, 10)
+    const runLifecycle = (pointsOn: boolean) => runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage)
+      sql.exec("INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at) VALUES (1, 'admin', 'h', 'admin', 0, 1, '2026-01-01T00:00:00Z')")
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      putSetting(sql, 'shopkit.bankTransfer', true, 1)
+      putSetting(sql, 'shopkit.uniqueCode', 'add', 1)
+      putSetting(sql, 'shopkit.uniqueCodeMax', 999, 1)
+      sql.exec("INSERT INTO shopkit_bank_accounts (id, bank, name, number, position) VALUES (1, 'BCA', 'Toko Uji', '1234567890', 0)")
+      sql.exec("INSERT INTO shopkit_regions (code, level, name, parent, label, search) VALUES ('35.78.01', 3, 'Karang Pilang', '35.78', 'Karang Pilang, Kota Surabaya, Jawa Timur', 'karang pilang kota surabaya jawa timur')")
+      sql.exec("INSERT INTO shopkit_postal_codes (district, code) VALUES ('35.78.01', '60221')")
+      sql.exec("INSERT INTO shopkit_couriers (id, name, mode, note, hidden, position, created_at) VALUES (1, 'Kurir Kota', 'checkout', '', 0, 0, ?)", t0)
+      sql.exec("INSERT INTO shopkit_courier_rates (courier_id, region, kind, price, estimate, position) VALUES (1, '', 'flat', 10000, '1-2 hari', 0)")
+      sql.exec("INSERT INTO shopkit_products (id, code, name, slug, description, visibility, price_min, price_max, stock_total, created_at, updated_at) VALUES (1, 'P-LIFE1', 'Kaos Ukur', 'kaos-ukur', 'Desc', 'public', 50000, 50000, 50, ?, ?)", t0, t0)
+      sql.exec('INSERT INTO shopkit_price_rules (product_id, position, min_qty, price) VALUES (1, 0, 1, 50000)')
+      sql.exec("INSERT INTO shopkit_stock_rules (id, product_id, position, sku, stock) VALUES (1, 1, 0, 'SKU', 50)")
+      sql.exec('INSERT INTO shopkit_weight_rules (product_id, position, grams) VALUES (1, 0, 500)')
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-LIFE1', 'Budi', 'Uji', 'budi@example.com', '081234567890', 0, 'login', ?, ?)", t0, t0)
+      const sesHash = 'd'.repeat(64)
+      sql.exec("INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at, staff_id) VALUES (?, 1, ?, ?, NULL)", sesHash, t0, t0 + 86_400_000 * 30)
+      if (pointsOn) {
+        savePointSettings(storage, 1, { ...pointSettings(sql, t0), enabled: true, from: '2026-01-01', per: 10_000, when: 'arrived', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7 }, t0, 'https://toko.example')
+      }
+
+      const checkout = measure(sql, () => createOrder(storage, {
+        email: 'budi@example.com', name: 'Budi Uji', phone: '081234567890', district: '35.78.01', address: 'Jl. Mawar 1', postalCode: '60221',
+        dropshipper: null, note: '', newsletter: false, coupon: '', lines: [{ code: 'P-LIFE1', combo: [], qty: 1 }],
+        shipping: 'courier:1', payment: 'transfer', expectedTotal: 60_000,
+      }, 'ip:203.0.113.10', sesHash, null, t0))
+      if (!('created' in checkout.result)) throw new Error(`checkout failed: ${JSON.stringify(checkout.result)}`)
+      const { number, secret } = checkout.result.created
+      const orderRow = sql.exec<{ id: number; total: number }>('SELECT id, total FROM shopkit_orders WHERE number = ?', number).one()
+      const amount = orderRow.total
+
+      const todayStr = new Date(Date.now()).toISOString().slice(0, 10)
+      const proof = measure(sql, () => reportPayment(storage, number, secret, {
+        transferDate: todayStr, accountId: 1, fromBank: 'BCA', fromName: 'Budi Uji', amount,
+      }, 'media/proof-1.png', 'ip:203.0.113.10', null))
+      if (!('ok' in proof.result)) throw new Error(`proof failed: ${JSON.stringify(proof.result)}`)
+      const confirm = measure(sql, () => paymentAction(storage, 1, number, { action: 'paid' }, null))
+      if (!confirm.result || !('ok' in confirm.result)) throw new Error(`confirm failed: ${JSON.stringify(confirm.result)}`)
+      const ship = measure(sql, () => shippingAction(storage, 1, number, { action: 'ship', courier: 'JNE', resi: 'JNE123456', items: null }, null))
+      if (!ship.result || !('ok' in ship.result)) throw new Error(`ship failed: ${JSON.stringify(ship.result)}`)
+      const deliver = measure(sql, () => shippingAction(storage, 1, number, { action: 'delivered' }, null))
+      if (!deliver.result || !('ok' in deliver.result)) throw new Error(`deliver failed: ${JSON.stringify(deliver.result)}`)
+      const ready = pointsOn ? measure(sql, () => runPointsAlarm(sql, Date.now() + 9 * 86_400_000)) : { read: 0, written: 0 }
+      if (pointsOn) {
+        const pts = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_entries').one().n
+        if (pts < 1) throw new Error('expected ready alarm to write a point entry')
+      }
+
+      const total = {
+        read: checkout.read + proof.read + confirm.read + ship.read + deliver.read + ready.read,
+        written: checkout.written + proof.written + confirm.written + ship.written + deliver.written + ready.written,
+      }
+      const homePlans = {
+        today: sql.exec("EXPLAIN QUERY PLAN SELECT count(*) FROM shopkit_orders WHERE created_at >= ? AND payment_status NOT IN ('cancelled','rejected','expired')", t0).toArray().map((r) => r.detail),
+        confirmable: sql.exec("EXPLAIN QUERY PLAN SELECT count(*) FROM shopkit_orders WHERE payment_status = 'confirmable'").toArray().map((r) => r.detail),
+        unshipped: sql.exec(`EXPLAIN QUERY PLAN SELECT count(*) FROM shopkit_orders WHERE payment_status IN ${SHIPPABLE_PAYMENT_SQL} AND shipping_status = 'unshipped'`).toArray().map((r) => r.detail),
+        refund: sql.exec("EXPLAIN QUERY PLAN SELECT count(*) FROM shopkit_orders WHERE payment_status = 'refund_requested'").toArray().map((r) => r.detail),
+      }
+      return {
+        steps: {
+          checkout: { read: checkout.read, written: checkout.written },
+          proof: { read: proof.read, written: proof.written },
+          confirm: { read: confirm.read, written: confirm.written },
+          ship: { read: ship.read, written: ship.written },
+          deliver: { read: deliver.read, written: deliver.written },
+          ready: { read: ready.read, written: ready.written },
+        },
+        total,
+        homePlans,
+      }
+    })
+
+    const off = await runLifecycle(false)
+    const on = await runLifecycle(true)
+    console.info('LIFECYCLE_REPORT', JSON.stringify({ off, on }, null, 2))
+    expect(off.total.written).toBeGreaterThan(0)
+    expect(on.total.written).toBeGreaterThan(off.total.written)
   })
 })
