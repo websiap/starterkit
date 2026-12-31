@@ -5,16 +5,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2027-01-01)
 
 - Branch `usecase/pantaw`, not pushed.
-- Phases 0–5 are complete and committed on `usecase/pantaw`.
+- Phases 0–5 and the local documentation part of Phase 6 (`README.md` Pantaw guide and code-audited `SPEC.md` section 8 cost estimate) are complete and committed on `usecase/pantaw`.
 - Checks: `bun run check`, `bun run init-project --check`, `bun run build`, and `bun run test` pass (re-run when picking up).
 - UI checked in headless Chromium at 1280×800 and 360×800 for `/admin/servers/:id`, `/admin/alerts`, and `/admin/settings` ("Peringatan Telegram") — zero overflow, zero console errors.
 
 ## Next
 
-Phase 6, step 1 in `docs/pantaw/PLAN.md`:
-1. Run the official `beszel-agent` through the shown instructions locally, and then on a deploy (wait for the user's word before deploying).
-2. Measure requests, rows written, and `AgentHub` duration for a day; update `SPEC.md` section 8.
-3. Document how to install and connect an agent in `README.md` (`TC-14`).
+Phase 6 remaining steps in `docs/pantaw/PLAN.md`:
+1. Wait for the user's go-ahead to deploy, then run the official `beszel-agent` through the shown instructions locally and on the deploy (`TC-14`).
+2. Measure real requests, SQLite rows written, and `AgentHub` GB-s/day duration for 24 hours; replace the estimates in `SPEC.md` section 8.
 
 ## What exists
 

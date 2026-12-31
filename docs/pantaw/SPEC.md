@@ -108,15 +108,26 @@ Page **Peringatan** (`/admin/alerts`): settings live in the starter's settings f
 
 ## 8. Cost on the Free Plan
 
-Estimate for 100 servers, not yet measured; recheck in the build.
+**Estimate from the code as built, NOT yet measured on a deployed Worker.** Recheck after 24 hours on a real deploy in Phase 6.
 
-| Per day | Estimate | Limit |
-|---|---:|---:|
-| Durable Object requests (alarm, agent messages at 20:1, history RPC, a few hours of dashboard) | about 10,000–12,000 | 100,000 |
-| SQLite rows written (history, deletions, alarm, status changes) | about 31,000 | 100,000 |
-| Stored history (30 days) | about 432,000 rows, under 100 MB | 5 GB |
+Cloudflare Workers Free Plan limits for SQLite-backed Durable Objects (checked against `developers.cloudflare.com`, resetting daily at 00:00 UTC): **100,000 requests/day**, **13,000 GB-s/day** compute duration (fixed 128 MB = `0.125 GB` per DO instance), **5,000,000 SQL rows read/day**, **100,000 SQL rows written/day**, **5 GB** stored SQLite data.
 
-A 30-day chart reads at most 4,320 rows. Duration of `AgentHub` (GB-seconds per day) is not estimated yet: measure it before stating the server limit as proven.
+Assumptions for **100 connected servers**, steady state, 60 s polling (`1,440` alarms/day, `144` ten-minute buckets/day):
+
+| Per day (100 servers) | Breakdown from code (`hub.ts`, `server.ts`) | Estimate | Free Plan limit |
+|---|---|---:|---:|
+| **DO requests** | `AgentHub`: `1,440` alarms + `7,200` WS frames (`144,000 ÷ 20:1`) + `~100` reconnects. `Db`: `144` `agentsFlushHistory` + `~400` reconnect RPCs. Dashboard (2 h/day @ 30 s): `~960`. | **~10,300** | 100,000 |
+| **SQL rows written** | `AgentHub` storage: `1,440` `NEXT_POLL_KEY` puts + `1,440` `setAlarm` + `144` `pendingBuckets` puts + `144` deletes + `1` `lastPurgeAt` put = `3,169`. `Db`: `14,400` `agents_history` inserts (`WITHOUT ROWID`, 0 secondary indexes) + `14,400` `agents_systems.last_seen_at` updates (touches neither `UNIQUE` index) + `14,400` daily purge deletes = `43,200`. Plus rare reconnects/alerts (`~300`). | **~46,700** | 100,000 |
+| **SQL rows read** | `AgentHub` storage reads: `~4,600`. `Db` `agentsFlushHistory`: `14,400` `agents_systems` + `14,400` `agents_history` read-back + `43,200` `agents_alert_state` PK lookups + `432` `settings` reads ≈ `72,500`. Daily purge full scan (no secondary index on `bucket`): `432,000`. | **~510,000** | 5,000,000 |
+| **Compute duration** | `AgentHub` (128 MB): `1,440` waves × `~5 s` active ≈ `900 GB-s/day` (conservative `20 s` active/min ≈ `3,600 GB-s/day`). `Db`: flushes + reconnects + light dashboard ≈ `60–250 GB-s/day`. | **~1,000–3,850 GB-s** | 13,000 GB-s |
+| **Stored SQLite data** | 30 days × 144 buckets × 100 servers = `432,000` `WITHOUT ROWID` rows (~60–80 B/row). | **~26–40 MB** | 5 GB |
+
+A 30-day chart reads at most `4,320` rows.
+
+**Risks to watch when measuring (no code built yet):**
+- **Worst-case non-hibernating duration:** A single DO awake 24 h straight (`86,400 s × 0.125 GB`) uses `10,800 GB-s/day`; if both `AgentHub` and `Db` stayed awake continuously without hibernating, combined usage (`21,600 GB-s/day`) would exceed `13,000 GB-s/day`. *Cheapest fix if measured high:* increase `POLL_INTERVAL_MS` from `60 s` to `90 s` (still under Beszel's `120 s` `wsDeadline`).
+- **Late replies crossing a 10-minute boundary:** `stageBucket()` in `webSocketMessage` writes `pendingBuckets` once per late reply; if all 100 agents answered a `:09:00` poll after `:10:00`, that could add up to `14,400` writes/day (still within `100,000`, pushing total to `~61,000`). *Cheapest fix if seen:* skip updating `last_seen_at` in `agentsFlushHistory` on every 10-minute flush (or update hourly), saving `~12,000–14,400` writes/day.
+- **Purge scan:** `DELETE FROM agents_history WHERE bucket < ?` scans all `432,000` rows once/day because `agents_history` has no secondary index on `bucket` (chosen to avoid doubling write cost). *Cheapest fix if needed:* delete per `system_id` using the primary key (`WHERE system_id = ? AND bucket < ?`).
 
 ## 9. Reuse
 

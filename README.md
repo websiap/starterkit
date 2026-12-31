@@ -1,3 +1,75 @@
+# Pantaw
+
+A lightweight server monitor built on the websiap starter for Cloudflare Workers (**Free plan**). Pantaw acts as a WebSocket hub for the **unmodified** [Beszel](https://github.com/henrygd/beszel) agent (MIT), showing online/offline status, live metrics, 30-day history charts, Docker containers, and Telegram alerts. UI language: Indonesian.
+
+## Pantaw setup & usage
+
+### 1. Required secret (`SETTINGS_KEY`)
+
+Pantaw encrypts its Ed25519 hub private key (and the Telegram bot token) using `SETTINGS_KEY` (64 hex characters / 32 bytes).
+
+- **Local dev:** copy `.dev.vars.example` to `.dev.vars` (or let `bun run dev` create it) and fill `SETTINGS_KEY` with 64 hex characters (`openssl rand -hex 32`).
+- **Deploy:** `bun run deploy` checks `secrets.required` in `wrangler.jsonc` (`AUTH_PEPPER`, `SETTINGS_KEY`) and sets missing secrets.
+- Without a usable `SETTINGS_KEY`, adding a server is refused (`SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan.`).
+- **Backups:** servers, the encrypted hub key, alert state, and the alert log are included in backups. Restoring a backup requires the same `SETTINGS_KEY`, otherwise you must generate a new hub key and update `KEY` on every server. 10-minute history rows (`agents_history`) are excluded from backups.
+
+### 2. Adding a server
+
+Sign in as an admin and open **Server** (`/admin/servers`), then click **Tambah server**:
+
+- Name must be 1–100 characters and unique (case-insensitive).
+- Up to **100 servers** are supported.
+- Saving returns the server's **token** and pre-filled installation instructions **once**. Only the SHA-256 hash of the token is stored.
+- Server actions: **Ubah nama**, **Buat token baru** (invalidates the old token, disconnects the agent, clears the pinned fingerprint and alert state, shows new instructions once), **Setel ulang sidik jari** (allows a moved server to reconnect with the same token), and **Hapus server** (disconnects the agent and removes the server, its history, and its alert state; alert log entries stay).
+
+### 3. Installing the official Beszel agent
+
+Install the unmodified official `beszel-agent` (tested with **v0.22.0**) using either command shown after adding a server:
+
+- **Install script (Linux systemd / OpenRC):**
+  ```sh
+  curl -sL https://get.beszel.dev -o /tmp/install-agent.sh && chmod +x /tmp/install-agent.sh && /tmp/install-agent.sh -p 45876 -k "<KEY>" -t "<TOKEN>" -url "<HUB_URL>"
+  ```
+- **Docker Compose (`docker-compose.yml`):**
+  ```yaml
+  services:
+    beszel-agent:
+      image: henrygd/beszel-agent
+      container_name: beszel-agent
+      restart: unless-stopped
+      network_mode: host
+      volumes:
+        - /var/run/docker.sock:/var/run/docker.sock:ro
+        - ./beszel_agent_data:/var/lib/beszel-agent
+      environment:
+        LISTEN: 45876
+        KEY: '<KEY>'
+        TOKEN: <TOKEN>
+        HUB_URL: <HUB_URL>
+  ```
+  Then run `docker compose up -d`.
+
+The agent connects over WebSocket to `/api/beszel/agent-connect`, verifies the hub's Ed25519 signature using `KEY`, and pins its fingerprint on first connection. After a deploy or restart, agents reconnect automatically within seconds.
+
+### 4. Telegram alerts
+
+Open **Pengaturan** (`/admin/settings`), section **Peringatan Telegram**:
+
+- Turn on **Kirim peringatan**, enter **Token bot** (from `@BotFather`, stored encrypted), and **Chat id** (numeric ID such as `-1001234567890` or `@channel`).
+- Optional global thresholds (**Batas CPU (%)**, **Batas memori (%)**, **Batas disk (%)**): `0` disables a threshold; `1–100` alerts when the 10-minute average reaches the threshold and recovers when it drops 5 points below it.
+- Open **Peringatan** (`/admin/alerts`) to send a test message (**Kirim pesan tes**, works even while alerts are off) and view the last 200 alert log entries.
+- Failed sends are logged with Telegram's error (token redacted) and are not retried. Alerts run outside the database lock and never delay agent polling.
+
+### 5. Limits & operational notes
+
+- Tested with official **`beszel-agent` v0.22.0**.
+- Designed for up to **100 servers** on the Cloudflare Free Plan (see [docs/pantaw/SPEC.md](docs/pantaw/SPEC.md) section 8 for the code-based estimate; real deployed usage is not measured yet).
+- **WebSocket only:** the hub never initiates SSH connections to servers.
+- **Changing the app's address** requires updating `HUB_URL` on every installed agent.
+- History is kept at 10-minute resolution for **30 days** (charts show 24 jam at 10-minute points, 7 hari hourly, 30 hari 4-hourly). Containers are fetched on demand (10 s timeout) and not stored.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:

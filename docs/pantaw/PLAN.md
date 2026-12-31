@@ -65,7 +65,7 @@ Exit: Telegram receives down, recovery, and threshold messages. Tests: TC-09, TC
 
 - [ ] Run the official agent through the shown instructions, locally and then on a deploy (the deploy waits for the user's word).
 - [ ] Measure requests, rows written, and `AgentHub` duration for a day; correct SPEC section 8.
-- [ ] README: how to install and connect an agent.
+- [x] README: how to install and connect an agent.
 
 Exit: the measured cost fits the Free Plan. Tests: TC-14.
 
@@ -88,4 +88,5 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 - 2027-01-01: Phase 3 complete (`agents_0003_history` `WITHOUT ROWID` in `rowlessTables`, durable `pendingBuckets` staging on close/replace/rollover with retry on failed flush, single `agentsFlushHistory` RPC per boundary refreshing `last_seen_at` and purging >30d daily, `GET /api/admin/servers/:id?range=24h|7d|30d`, dependency-free SVG `LineChart` preserving gaps, `/admin/servers/:id` page, TC-07 & TC-13 tests; `fbf2d13f4`).
 - 2027-01-01: Phase 4 complete (`AgentHub.fetchContainers` with 10 s timeout and transient per-request waiters, `GET /api/admin/servers/:id/containers`, **Container** section with **Muat ulang** on `/admin/servers/:id`, TC-12 test; `079507da2`).
 - 2027-01-01: Fixed `/admin/servers/:id` UI defects (HTML axis labels at crisp 11 px on 360 px, full `[now - range, now]` X-axis domain with time/date ticks, wrapping long values without ellipsis, tighter chart card spacing); verified in headless Chromium at 1280 and 360 px (`1c3b18640`).
-- 2027-01-01: Phase 5 complete (`src/features/alerts/` with `alerts_log`, Telegram settings & 0–100 thresholds, `/admin/alerts`, `agents_0004_alert_state`, once-only down/recovery alerts including orphan socket loss, 5-point hysteresis on 10-min averages inside flush transaction, non-blocking `waitUntil` delivery with token redaction, TC-09/TC-10/TC-11 tests; Chromium checked at 1280 and 360 px).
+- 2027-01-01: Phase 5 complete (`src/features/alerts/` with `alerts_log`, Telegram settings & 0–100 thresholds, `/admin/alerts`, `agents_0004_alert_state`, once-only down/recovery alerts including orphan socket loss, 5-point hysteresis on 10-min averages inside flush transaction, non-blocking `waitUntil` delivery with token redaction, TC-09/TC-10/TC-11 tests; Chromium checked at 1280 and 360 px; `e52aa925f`).
+- 2027-01-01: Phase 6 local docs complete (`README.md` Pantaw setup/agent/alerts/limits section; `SPEC.md` section 8 recounted from code including indexes, `AgentHub` storage ops, and `GB-s/day` estimate against Cloudflare's Free Plan limits). Deploy & 24 h measurement still pending user's go-ahead.
