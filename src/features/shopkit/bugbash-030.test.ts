@@ -263,11 +263,18 @@ describe('0.3.0 bug-bash regressions', () => {
       savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: true, from: dayStr, for: 'all' }, day, 'https://toko.example')
       runPointsAlarm(sql, day)
       const afterOffOn = customerPoints(sql, s.budi.code, 1, day)!.totals.usable
-      return { afterPaid, afterOpenWithoutToggle, afterOffOn }
+
+      // Narrow rules back to excluded group, off and on again -> order that already earned KEEPS its 5 points (add-only)
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: false }, day, 'https://toko.example')
+      savePointSettings(storage, 1, { ...pointSettings(sql, day), enabled: true, from: dayStr, for: [otherGroupId] }, day, 'https://toko.example')
+      runPointsAlarm(sql, day)
+      const afterNarrowOffOn = customerPoints(sql, s.budi.code, 1, day)!.totals.usable
+      return { afterPaid, afterOpenWithoutToggle, afterOffOn, afterNarrowOffOn }
     })
 
     expect(out.afterPaid).toBe(0)
     expect(out.afterOpenWithoutToggle).toBe(0)
     expect(out.afterOffOn).toBe(5)
+    expect(out.afterNarrowOffOn).toBe(5)
   })
 })

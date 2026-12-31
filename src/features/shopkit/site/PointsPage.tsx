@@ -188,19 +188,19 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
                 ? `${avail.message} Kurang ${formatNumber(avail.missingPoints)} poin lagi.`
                 : avail.message
               : null
-            return <li key={r.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-              <div className="flex items-start gap-3">
+            return <li key={r.id} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+              <div className="flex min-w-0 items-start gap-3">
                 {r.image ? <img src={`/media/${r.image}`} alt={r.name} className="size-16 shrink-0 rounded-md border object-cover" />
                   : <span className="grid size-16 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-5" /></span>}
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="break-words font-semibold leading-snug">{r.name}</h3>
+                  <h3 className="wrap-anywhere font-semibold leading-snug">{r.name}</h3>
                   <p className="text-sm font-medium text-primary tabular-nums">{formatNumber(r.points)} poin</p>
                   <p className="text-xs text-muted-foreground">
                     Stok: {r.stock === null ? 'Tersedia' : r.stock === 0 ? 'Habis' : formatNumber(r.stock)}
                   </p>
                 </div>
               </div>
-              {r.description && <p className="break-words text-sm text-muted-foreground">{r.description}</p>}
+              {r.description && <p className="wrap-anywhere text-sm text-muted-foreground">{r.description}</p>}
               <div className="mt-auto space-y-2 pt-1">
                 {blockedText && <p className="text-xs text-destructive">{blockedText}</p>}
                 {!data.asStaff && <Button className="w-full" disabled={!avail.canRedeem || loadingPage} onClick={() => setRedeeming(r)}>
@@ -224,7 +224,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
           : <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada permintaan penukaran.</p>
         : <div className="space-y-3">
           <ul className="divide-y rounded-xl border bg-card">
-            {data.requests.items.map((req) => <li key={req.code} className="space-y-2 p-4 text-sm">
+            {data.requests.items.map((req) => <li key={req.code} className="min-w-0 space-y-2 p-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold tabular-nums">{req.code}</span>
@@ -232,16 +232,16 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
                 </div>
                 <span className="font-semibold tabular-nums">{formatNumber(req.pointsTotal)} poin</span>
               </div>
-              <p className="break-words">{req.rewardName} <span className="text-muted-foreground">× {formatNumber(req.qty)}</span></p>
-              <p className="text-xs text-muted-foreground">{time.format(new Date(req.createdAt))}{req.windowName && ` · ${req.windowName}`}</p>
-              {req.requires === 'bank' && req.bankNumber && <p className="text-xs text-muted-foreground">
+              <p className="wrap-anywhere">{req.rewardName} <span className="text-muted-foreground">× {formatNumber(req.qty)}</span></p>
+              <p className="wrap-anywhere text-xs text-muted-foreground">{time.format(new Date(req.createdAt))}{req.windowName && ` · ${req.windowName}`}</p>
+              {req.requires === 'bank' && req.bankNumber && <p className="wrap-anywhere text-xs text-muted-foreground">
                 {req.bankName} · {req.bankNumber}{req.bankOwner ? ` a.n. ${req.bankOwner}` : ''}
               </p>}
-              {req.requires === 'address' && req.address && <p className="break-words text-xs text-muted-foreground">
+              {req.requires === 'address' && req.address && <p className="wrap-anywhere text-xs text-muted-foreground">
                 Kirim ke: {req.address.name}, {req.address.address}{req.address.region ? `, ${req.address.region}` : ''}
               </p>}
-              {req.rejectReason && <p className="text-xs text-destructive"><span className="font-medium">Alasan ditolak:</span> {req.rejectReason}</p>}
-              {req.note && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Catatan:</span> {req.note}</p>}
+              {req.rejectReason && <p className="wrap-anywhere text-xs text-destructive"><span className="font-medium">Alasan ditolak:</span> {req.rejectReason}</p>}
+              {req.note && <p className="wrap-anywhere text-xs text-muted-foreground"><span className="font-medium text-foreground">Catatan:</span> {req.note}</p>}
               {req.voidedPoints > 0 && <p className="text-xs text-muted-foreground">{formatNumber(req.voidedPoints)} poin tidak kembali karena periodenya sudah ditutup.</p>}
               {req.canCancel && <div className="pt-1">
                 <Button size="sm" variant="outline" onClick={() => { setCancelError(''); setCancelling(req) }}>Batalkan</Button>
@@ -276,7 +276,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
                   {h.kind === 'order' ? 'Pesanan' : h.kind === 'staff' ? 'Diubah toko' : (POINT_ENTRY_KIND_LABELS[h.kind as PointEntryKind] ?? h.kind)}
                   {h.orderNumber && <span className="text-muted-foreground"> · #{h.orderNumber}</span>}
                 </p>
-                {h.reason && <p className="break-words text-xs text-muted-foreground">{h.reason}</p>}
+                {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
                 <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
               </div>
               <div className="shrink-0 text-right tabular-nums">

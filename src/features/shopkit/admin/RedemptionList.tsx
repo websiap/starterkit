@@ -101,7 +101,7 @@ export default function RedemptionList() {
                   <StatusBadge status={item.status} />
                 </div>
                 <p className="truncate">{item.rewardName} <span className="text-muted-foreground">× {formatNumber(item.qty)}</span></p>
-                <p className="text-xs text-muted-foreground">
+                <p className="wrap-anywhere text-xs text-muted-foreground">
                   {item.customerName || 'Pelanggan telah dihapus'} · {time.format(new Date(item.createdAt))}
                   {item.bankNumber && <span className="block sm:inline"><span className="hidden sm:inline"> · </span>{item.bankName ?? 'Bank'} {item.bankNumber}</span>}
                 </p>
@@ -166,50 +166,50 @@ function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; on
 
   return <Sheet open={code !== null} onOpenChange={(open) => { if (!open) onClose() }}>
     <SheetContent className="w-full gap-0 p-0 sm:max-w-lg">
-      {code && <div className="flex h-full min-h-0 flex-col">
-        <SheetHeader className="border-b pr-14">
+      {code && <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <SheetHeader className="min-w-0 border-b pr-14">
           <SheetTitle className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums">{code}</span>
             {data && <StatusBadge status={data.status} />}
           </SheetTitle>
-          <SheetDescription>{data ? `${data.rewardName} × ${formatNumber(data.qty)}` : 'Memuat rincian…'}</SheetDescription>
+          <SheetDescription className="wrap-anywhere">{data ? `${data.rewardName} × ${formatNumber(data.qty)}` : 'Memuat rincian…'}</SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 text-sm">
+        <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-4 text-sm">
           {error ? <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
             : !data ? <div className="grid place-items-center py-12 text-muted-foreground"><Loader2 className="animate-spin" /></div>
             : <>
               <dl className="grid grid-cols-2 gap-3 rounded-lg border p-3">
-                <div><dt className="text-xs text-muted-foreground">Pelanggan</dt><dd className="font-medium">
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Pelanggan</dt><dd className="wrap-anywhere font-medium">
                   {data.customerCode && allowed('customer.view')
                     ? <Link className="hover:text-primary hover:underline" to={`/admin/customer/${data.customerCode}/detail`}>{data.customerName}</Link>
                     : data.customerName || 'Pelanggan telah dihapus'}
                 </dd></div>
-                <div><dt className="text-xs text-muted-foreground">Total poin</dt><dd className="font-semibold tabular-nums">{formatNumber(data.pointsTotal)} poin</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Hadiah</dt><dd>{data.rewardName} × {formatNumber(data.qty)}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Jadwal</dt><dd>{data.windowName ?? 'Kapan saja'}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Dibuat</dt><dd>{time.format(new Date(data.createdAt))}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Data yang diminta</dt><dd>{REQUIRES_LABELS[data.requires]}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Total poin</dt><dd className="font-semibold tabular-nums">{formatNumber(data.pointsTotal)} poin</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Hadiah</dt><dd className="wrap-anywhere">{data.rewardName} × {formatNumber(data.qty)}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Jadwal</dt><dd className="wrap-anywhere">{data.windowName ?? 'Kapan saja'}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Dibuat</dt><dd>{time.format(new Date(data.createdAt))}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-muted-foreground">Data yang diminta</dt><dd>{REQUIRES_LABELS[data.requires]}</dd></div>
               </dl>
 
-              {data.requires !== 'none' && <section className="space-y-2 rounded-lg border p-3">
+              {data.requires !== 'none' && <section className="min-w-0 space-y-2 rounded-lg border p-3">
                 <h3 className="font-medium">Data penerima</h3>
-                {!canRedeem ? <p className="text-muted-foreground">
-                  {data.bankNumber && <span className="block mb-1 font-medium text-foreground">{data.bankName ?? 'Bank'} · {data.bankNumber}</span>}
+                {!canRedeem ? <p className="wrap-anywhere text-muted-foreground">
+                  {data.bankNumber && <span className="mb-1 block font-medium text-foreground">{data.bankName ?? 'Bank'} · {data.bankNumber}</span>}
                   Nomor rekening lengkap, nama pemilik, dan alamat hanya tampil untuk staf dengan akses Proses penukaran hadiah.
-                </p> : data.requires === 'bank' ? (data.bankNumber ? <div className="space-y-0.5">
-                  <p className="font-medium">{data.bankName}</p>
-                  <p className="tabular-nums">{data.bankNumber}</p>
-                  <p className="text-muted-foreground">a.n. {data.bankOwner}</p>
+                </p> : data.requires === 'bank' ? (data.bankNumber ? <div className="min-w-0 space-y-0.5">
+                  <p className="wrap-anywhere font-medium">{data.bankName}</p>
+                  <p className="wrap-anywhere tabular-nums">{data.bankNumber}</p>
+                  <p className="wrap-anywhere text-muted-foreground">a.n. {data.bankOwner}</p>
                 </div> : <p className="text-muted-foreground">Data rekening sudah dihapus bersama data pelanggan.</p>)
-                  : data.address ? <div className="space-y-0.5">
-                    <p className="font-medium">{data.address.name}{data.address.phone && ` · ${data.address.phone}`}</p>
-                    <p>{data.address.address}</p>
-                    <p className="text-muted-foreground">{data.address.region}{data.address.postalCode && ` ${data.address.postalCode}`}</p>
+                  : data.address ? <div className="min-w-0 space-y-0.5">
+                    <p className="wrap-anywhere font-medium">{data.address.name}{data.address.phone && ` · ${data.address.phone}`}</p>
+                    <p className="wrap-anywhere">{data.address.address}</p>
+                    <p className="wrap-anywhere text-muted-foreground">{data.address.region}{data.address.postalCode && ` ${data.address.postalCode}`}</p>
                   </div> : <p className="text-muted-foreground">Alamat sudah dihapus bersama data pelanggan.</p>}
               </section>}
 
-              {data.rejectReason && <Alert variant="destructive"><AlertDescription><p><span className="font-medium">Alasan ditolak:</span> {data.rejectReason}</p></AlertDescription></Alert>}
-              {data.note && <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Catatan penyelesaian</p><p className="mt-1 whitespace-pre-line">{data.note}</p></div>}
+              {data.rejectReason && <Alert variant="destructive"><AlertDescription className="min-w-0"><p className="wrap-anywhere"><span className="font-medium">Alasan ditolak:</span> {data.rejectReason}</p></AlertDescription></Alert>}
+              {data.note && <div className="min-w-0 rounded-lg border p-3"><p className="text-xs text-muted-foreground">Catatan penyelesaian</p><p className="mt-1 wrap-anywhere whitespace-pre-line">{data.note}</p></div>}
               {data.voidedPoints > 0 && <p className="text-xs text-muted-foreground">{formatNumber(data.voidedPoints)} poin hangus karena periode sudah ditutup saat dibatalkan.</p>}
 
               {actions.length > 0 && <div className="flex flex-wrap gap-2 border-t pt-4">

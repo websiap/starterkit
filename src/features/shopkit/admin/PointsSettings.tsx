@@ -143,7 +143,7 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
       </p>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Hitung belanja sejak</legend>
-        <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin.</p>
+        <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin. Order yang sudah mendapat poin tetap mendapatkannya.</p>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/50">
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === initial.today} onChange={() => setFrom(initial.today)} />
           <span><span className="block font-medium">Hari ini ({dateLabel(initial.today)})</span><span className="block text-muted-foreground">Order yang dibayar mulai hari ini ikut dihitung.{initial.countStopped ? ' Penghitungan sebelumnya dihentikan dan order lama yang belum dihitung tidak ikut dihitung.' : ''}</span></span>
@@ -337,7 +337,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
           <CardContent className="space-y-5">
             <Field id="points-per" label="Belanja per poin (Rp)" error={errors.per}
               hint={<span className="space-y-1 block"><span className="block">{form.per ? rateHint(form.per) : 'Isi kelipatan belanja bersih untuk 1 poin.'}</span>{hintNext && <span className="block text-amber-700 dark:text-amber-400">{hintNext}</span>}</span>}>
-              <NumberInput id="points-per" value={form.per} onChange={(v) => set('per', v ?? 0)} aria-invalid={!!errors.per || undefined} />
+              <NumberInput id="points-per" value={form.per || null} onChange={(v) => set('per', v ?? 0)} aria-invalid={!!errors.per || undefined} />
             </Field>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Kapan poin bisa dipakai</legend>
@@ -352,7 +352,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
             </fieldset>
             {form.when === 'arrived' && <div className="grid gap-4 sm:grid-cols-2">
               <Field id="arrival-days" label="Anggap sampai setelah (hari)" error={errors.arrivalDays} hint="Jika resi belum ditandai sampai (3–60 hari).">
-                <NumberInput id="arrival-days" value={form.arrivalDays} onChange={(v) => set('arrivalDays', v ?? 0)} aria-invalid={!!errors.arrivalDays || undefined} />
+                <NumberInput id="arrival-days" value={form.arrivalDays || null} onChange={(v) => set('arrivalDays', v ?? 0)} aria-invalid={!!errors.arrivalDays || undefined} />
               </Field>
               <Field id="wait-days" label="Masa tunggu (hari)" error={errors.waitDays} hint="Tahan poin sebelum bisa ditukar (0–60 hari).">
                 <NumberInput id="wait-days" value={form.waitDays} onChange={(v) => set('waitDays', v ?? 0)} aria-invalid={!!errors.waitDays || undefined} />
@@ -398,7 +398,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
         <Card>
           <CardHeader><CardTitle>Hitung belanja sejak</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin.</p>
+            <p className="text-sm text-muted-foreground">Order yang sudah dibayar sejak tanggal itu dihitung dengan aturan yang berlaku sekarang, termasuk order yang dulu tidak mendapat poin. Order yang sudah mendapat poin tetap mendapatkannya.</p>
             {hasStoredOtherFrom && <label className="flex cursor-pointer items-start gap-2.5 text-sm">
               <input type="radio" name="points-from" className="mt-0.5 size-4 accent-primary" checked={form.from === initial.from} onChange={() => set('from', initial.from)} />
               <span><span className="block font-medium">Tetap sejak {dateLabel(initial.from)}</span><span className="block text-muted-foreground">Tanggal mulai yang sudah tersimpan sebelumnya.</span></span>
@@ -500,10 +500,10 @@ function RewardsTab() {
               : <span className="grid size-14 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-5" /></span>}
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="break-words font-medium">{r.name}</p>
+                <p className="wrap-anywhere font-medium">{r.name}</p>
                 {!r.visible && <Badge variant="secondary">Disembunyikan</Badge>}
               </div>
-              <p className="break-words text-xs text-muted-foreground">
+              <p className="wrap-anywhere text-xs text-muted-foreground">
                 {formatNumber(r.points)} poin · Stok: {r.stock === null ? 'Tak terbatas' : formatNumber(r.stock)} · {REQUIRES_LABELS[r.requires]}
               </p>
             </div>
@@ -745,8 +745,8 @@ function ScheduleTab({ settings }: { settings: PointSettingsView }) {
           : <ul className="divide-y rounded-lg border">
             {data.windows.map((w) => <li key={w.id} className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="break-words font-medium">{w.name}</p>
-                <p className="break-words text-xs text-muted-foreground">
+                <p className="wrap-anywhere font-medium">{w.name}</p>
+                <p className="wrap-anywhere text-xs text-muted-foreground">
                   {dateLabel(w.firstDay)} – {dateLabel(w.lastDay)} · {periodLabel({ firstDay: w.periodFirstDay, lastDay: w.periodLastDay, usableUntil: w.periodUsableUntil })}
                   {' · '}{w.maxPerCustomer === null ? 'Tanpa batas per pelanggan' : `Maks. ${formatNumber(w.maxPerCustomer)} permintaan/pelanggan`}
                 </p>
@@ -805,12 +805,12 @@ function WindowDialog({ windowItem, today, onClose, onSaved }: { windowItem: Rew
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+    <DialogContent className="max-h-[90vh] min-w-0 overflow-y-auto sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{windowItem ? 'Edit Jadwal' : 'Tambah Jadwal'}</DialogTitle>
         <DialogDescription>Batas penukaran menghitung jumlah permintaan penukaran, bukan jumlah barang.</DialogDescription>
       </DialogHeader>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <form className="min-w-0 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         {!windowItem && <Field id="win-year" label="Tahun periode" error={errors.year}>
           <Select id="win-year" value={String(year)}
             options={[{ value: String(currentYear), label: `Tahun ini (${currentYear})` }, { value: String(currentYear + 1), label: `Tahun depan (${currentYear + 1})` }]}

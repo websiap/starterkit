@@ -88,11 +88,11 @@ export default function CustomerDetail() {
             </li>)}
           </ul>}
         </section>
-        {c.events.length > 0 && <section className="rounded-xl border bg-card">
+        {c.events.length > 0 && <section className="min-w-0 rounded-xl border bg-card">
           <h2 className="border-b px-4 py-3 font-medium">Riwayat</h2>
-          <ol className="space-y-3 p-4 text-sm">{c.events.map((e, i) => <li key={i}>
-            <p className="font-medium">{CUSTOMER_EVENT_LABELS[e.type] ?? e.type}{e.actor && <span className="font-normal text-muted-foreground"> · {e.actor}</span>}</p>
-            {e.detail && <p>{e.detail}</p>}<p className="text-xs text-muted-foreground">{time.format(new Date(e.at))}</p>
+          <ol className="space-y-3 p-4 text-sm">{c.events.map((e, i) => <li key={i} className="min-w-0">
+            <p className="wrap-anywhere font-medium">{CUSTOMER_EVENT_LABELS[e.type] ?? e.type}{e.actor && <span className="font-normal text-muted-foreground"> · {e.actor}</span>}</p>
+            {e.detail && <p className="wrap-anywhere">{e.detail}</p>}<p className="text-xs text-muted-foreground">{time.format(new Date(e.at))}</p>
           </li>)}</ol>
         </section>}
       </div>
@@ -157,7 +157,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
   }
   const showHistoryPeriod = !!data && (data.periods.length > 1 || new Set(data.history.items.map((h) => h.periodId)).size > 1)
 
-  return <section className="rounded-xl border bg-card">
+  return <section className="min-w-0 rounded-xl border bg-card">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
       <h2 className="font-medium">Poin</h2>
       <div className="flex flex-wrap items-center gap-2">
@@ -208,7 +208,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
                         {h.orderNumber && <> · <Link className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</Link></>}
                         {h.actor && <span className="font-normal text-muted-foreground"> · {h.actor}</span>}
                       </p>
-                      {h.reason && <p className="text-xs text-muted-foreground">{h.reason}</p>}
+                      {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
                       <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">

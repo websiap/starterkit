@@ -236,8 +236,8 @@ function History({ order }: { order: AdminOrder }) {
       {[...order.events].reverse().map((event, index) => <li key={index} className="flex gap-3">
         <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary/60" />
         <div className="min-w-0">
-          <p>{ORDER_EVENT_LABELS[event.type] ?? event.type}{event.actor && <span className="text-muted-foreground"> · {event.actor}</span>}</p>
-          {event.detail && <p className="whitespace-pre-line text-muted-foreground">{event.detail}</p>}
+          <p className="wrap-anywhere">{ORDER_EVENT_LABELS[event.type] ?? event.type}{event.actor && <span className="text-muted-foreground"> · {event.actor}</span>}</p>
+          {event.detail && <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">{event.detail}</p>}
           <p className="text-xs text-muted-foreground">{time.format(new Date(event.at))}</p>
         </div>
       </li>)}
@@ -278,11 +278,11 @@ function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }
     {order.digital && <DigitalRow order={order} sentAt={order.digital.sentAt} />}
     <OrderLabelRow order={order} />
     <PrintMarks order={order} />
-    {order.note && <Row label="Catatan pembeli"><p className="whitespace-pre-line">{order.note}</p></Row>}
-    {order.refundReason && <Row label="Alasan refund (pembeli)"><p className="whitespace-pre-line">{order.refundReason}</p></Row>}
+    {order.note && <Row label="Catatan pembeli"><p className="wrap-anywhere whitespace-pre-line">{order.note}</p></Row>}
+    {order.refundReason && <Row label="Alasan refund (pembeli)"><p className="wrap-anywhere whitespace-pre-line">{order.refundReason}</p></Row>}
     {order.refund && <Row label={order.refund.amount === null ? 'Refund ditolak' : 'Refund'}>
       {order.refund.amount !== null && <p className="font-medium tabular-nums">{rupiah(order.refund.amount)}</p>}
-      <p className="whitespace-pre-line text-muted-foreground">{order.refund.note}</p></Row>}
+      <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">{order.refund.note}</p></Row>}
     <StaffNote order={order} />
   </aside>
 }
