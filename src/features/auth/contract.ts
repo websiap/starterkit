@@ -1,5 +1,5 @@
 import type { ListPage } from '@/features/list/contract'
-import { you } from '@/app.config'
+import { navLabel, roleLabel, you } from '@/app.config'
 import { t } from '@/locale'
 
 export type AuthRole = 'admin' | 'member'
@@ -31,7 +31,7 @@ export type AuthUsersResult = ListPage<AuthUser> | AuthError
 export type UserStats = { total: number; admins: number; inactive: number; mustChange: number }
 export type AuthStatsResult = UserStats | AuthError
 /** Why an admin who only signs in with Google cannot confirm a change with a password, and how to get one. */
-export const NO_OWN_PASSWORD = you('Akun Anda belum punya kata sandi. Minta admin lain memasangnya di halaman Pengguna, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.', 'Akunmu belum punya kata sandi. Minta admin lain memasangnya di halaman Pengguna, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.')
+export const NO_OWN_PASSWORD = you('Akun Anda belum punya kata sandi. Minta {admin} lain memasangnya di halaman {users}, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.', 'Akunmu belum punya kata sandi. Minta {admin} lain memasangnya di halaman {users}, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.', { admin: roleLabel('admin'), users: navLabel('/admin/users', t('Pengguna')) })
 /** What somebody types to delete their own account (ProjectConfig `deleteOwnAccount`). */
 export const DELETE_WORD = t('HAPUS')
 /** `id` is the account the page showed: signing in as somebody else in another tab must not change whose account goes. */
