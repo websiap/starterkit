@@ -12,7 +12,7 @@ import { general } from './general'
 import type { AdminOrder } from './order'
 import { getAdminOrder } from './order-admin'
 import { reviewsOn } from './reviews'
-import { orderVariables, renderTemplate, type TemplateVariables } from './templates'
+import { orderVariables, renderOrderTemplate, renderTemplate, type TemplateVariables } from './templates'
 import { trackingLink } from './tracking-link'
 import { WHATSAPP_LIMITS, type OrderWhatsapp, type WhatsappTemplate, type WhatsappTemplateInput } from './whatsapp'
 
@@ -67,7 +67,7 @@ const storeName = (sql: SqlStorage) => general(sql).storeName || 'Toko'
 
 const LEGACY_EXPIRING_PHRASE = /Tukarkan (?:paling lambat|sebelum) tanggal itu di:/g
 
-function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: TemplateVariables, ref: string, subjectPrefix = '') {
+function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: TemplateVariables, ref: string, subjectPrefix = '', order?: AdminOrder) {
   const recipients = to.filter(isAddress)
   if (!recipients.length) return
   let body = tpl.body
@@ -77,7 +77,7 @@ function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: Templ
     if (!note) body = body.replace(/^[ \t]*\{\{\s*redeem_note\s*\}\}[ \t]*\n?/gm, '')
   }
   const subject = (subjectPrefix + renderTemplate(tpl.subject, vars).replace(/\s+/g, ' ').trim()).slice(0, 300)
-  const text = renderTemplate(body, vars)
+  const text = order ? renderOrderTemplate(body, vars, order, tpl.key) : renderTemplate(body, vars)
   for (const address of recipients) enqueueMail(sql, { to: address, subject, text, ref })
 }
 
@@ -96,7 +96,7 @@ export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, n
   if (!order) return false
   const to = tpl.to === 'staff' ? staffEmails(sql) : [order.buyer.email].filter(validAddress)
   if (!to.length) return false
-  send(sql, tpl, to, { ...orderVars(sql, order, notify), ...extra }, `shopkit:order:${number}:${key}`)
+  send(sql, tpl, to, { ...orderVars(sql, order, notify), ...extra }, `shopkit:order:${number}:${key}`, '', order)
   return true
 }
 
@@ -236,6 +236,6 @@ export function orderWhatsapp(sql: SqlStorage, number: string, notify: Notify): 
   const vars = orderVars(sql, order, notify)
   return {
     buyer: { name: order.buyer.name, phone: order.buyer.phone }, dropshipper: order.dropshipper,
-    messages: listWhatsappTemplates(sql).map((t) => ({ id: t.id, name: t.name, text: renderTemplate(t.body, vars) })),
+    messages: listWhatsappTemplates(sql).map((t) => ({ id: t.id, name: t.name, text: renderOrderTemplate(t.body, vars, order) })),
   }
 }

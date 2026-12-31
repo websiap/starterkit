@@ -320,6 +320,8 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   online_extra: 'Pembayaran online diterima lagi: kembalikan ke pembeli',
   online_unchecked: 'Status pembayaran online belum bisa dicek ke Duitku: cek di dashboard Duitku',
   online_oversold: 'Dibayar online setelah expired: stok jadi minus',
+  balance_returned: 'Saldo dikembalikan',
+  balance_reclaimed: 'Saldo dipakai ulang',
 }
 
 /** Buyers say "Menunggu Konfirmasi" for a reported transfer (Berdu's invoice page). */

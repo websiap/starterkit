@@ -29,6 +29,11 @@ export const ORDER_DUE_SQL = 'CASE WHEN o.total IS NULL THEN NULL ELSE MAX(0, o.
 export const refundableTotalOf = (total: number | null, balanceUsed = 0, balanceState: 'none' | 'held' | 'returned' = 'none'): number | null =>
   balanceState === 'returned' ? dueOf(total, balanceUsed) : total
 
+const CLOSED_UNPAID_STATUSES = new Set(['cancelled', 'rejected', 'expired', 'failed', 'refunded'])
+/** True once an order has ended with nothing left to pay and its held balance already went back. */
+export const isBalanceClosed = (paymentStatus: string, balanceState?: 'none' | 'held' | 'returned'): boolean =>
+  balanceState === 'returned' && CLOSED_UNPAID_STATUSES.has(paymentStatus)
+
 /** The least Duitku takes, in rupiah. */
 export const ONLINE_MIN = 10_000
 

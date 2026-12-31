@@ -125,6 +125,7 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
 /** Variables a template of this kind can use, for the editor's list. */
 export const ORDER_VARIABLES = [
   'customer_name', 'customer_email', 'phone', 'order_id', 'order_date', 'order_time', 'order_link', 'confirm_payment_link', 'review_link', 'order_price',
+  'balance_used', 'amount_due',
   'payment_method', 'payment_status', 'processing_fee', 'products', 'products_with_total', 'products_total', 'products_minus_discounts',
   'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
   'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',

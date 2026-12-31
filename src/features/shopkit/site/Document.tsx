@@ -8,6 +8,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { PUBLIC_STORE_CACHE_CONTROL } from '../cache'
 import { whatsappLink } from '../format'
+import { dayIn } from '../report'
 import { trackingNames, type PageTracking } from '../tracking'
 
 export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string
@@ -109,7 +110,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
             {whatsapp && <p><a href={whatsapp} target="_blank" rel="noopener" class="hover:text-foreground">WhatsApp {general.storePhone}</a></p>}
             <p><a href="/produk" class="hover:text-foreground">Semua produk</a> · <a href="/konfirmasi" class="hover:text-foreground">Konfirmasi Pembayaran</a>{settings?.['shopkit.resellerSignup'] && <> · <a href="/daftar-reseller" class="hover:text-foreground">Daftar Reseller</a></>}</p>
             {tracking && <p><button type="button" id="shopkit-privacy" class="hover:text-foreground">Pengaturan privasi</button></p>}
-            <p>© {new Date().getFullYear()} {store}</p>
+            <p>© {dayIn(Date.now(), general.timezone).slice(0, 4)} {store}</p>
           </div>
         </div>
       </footer>

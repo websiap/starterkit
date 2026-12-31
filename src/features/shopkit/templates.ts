@@ -1,6 +1,6 @@
 // Email and WhatsApp templates (pure): `{{ variable }}` filling, and the order variables under Berdu's names so a
 // template written for Berdu can be pasted in. Unknown names stay as typed, so a typo shows in the message.
-import { DISPLAY_PAYMENT_METHOD_LABELS } from './payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isBalanceClosed } from './payment'
 import { formatNumber, preorderLabel, rupiah } from './format'
 import type { PreOrder } from './contract'
 import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type AdminOrder } from './order'
@@ -51,6 +51,8 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     confirm_payment_link: link,
     review_link: ctx.reviews ? `${link}#ulasan` : '',
     order_price: order.total === null ? waiting : rupiah(order.total),
+    balance_used: rupiah(order.balanceUsed ?? 0),
+    amount_due: order.total === null ? waiting : rupiah(dueOf(order.total, order.balanceUsed ?? 0)!),
     payment_method: DISPLAY_PAYMENT_METHOD_LABELS[order.paymentMethod], payment_status: PAYMENT_STATUS_LABELS[order.paymentStatus],
     processing_fee: rupiah(order.uniqueCode),
     products: order.items.map(line).join('\n'),
@@ -85,4 +87,66 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     vars[`discount_${i + 1}_total`] = rupiah(d.amount)
   })
   return vars
+}
+
+const ORDER_PRICE_VAR = /\{\{\s*order_price\s*\}\}/i
+const AMOUNT_DUE_VAR = /\{\{\s*amount_due\s*\}\}/i
+const BALANCE_PROMPT_KEYS = new Set(['order_expiring', 'order_unpaid', 'staff_payment_report'])
+const BALANCE_SUMMARY_KEYS = new Set(['order_invoice', 'order_paid', 'order_expiring', 'order_unpaid', 'staff_new_order', 'staff_payment_report', 'staff_online_paid'])
+
+/**
+ * Renders an order email or WhatsApp body while keeping `{{ order_price }}` as the full order total.
+ * - When no balance was used: identical to `renderTemplate`.
+ * - When the template already places `{{ amount_due }}`: untouched (the shop controls the layout).
+ * - When balance was used and the template only mentions `{{ order_price }}` (or is a payment-summary email):
+ *   adds `Saldo dipakai` and `Sisa bayar` (or `Saldo dikembalikan` / full-balance wording) so buyers, couriers,
+ *   and staff are never asked to pay the full total.
+ */
+export function renderOrderTemplate(
+  template: string,
+  vars: TemplateVariables,
+  order: Pick<AdminOrder, 'paymentStatus' | 'balanceUsed' | 'balanceState' | 'balanceFull' | 'total'>,
+  key?: string,
+): string {
+  const used = order.balanceUsed ?? 0
+  if (used <= 0 || AMOUNT_DUE_VAR.test(template)) return renderTemplate(template, vars)
+  const closed = isBalanceClosed(order.paymentStatus, order.balanceState)
+  const wantsNote = ORDER_PRICE_VAR.test(template) || (key !== undefined && BALANCE_SUMMARY_KEYS.has(key))
+  if (!wantsNote) return renderTemplate(template, vars)
+
+  let body = template
+  let replacedInline = false
+  if (!closed && !order.balanceFull && (key === undefined || BALANCE_PROMPT_KEYS.has(key))) {
+    const before = body
+    body = body.replace(
+      /sebesar\s+\{\{\s*order_price\s*\}\}/gi,
+      'sebesar {{ amount_due }} (total {{ order_price }}, saldo dipakai {{ balance_used }})',
+    )
+    if (key === 'staff_payment_report') {
+      body = body.replace(
+        /\(\{\{\s*order_price\s*\}\}\)/gi,
+        '({{ amount_due }}, total {{ order_price }}, saldo dipakai {{ balance_used }})',
+      )
+    }
+    replacedInline = body !== before
+  }
+
+  const lines = closed
+    ? [`Saldo dikembalikan: ${vars.balance_used}`]
+    : order.balanceFull
+      ? [`Saldo dipakai: ${vars.balance_used} (dibayar penuh dengan saldo)`, `Sisa bayar: ${vars.amount_due}`]
+      : [`Saldo dipakai${order.balanceState === 'returned' ? ' (dikembalikan)' : ''}: ${vars.balance_used}`, `Sisa bayar: ${vars.amount_due}`]
+  const note = lines.join('\n')
+
+  if (!replacedInline) {
+    const totalLine = /^([ \t]*Total:[ \t]*\{\{\s*order_price\s*\}\}[ \t]*)$/mi
+    if (totalLine.test(body)) {
+      body = body.replace(totalLine, `$1\n${note}`)
+    } else if (/\{\{\s*order_price\s*\}\}/i.test(body) || (key !== undefined && BALANCE_SUMMARY_KEYS.has(key))) {
+      const signOff = /\n\nSalam,\n\{\{\s*store_name\s*\}\}\s*$/i
+      if (signOff.test(body)) body = body.replace(signOff, (m) => `\n\n${note}${m}`)
+      else body = `${body}\n\n${note}`
+    }
+  }
+  return renderTemplate(body, vars)
 }

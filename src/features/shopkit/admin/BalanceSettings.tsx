@@ -135,7 +135,7 @@ export default function BalanceSettings() {
             </div>
             <div className="flex flex-wrap items-start justify-between gap-4 border-t pt-5">
               <div className="min-w-0 flex-1 space-y-1">
-                <label htmlFor="balance-partial" className="block font-medium">Ijinkan pembayaran sebagian di checkout</label>
+                <label htmlFor="balance-partial" className="block font-medium">Izinkan pembayaran sebagian di checkout</label>
                 <p className="text-sm text-muted-foreground">
                   Jika saldo pelanggan lebih kecil dari total, pelanggan bisa mencentang untuk memotong sisa bayar dengan saldo.
                 </p>
