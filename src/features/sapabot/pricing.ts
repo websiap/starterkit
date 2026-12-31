@@ -82,6 +82,11 @@ export function ratesForModel(modelId: string, customPrices: AiPriceRow[] = []):
   const bare = bareModelName(modelId)
   const bareRates = bare !== modelId ? defaultRatesFor(bare) : null
   if (bareRates) return bareRates
+  // OpenAI-compatible gateways often write Claude versions with dots (e.g. "anthropic/claude-haiku-5.5").
+  if (bare.startsWith('claude-') && bare.includes('.')) {
+    const hyphenated = defaultRatesFor(bare.replaceAll('.', '-'))
+    if (hyphenated) return hyphenated
+  }
   // Conservative fallback when an unknown custom model is used.
   return { inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 }
 }

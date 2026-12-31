@@ -149,10 +149,15 @@ describe('sapabot provider resolution & tier selection', () => {
     expect(ratesForModel('x-ai/grok-4.7')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.5, outputPer1M: 6.0 })
     expect(ratesForModel('OPENAI/GPT-6-LUNA')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
     expect(ratesForModel('vendor/unknown-model')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
-    // Dot-form Claude ID is not in DEFAULT_MODEL_RATES, so it uses the fallback unless priced by the owner.
-    expect(ratesForModel('anthropic/claude-haiku-5.5')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
+    // Dot-form Claude IDs match their hyphenated built-in rates (GPT and Grok keep their dots).
+    expect(ratesForModel('anthropic/claude-haiku-5.5')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('anthropic/claude-sonnet-4.6')).toEqual({ inputPer1M: 3.0, cachedPer1M: 0.3, outputPer1M: 15.0 })
+    expect(ratesForModel('claude-haiku-5.5')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('x-ai/grok-4.9')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
 
-    // Owner's price for the full name wins over built-in bare rate.
+    // Owner's price for the full name wins over built-in bare / hyphenated Claude rates.
+    const customClaude = [{ model_id: 'anthropic/claude-haiku-5.5', input_per_1m: 0.25, cached_per_1m: 0.03, output_per_1m: 0.9 }]
+    expect(ratesForModel('anthropic/claude-haiku-5.5', customClaude)).toEqual({ inputPer1M: 0.25, cachedPer1M: 0.03, outputPer1M: 0.9 })
     const customFull = [{ model_id: 'openai/gpt-6-luna', input_per_1m: 0.12, cached_per_1m: 0.02, output_per_1m: 0.6 }]
     expect(ratesForModel('openai/gpt-6-luna', customFull)).toEqual({ inputPer1M: 0.12, cachedPer1M: 0.02, outputPer1M: 0.6 })
     // Owner's price for the bare name does not override a different full name.
