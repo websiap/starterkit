@@ -23,7 +23,8 @@ import type { ShippingOption } from '../shipping'
 import { campaignSearch, parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart, type CartLine } from './cart'
 import { DistrictSearch } from './DistrictSearch'
-import { itemId } from '../tracking'
+import { itemId, CHOICE_KEY, readChoice } from '../tracking'
+import { AFFILIATE_STORAGE_KEY, COUPON_INPUT_MAX, parseAffiliateClicks, type AffiliateClick } from '../affiliate-contract'
 import { isLeaving, leave, track } from './track'
 import { useTurnstile } from './turnstile'
 
@@ -58,6 +59,25 @@ export function RecoverCart({ data }: { data: { token: string; lines: CartLine[]
 }
 /** What is in the cart, as the tracking tags are told. */
 const bought = (cart: PricedCart) => cart.lines.filter((l) => !l.problem).map((l) => ({ id: itemId(l.code, l.combo), name: l.name, quantity: l.qty, price: l.price }))
+
+/** Reads recent affiliate link clicks from browser storage (never throws, respects Tolak consent). */
+function readAffiliateClicks(): AffiliateClick[] {
+  const mapEntries = (store: Storage) => {
+    const arr = JSON.parse(store.getItem(AFFILIATE_STORAGE_KEY) ?? '[]') as unknown
+    if (!Array.isArray(arr)) return []
+    return arr.map((x) => (x && typeof x === 'object' ? { code: (x as { c?: unknown }).c, at: (x as { t?: unknown }).t } : null))
+  }
+  try {
+    const choice = readChoice(localStorage.getItem(CHOICE_KEY), Date.now())
+    if (choice === 'no') {
+      localStorage.removeItem(AFFILIATE_STORAGE_KEY)
+      return parseAffiliateClicks(mapEntries(sessionStorage))
+    }
+    return parseAffiliateClicks([...mapEntries(localStorage), ...mapEntries(sessionStorage)])
+  } catch {
+    try { return parseAffiliateClicks(mapEntries(sessionStorage)) } catch { return [] }
+  }
+}
 
 const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 }
 const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : o.courierId === null ? 'digital' : `courier:${o.courierId}`)
@@ -217,6 +237,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
         ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
         dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
         lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon,
+        ...(!po ? (() => { const affiliateClicks = readAffiliateClicks(); return affiliateClicks.length ? { affiliateClicks } : {} })() : {}),
         ...(payment === 'balance' || useBalance ? {
           useBalance: payment !== 'balance' && useBalance,
           seenBalance: preview!.balance?.available,
@@ -248,7 +269,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
 
   const couponBox = <div className="space-y-2 border-t pt-3">
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setCoupon(couponText.trim()); setErrors(({ coupon: _, ...rest }) => rest) }}>
-      <Input aria-label="Kode kupon" placeholder="Kode kupon" className="h-9 uppercase" maxLength={40} value={couponText} onChange={(e) => setCouponText(e.target.value)} />
+      <Input aria-label="Kode kupon" placeholder="Kode kupon" className="h-9 uppercase" maxLength={COUPON_INPUT_MAX} value={couponText} onChange={(e) => setCouponText(e.target.value)} />
       <Button type="submit" variant="outline" size="sm" className="h-9" disabled={!couponText.trim()}>Pakai</Button>
     </form>
     {(couponError || errors.coupon) && <p className="text-xs text-destructive" role="alert">{couponError ?? errors.coupon}</p>}

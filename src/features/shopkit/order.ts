@@ -1,6 +1,7 @@
 // Checkout input, the order a buyer sees, and order status labels. Pure: shared by the checkout island, the routes,
 // and the Durable Object.
 import { isAddress } from '@/features/mail/contract'
+import { COUPON_INPUT_MAX, parseAffiliateClicks, type AffiliateClick, type OrderAffiliateView } from './affiliate-contract'
 import type { OrderReview } from './review'
 import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
@@ -104,6 +105,8 @@ export type AdminOrder = {
   digital: { sentAt: number | null } | null
   /** Null without pre-order items. */
   preorder: OrderPreOrder | null
+  /** Present only when the order belongs to an affiliate AND staff have `affiliate.view` (stripped by `orderFor` otherwise). */
+  affiliate?: OrderAffiliateView
   events: OrderEvent[]
   printed: Record<PrintKind, boolean>
 }
@@ -345,7 +348,9 @@ export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; 
   /** The browser's Checkout Tertinggal token: ordering removes that record. */
   abandoned?: string
   /** Paying from this PO List period instead of the cart. */
-  po?: string }
+  po?: string
+  /** Untrusted recent affiliate link clicks from the browser (at most 3, silently sanitized). */
+  affiliateClicks?: AffiliateClick[] }
 /** The checkout's choices so far, for the preview's discounts. */
 export type CheckoutChoice = { shipping: string | null; payment: DisplayPaymentMethod | null; coupon: string; email: string; po?: string; useBalance?: boolean }
 
@@ -480,12 +485,14 @@ export function parseCheckout(value: unknown, opts?: { allowLooseEmail?: boolean
   if (!/^(courier:\d+|pickup|digital)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
   const payment = isCheckoutPayment(value.payment) ? value.payment : null
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
-  const coupon = text(value.coupon).slice(0, 40)
+  const coupon = text(value.coupon).slice(0, COUPON_INPUT_MAX)
+  const affiliateClicks = parseAffiliateClicks(value.affiliateClicks)
   const useBalance = value.useBalance === true
   const seenBalance = typeof value.seenBalance === 'number' && Number.isInteger(value.seenBalance) && value.seenBalance >= 0 ? value.seenBalance : undefined
   const checkoutKey = typeof value.checkoutKey === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value.checkoutKey) ? value.checkoutKey : undefined
   if (Object.keys(errors).length) return { errors }
   return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon,
+    ...(affiliateClicks.length ? { affiliateClicks } : {}),
     ...(useBalance ? { useBalance: true } : {}),
     ...(seenBalance !== undefined ? { seenBalance } : {}),
     ...(checkoutKey !== undefined ? { checkoutKey } : {}),

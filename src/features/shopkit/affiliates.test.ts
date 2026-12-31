@@ -361,7 +361,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
     expect(budiCode).toMatch(/^[A-Z0-9]{8}$/)
 
     // Migrations check: 0055 runs cleanly on top of released 0.4.0 (0054)
-    const migs040 = migrations.filter((m) => m.name !== 'shopkit_0055_affiliates')
+    const migs040 = migrations.filter((m) => m.name !== 'shopkit_0055_affiliates' && m.name !== 'shopkit_0056_order_affiliates')
     await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
       await storage.deleteAll()
       applyMigrations(storage, migs040)

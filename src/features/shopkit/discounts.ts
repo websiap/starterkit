@@ -39,6 +39,8 @@ export type Discount = {
   /** Can be combined with other discounts. */
   stackable: boolean
   active: boolean
+  /** Affiliate coupon: typed as `CODE<sep>AFFILIATE`, never offered in checkout choices or applied alone. */
+  affiliate?: boolean
 }
 
 export type DiscountLine = { productId: number; categoryId: number | null; catalogIds: number[]; price: number; qty: number }
@@ -108,7 +110,7 @@ function amountOf(d: Discount, ctx: DiscountContext): number {
   return 0 // free_product: the product is added at no cost
 }
 
-function total(set: Discount[], ctx: DiscountContext): Omit<DiscountResult, 'coupon'> {
+function total(set: Discount[], ctx: DiscountContext, couponCodeOverride?: Map<number, string>): Omit<DiscountResult, 'coupon'> {
   const subtotal = ctx.lines.reduce((sum, l) => sum + l.price * l.qty, 0)
   const cost = ctx.shippingCost ?? 0
   let products = 0, shipping = 0
@@ -118,29 +120,73 @@ function total(set: Discount[], ctx: DiscountContext): Omit<DiscountResult, 'cou
     const room = isShipping ? cost - shipping : subtotal - products
     const amount = Math.max(0, Math.min(amountOf(d, ctx), room))
     if (isShipping) shipping += amount; else products += amount
-    applied.push({ id: d.id, name: d.name, code: d.code, type: d.type, amount, shipping: isShipping })
+    applied.push({ id: d.id, name: d.name, code: couponCodeOverride?.get(d.id) ?? d.code, type: d.type, amount, shipping: isShipping })
   }
   return { applied, products, shipping, free: set.flatMap((d) => (d.type === 'free_product' && d.freeProduct ? [d.freeProduct] : [])) }
+}
+
+export type AffiliateCouponLookup = {
+  /** Resolves the store's affiliate settings only when an affiliate coupon is actually encountered. */
+  resolve: (affCode: string) =>
+    | { ok: true; separator: string }
+    | { ok: false; error: string }
+  /** Active separator if affiliate program is on; null when off. */
+  config: () => { enabled: boolean; separator: string }
 }
 
 /**
  * Every automatic discount the cart meets, plus the typed coupon (one per order). A discount that does not stack
  * stands alone: a coupon like that drops the automatic ones; without a coupon, the better of all stackable automatic
  * discounts or the best single one that does not stack.
+ *
+ * Exact coupon text always wins over splitting an affiliate coupon. Affiliate coupons never apply automatically or
+ * turn into ordinary coupons when the affiliate program is off.
  */
-export function applyDiscounts(discounts: Discount[], ctx: DiscountContext, couponInput: string): DiscountResult {
+export function applyDiscounts(
+  discounts: Discount[],
+  ctx: DiscountContext,
+  couponInput: string,
+  affiliate?: AffiliateCouponLookup,
+): DiscountResult {
   const typed = normalize(couponInput)
   let coupon: DiscountResult['coupon'] = null
   let chosen: Discount | null = null
+  const couponCodeOverride = new Map<number, string>()
   if (typed) {
-    const found = discounts.find((d) => d.code !== '' && d.code === typed)
-    const error = found ? whyNot(found, ctx) : 'Kode kupon tidak ditemukan.'
-    coupon = { code: found?.code ?? typed, error }
-    if (found && !error) chosen = found
+    const exact = discounts.find((d) => d.code !== '' && d.code === typed)
+    if (exact && !exact.affiliate) {
+      const error = whyNot(exact, ctx)
+      coupon = { code: exact.code, error }
+      if (!error) chosen = exact
+    } else if (exact?.affiliate) {
+      const on = affiliate?.config().enabled ?? false
+      coupon = { code: exact.code, error: on ? 'Kupon ini dipakai bersama kode afiliasi.' : 'Kode kupon tidak ditemukan.' }
+    } else {
+      const cfg = affiliate?.config()
+      const idx = cfg?.enabled ? typed.lastIndexOf(cfg.separator) : -1
+      const baseCode = idx > 0 && idx < typed.length - 1 ? typed.slice(0, idx) : ''
+      const affCode = idx > 0 && idx < typed.length - 1 ? typed.slice(idx + cfg!.separator.length) : ''
+      const affDiscount = baseCode ? discounts.find((d) => d.code !== '' && d.affiliate && d.code === baseCode) : undefined
+      if (affDiscount && affiliate) {
+        const checked = affiliate.resolve(affCode)
+        if (!checked.ok) {
+          coupon = { code: typed, error: checked.error }
+        } else {
+          const error = whyNot(affDiscount, ctx)
+          coupon = { code: typed, error }
+          if (!error) {
+            chosen = affDiscount
+            couponCodeOverride.set(affDiscount.id, typed)
+          }
+        }
+      } else {
+        coupon = { code: typed, error: 'Kode kupon tidak ditemukan.' }
+      }
+    }
   }
-  const automatic = discounts.filter((d) => d.code === '' && whyNot(d, ctx) === null)
+  const automatic = discounts.filter((d) => d.code === '' && !d.affiliate && whyNot(d, ctx) === null)
   const stackable = automatic.filter((d) => d.stackable)
-  if (chosen) return { ...total(chosen.stackable ? [...stackable, chosen] : [chosen], ctx), coupon }
+  if (chosen) return { ...total(chosen.stackable ? [...stackable, chosen] : [chosen], ctx, couponCodeOverride), coupon }
   const worth = (r: Omit<DiscountResult, 'coupon'>) => r.products + r.shipping
   let best = total(stackable, ctx)
   for (const alone of automatic.filter((d) => !d.stackable)) {
@@ -150,7 +196,7 @@ export function applyDiscounts(discounts: Discount[], ctx: DiscountContext, coup
   return { ...best, coupon }
 }
 
-/** Coupons this cart meets now, for the checkout's list to pick from. */
+/** Coupons this cart meets now, for the checkout's list to pick from. Affiliate coupons are never offered. */
 export function couponChoices(discounts: Discount[], ctx: DiscountContext): Discount[] {
-  return discounts.filter((d) => d.code !== '' && whyNot(d, ctx) === null)
+  return discounts.filter((d) => d.code !== '' && !d.affiliate && whyNot(d, ctx) === null)
 }

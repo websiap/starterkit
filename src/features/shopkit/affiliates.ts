@@ -4,11 +4,16 @@ import { getSetting, putSetting } from '@/features/settings/server'
 import {
   AFFILIATE_JOIN_LIMIT_PER_15M,
   generateAffiliateCode,
+  isAffiliateCodeActive,
   normalizeAffiliateCode,
+  normalizePhoneId,
+  parseAffiliateClicks,
   parseAffiliatePayout,
   parseAffiliateSettings,
   type AffiliateAction,
+  type AffiliateClick,
   type AffiliateJoinInput,
+  type AffiliateNoCommissionReason,
   type AffiliatePayoutMethod,
   type AffiliatePayoutMode,
   type AffiliateSeparator,
@@ -18,9 +23,11 @@ import {
   type AffiliateSummaryMini,
   type AffiliateSummaryView,
   type AffiliateTermsVersion,
+  type OrderAffiliateView,
   type StoreAffiliateView,
 } from './affiliate-contract'
 import { balanceEnabled } from './balance'
+import { storefrontCacheOf } from './cache'
 import type { FieldErrors } from './contract'
 import { queueCustomerMail } from './notifications'
 import { customerSessionOf, maskBankNumber } from './rewards'
@@ -525,4 +532,173 @@ export function anonymizeCustomerAffiliate(sql: SqlStorage, customerId: number, 
      WHERE id = ?`,
     now, row.id,
   )
+}
+
+// --- 16l: storefront query code, coupon lookup, and order attribution ---
+
+/** Cached query param name for public storefront pages; null when affiliates are off (0 extra reads when warm). */
+export function storeAffiliateQuery(sql: SqlStorage): string | null {
+  const cache = storefrontCacheOf(sql)
+  if (cache.affiliateQuery !== undefined) return cache.affiliateQuery
+  const q = affiliateEnabled(sql) ? (getSetting(sql, 'shopkit.affiliateQuery') || 'affiliate') : null
+  cache.affiliateQuery = q
+  return q
+}
+
+export type AffiliateForAttribution = {
+  id: number
+  code: string
+  status: AffiliateStatus
+  agreedVersion: number | null
+  customerId: number | null
+  email: string
+  phone: string
+}
+
+/** Looks up an affiliate by uppercase code using the unique index on `shopkit_affiliates.code`. */
+export function lookupAffiliateForAttribution(sql: SqlStorage, code: string): AffiliateForAttribution | null {
+  const norm = normalizeAffiliateCode(code)
+  if (!norm) return null
+  const row = sql.exec<{
+    id: number
+    code: string
+    status: AffiliateStatus
+    agreed_version: number | null
+    customer_id: number | null
+    email: string | null
+    phone: string | null
+  }>(
+    `SELECT a.id, a.code, a.status, a.agreed_version, a.customer_id, c.email, c.phone
+     FROM shopkit_affiliates a
+     LEFT JOIN shopkit_customers c ON c.id = a.customer_id
+     WHERE a.code = ?`,
+    norm,
+  ).toArray()[0]
+  if (!row) return null
+  return {
+    id: row.id,
+    code: row.code,
+    status: row.status,
+    agreedVersion: row.agreed_version,
+    customerId: row.customer_id,
+    email: (row.email ?? '').trim().toLowerCase(),
+    phone: normalizePhoneId(row.phone ?? ''),
+  }
+}
+
+export type OrderAffiliateAttribution = {
+  affiliateId: number
+  rate: number
+  source: 'link' | 'coupon'
+  couponCode: string | null
+  noCommissionReason: AffiliateNoCommissionReason | null
+}
+
+/**
+ * Resolves which affiliate (if any) owns an order. Returns `null` immediately with 0 extra reads when there is neither
+ * an affiliate coupon match nor any link clicks.
+ */
+export function resolveOrderAffiliate(
+  sql: SqlStorage,
+  opts: {
+    couponAffiliate: { aff: AffiliateForAttribution; couponCode: string } | null
+    clicks: AffiliateClick[] | undefined
+    signedInCustomerId: number | null
+    groupId: number | null
+    buyerEmail: string
+    buyerPhone: string
+    now: number
+  },
+): OrderAffiliateAttribution | null {
+  const clicks = opts.clicks?.length ? parseAffiliateClicks(opts.clicks, opts.now) : []
+  if (!opts.couponAffiliate && !clicks.length) return null
+  if (!affiliateEnabled(sql)) return null
+
+  let picked: AffiliateForAttribution | null = null
+  let source: 'link' | 'coupon' = 'link'
+  let couponCode: string | null = null
+
+  if (opts.couponAffiliate) {
+    picked = opts.couponAffiliate.aff
+    source = 'coupon'
+    couponCode = opts.couponAffiliate.couponCode
+  } else {
+    const days = Number(getSetting(sql, 'shopkit.affiliateDays') || 30)
+    const cutoff = opts.now - days * 86_400_000
+    // Latest timestamp wins; later entry breaks ties.
+    const ordered = clicks
+      .map((click, index) => ({ click, index }))
+      .sort((a, b) => b.click.at - a.click.at || b.index - a.index)
+    for (const { click } of ordered) {
+      if (click.at < cutoff) continue
+      const candidate = lookupAffiliateForAttribution(sql, click.code)
+      if (!candidate || !isAffiliateCodeActive(true, candidate.status, candidate.agreedVersion)) continue
+      // Signed in as the affiliate: own link is skipped so an older valid click of someone else still counts.
+      if (opts.signedInCustomerId !== null && candidate.customerId === opts.signedInCustomerId) continue
+      picked = candidate
+      break
+    }
+  }
+  if (!picked) return null
+
+  const buyerEmail = opts.buyerEmail.trim().toLowerCase()
+  const buyerPhone = normalizePhoneId(opts.buyerPhone)
+  const ownPurchase =
+    (opts.signedInCustomerId !== null && picked.customerId === opts.signedInCustomerId) ||
+    (picked.email !== '' && buyerEmail !== '' && picked.email === buyerEmail) ||
+    (picked.phone !== '' && buyerPhone !== '' && picked.phone === buyerPhone)
+
+  let noCommissionReason: AffiliateNoCommissionReason | null = null
+  if (ownPurchase) noCommissionReason = 'own_purchase'
+  else if (opts.groupId !== null && !getSetting(sql, 'shopkit.affiliateReseller')) noCommissionReason = 'reseller'
+
+  const rate = Number(getSetting(sql, 'shopkit.affiliateRate') || 10)
+  return { affiliateId: picked.id, rate, source, couponCode, noCommissionReason }
+}
+
+/** Inserts the order's affiliate attribution row inside the order-creation transaction. */
+export function recordOrderAffiliate(
+  sql: SqlStorage,
+  orderId: number,
+  attr: OrderAffiliateAttribution,
+  now: number,
+): void {
+  sql.exec(
+    `INSERT INTO shopkit_order_affiliates (order_id, affiliate_id, rate, source, coupon_code, no_commission_reason, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    orderId, attr.affiliateId, attr.rate, attr.source, attr.couponCode, attr.noCommissionReason, now,
+  )
+}
+
+/** Reads an order's affiliate attribution for admin detail (`orderFor` strips it without `affiliate.view`). */
+export function getOrderAffiliateView(sql: SqlStorage, orderId: number): OrderAffiliateView | null {
+  const row = sql.exec<{
+    code: string
+    name: string | null
+    customer_code: string | null
+    rate: number
+    source: 'link' | 'coupon'
+    coupon_code: string | null
+    no_commission_reason: AffiliateNoCommissionReason | null
+  }>(
+    `SELECT a.code,
+            CASE WHEN c.id IS NULL THEN NULL ELSE trim(c.first_name || ' ' || c.last_name) END AS name,
+            c.code AS customer_code,
+            oa.rate, oa.source, oa.coupon_code, oa.no_commission_reason
+     FROM shopkit_order_affiliates oa
+     JOIN shopkit_affiliates a ON a.id = oa.affiliate_id
+     LEFT JOIN shopkit_customers c ON c.id = a.customer_id
+     WHERE oa.order_id = ?`,
+    orderId,
+  ).toArray()[0]
+  if (!row) return null
+  return {
+    code: row.code,
+    name: row.name,
+    customerCode: row.customer_code,
+    rate: row.rate,
+    source: row.source,
+    couponCode: row.coupon_code,
+    noCommissionReason: row.no_commission_reason,
+  }
 }

@@ -7,6 +7,7 @@ import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { PUBLIC_STORE_CACHE_CONTROL } from '../cache'
+import { affiliateHeadScript } from '../affiliate-contract'
 import { whatsappLink } from '../format'
 import { dayIn } from '../report'
 import { trackingNames, type PageTracking } from '../tracking'
@@ -39,7 +40,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
   const store = siteTitle(settings)
   const { logo } = brandOf(settings)
   const db = database(c.env)
-  const { general, pages, tracking } = await db.shopkitPageFrame(!!meta.tags)
+  const { general, pages, tracking, affiliateQuery } = await db.shopkitPageFrame(!!meta.tags)
   // The next page may run tags, and those send the address the visitor came from: only the store's own name.
   if (!meta.tags) c.header('Referrer-Policy', 'strict-origin')
   const title = meta.title === store ? store : `${meta.title} · ${store}`
@@ -57,6 +58,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
+      {affiliateQuery && <script dangerouslySetInnerHTML={{ __html: affiliateHeadScript(affiliateQuery) }} />}
       <title>{title}</title>
       {description && <meta name="description" content={description} />}
       {meta.noindex && <meta name="robots" content="noindex" />}

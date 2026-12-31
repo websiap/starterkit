@@ -29,6 +29,8 @@ export function parseDiscount(value: unknown): { value: DiscountInput } | FieldE
   if (!name || name.length > L.name) errors.name = `Isi nama diskon (maks. ${L.name} karakter).`
   const code = text(value.code).toUpperCase()
   if (code && (code.length > L.code || !/^[A-Z0-9_-]+$/.test(code))) errors.code = 'Kode kupon hanya huruf, angka, - dan _.'
+  const affiliate = value.affiliate === true
+  if (affiliate && !code) errors.code = 'Kupon afiliasi membutuhkan kode kupon.'
   const percent = type === 'percent' || type === 'shipping_percent'
   const needsValue = !['free_product', 'free_shipping'].includes(type)
   const rawValue = needsValue ? value.value : (value.value ?? 0)
@@ -63,6 +65,6 @@ export function parseDiscount(value: unknown): { value: DiscountInput } | FieldE
     name, type, value: rawValue as number, maxAmount: SHIPPING_TYPES.includes(type) || percent ? maxAmount! : null, freeProduct,
     minTotal: minTotal!, minQty: minQty!, payment, customerIds: lists.customerIds!, groupIds: lists.groupIds!, productIds: lists.productIds!,
     catalogIds: lists.catalogIds!, categoryIds: lists.categoryIds!, startsAt, endsAt, code, maxUses: maxUses!, maxPerCustomer: maxPerCustomer!,
-    stackable: value.stackable !== false, active: value.active !== false, tags, notes,
+    stackable: value.stackable !== false, active: value.active !== false, affiliate, tags, notes,
   } }
 }

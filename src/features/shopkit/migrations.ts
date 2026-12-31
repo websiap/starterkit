@@ -1278,4 +1278,19 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     retired_at INTEGER NOT NULL
   );`,
   },
+  {
+    // Paket B Stage 3 (16l): affiliate coupon tick on discounts and per-order attribution table (no column on shopkit_orders).
+    name: 'shopkit_0056_order_affiliates',
+    sql: `ALTER TABLE shopkit_discounts ADD COLUMN affiliate INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE shopkit_order_affiliates (
+    order_id INTEGER PRIMARY KEY REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id),
+    rate REAL NOT NULL,
+    source TEXT NOT NULL CHECK(source IN ('link', 'coupon')),
+    coupon_code TEXT,
+    no_commission_reason TEXT CHECK(no_commission_reason IS NULL OR no_commission_reason IN ('own_purchase', 'reseller')),
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_order_affiliates_aff ON shopkit_order_affiliates(affiliate_id, order_id DESC);`,
+  },
 ]

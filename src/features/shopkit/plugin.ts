@@ -162,7 +162,7 @@ const plugin = definePlugin({
     shopkitDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
     shopkitOrderPages: write(({ storage }: RpcContext, ids: number[]) => pages.orderPages(storage, ids)),
     /** What every storefront page needs, in one call; `tags`: the page may run tracking tags. */
-    shopkitPageFrame: read(({ sql }: RpcContext, tags: boolean) => ({ general: general.general(sql), pages: pages.footerPages(sql), tracking: tags ? marketing.storeTracking(sql) : null })),
+    shopkitPageFrame: read(({ sql }: RpcContext, tags: boolean) => ({ general: general.general(sql), pages: pages.footerPages(sql), tracking: tags ? marketing.storeTracking(sql) : null, affiliateQuery: affiliates.storeAffiliateQuery(sql) })),
     shopkitCountPurchase: write(({ storage }: RpcContext, number: string, secret: string) => marketing.countPurchase(storage, number, secret)),
     shopkitFeedFile: read(({ sql }: RpcContext, token: string, origin: string) => feeds.feedFile(sql, token, origin)),
     shopkitFeed: read(({ sql }: RpcContext, origin: string) => ({ ...feeds.feedSettings(sql), ...feeds.feedReport(sql, origin) })),

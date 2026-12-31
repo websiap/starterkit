@@ -11,11 +11,14 @@ everything before it are released — never edit them.**
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16j
 (Stage 1 and Stage 2) of [PLAN.md](PLAN.md) are done and released; Phase 11 (Import from Berdu) is put off by the user.
 
-**Stage 3 step 16k (affiliates: program and members) is DONE locally with review fixes M1–M8** (on top of `ac788d37b7` -> `acd3dda465` + M1–M8 commit, not pushed, not tagged; `16l`–`16n` not started):
-- `shopkit_0055_affiliates`, `affiliate-contract.ts`, `affiliates.ts`, 13 hidden non-public settings, `affiliate.view`/`affiliate.manage`/`affiliate.payout`, 3 hidden-when-off emails, `Apps > Afiliasi`, `Pelanggan > Afiliasi` (`Anggota` + `Program` tabs), `/daftar-afiliasi` (live terms-update 409 preserving bank fields), `/akun/afiliasi` (404 when off), lightweight `affiliateSummary` for `/akun` (1,000-member reads: `guestSignupRead=16`, `akunSummaryRead=3`, `customerViewRead=19`, `codeChangeRead=3`), `deleteCustomer` anonymization (incl. `reason`) + code retirement, `affiliates.test.ts` (TC-30 exact `112/67` lifecycle, TC-52, TC-61, TC-62, TC-63, M1–M7).
-- Seen in Chromium (`agent-browser`, port `5198`, 1280 & 360 px, 0 console errors, 0 overflows, `shots-16k/`; server stopped): `Apps > Afiliasi`, `/daftar-afiliasi`, `Pelanggan > Afiliasi > Anggota`, `/akun/afiliasi`. Starter `NavItem` supports only one `path` prefix, so breadcrumb on `/admin/affiliate/list` stays `Admin > Home`. Noted for `16n`: add `Jadikan Afiliasi` on the customer's own admin detail page.
+**Stage 3 steps 16k and 16l (affiliates: program, members, and order attribution) are DONE locally** (on top of `ac788d37b7` -> `acd3dda465` -> `e78ef74672` + `16l` commit, not pushed, not tagged; `16m`–`16n` not started):
+- `16k` (`shopkit_0055_affiliates`): program settings, terms versioning, members, `/daftar-afiliasi`, `/akun/afiliasi`, permissions, deletion cleanup, M1–M8 review fixes.
+- `16l` (`shopkit_0056_order_affiliates`): `shopkit_discounts.affiliate` + `shopkit_order_affiliates` (no column on `shopkit_orders`), synchronous `<head>` inline script (`affiliateHeadScript`) omitted when off (HTML identical to `0.4.0`), `shopkitSaveAffiliateSettings` clears storefront cache, `tracking.ts` `Tolak` clears `localStorage` and stores subsequent clicks in `sessionStorage`, `/product/[slug]` preserves query, exact-first + last-separator coupon split (`COUPON_INPUT_MAX = 51`), own purchase rules & TC-68 privacy, `orderFor` strips `affiliate` without `affiliate.view`, `DiscountForm` `Afiliasi` tick, `OrderDetail` `Afiliasi` block (`Akun pelanggan dihapus` on deletion).
+- Measured lifecycle (`AFF_16L_COSTS`): off **112/67**, on without code **112/67**, on with link **118/69**, on with coupon **124/71**.
+- Verified in Chromium (`agent-browser`, port `5198`, 1280 & 360 px, 0 overflows, 0 console errors): TC-57 HAR shows all 3 external tracking requests carry origin-only `Referer` and no affiliate code; `Tolak` clears `localStorage`, post-`Tolak` clicks go to `sessionStorage` and vanish on reopen.
+- Starter `NavItem` supports only one `path` prefix, so breadcrumb on `/admin/affiliate/list` stays `Admin > Home`. Noted for `16n`: add `Jadikan Afiliasi` on the customer's own admin detail page.
 
-**Nothing is waiting to be pushed for Stage 2.** Stage 3 steps `16l`–`16n` (order attribution, commissions/payouts, link maker/exports) have not started yet.
+**Nothing is waiting to be pushed for Stage 2.** Stage 3 steps `16m`–`16n` (commissions/payouts, link maker/exports) have not started yet.
 
 Stage 2 commits included in `shopkit/v0.4.0` (`5e1c7e5d39..771b6b0c31`):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF

@@ -1,6 +1,7 @@
 // Orders for staff (Durable Object only): the list with Berdu's tabs, the detail page, and staff notes. Payment and
 // shipping actions join here step by step (PLAN.md, Phase 5).
 import { deliverDigital, markDigitalItems } from './digital'
+import { getOrderAffiliateView } from './affiliates'
 import { isAddress } from '@/features/mail/contract'
 import { hasPreorderSql, markPreorderItems, orderPreorder } from './preorder'
 import type { ListPage } from '@/features/list/contract'
@@ -410,6 +411,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     from_bank AS fromBank, from_name AS fromName, amount, proof, status, created_at AS at FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC`, row.id).toArray()
   const events = sql.exec<OrderEvent>(`SELECT e.type, e.detail, u.username AS actor, e.at FROM shopkit_order_events e LEFT JOIN users u ON u.id = e.actor_id
     WHERE e.order_id = ? ORDER BY e.at, e.id`, row.id).toArray()
+  const affiliate = getOrderAffiliateView(sql, row.id)
   return {
     po: poOfOrder(sql, row.id),
     number: row.number, invoiceUrl: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}`, createdAt: row.created_at, expiresAt: row.expires_at, paidAt: row.paid_at,
@@ -432,6 +434,7 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
     payments, shipments, return: getReturn(sql, row.id), events, labels: orderLabels(sql, row.id),
     digital: sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { sentAt: row.digital_sent_at } : null,
     preorder: orderPreorder(sql, row.id, row.paid_at),
+    ...(affiliate ? { affiliate } : {}),
     printed: { invoice: row.printed_invoice !== null, slip: row.printed_slip !== null, thermal: row.printed_thermal !== null },
   }
 }

@@ -2,7 +2,7 @@
 // Diskon > Tambah / Edit (`/admin/discount/new`, `/admin/discount/edit/I-xxxxx`): Jenis Diskon, Batasi dengan Kondisi,
 // Jadwal, and Batas Penggunaan. A code makes it a kupon; without one it applies by itself when its conditions hold.
 import { isPaymentMethod, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
-import { allowed } from '../access-client'
+import { affiliateOpen, allowed } from '../access-client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -48,13 +48,13 @@ const WITH_MAX: DiscountType[] = ['percent', 'free_shipping', 'shipping_percent'
 
 const empty: Form = {
   name: '', type: 'amount', value: 0, maxAmount: null, freeProduct: null, minTotal: null, minQty: null, payment: null, customers: [], groupIds: [],
-  products: [], catalogIds: [], categoryIds: [], startsAt: null, endsAt: null, code: '', maxUses: null, maxPerCustomer: null, stackable: true, active: true,
+  products: [], catalogIds: [], categoryIds: [], startsAt: null, endsAt: null, code: '', maxUses: null, maxPerCustomer: null, stackable: true, active: true, affiliate: false,
   tags: [], notes: '', freeName: null,
 }
 const formOf = (d: DiscountDetail): Form => ({
   name: d.name, type: d.type, value: d.value, maxAmount: d.maxAmount, freeProduct: d.freeProduct, minTotal: d.minTotal, minQty: d.minQty, payment: d.payment,
   customers: d.labels.customers, groupIds: d.groupIds, products: d.labels.products, catalogIds: d.catalogIds, categoryIds: d.categoryIds, startsAt: d.startsAt,
-  endsAt: d.endsAt, code: d.code, maxUses: d.maxUses, maxPerCustomer: d.maxPerCustomer, stackable: d.stackable, active: d.active, tags: d.tags, notes: d.notes,
+  endsAt: d.endsAt, code: d.code, maxUses: d.maxUses, maxPerCustomer: d.maxPerCustomer, stackable: d.stackable, active: d.active, affiliate: !!d.affiliate, tags: d.tags, notes: d.notes,
   freeName: d.labels.freeProduct,
 })
 const inputOf = ({ customers, products, freeName: _, ...f }: Form): DiscountInput => ({
@@ -114,8 +114,17 @@ function DiscountForm({ discount }: { discount?: DiscountDetail }) {
             <Input id="name" maxLength={80} value={form.name} aria-invalid={!!errors.name} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <Field id="code" label="Kode kupon" error={errors.code} hint="Kosongkan agar diskon berlaku otomatis tanpa kode.">
-            <Input id="code" maxLength={30} className="font-mono uppercase" value={form.code} aria-invalid={!!errors.code} onChange={(e) => set('code', e.target.value.toUpperCase().replace(/\s/g, ''))} />
+            <Input id="code" maxLength={30} className="font-mono uppercase" value={form.code} aria-invalid={!!errors.code} onChange={(e) => {
+              const code = e.target.value.toUpperCase().replace(/\s/g, '')
+              setForm((f) => ({ ...f, code, affiliate: code ? f.affiliate : false }))
+              setErrors(({ code: _, ...rest }) => rest)
+            }} />
           </Field>
+          {(affiliateOpen() || form.affiliate) && <label className="flex items-start gap-2.5 text-sm">
+            <Checkbox className="mt-0.5" checked={!!form.affiliate} disabled={!form.code.trim()} onCheckedChange={(v) => set('affiliate', v === true)} />
+            <span><span className="block font-medium">Afiliasi</span>
+              <span className="block text-xs text-muted-foreground">Pembeli mengetik kode kupon + pemisah + kode afiliasi (mis. HEMAT-RINA2027). Tidak tampil di daftar kupon checkout.</span></span>
+          </label>}
         </Section>
 
         <Section title="Jenis Diskon">

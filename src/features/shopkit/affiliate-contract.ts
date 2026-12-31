@@ -1,6 +1,25 @@
-// Pure types, validators, reserved query params, code rules, and active check for Paket B Stage 3 (16k: Afiliasi).
+// Pure types, validators, reserved query params, code rules, and active check for Paket B Stage 3 (16k/16l: Afiliasi).
 import type { FieldErrors } from './contract'
 import { cleanBankNumber } from './points-contract'
+import { CHOICE_KEY, CHOICE_LIFE } from './tracking'
+
+export const AFFILIATE_STORAGE_KEY = 'shopkit.afiliasi'
+export const AFFILIATE_CLICKS_MAX = 3
+/** Max combined coupon input: DISCOUNT_LIMITS.code (30) + separator (1) + AFFILIATE_CODE_MAX (20). */
+export const COUPON_INPUT_MAX = 51
+
+export type AffiliateClick = { code: string; at: number }
+export type AffiliateNoCommissionReason = 'own_purchase' | 'reseller'
+export type OrderAffiliateView = {
+  code: string
+  /** Null when the affiliate's customer account was deleted (UI shows "Akun pelanggan dihapus"). */
+  name: string | null
+  customerCode: string | null
+  rate: number
+  source: 'link' | 'coupon'
+  couponCode: string | null
+  noCommissionReason: AffiliateNoCommissionReason | null
+}
 
 export type AffiliateStatus = 'waiting' | 'pending_terms' | 'active' | 'rejected' | 'stopped'
 export type AffiliateSeparator = '-' | '_' | '.'
@@ -76,6 +95,61 @@ export function normalizeAffiliateCode(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const upper = value.trim().toUpperCase()
   return /^[A-Z0-9]{3,20}$/.test(upper) ? upper : null
+}
+
+/** Normalizes Indonesian phone numbers for equality checks (`08…`, `628…`, `+628…`, spaces/dashes ignored). */
+export function normalizePhoneId(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('620')) return '0' + digits.slice(3)
+  if (digits.startsWith('62')) return '0' + digits.slice(2)
+  if (digits.startsWith('8')) return '0' + digits
+  return digits
+}
+
+/**
+ * Parses untrusted browser-submitted affiliate clicks. Invalid entries are silently ignored, future timestamps are
+ * clamped to `now`, and at most the last 3 valid clicks are returned. Never throws.
+ */
+export function parseAffiliateClicks(raw: unknown, now = Date.now()): AffiliateClick[] {
+  if (!Array.isArray(raw)) return []
+  const out: AffiliateClick[] = []
+  for (const item of raw.slice(-10)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const code = normalizeAffiliateCode(rec.code)
+    const at = rec.at
+    if (!code || typeof at !== 'number' || !Number.isFinite(at) || at < 0) continue
+    out.push({ code, at: Math.min(at, now) })
+  }
+  return out.slice(-AFFILIATE_CLICKS_MAX)
+}
+
+/**
+ * Classic synchronous `<head>` script emitted only while affiliates are enabled. Captures the query parameter into
+ * `localStorage` (or `sessionStorage` when Pelacakan consent was refused, also removing any kept `localStorage` value),
+ * keeps the last 3 deduplicated codes, and strips the parameter via `history.replaceState` before any tag runs.
+ */
+export function affiliateHeadScript(queryCode: string): string {
+  const q = JSON.stringify(queryCode.toLowerCase())
+  const key = JSON.stringify(AFFILIATE_STORAGE_KEY)
+  const choiceKey = JSON.stringify(CHOICE_KEY)
+  const choiceLife = CHOICE_LIFE
+  return `(function(){var q=${q},k=${key},ck=${choiceKey},cl=${choiceLife},now=Date.now(),no=false;` +
+    `try{var cv=JSON.parse(localStorage.getItem(ck)||'null');no=!!(cv&&cv.choice==='no'&&typeof cv.at==='number'&&now-cv.at<cl);}catch(e){}` +
+    `if(no){try{localStorage.removeItem(k);}catch(e){}}` +
+    `var s=location.search;if(!s||s.length<2)return;` +
+    `var p=s.slice(1).split('&'),keep=[],code=null;` +
+    `for(var i=0;i<p.length;i++){var seg=p[i];if(!seg)continue;var eq=seg.indexOf('='),rk=eq<0?seg:seg.slice(0,eq),rv=eq<0?'':seg.slice(eq+1),dk=rk;` +
+    `try{dk=decodeURIComponent(rk.replace(/\\+/g,' '));}catch(e){}` +
+    `if(dk.toLowerCase()===q){try{code=decodeURIComponent(rv.replace(/\\+/g,' '));}catch(e){code=rv;}}else{keep.push(seg);}}` +
+    `if(code===null)return;` +
+    `try{history.replaceState(history.state,'',location.pathname+(keep.length?'?'+keep.join('&'):'')+location.hash);}catch(e){}` +
+    `var c=String(code).trim().toUpperCase();if(!/^[A-Z0-9]{3,20}$/.test(c))return;` +
+    `try{var st=no?sessionStorage:localStorage,arr=[];try{arr=JSON.parse(st.getItem(k)||'[]');}catch(e){}if(!Array.isArray(arr))arr=[];` +
+    `var out=[];for(var j=0;j<arr.length;j++){var x=arr[j];if(x&&typeof x.c==='string'&&/^[A-Z0-9]{3,20}$/.test(x.c)&&typeof x.t==='number'&&isFinite(x.t)&&x.t>=0&&x.c!==c)out.push({c:x.c,t:x.t});}` +
+    `out.push({c:c,t:now});st.setItem(k,JSON.stringify(out.slice(-${AFFILIATE_CLICKS_MAX})));}catch(e){}` +
+    `})();`
 }
 
 export type AffiliateSettingsInput = {

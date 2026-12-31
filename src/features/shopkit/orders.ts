@@ -16,6 +16,7 @@ import { priceDiscounts, type Buyer } from './discount-admin'
 import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
 import { balanceAllowPartial, balanceEnabled, effectiveBalanceOf, holdOrderBalance, returnOrderBalance } from './balance'
+import { recordOrderAffiliate, resolveOrderAffiliate } from './affiliates'
 import { dayIn } from './report'
 import { customerSessionOf } from './rewards'
 import { queueOrderMail, sendsEmail, type Notify } from './notifications'
@@ -186,8 +187,9 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
     const discountPayment: PaymentMethod | null = chosenMethod
-    const { result: discounts } = option ? priceDiscounts(sql, cart, option.cost, discountPayment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
-      : { result: null }
+    const pricing = option ? priceDiscounts(sql, cart, option.cost, discountPayment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
+      : { result: null, couponAffiliate: undefined }
+    const discounts = pricing.result
     if (discounts?.coupon?.error) errors.coupon = discounts.coupon.error
     if (Object.keys(errors).length) return { errors }
 
@@ -283,6 +285,18 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
 
     discounts!.applied.forEach((d, position) => sql.exec(`INSERT INTO shopkit_order_discounts (order_id, position, discount_id, name, code, type, amount, shipping)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, d.id, d.name, d.code, d.type, d.amount, d.shipping ? 1 : 0))
+    if (!po) {
+      const affAttr = resolveOrderAffiliate(sql, {
+        couponAffiliate: pricing.couponAffiliate ?? null,
+        clicks: input.affiliateClicks,
+        signedInCustomerId: signedIn,
+        groupId: group,
+        buyerEmail: input.email,
+        buyerPhone: input.phone,
+        now,
+      })
+      if (affAttr) recordOrderAffiliate(sql, orderId, affAttr, now)
+    }
     ;[...cart.lines, ...gifts].forEach((line, position) => {
       const entry = po && position < cart.lines.length ? po.entryOf(line) : null
       const product = (entry === null ? shop : find)(line.code)!

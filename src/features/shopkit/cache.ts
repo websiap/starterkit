@@ -20,6 +20,8 @@ export type StorefrontCache = {
   general?: GeneralSettings
   footerPages?: PageLink[]
   tracking?: Tracking
+  /** Cached query parameter name for storefront affiliate links; null when off. */
+  affiliateQuery?: string | null
   feed?: FeedSettings
   home?: Omit<StoreHome, 'po'>
   bundles?: StoreBundleCard[]
@@ -149,8 +151,7 @@ const NON_STOREFRONT_WRITES = new Set([
   // Paket B stage 2 balance (not used at checkout yet in 16f).
   'shopkitSaveBalanceSettings',
   'shopkitAdjustBalance',
-  // Paket B stage 3 affiliates (16k: no order attribution yet).
-  'shopkitSaveAffiliateSettings',
+  // Paket B stage 3 affiliates (16l: saving affiliate settings refreshes storefront cache for the head script's queryCode).
   'shopkitAddAffiliateByStaff',
   'shopkitActAffiliate',
   'shopkitJoinAffiliate',

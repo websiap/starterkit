@@ -1,3 +1,4 @@
+import { COUPON_INPUT_MAX } from '@/features/shopkit/affiliate-contract'
 import { isCheckoutPayment } from '@/features/shopkit/payment'
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
@@ -18,7 +19,7 @@ export const POST: Handler<Env> = async (c) => {
   const choice = {
     shipping: str(shipping, 30) || null,
     payment: isCheckoutPayment(payment) ? payment : null,
-    coupon: str(coupon, 40),
+    coupon: str(coupon, COUPON_INPUT_MAX),
     email: str(email, 120),
     po: typeof po === 'string' ? po.slice(0, 20) : undefined,
     useBalance: useBalance === true,

@@ -4,7 +4,7 @@
 // make them in Apps > Checkout Links (admin/CheckoutLinks.tsx).
 import type { CartLine } from './site/cart'
 
-export const LINK_LIMITS = { lines: 50, qty: 1000, code: 40, coupon: 40 } as const
+export const LINK_LIMITS = { lines: 50, qty: 1000, code: 40, coupon: 51 } as const
 
 /** The link for these lines (whole products, no bundles) and coupon. Its brackets are encoded, so chat apps keep it whole. */
 export function buildCheckoutLink(origin: string, lines: Pick<CartLine, 'code' | 'combo' | 'qty'>[], coupon: string): string {

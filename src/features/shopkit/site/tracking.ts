@@ -2,6 +2,7 @@
 // requested from Meta, TikTok, or Google before the visitor's choice (or the store's "Langsung" without a refusal) allows
 // it. On Checkout this script runs twice: beside the form, where it only asks and opens the frame, and in that frame, where
 // the tags load. Built on kioslink's site/lacak.ts.
+import { AFFILIATE_STORAGE_KEY } from '../affiliate-contract'
 import { CHOICE_KEY, choiceText, EVENT_NAMES, mayTrack, PURCHASE_KEY, readChoice, TAG_FRAME, trackingNames, type Choice, type PageTracking, type TrackedEvent, type TrackedPurchase } from '../tracking'
 import { LEAVE, TRACK } from './track'
 
@@ -117,6 +118,7 @@ function forget() {
   for (const store of [() => localStorage, () => sessionStorage]) {
     try { const s = store(); for (const key of Object.keys(s)) if (/^(tt_|_tt|ttcsid)/.test(key)) s.removeItem(key) } catch { /* storage closed: nothing kept */ }
   }
+  try { localStorage.removeItem(AFFILIATE_STORAGE_KEY) } catch { /* storage closed */ }
 }
 
 /** `/terima-kasih`: the order the invoice page left for this page, taken once. Opened again, only the way back stays. */
@@ -136,6 +138,8 @@ function decide(answer: Choice) {
   try { localStorage.setItem(CHOICE_KEY, choiceText(answer, Date.now())) } catch { /* private browsing: asked again next time */ }
   document.getElementById(BAR)?.remove()
   if (answer === 'yes') return start()
+  // Clear kept affiliate clicks right away (even before the reload branch below).
+  try { localStorage.removeItem(AFFILIATE_STORAGE_KEY) } catch { /* storage closed */ }
   if (frame) { // closing it ends the tags; the buyer keeps what they typed
     frame.remove()
     frame = null

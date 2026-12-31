@@ -2,11 +2,14 @@
 // discounts that may apply, how often each was used, and the cart's lines with their kategori and katalog.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { getSetting } from '@/features/settings/server'
+import { isAffiliateCodeActive } from './affiliate-contract'
+import { affiliateEnabled, lookupAffiliateForAttribution, type AffiliateForAttribution } from './affiliates'
 import { validCombo, type PricedCart } from './cart-pricing'
 import type { CatalogCondition, CatalogMatch } from './catalog'
 import { catalogProductIds } from './catalogs'
 import type { FieldErrors } from './contract'
-import { applyDiscounts, couponChoices, type Discount, type DiscountContext, type DiscountLine, type DiscountResult } from './discounts'
+import { applyDiscounts, couponChoices, type AffiliateCouponLookup, type Discount, type DiscountContext, type DiscountLine, type DiscountResult } from './discounts'
 import type { DiscountDetail, DiscountInput, StoredDiscount } from './discount-form'
 import { getProduct } from './products'
 
@@ -25,7 +28,7 @@ type Row = Record<string, SqlStorageValue> & {
   id: number; public_id: string; name: string; type: Discount['type']; value: number; max_amount: number | null; free_product: string | null
   min_total: number | null; min_qty: number | null; payment: Discount['payment']; customer_ids: string; group_ids: string; product_ids: string
   catalog_ids: string; category_ids: string; starts_at: number | null; ends_at: number | null; code: string; max_uses: number | null
-  max_per_customer: number | null; stackable: number; active: number; tags: string; notes: string; created_at: number; updated_at: number; uses: number
+  max_per_customer: number | null; stackable: number; active: number; affiliate: number; tags: string; notes: string; created_at: number; updated_at: number; uses: number
 }
 const USES = `(SELECT count(DISTINCT od.order_id) FROM shopkit_order_discounts od JOIN shopkit_orders o ON o.id = od.order_id
   WHERE od.discount_id = d.id AND o.payment_status NOT IN ${USE_ENDED})`
@@ -37,7 +40,7 @@ function stored(r: Row): StoredDiscount {
     freeProduct: r.free_product ? JSON.parse(r.free_product) as Discount['freeProduct'] : null,
     minTotal: r.min_total, minQty: r.min_qty, payment: r.payment, customerIds: list(r.customer_ids), groupIds: list(r.group_ids),
     productIds: list(r.product_ids), catalogIds: list(r.catalog_ids), categoryIds: list(r.category_ids), startsAt: r.starts_at, endsAt: r.ends_at,
-    code: r.code, maxUses: r.max_uses, maxPerCustomer: r.max_per_customer, stackable: !!r.stackable, active: !!r.active,
+    code: r.code, maxUses: r.max_uses, maxPerCustomer: r.max_per_customer, stackable: !!r.stackable, active: !!r.active, affiliate: !!r.affiliate,
     tags: JSON.parse(r.tags) as string[], notes: r.notes, uses: r.uses, createdAt: r.created_at, updatedAt: r.updated_at,
   }
 }
@@ -76,16 +79,16 @@ export function saveDiscount(sql: SqlStorage, input: DiscountInput, publicId: st
   const now = Date.now()
   const values = [input.name, input.type, input.value, input.maxAmount, input.freeProduct ? JSON.stringify(input.freeProduct) : null, input.minTotal, input.minQty,
     input.payment, JSON.stringify(input.customerIds), JSON.stringify(input.groupIds), JSON.stringify(input.productIds), JSON.stringify(input.catalogIds),
-    JSON.stringify(input.categoryIds), input.startsAt, input.endsAt, input.code, input.maxUses, input.maxPerCustomer, input.stackable ? 1 : 0, input.active ? 1 : 0,
+    JSON.stringify(input.categoryIds), input.startsAt, input.endsAt, input.code, input.maxUses, input.maxPerCustomer, input.stackable ? 1 : 0, input.active ? 1 : 0, input.affiliate ? 1 : 0,
     JSON.stringify(input.tags), input.notes]
   const columns = `name = ?, type = ?, value = ?, max_amount = ?, free_product = ?, min_total = ?, min_qty = ?, payment = ?, customer_ids = ?, group_ids = ?,
-    product_ids = ?, catalog_ids = ?, category_ids = ?, starts_at = ?, ends_at = ?, code = ?, max_uses = ?, max_per_customer = ?, stackable = ?, active = ?, tags = ?, notes = ?`
+    product_ids = ?, catalog_ids = ?, category_ids = ?, starts_at = ?, ends_at = ?, code = ?, max_uses = ?, max_per_customer = ?, stackable = ?, active = ?, affiliate = ?, tags = ?, notes = ?`
   let id = existing?.id
   if (id) sql.exec(`UPDATE shopkit_discounts SET ${columns}, updated_at = ? WHERE id = ?`, ...values, now, id)
   else {
     id = sql.exec<{ id: number }>(`INSERT INTO shopkit_discounts (public_id, name, type, value, max_amount, free_product, min_total, min_qty, payment, customer_ids,
-      group_ids, product_ids, catalog_ids, category_ids, starts_at, ends_at, code, max_uses, max_per_customer, stackable, active, tags, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, newPublicId(sql), ...values, now, now).one().id
+      group_ids, product_ids, catalog_ids, category_ids, starts_at, ends_at, code, max_uses, max_per_customer, stackable, active, affiliate, tags, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, newPublicId(sql), ...values, now, now).one().id
   }
   return getDiscount(sql, sql.exec<{ public_id: string }>('SELECT public_id FROM shopkit_discounts WHERE id = ?', id).one().public_id)
 }
@@ -96,7 +99,12 @@ export function deleteDiscount(sql: SqlStorage, publicId: string): { ok: true } 
 }
 
 export type Buyer = { customerId: number | null; groupId: number | null; email: string }
-export type Pricing = { result: DiscountResult; choices: { code: string; name: string; type: Discount['type'] }[] }
+export type Pricing = {
+  result: DiscountResult
+  choices: { code: string; name: string; type: Discount['type'] }[]
+  /** Server-only match for `createOrder`; NEVER included in `DiscountResult` or sent to the browser. */
+  couponAffiliate?: { aff: AffiliateForAttribution; couponCode: string }
+}
 
 /**
  * The discounts this cart gets (`applyDiscounts`) and the coupons it could use. Lines that are gone or sold out do not
@@ -123,5 +131,34 @@ export function priceDiscounts(sql: SqlStorage, cart: PricedCart, shippingCost: 
     return p ? [{ productId: p.id, categoryId: p.category_id, catalogIds: catalogs.filter((c) => members.get(c)?.includes(p.id)), price: l.price, qty: l.qty }] : []
   })
   const ctx: DiscountContext = { lines, shippingCost, payment, customerId: buyer.customerId, groupId: buyer.groupId, now, used }
-  return { result: applyDiscounts(discounts, ctx, coupon), choices: couponChoices(discounts, ctx).map((d) => ({ code: d.code, name: d.name, type: d.type })) }
+  // Lazy affiliate lookup: 0 extra SQLite reads unless a typed coupon matches an affiliate discount.
+  let cachedAffCfg: { enabled: boolean; separator: string } | null = null
+  let matchedAff: AffiliateForAttribution | null = null
+  const affLookup: AffiliateCouponLookup = {
+    config: () => {
+      if (!cachedAffCfg) {
+        const enabled = affiliateEnabled(sql)
+        cachedAffCfg = { enabled, separator: enabled ? (getSetting(sql, 'shopkit.affiliateSep') || '-') : '-' }
+      }
+      return cachedAffCfg
+    },
+    resolve: (affCode) => {
+      const cfg = affLookup.config()
+      const aff = lookupAffiliateForAttribution(sql, affCode)
+      if (!aff || !isAffiliateCodeActive(cfg.enabled, aff.status, aff.agreedVersion)) {
+        return { ok: false, error: 'Kode afiliasi tidak ditemukan.' }
+      }
+      // Signed-in own coupon is refused; email/phone-only matches MUST pass identically to a stranger (TC-68).
+      if (buyer.customerId !== null && aff.customerId === buyer.customerId) {
+        return { ok: false, error: 'Kode afiliasimu sendiri tidak bisa dipakai.' }
+      }
+      matchedAff = aff
+      return { ok: true, separator: cfg.separator }
+    },
+  }
+  const result = applyDiscounts(discounts, ctx, coupon, affLookup)
+  const couponAffiliate = matchedAff && result.coupon && !result.coupon.error
+    ? { aff: matchedAff, couponCode: result.coupon.code }
+    : undefined
+  return { result, choices: couponChoices(discounts, ctx).map((d) => ({ code: d.code, name: d.name, type: d.type })), couponAffiliate }
 }

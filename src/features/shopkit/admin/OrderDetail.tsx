@@ -292,6 +292,18 @@ function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }
       <p>{wa ? <a className="hover:underline" href={wa} target="_blank" rel="noopener">{order.buyer.phone}</a> : order.buyer.phone}</p>
       <div className="pt-1.5"><OrderWhatsappButton number={order.number} /></div>
     </Row>
+    {order.affiliate && <Row label="Afiliasi">
+      <p className="font-medium">
+        {order.affiliate.name === null
+          ? <span className="text-muted-foreground">Akun pelanggan dihapus</span>
+          : order.affiliate.customerCode
+            ? <AdminLink className="hover:text-primary hover:underline" to={`/admin/customer/${order.affiliate.customerCode}/detail`}>{order.affiliate.name}</AdminLink>
+            : order.affiliate.name}
+      </p>
+      <p className="font-mono text-xs text-muted-foreground">{order.affiliate.code} · {order.affiliate.source === 'coupon' ? `Kupon ${order.affiliate.couponCode ?? ''}`.trim() : 'Link'}</p>
+      {order.affiliate.noCommissionReason === 'own_purchase' && <p className="text-xs text-muted-foreground">Pembelian sendiri</p>}
+      {order.affiliate.noCommissionReason === 'reseller' && <p className="text-xs text-muted-foreground">Pembelian reseller</p>}
+    </Row>}
     {order.dropshipper && <Row label="Dropshipper">{order.dropshipper.name} · {order.dropshipper.phone}</Row>}
     <Row label={order.address ? 'Alamat' : 'Pengiriman'}>
       {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>{order.shippingStatus === 'none' ? 'Produk digital, tanpa pengiriman' : 'Ambil di Toko'}</p>}

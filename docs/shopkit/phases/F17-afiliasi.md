@@ -138,6 +138,29 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
 - **16n:** Add `Jadikan Afiliasi` directly on the customer's own admin detail page (`/admin/customer/:code/detail`) so staff do not have to type `C-xxxxx`.
 - **Starter breadcrumb limitation:** `NavItem` in starter `src/ui/pages.ts` supports only one `path` prefix (`{ path, href, label, icon, group, shortLabel }`), so `/admin/affiliate/list` displays `Admin > Home` instead of `Admin > Pelanggan`. Leave starter untouched.
 
+## 6. Step 16l: Whose order (`shopkit_0056_order_affiliates`)
+
+- **Migration `shopkit_0056_order_affiliates`:**
+  - `ALTER TABLE shopkit_discounts ADD COLUMN affiliate INTEGER NOT NULL DEFAULT 0;`
+  - `CREATE TABLE shopkit_order_affiliates (order_id PRIMARY KEY REFERENCES shopkit_orders(id) ON DELETE CASCADE, affiliate_id NOT NULL REFERENCES shopkit_affiliates(id), rate REAL NOT NULL, source CHECK IN ('link','coupon'), coupon_code TEXT, no_commission_reason CHECK NULL OR IN ('own_purchase','reseller'), created_at INTEGER NOT NULL)` + index `shopkit_order_affiliates_aff(affiliate_id, order_id DESC)`.
+  - No column on `shopkit_orders`; no row for orders without an affiliate, clicks, drafts, or PO List orders.
+- **Browser script & consent:**
+  - `affiliateHeadScript(queryCode)` emitted synchronously inside `<head>` in `site/Document.tsx` **only** while `shopkit.affiliate` is on (omitted when off -> HTML identical to `0.4.0`). Cached via `storefrontCacheOf(sql).affiliateQuery`.
+  - `shopkitSaveAffiliateSettings` moved out of `NON_STOREFRONT_WRITES` (stays in `NON_DISCOVERY_WRITES`).
+  - `/product/[slug]` 301 redirect preserves `url.search`.
+  - On `Tolak` (`site/tracking.ts`), `localStorage['shopkit.afiliasi']` is removed immediately; subsequent links store in `sessionStorage` and vanish when the browser closes.
+- **Coupons & privacy:**
+  - `COUPON_INPUT_MAX = 51` (`30 + 1 + 20`) across `checkout-link.ts`, `preview.ts`, `order.ts`, and `CheckoutPage.tsx`.
+  - Exact coupon match wins; else split at last separator (`-`, `_`, `.`). Never offered in `couponChoices` or applied automatically; bare coupon refused (`Kupon ini dipakai bersama kode afiliasi.`) while on, unknown while off.
+  - Signed-in affiliate: own coupon refused (`Kode afiliasimu sendiri tidak bisa dipakai.`), own link skipped (older valid code of another affiliate still counts). Email/phone-only match behaves identically to a stranger (`TC-68`) and records `no_commission_reason = 'own_purchase'`.
+  - `orderFor` (`staff-access.ts`) strips `affiliate` without `affiliate.view`. After customer deletion, order shows `Akun pelanggan dihapus`.
+- **Measured lifecycle (`AFF_16L_COSTS`):**
+  - Off: **112 read / 67 written** (= `0.4.0`).
+  - On, no code: **112 read / 67 written** (0 extra reads/writes).
+  - On, link click: **118 read / 69 written**.
+  - On, affiliate coupon: **124 read / 71 written**.
+- **Tests:** `src/features/shopkit/order-affiliates.test.ts` (TC-53..TC-56, TC-68, script unit tests, backup restore, cost) + Chromium TC-57 HAR check (port `5198`, 1280 & 360 px). Note: 3 same-origin preloaded assets (`site.css`, `tracking.js`, `main.js`) sent the initial document `Referer` before the inline script ran; all 3 external tracking requests sent origin-only `Referer` and no affiliate code.
+
 ## 5. Files
 
 - **New:**
