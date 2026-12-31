@@ -33,7 +33,8 @@ Rewrite this file at the end of every session.
 - Install test: `bun run agent:test-install` (`agent/test/install.sh`, accepts `APP_URL=http://localhost:<port>`). Needs docker, curl, jq.
 - Metrics arrive 30 s after the agent connects; the server page polls `/api/servers/:id` every 30 s (update progress/results reuse this refresh with no new polling).
 - Self-update rollback limitation: there is no separate watchdog daemon outside the systemd service, so a binary that passes `<tmp> version` yet crashes inside `run()` before reading `update.json` (or hangs without exiting) cannot roll itself back automatically.
-- `useradd -m -s /bin/bash <name>` writes `!` (Debian/Ubuntu) or `!!` (RHEL) in `/etc/shadow`, and `adduser --disabled-password` writes `*`; the agent allows those passwordless values and refuses locked password hashes (`!<hash>`, `*<hash>`, `LK`) and expired dates (`expire == 0` or `<= today`).
+- `useradd -m -s /bin/bash <name>` writes `!` (Debian/Ubuntu) or `!!` (RHEL) in `/etc/shadow`, and `adduser --disabled-password` / cloud images write `*` or `!*`; the agent allows any run of only `!`/`*` and refuses locked password hashes (`!<hash>`, `*<hash>`) and whole-field `LK` (after leading `!`/`*`), never matching `LK` inside a hash.
+- Self-update refuses HTTP redirects; `install.sh` and `uninstall` both remove any leftover `update.json` and `websiap-agent.prev` (and `.tmp`).
 - A stale online status is corrected by the relay's alarm within 15 minutes (`status.test.ts`).
 - Writes to the app API with curl need `Origin` and `Content-Type: application/json`, even a POST without a body (415 otherwise).
 - A plugin `alarm` counts as a write method: it must call `ctx.write` at least once per run, or `tests/backup-lock.test.ts` fails.
