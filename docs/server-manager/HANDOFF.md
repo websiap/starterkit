@@ -6,7 +6,7 @@ Rewrite this file at the end of every session.
 
 - **0.5.0 prepared locally (agent stays `0.3.0`, no Go changes):**
   1. **Admin session history deletion** (`servers_0008_session_deletion`, `recordings.ts`, `sessions.ts`, `plugin.ts`, `routes/api/admin/servers/[id]/sessions/{[sid],delete,deletions}.ts`, `SessionHistory.tsx`, `PlayerPage.tsx`):
-     - Single delete on every finished history row and on the player page; bulk **Hapus riwayat** dialog with choices `all`, `7`, `30`, or `90` days (counted from `ended_at`). Both also work on **Server yang dihapus** (`/app/servers/deleted`).
+     - Single delete on every finished history row and on the player page; bulk **Hapus riwayat** dialog with choices `all`, `7`, `30`, or `90` days (counted from `ended_at`). Both also work on **Server yang dihapus** (`/app/servers/deleted`), where **Hapus riwayat** stays visible even when the list is empty and the dialog notes purged rows not shown in the list are included.
      - Admin-only under `/api/admin/**` (`adminAccess` applies; members get `403` even for their own sessions), reusing the existing 10-minute `srv_reauth` password confirmation (`reauthUntil`).
      - Running, resumable, and unexpired pending sessions (`started_at IS NULL OR ended_at IS NULL`) are never deleted: `409` on single delete, skipped with exact count on bulk. Check and delete happen in one `Db` transaction.
      - Confirmation dialog shows the exact server-side count (not capped at the 200-row table), states rows and recordings are deleted permanently while earlier backups still hold the rows (not recordings), and reminds admins to rotate any secrets seen on screen.

@@ -3,13 +3,11 @@ Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the 
 ## 0.5.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.1.
 
-- Admin kini bisa menghapus satu sesi dari baris riwayat atau halaman pemutar rekaman.
-- Admin juga bisa menghapus banyak sesi lewat tombol Hapus riwayat: semua, atau yang lebih lama dari 7, 30, atau 90 hari sejak sesi berakhir.
-- Kedua pilihan ini juga tersedia di halaman Server yang dihapus.
-- Sebelum menghapus, aplikasi meminta kata sandi dan menampilkan jumlah sesi yang pasti dari server.
-- Sesi yang masih berjalan, bisa dilanjutkan, atau menunggu koneksi tidak pernah dihapus.
-- Penghapusan dicatat di bagian Riwayat penghapusan dan tidak bisa dihapus dari aplikasi.
-- Kartu server kini menampilkan ukuran terpakai dan total untuk RAM serta disk utama, bukan hanya persen.
+- Admin bisa menghapus riwayat sesi terminal beserta rekamannya: satu sesi, semua sesi, atau yang lebih lama dari 7, 30, atau 90 hari. Ini juga bisa untuk server yang sudah dihapus.
+- Aplikasi menampilkan jumlah sesinya dan meminta kata sandi Anda sebelum menghapus. Yang sudah dihapus tidak bisa dikembalikan.
+- Sesi yang masih berjalan atau masih bisa dilanjutkan tidak ikut terhapus.
+- Setiap penghapusan tercatat: siapa, kapan, dan berapa sesi. Catatan ini tidak bisa dihapus dari aplikasi.
+- Kartu server kini menampilkan ukuran RAM dan disk, bukan hanya persentasenya.
 - Agent di server tidak perlu diperbarui.
 
 ## 0.4.1
