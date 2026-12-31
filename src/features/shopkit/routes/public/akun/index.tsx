@@ -11,7 +11,7 @@ export const GET: Handler<Env> = async (c) => {
   const account = await db.shopkitAccount(hash)
   if (!account) return c.redirect('/akun/masuk')
   const [po, points, balance, affiliate] = await Promise.all([
-    db.shopkitMyPo(hash), db.shopkitPointsSummary(hash), db.shopkitBalanceSummary(hash), db.shopkitStoreAffiliateView(hash),
+    db.shopkitMyPo(hash), db.shopkitPointsSummary(hash), db.shopkitBalanceSummary(hash), db.shopkitAffiliateSummary(hash),
   ])
   const useAction = points?.use === 'balance'
     ? (points.balanceEnabled ? 'siap diubah jadi saldo' : 'terkumpul')
@@ -40,7 +40,7 @@ export const GET: Handler<Env> = async (c) => {
       <span><span class="block font-semibold">Saldo</span><span class="text-sm text-muted-foreground">{rupiah(balance.amount)}</span></span>
       <span aria-hidden="true" class="text-xl text-muted-foreground">›</span>
     </a>}
-    {affiliate !== null && (affiliate.programEnabled || affiliate.code) && <a href="/akun/afiliasi" class="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:border-primary">
+    {affiliate !== null && <a href="/akun/afiliasi" class="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:border-primary">
       <span><span class="block font-semibold">Afiliasi</span><span class="text-sm text-muted-foreground">Kode: {affiliate.code}</span></span>
       <span aria-hidden="true" class="text-xl text-muted-foreground">›</span>
     </a>}

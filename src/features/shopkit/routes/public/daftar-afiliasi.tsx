@@ -46,12 +46,6 @@ export const GET: Handler<Env> = async (c) => {
       {membership.reason && <p class="mt-1">Alasan: {membership.reason}</p>}
       <p class="mt-1">Kamu bisa mendaftar lagi di bawah ini.</p>
     </section>}
-    {canApply && latestTerms && <>
-      <section class={`${box} space-y-2`}>
-        <h2 class="font-semibold">Syarat Program (versi {latestTerms.version})</h2>
-        <div class="prose-store max-h-72 overflow-y-auto text-sm [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: renderPage(latestTerms.body) }} />
-      </section>
-      <Island page="affiliate-signup"><p class="py-6 text-center text-muted-foreground">Memuat formulir…</p></Island>
-    </>}
-  </div>, { data: { affiliateSignup: page } })
+    {canApply && latestTerms && <Island page="affiliate-signup"><p class="py-6 text-center text-muted-foreground">Memuat formulir…</p></Island>}
+  </div>, { data: { affiliateSignup: page, affiliateTermsHtml: latestTerms ? renderPage(latestTerms.body) : '' } })
 }

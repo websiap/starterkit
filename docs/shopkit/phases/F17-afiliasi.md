@@ -68,6 +68,8 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
 
 - **Storefront pages:** `q`, `urut`, `hal`, `v`, `sebelum`, `s`, `bayar`, `next`, `token`, `page`, `rpage`
 - **Checkout links (`checkout-link.ts`):** `p`, `d`
+- **Duitku return & Google sign-in:** `reference`, `resultcode`, `merchantorderid`, `code`, `state`, `scope`, `error`, `authuser`, `prompt`, `hd`
+- **Misc store/app params:** `type`, `format`, `auto`, `kupon`, `coupon`, `ref`, `preview`, `id`
 - **Tracking / campaigns:** prefix `utm_` (and exact `utm`), `gclid`, `gbraid`, `wbraid`, `dclid`, `gad_source`, `gad_campaignid`, `fbclid`, `fb_action_ids`, `fb_action_types`, `fb_source`, `ttclid`, `msclkid`, `yclid`, `mc_cid`, `mc_eid`, `twclid`, `li_fat_id`, `sclid`
 
 ## 3. Rules & Shared Functions (`src/features/shopkit/affiliate-contract.ts`)
@@ -128,8 +130,13 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
   - (`Komisi Dicairkan` joins in `16m`.)
 - **Customer deletion (`customers.ts`):**
   - Inserts member's `code` into `shopkit_affiliate_retired_codes` (if not already present).
-  - Erases `bank_name`, `bank_number`, `bank_owner`, `agreed_version`, `agreed_at`, sets `customer_id = NULL`, `status = 'stopped'`, and deletes `shopkit_affiliate_agreements` rows for that member.
+  - Erases `bank_name`, `bank_number`, `bank_owner`, `reason`, `agreed_version`, `agreed_at`, sets `customer_id = NULL`, `status = 'stopped'`, and deletes `shopkit_affiliate_agreements` rows for that member.
   - (In `16m`, deletion will also refuse when commissions wait or are unpaid.)
+
+## Notes for later steps
+
+- **16n:** Add `Jadikan Afiliasi` directly on the customer's own admin detail page (`/admin/customer/:code/detail`) so staff do not have to type `C-xxxxx`.
+- **Starter breadcrumb limitation:** `NavItem` in starter `src/ui/pages.ts` supports only one `path` prefix (`{ path, href, label, icon, group, shortLabel }`), so `/admin/affiliate/list` displays `Admin > Home` instead of `Admin > Pelanggan`. Leave starter untouched.
 
 ## 5. Files
 

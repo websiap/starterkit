@@ -135,11 +135,12 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
   const { data, isLoading, refetch } = useQuery<AffiliateSummaryView>({ queryKey: [`${API}/${id}`], gcTime: 0 })
   const [reason, setReason] = useState('')
   const [newCode, setNewCode] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
   async function act(body: Record<string, unknown>, okMsg: string) {
     if (busy) return
-    setBusy(true)
+    setBusy(true); setFieldErrors({})
     try {
       await request(`${API}/${id}`, 'POST', body)
       toast.success(okMsg)
@@ -147,14 +148,19 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
       await refetch()
       onChanged()
     } catch (failure) {
-      const msg = failure instanceof RequestError
-        ? ((failure.data as { errors?: Record<string, string> } | null)?.errors?.reason ?? (failure.data as { errors?: Record<string, string> } | null)?.errors?.code ?? failure.message)
-        : 'Gagal menyimpan perubahan.'
+      const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+      if (fields) setFieldErrors(fields)
+      else if (body.action === 'code') setFieldErrors({ code: failure instanceof Error ? failure.message : 'Gagal mengubah kode.' })
+      else if (body.action === 'reject' || body.action === 'stop') setFieldErrors({ reason: failure instanceof Error ? failure.message : 'Gagal menyimpan.' })
+      const msg = fields?.reason ?? fields?.code ?? (failure instanceof Error ? failure.message : 'Gagal menyimpan perubahan.')
       toast.error(msg)
     } finally {
       setBusy(false)
     }
   }
+
+  const canStop = !!data && (data.status === 'active' || data.status === 'pending_terms')
+  const showReasonBox = !!data && (data.status === 'waiting' || canStop)
 
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
     <DialogContent className="min-w-0 sm:max-w-lg">
@@ -175,22 +181,25 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
 
         {canManage && <>
           <div className="space-y-2 rounded-lg border p-3">
-            <p className="font-medium">Ubah kode afiliasi</p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="3–20 huruf/angka" maxLength={20} />
-              <Button type="button" variant="outline" disabled={busy} onClick={() => void act({ action: 'code', code: newCode }, 'Kode diubah. Kode lama sudah tidak berlaku.')}>Simpan Kode</Button>
-            </div>
+            <Field id="aff-edit-code" label="Ubah kode afiliasi" error={fieldErrors.code}>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="aff-edit-code" value={newCode} onChange={(e) => { setNewCode(e.target.value); if (fieldErrors.code) setFieldErrors(({ code: _, ...r }) => r) }} placeholder="3–20 huruf/angka" maxLength={20} aria-invalid={!!fieldErrors.code || undefined} />
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void act({ action: 'code', code: newCode }, 'Kode diubah. Kode lama sudah tidak berlaku.')}>Simpan Kode</Button>
+              </div>
+            </Field>
           </div>
 
           <div className="space-y-2 rounded-lg border p-3">
             <p className="font-medium">Tindakan</p>
-            {(data.status === 'waiting' || data.status !== 'stopped') && <Textarea className="field-sizing-fixed" rows={2} maxLength={200} placeholder="Alasan penolakan / penghentian (5–200 karakter)" value={reason} onChange={(e) => setReason(e.target.value)} />}
+            {showReasonBox && <Field id="aff-action-reason" label="Alasan" error={fieldErrors.reason} hint="5–200 karakter. Terlihat oleh anggota.">
+              <Textarea id="aff-action-reason" className="field-sizing-fixed" rows={2} maxLength={200} placeholder="Alasan penolakan / penghentian" value={reason} onChange={(e) => { setReason(e.target.value); if (fieldErrors.reason) setFieldErrors(({ reason: _, ...r }) => r) }} aria-invalid={!!fieldErrors.reason || undefined} />
+            </Field>}
             <div className="flex flex-wrap gap-2">
               {data.status === 'waiting' && <>
                 <Button disabled={busy} onClick={() => void act({ action: 'approve' }, 'Afiliasi disetujui.')}>Setujui</Button>
                 <Button variant="destructive" disabled={busy} onClick={() => void act({ action: 'reject', reason }, 'Afiliasi ditolak.')}>Tolak</Button>
               </>}
-              {data.status !== 'stopped' && data.status !== 'waiting' && <Button variant="destructive" disabled={busy} onClick={() => void act({ action: 'stop', reason }, 'Afiliasi dihentikan.')}>Hentikan</Button>}
+              {canStop && <Button variant="destructive" disabled={busy} onClick={() => void act({ action: 'stop', reason }, 'Afiliasi dihentikan.')}>Hentikan</Button>}
               {data.status === 'stopped' && data.customer && <Button disabled={busy} onClick={() => void act({ action: 'restart' }, 'Afiliasi diaktifkan lagi.')}>Aktifkan Lagi</Button>}
             </div>
           </div>

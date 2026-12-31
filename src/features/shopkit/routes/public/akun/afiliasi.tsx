@@ -12,10 +12,10 @@ export const GET: Handler<Env> = async (c) => {
   const hash = await customerHash(c)
   const view = await db.shopkitStoreAffiliateView(hash)
   if (!view) {
-    const account = await db.shopkitAccount(hash)
-    if (!account) return c.redirect('/akun/masuk?next=%2Fakun%2Fafiliasi')
     const enabled = await db.shopkitAffiliateEnabled()
     if (!enabled) return storeNotFound(c, '/akun/afiliasi', 'Halaman tidak ditemukan', 'Program afiliasi sedang tidak aktif.')
+    const account = await db.shopkitAccount(hash)
+    if (!account) return c.redirect('/akun/masuk?next=%2Fakun%2Fafiliasi')
     return c.redirect('/daftar-afiliasi')
   }
   const latestHtml = view.latestTerms ? renderPage(view.latestTerms.body) : ''

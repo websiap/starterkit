@@ -15,6 +15,7 @@ import {
   type AffiliateSettingsView,
   type AffiliateSignupPageView,
   type AffiliateStatus,
+  type AffiliateSummaryMini,
   type AffiliateSummaryView,
   type AffiliateTermsVersion,
   type StoreAffiliateView,
@@ -49,11 +50,11 @@ function termsRow(sql: SqlStorage, version: number | null): AffiliateTermsVersio
 function isCodeTaken(sql: SqlStorage, code: string, excludeId: number | null = null): boolean {
   const upper = code.toUpperCase()
   const active = sql.exec(
-    'SELECT 1 FROM shopkit_affiliates WHERE upper(code) = ? AND id IS NOT ?',
+    'SELECT 1 FROM shopkit_affiliates WHERE code = ? AND id IS NOT ?',
     upper, excludeId,
   ).toArray().length > 0
   if (active) return true
-  return sql.exec('SELECT 1 FROM shopkit_affiliate_retired_codes WHERE upper(code) = ?', upper).toArray().length > 0
+  return sql.exec('SELECT 1 FROM shopkit_affiliate_retired_codes WHERE code = ?', upper).toArray().length > 0
 }
 
 function allocateCode(sql: SqlStorage): string {
@@ -64,9 +65,9 @@ function allocateCode(sql: SqlStorage): string {
   throw new Error('Could not generate a unique affiliate code')
 }
 
-export function affiliateSettings(sql: SqlStorage): AffiliateSettingsView {
+/** Settings without `count(*)` for public/customer routes (M2). */
+function affiliateConfig(sql: SqlStorage): Omit<AffiliateSettingsView, 'memberCount'> {
   const latest = latestTermsRow(sql)
-  const memberCount = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_affiliates').one().n
   return {
     enabled: affiliateEnabled(sql),
     queryCode: getSetting(sql, 'shopkit.affiliateQuery') || 'affiliate',
@@ -83,8 +84,12 @@ export function affiliateSettings(sql: SqlStorage): AffiliateSettingsView {
     terms: latest?.body ?? '',
     termsVersion: latest?.version ?? null,
     balanceEnabled: balanceEnabled(sql),
-    memberCount,
   }
+}
+
+export function affiliateSettings(sql: SqlStorage): AffiliateSettingsView {
+  const memberCount = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_affiliates').one().n
+  return { ...affiliateConfig(sql), memberCount }
 }
 
 export function saveAffiliateSettings(
@@ -99,7 +104,9 @@ export function saveAffiliateSettings(
   if ('errors' in parsed) return parsed
   const input = parsed.value
 
-  if (input.payoutMode !== 'bank' && !balanceEnabled(sql)) {
+  const prevMode = (getSetting(sql, 'shopkit.affiliatePayoutMode') || 'bank') as AffiliatePayoutMode
+  // M3: refuse only a change TO balance/both while Saldo Pelanggan is off so staff can still save or turn off the program.
+  if (input.payoutMode !== 'bank' && input.payoutMode !== prevMode && !balanceEnabled(sql)) {
     return { errors: { payoutMode: 'Nyalakan Saldo Pelanggan dulu di Apps > Saldo Pelanggan.' } }
   }
 
@@ -221,8 +228,19 @@ export function addAffiliateByStaff(
   const customer = sql.exec<{ id: number; type: string }>('SELECT id, type FROM shopkit_customers WHERE code = ?', customerCode).toArray()[0]
   if (!customer) return null
   if (customer.type !== 'login') return { status: 422, error: 'Hanya pelanggan Bisa Login yang dapat menjadi afiliasi.' }
-  const existing = sql.exec<{ id: number }>('SELECT id FROM shopkit_affiliates WHERE customer_id = ?', customer.id).toArray()[0]
-  if (existing) return { status: 409, error: 'Pelanggan ini sudah terdaftar sebagai afiliasi.' }
+  const existing = sql.exec<{ id: number; code: string; status: AffiliateStatus; agreed_version: number | null }>(
+    'SELECT id, code, status, agreed_version FROM shopkit_affiliates WHERE customer_id = ?',
+    customer.id,
+  ).toArray()[0]
+  if (existing) {
+    // M4: staff may take back a rejection (active when terms were already agreed to, else pending_terms).
+    if (existing.status === 'rejected') {
+      const next: AffiliateStatus = existing.agreed_version !== null ? 'active' : 'pending_terms'
+      sql.exec("UPDATE shopkit_affiliates SET status = ?, reason = '', decided_by = ?, decided_at = ?, updated_at = ? WHERE id = ?", next, actorId, now, now, existing.id)
+      return { ok: true, id: existing.id, code: existing.code, status: next }
+    }
+    return { status: 409, error: 'Pelanggan ini sudah terdaftar sebagai afiliasi.' }
+  }
   const code = allocateCode(sql)
   const id = sql.exec<{ id: number }>(
     `INSERT INTO shopkit_affiliates (customer_id, code, status, payout_method, reason, agreed_version, agreed_at, decided_by, decided_at, created_at, updated_at)
@@ -257,7 +275,10 @@ export function actAffiliate(
     return { ok: true, status: 'rejected', code: row.code }
   }
   if (input.action === 'stop') {
-    if (row.status === 'stopped') return { status: 409, error: 'Afiliasi sudah dihentikan.' }
+    // M4: stop only from active or pending_terms so rejected/waiting cannot bypass approval via stop+restart.
+    if (row.status !== 'active' && row.status !== 'pending_terms') {
+      return { status: 409, error: 'Hanya afiliasi berstatus Aktif atau Belum setuju syarat yang bisa dihentikan.' }
+    }
     sql.exec("UPDATE shopkit_affiliates SET status = 'stopped', reason = ?, decided_by = ?, decided_at = ?, updated_at = ? WHERE id = ?", input.reason, actorId, now, now, id)
     return { ok: true, status: 'stopped', code: row.code }
   }
@@ -280,10 +301,21 @@ export function actAffiliate(
   return null
 }
 
-/** `/daftar-afiliasi` view; returns null when program is off. */
+/** Lightweight `/akun` summary (no terms text, no member count). Null while off or not a member (M2, M5). */
+export function affiliateSummary(sql: SqlStorage, sessionHash: string | null): AffiliateSummaryMini | null {
+  if (!affiliateEnabled(sql)) return null
+  const session = customerSessionOf(sql, sessionHash)
+  if (!session) return null
+  return sql.exec<AffiliateSummaryMini>(
+    'SELECT code, status FROM shopkit_affiliates WHERE customer_id = ?',
+    session.customerId,
+  ).toArray()[0] ?? null
+}
+
+/** `/daftar-afiliasi` view; returns null when program is off. Zero `count(*)` scans (M2). */
 export function affiliateSignupPage(sql: SqlStorage, sessionHash: string | null): AffiliateSignupPageView | null {
   if (!affiliateEnabled(sql)) return null
-  const cfg = affiliateSettings(sql)
+  const cfg = affiliateConfig(sql)
   const session = customerSessionOf(sql, sessionHash)
   const customer = session
     ? sql.exec<{ id: number; first_name: string; last_name: string; email: string; type: 'login' | 'manual' }>(
@@ -316,11 +348,11 @@ export function joinAffiliate(
   clientKey: string,
   origin: string,
   now = Date.now(),
-): { ok: true; id: number; code: string; status: AffiliateStatus } | FieldErrors | Failure {
+): { ok: true; id: number; code: string; status: AffiliateStatus } | { status: 409; error: string; latestTerms: AffiliateTermsVersion } | FieldErrors | Failure {
   const { sql } = storage
   return storage.transactionSync(() => {
     if (!affiliateEnabled(sql)) return { status: 404 as const, error: 'Program afiliasi sedang tidak aktif.' }
-    const cfg = affiliateSettings(sql)
+    const cfg = affiliateConfig(sql)
     if (!cfg.signupOpen) return { status: 404 as const, error: 'Pendaftaran afiliasi sedang ditutup.' }
     const session = customerSessionOf(sql, sessionHash)
     if (!session) return { status: 401 as const, error: 'Masuk ke akunmu dulu.' }
@@ -329,6 +361,10 @@ export function joinAffiliate(
     if (!customer || customer.type !== 'login') return { status: 403 as const, error: 'Hanya pelanggan Bisa Login yang bisa mendaftar.' }
     const latest = latestTermsRow(sql)
     if (!latest) return { status: 422 as const, error: 'Syarat program belum tersedia.' }
+    // M1: customer must have seen the exact latest terms version before agreeing.
+    if (input.termsVersion !== latest.version) {
+      return { status: 409 as const, error: 'Syarat baru saja diperbarui. Baca dulu yang baru.', latestTerms: latest }
+    }
     if (!input.agreed) return { errors: { agreed: 'Centang persetujuan syarat terlebih dahulu.' } } as FieldErrors
     if (input.payoutMethod === 'balance' && (cfg.payoutMode === 'bank' || !cfg.balanceEnabled)) {
       return { errors: { payoutMethod: 'Pencairan ke Saldo tidak tersedia saat ini.' } } as FieldErrors
@@ -384,11 +420,13 @@ export function joinAffiliate(
 }
 
 export function storeAffiliateView(sql: SqlStorage, sessionHash: string | null): StoreAffiliateView | null {
+  // M5: customer page returns 404 while program is off.
+  if (!affiliateEnabled(sql)) return null
   const session = customerSessionOf(sql, sessionHash)
   if (!session) return null
   const row = sql.exec<AffRow>(`${AFF_SELECT} WHERE a.customer_id = ?`, session.customerId).toArray()[0]
   if (!row) return null
-  const cfg = affiliateSettings(sql)
+  const cfg = affiliateConfig(sql)
   const latest = latestTermsRow(sql)
   const agreed = termsRow(sql, row.agreed_version)
   const mask = session.isStaff
@@ -419,6 +457,7 @@ export function agreeAffiliateTerms(
   version: number,
   now = Date.now(),
 ): { ok: true; status: AffiliateStatus; agreedVersion: number } | Failure {
+  if (!affiliateEnabled(sql)) return { status: 404, error: 'Program afiliasi sedang tidak aktif.' }
   const session = customerSessionOf(sql, sessionHash)
   if (!session) return { status: 401, error: 'Masuk ke akunmu dulu.' }
   if (session.isStaff) return { status: 403, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
@@ -441,6 +480,7 @@ export function updateAffiliatePayout(
   raw: unknown,
   now = Date.now(),
 ): { ok: true } | FieldErrors | Failure {
+  if (!affiliateEnabled(sql)) return { status: 404, error: 'Program afiliasi sedang tidak aktif.' }
   const session = customerSessionOf(sql, sessionHash)
   if (!session) return { status: 401, error: 'Masuk ke akunmu dulu.' }
   if (session.isStaff) return { status: 403, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
@@ -450,7 +490,7 @@ export function updateAffiliatePayout(
   if (!parsed) return { status: 422, error: 'Permintaan tidak valid.' }
   if ('errors' in parsed) return parsed
   const input = parsed.value
-  const cfg = affiliateSettings(sql)
+  const cfg = affiliateConfig(sql)
   if (input.payoutMethod === 'balance' && (cfg.payoutMode === 'bank' || !cfg.balanceEnabled)) {
     return { errors: { payoutMethod: 'Pencairan ke Saldo tidak tersedia saat ini.' } }
   }
@@ -477,10 +517,11 @@ export function anonymizeCustomerAffiliate(sql: SqlStorage, customerId: number, 
   if (!row) return
   sql.exec('INSERT OR IGNORE INTO shopkit_affiliate_retired_codes (code, retired_at) VALUES (?, ?)', row.code, now)
   sql.exec('DELETE FROM shopkit_affiliate_agreements WHERE affiliate_id = ?', row.id)
+  // M6: erase reason too (may contain a customer's name).
   sql.exec(
     `UPDATE shopkit_affiliates
      SET customer_id = NULL, status = 'stopped', bank_name = NULL, bank_number = NULL, bank_owner = NULL,
-         agreed_version = NULL, agreed_at = NULL, updated_at = ?
+         reason = '', agreed_version = NULL, agreed_at = NULL, updated_at = ?
      WHERE id = ?`,
     now, row.id,
   )

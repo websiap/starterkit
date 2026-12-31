@@ -148,8 +148,10 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
               { value: 'both', label: 'Transfer bank atau Saldo' },
             ]} />
           </Field>
-          {!form.balanceEnabled && <p className="text-xs text-muted-foreground">
-            Pilihan Saldo memerlukan <AdminLink to="/admin/app/balance" className="text-primary hover:underline">Saldo Pelanggan</AdminLink> aktif.
+          {!form.balanceEnabled && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+            {form.payoutMode !== 'bank'
+              ? <>Pencairan ke Saldo sedang dijeda karena <AdminLink to="/admin/app/balance" className="underline">Saldo Pelanggan</AdminLink> nonaktif. Pilihan lama tetap disimpan.</>
+              : <>Pilihan Saldo memerlukan <AdminLink to="/admin/app/balance" className="underline">Saldo Pelanggan</AdminLink> aktif.</>}
           </p>}
           <div className="flex items-center justify-between gap-4">
             <label htmlFor="aff-reseller" className="cursor-pointer">
@@ -163,11 +165,11 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Syarat Program (Markdown)</CardTitle>
+          <CardTitle>Syarat Program</CardTitle>
           <CardDescription>Setiap perubahan teks disimpan sebagai versi baru. Anggota lama tetap aktif dengan versi yang pernah mereka setujui.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Field id="aff-terms" label="Isi syarat" error={errors.terms}>
+          <Field id="aff-terms" label="Isi syarat" error={errors.terms} hint="Bisa pakai judul (#), teks tebal (**teks**), dan daftar (- item).">
             <Textarea id="aff-terms" className="field-sizing-fixed font-mono text-xs" rows={8} value={form.terms} onChange={(e) => set('terms', e.target.value)} />
           </Field>
         </CardContent>

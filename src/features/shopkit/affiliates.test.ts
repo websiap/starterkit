@@ -17,6 +17,8 @@ import {
   addAffiliateByStaff,
   agreeAffiliateTerms,
   affiliateSettings,
+  affiliateSignupPage,
+  affiliateSummary,
   joinAffiliate,
   listAffiliates,
   saveAffiliateSettings,
@@ -189,7 +191,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
       saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, autoApprove: true, terms: 'Syarat versi 1' }, ORIGIN, s.now + 1000)
       expect(affiliateSettings(sql).termsVersion).toBe(1)
 
-      const joined = joinAffiliate(storage, s.hashBudi, { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234-5678-90', bankOwner: 'Budi' }, 'ip-j', ORIGIN, s.now)
+      const joined = joinAffiliate(storage, s.hashBudi, { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234-5678-90', bankOwner: 'Budi' }, 'ip-j', ORIGIN, s.now)
       expect(joined).toMatchObject({ ok: true, status: 'active' })
 
       // Publish version 2
@@ -233,11 +235,11 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
     const [j1, j2] = await Promise.all([
       call('/api/shopkit/affiliate/join', {
         method: 'POST', cookie: `shopkit_customer=${s.tokBudi}`,
-        body: { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' },
+        body: { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' },
       }),
       call('/api/shopkit/affiliate/join', {
         method: 'POST', cookie: `shopkit_customer=${s.tokBudi}`,
-        body: { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' },
+        body: { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' },
       }),
     ])
     expect([j1.status, j2.status].sort()).toEqual([200, 409])
@@ -251,7 +253,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
     await inMain((sql, storage) => {
       expect(actAffiliate(sql, 1, budiAff[0]!.id, { action: 'reject', reason: 'Data kurang lengkap' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'rejected' })
       expect(isAffiliateCodeActive(true, 'rejected', 1)).toBe(false)
-      expect(joinAffiliate(storage, s.hashBudi, { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' }, 'ip-re', ORIGIN, s.now)).toMatchObject({ ok: true, status: 'waiting' })
+      expect(joinAffiliate(storage, s.hashBudi, { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' }, 'ip-re', ORIGIN, s.now)).toMatchObject({ ok: true, status: 'waiting' })
       expect(actAffiliate(sql, 1, budiAff[0]!.id, { action: 'approve' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'active' })
       expect(isAffiliateCodeActive(true, 'active', 1)).toBe(true)
       expect(isAffiliateCodeActive(false, 'active', 1)).toBe(false)
@@ -293,7 +295,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
       saveAccess(sql, 1, uid('amgr'), { full: false, permissions: ['affiliate.manage'] })
       saveAccess(sql, 1, uid('apay'), { full: false, permissions: ['affiliate.payout'] })
       saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, autoApprove: true }, ORIGIN, s.now)
-      const res = joinAffiliate(storage, s.hashBudi, { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '9876543210', bankOwner: 'Budi Pemilik Rahasia' }, 'ip-b', ORIGIN, s.now)
+      const res = joinAffiliate(storage, s.hashBudi, { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '9876543210', bankOwner: 'Budi Pemilik Rahasia' }, 'ip-b', ORIGIN, s.now)
       if (!('id' in res)) throw new Error('join failed')
       return res.id
     })
@@ -332,7 +334,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
     const staffPageTxt = await staffPageRes.text()
     expect(staffPageTxt).not.toContain('9876543210')
     expect(staffPageTxt).not.toContain('Budi Pemilik Rahasia')
-    expect((await call('/api/shopkit/affiliate/join', { method: 'POST', cookie: `shopkit_customer=${s.tokStaffAs}`, body: { agreed: true, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi Pemilik' } })).status).toBe(403)
+    expect((await call('/api/shopkit/affiliate/join', { method: 'POST', cookie: `shopkit_customer=${s.tokStaffAs}`, body: { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi Pemilik' } })).status).toBe(403)
     expect((await call('/api/shopkit/affiliate/agree', { method: 'POST', cookie: `shopkit_customer=${s.tokStaffAs}`, body: { version: 1 } })).status).toBe(403)
     expect((await call('/api/shopkit/affiliate/payout', { method: 'PUT', cookie: `shopkit_customer=${s.tokStaffAs}`, body: { payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi Pemilik' } })).status).toBe(403)
     // Foreign / unknown answer alike
@@ -366,5 +368,112 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
       applyMigrations(storage)
       expect(storage.sql.exec<{ n: number }>("SELECT count(*) AS n FROM _migrations WHERE name = 'shopkit_0055_affiliates'").one().n).toBe(1)
     })
+  })
+
+  it('M1-M7 repairs: stale termsVersion 409, <=20 rows with 1,000 members, paused Saldo saves, strict stop/restart/re-add, off->404, reason erased, reserved query codes', async () => {
+    const s = await setupCustomers()
+
+    // M7: Duitku return, Google sign-in, and extra reserved names (case-insensitive)
+    for (const q of ['reference', 'resultcode', 'merchantorderid', 'REFERENCE', 'code', 'state', 'scope', 'error', 'authuser', 'prompt', 'hd', 'type', 'format', 'auto', 'kupon', 'coupon', 'ref', 'preview', 'id']) {
+      expect(parseAffiliateSettings({ ...DEFAULT_CFG, queryCode: q }), `expected ${q} refused`).toMatchObject({ errors: { queryCode: expect.any(String) } })
+    }
+
+    // M1: page shows v1, staff publishes v2, customer submits termsVersion: 1 -> 409 with exact message & latestTerms v2
+    await inMain((sql) => {
+      saveAffiliateSettings(sql, 1, DEFAULT_CFG, ORIGIN, s.now)
+      saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, terms: '## Syarat v2\nBaru!' }, ORIGIN, s.now + 1000)
+    })
+    const staleJoin = await call('/api/shopkit/affiliate/join', {
+      method: 'POST', cookie: `shopkit_customer=${s.tokBudi}`,
+      body: { agreed: true, termsVersion: 1, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' },
+    })
+    expect(staleJoin.status).toBe(409)
+    expect(await staleJoin.json()).toMatchObject({
+      error: 'Syarat baru saja diperbarui. Baca dulu yang baru.',
+      latestTerms: { version: 2, body: '## Syarat v2\nBaru!' },
+    })
+
+    // M3: payoutMode='both' with Saldo ON, then Saldo switched OFF -> unrelated save & switching program OFF still succeed; changing TO balance/both refused
+    await inMain((sql) => {
+      saveBalanceSettings(sql, 1, true, 12, ORIGIN, s.now, true)
+      expect(saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, payoutMode: 'both' }, ORIGIN, s.now)).toMatchObject({ ok: true })
+      saveBalanceSettings(sql, 1, false, 12, ORIGIN, s.now, true)
+      // Existing 'both' stays allowed when saving unrelated field or switching off
+      expect(saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, payoutMode: 'both', name: 'Mitra Baru' }, ORIGIN, s.now)).toMatchObject({ ok: true })
+      expect(saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, enabled: false, payoutMode: 'both' }, ORIGIN, s.now)).toMatchObject({ ok: true })
+      // Switching back to bank succeeds; trying to switch TO balance/both while Saldo is off is refused
+      expect(saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, enabled: true, payoutMode: 'bank' }, ORIGIN, s.now)).toMatchObject({ ok: true })
+      expect(saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, enabled: true, payoutMode: 'balance' }, ORIGIN, s.now)).toMatchObject({ errors: { payoutMode: expect.any(String) } })
+    })
+
+    // M4: stop only from active & pending_terms (refused on waiting/rejected/stopped); Jadikan Afiliasi reactivates rejected
+    await inMain((sql, storage) => {
+      const joined = joinAffiliate(storage, s.hashBudi, { agreed: true, termsVersion: 3, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' }, 'ip-m4', ORIGIN, s.now)
+      expect(joined).toMatchObject({ ok: true, status: 'waiting' })
+      const budiId = (joined as { id: number }).id
+      // Cannot stop waiting
+      expect(actAffiliate(sql, 1, budiId, { action: 'stop', reason: 'Stop salah' }, ORIGIN, s.now)).toMatchObject({ status: 409 })
+      // Reject -> cannot stop rejected
+      expect(actAffiliate(sql, 1, budiId, { action: 'reject', reason: 'Alasan rahasia Budi' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'rejected' })
+      expect(actAffiliate(sql, 1, budiId, { action: 'stop', reason: 'Stop salah' }, ORIGIN, s.now)).toMatchObject({ status: 409 })
+      // Staff Jadikan Afiliasi on rejected reactivates it (active since terms v2 were already agreed to!)
+      expect(addAffiliateByStaff(sql, 1, 'C-AF001', s.now)).toMatchObject({ ok: true, status: 'active' })
+      // Stop active -> restart returns active
+      expect(actAffiliate(sql, 1, budiId, { action: 'stop', reason: 'Budi menipu' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'stopped' })
+      expect(actAffiliate(sql, 1, budiId, { action: 'restart' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'active' })
+
+      // M4 + pending_terms: stop pending_terms -> restart returns pending_terms
+      const siti = addAffiliateByStaff(sql, 1, 'C-AF002', s.now) as { id: number; status: string }
+      expect(siti.status).toBe('pending_terms')
+      expect(actAffiliate(sql, 1, siti.id, { action: 'stop', reason: 'Tunda dulu' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'stopped' })
+      expect(actAffiliate(sql, 1, siti.id, { action: 'restart' }, ORIGIN, s.now)).toMatchObject({ ok: true, status: 'pending_terms' })
+
+      // M6: deleteCustomer erases reason
+      expect(actAffiliate(sql, 1, budiId, { action: 'stop', reason: 'Budi menipu' }, ORIGIN, s.now)).toMatchObject({ ok: true })
+      expect(deleteCustomer(sql, 'C-AF001')).toEqual({ ok: true })
+      expect(sql.exec<{ reason: string }>('SELECT reason FROM shopkit_affiliates WHERE id = ?', budiId).one().reason).toBe('')
+    })
+
+    // M5: program off -> /akun/afiliasi 404, /akun hides card, all 3 customer APIs return 404 (staff list stays!)
+    await inMain((sql) => {
+      saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, enabled: false }, ORIGIN, s.now)
+    })
+    expect((await call('/akun/afiliasi', { cookie: `shopkit_customer=${s.tokSiti}` })).status).toBe(404)
+    expect(await (await call('/akun', { cookie: `shopkit_customer=${s.tokSiti}` })).text()).not.toContain('/akun/afiliasi')
+    expect((await call('/api/shopkit/affiliate/join', { method: 'POST', cookie: `shopkit_customer=${s.tokSiti}`, body: { agreed: true, termsVersion: 3, payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Siti' } })).status).toBe(404)
+    expect((await call('/api/shopkit/affiliate/agree', { method: 'POST', cookie: `shopkit_customer=${s.tokSiti}`, body: { version: 3 } })).status).toBe(404)
+    expect((await call('/api/shopkit/affiliate/payout', { method: 'PUT', cookie: `shopkit_customer=${s.tokSiti}`, body: { payoutMethod: 'bank', bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Siti' } })).status).toBe(404)
+    expect((await call('/api/admin/shopkit/affiliates', { cookie: s.adminCookie })).status).toBe(200)
+
+    // M2: 1,000 members -> customer pages and code check read <= 20 rows (no count(*), no upper(code) scan)
+    await inMain((sql) => {
+      saveAffiliateSettings(sql, 1, { ...DEFAULT_CFG, enabled: true }, ORIGIN, s.now)
+      sql.exec(
+        `WITH RECURSIVE cnt(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM cnt WHERE i < 1000)
+         INSERT INTO shopkit_affiliates (code, status, payout_method, reason, created_at, updated_at)
+         SELECT 'SEED' || printf('%05d', i), 'active', 'bank', '', ?, ? FROM cnt`,
+        s.now, s.now,
+      )
+    })
+    const costs = await inMain((sql) => {
+      const m1 = measure(sql, () => affiliateSettings(sql))
+      const mGuestSignup = measure(sql, () => affiliateSignupPage(sql, null))
+      const mAkunSummary = measure(sql, () => affiliateSummary(sql, s.hashSiti))
+      const mSignup = measure(sql, () => storeAffiliateView(sql, s.hashSiti))
+      const mAct = measure(sql, () => actAffiliate(sql, 1, 2, { action: 'code', code: 'NEWSITI1' }, ORIGIN, s.now))
+      return {
+        adminSettingsRead: m1.read,
+        guestSignupRead: mGuestSignup.read,
+        akunSummaryRead: mAkunSummary.read,
+        customerViewRead: mSignup.read,
+        codeChangeRead: mAct.read,
+      }
+    })
+    console.info('AFF_1000_COSTS', JSON.stringify(costs))
+    expect(costs.guestSignupRead).toBeLessThanOrEqual(20)
+    expect(costs.akunSummaryRead).toBeLessThanOrEqual(20)
+    expect(costs.customerViewRead).toBeLessThanOrEqual(20)
+    expect(costs.codeChangeRead).toBeLessThanOrEqual(20)
+    expect(await (await call('/daftar-afiliasi')).status).toBe(200)
   })
 })

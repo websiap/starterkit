@@ -310,6 +310,7 @@ const plugin = definePlugin({
     shopkitGetAffiliate: read(({ sql }: RpcContext, id: number, fullBank = false) => affiliates.getAffiliate(sql, id, fullBank)),
     shopkitAddAffiliateByStaff: write(({ sql }: RpcContext, actorId: number, customerCode: string) => affiliates.addAffiliateByStaff(sql, actorId, customerCode)),
     shopkitActAffiliate: write(({ sql }: RpcContext, actorId: number, id: number, input: AffiliateAction, origin = '') => affiliates.actAffiliate(sql, actorId, id, input, origin)),
+    shopkitAffiliateSummary: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.affiliateSummary(sql, sessionHash)),
     shopkitAffiliateSignupPage: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.affiliateSignupPage(sql, sessionHash)),
     shopkitJoinAffiliate: write(({ storage }: RpcContext, sessionHash: string | null, input: AffiliateJoinInput, clientKey: string, origin = '') => affiliates.joinAffiliate(storage, sessionHash, input, clientKey, origin)),
     shopkitStoreAffiliateView: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.storeAffiliateView(sql, sessionHash)),

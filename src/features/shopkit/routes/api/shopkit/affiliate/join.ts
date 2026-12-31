@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { clientKey, jsonInput } from '@/features/auth/http'
 import { parseAffiliateJoin } from '@/features/shopkit/affiliate-contract'
 import { customerHash, invalidRequest, mailDeliverSoon } from '@/features/shopkit/http'
+import { renderPage } from '@/features/shopkit/markdown'
 import { database } from '@/server/db'
 
 // Customer-session endpoint (own session only; staff Login Sebagai Pelanggan refused with 403).
@@ -20,5 +21,9 @@ export const POST: Handler<Env> = async (c) => {
     if (result.status === 'waiting') mailDeliverSoon(c)
     return c.json(result)
   }
-  return 'errors' in result ? c.json(result, 422) : c.json({ error: result.error }, result.status)
+  if ('errors' in result) return c.json(result, 422)
+  if ('latestTerms' in result) {
+    return c.json({ error: result.error, latestTerms: result.latestTerms, latestHtml: renderPage(result.latestTerms.body) }, result.status)
+  }
+  return c.json({ error: result.error }, result.status)
 }

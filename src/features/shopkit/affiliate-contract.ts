@@ -32,6 +32,12 @@ export const RESERVED_QUERY_CODES = [
   'q', 'urut', 'hal', 'v', 'sebelum', 's', 'bayar', 'next', 'token', 'page', 'rpage',
   // Checkout links (checkout-link.ts)
   'p', 'd',
+  // Duitku return address
+  'reference', 'resultcode', 'merchantorderid',
+  // Google sign-in
+  'code', 'state', 'scope', 'error', 'authuser', 'prompt', 'hd',
+  // Misc store/app params
+  'type', 'format', 'auto', 'kupon', 'coupon', 'ref', 'preview', 'id',
   // Ad/analytics networks
   'utm', 'gclid', 'gbraid', 'wbraid', 'dclid', 'gad_source', 'gad_campaignid',
   'fbclid', 'fb_action_ids', 'fb_action_types', 'fb_source',
@@ -201,16 +207,17 @@ export function parseAffiliatePayout(value: unknown, requireBank: boolean): { va
   }
 }
 
-export type AffiliateJoinInput = AffiliatePayoutInput & { agreed: boolean }
+export type AffiliateJoinInput = AffiliatePayoutInput & { agreed: boolean; termsVersion: number }
 
 export function parseAffiliateJoin(value: unknown): { value: AffiliateJoinInput } | FieldErrors | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const v = value as Record<string, unknown>
+  if (typeof v.termsVersion !== 'number' || !Number.isInteger(v.termsVersion) || v.termsVersion < 1) return null
   if (v.agreed !== true) return { errors: { agreed: 'Centang persetujuan syarat terlebih dahulu.' } }
   const payout = parseAffiliatePayout(v, true)
   if (!payout) return null
   if ('errors' in payout) return payout
-  return { value: { ...payout.value, agreed: true } }
+  return { value: { ...payout.value, agreed: true, termsVersion: v.termsVersion } }
 }
 
 export type AffiliateAction =
@@ -273,6 +280,11 @@ export type AffiliateSignupPageView = {
   latestTerms: AffiliateTermsVersion | null
   account: { name: string; email: string; type: 'login' | 'manual'; isStaffSession: boolean } | null
   membership: { status: AffiliateStatus; code: string; reason: string } | null
+}
+
+export type AffiliateSummaryMini = {
+  code: string
+  status: AffiliateStatus
 }
 
 export type StoreAffiliateView = {

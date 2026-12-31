@@ -111,6 +111,9 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
 
     <form onSubmit={(e) => void savePayout(e)} className="space-y-4 rounded-xl border bg-card p-5">
       <h2 className="font-semibold">Pencairan komisi</h2>
+      {data.payoutMode !== 'bank' && !data.balanceEnabled && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+        Pencairan ke Saldo sedang dijeda karena fitur Saldo Pelanggan nonaktif.
+      </p>}
       {canBank && canBalance && <fieldset className="flex flex-wrap gap-4" disabled={readonly}>
         <label className="flex items-center gap-2"><input type="radio" checked={payoutMethod === 'bank'} onChange={() => setPayoutMethod('bank')} />Transfer bank</label>
         <label className="flex items-center gap-2"><input type="radio" checked={payoutMethod === 'balance'} onChange={() => setPayoutMethod('balance')} />Saldo toko</label>

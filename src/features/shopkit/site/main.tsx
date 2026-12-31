@@ -79,7 +79,7 @@ if (island || root) {
     points: () => <PointsPage initial={data.points!} />,
     balance: () => <BalancePage initial={data.balance!} />,
     affiliate: () => <AffiliatePage initial={data.affiliate!} latestHtml={data.affiliateTermsHtml ?? ''} agreedHtml={data.affiliateAgreedHtml ?? ''} />,
-    'affiliate-signup': () => <AffiliateSignup data={data.affiliateSignup!} />,
+    'affiliate-signup': () => <AffiliateSignup data={data.affiliateSignup!} initialTermsHtml={data.affiliateTermsHtml ?? ''} />,
     'po-pay': () => <PoPay list={data.po!} turnstileKey={data.turnstile ?? ''} />,
     po: () => <PoFill list={data.po!} />,
     reseller: () => <ResellerSignup data={data.reseller!} />,
