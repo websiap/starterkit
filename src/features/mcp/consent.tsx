@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx'
-import { APP_NAME, you } from '@/app.config'
+import { APP_NAME, navLabel, you } from '@/app.config'
 import type { ConsentLine } from '@/server/tools'
 import { LANG, t } from '@/locale'
 
@@ -63,7 +63,7 @@ export function ConsentPage({ nonce, client, redirectOrigin, lines, account }: C
       </dl>
       <h2>{t('Yang bisa dilakukan aplikasi ini')}</h2>
       <ul>{lines.map(line => <li class={line.scope === 'mcp:write' ? 'write' : undefined}>{line.text}</li>)}</ul>
-      <p class="muted">{you('Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di', 'Hak akses akunmu tetap berlaku. Kamu bisa mencabut akses kapan saja di')} <a href="/app/mcp">{t('Koneksi MCP')}</a>.</p>
+      <p class="muted">{you('Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di', 'Hak akses akunmu tetap berlaku. Kamu bisa mencabut akses kapan saja di')} <a href="/app/mcp">{navLabel('/app/mcp', t('Koneksi MCP'))}</a>.</p>
       <form method="post" action="/oauth/authorize">
         <input type="hidden" name="nonce" value={nonce} />
         <button type="submit" name="decision" value="deny">{t('Tolak')}</button>
