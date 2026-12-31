@@ -359,7 +359,7 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
           </div>
         </fieldset>
         <Field id="adj-amount" label="Jumlah poin" error={amountError ?? errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin. Bilangan bulat 1 sampai 1.000.000.`}>
-          <NumberInput id="adj-amount" name="amount" value={amount} onChange={(v) => { setAmount(v); if (errors.delta) setErrors(({ delta: _, ...rest }) => rest) }} onError={setAmountError} aria-invalid={!!(amountError || errors.delta) || undefined} />
+          <NumberInput id="adj-amount" name="amount" strict value={amount} onChange={(v) => { setAmount(v); if (errors.delta) setErrors(({ delta: _, ...rest }) => rest) }} onError={setAmountError} aria-invalid={!!(amountError || errors.delta) || undefined} />
         </Field>
         <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter. Alasan ini akan tampil di riwayat poin pelanggan.">
           <Textarea id="adj-reason" className="field-sizing-fixed" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />

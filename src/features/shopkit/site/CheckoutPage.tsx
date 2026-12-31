@@ -27,9 +27,8 @@ import { itemId } from '../tracking'
 import { isLeaving, leave, track } from './track'
 import { useTurnstile } from './turnstile'
 
+import { BUYER_KEY, clearBuyerStorage, clearSignedInFlag, markSignedIn, wasSignedIn } from './buyer-storage'
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
-const BUYER_KEY = 'shopkit.buyer'
-const SIGNED_IN_KEY = 'shopkit.signedIn'
 const EMPTY_BUYER: Form = { email: '', name: '', phone: '', district: null, address: '', postalCode: '', dropship: false, dropName: '', dropPhone: '', note: '', newsletter: false }
 /** This browser's Checkout Tertinggal record (abandoned-cart.ts). */
 const ABANDONED_KEY = 'shopkit.abandoned'
@@ -51,6 +50,7 @@ export function RecoverCart({ data }: { data: { token: string; lines: CartLine[]
     try { saved = JSON.parse(localStorage.getItem(BUYER_KEY) ?? '{}') as Record<string, unknown> } catch { /* start fresh */ }
     const contact = Object.fromEntries(Object.entries({ email: data.email, name: data.name, phone: data.phone }).filter(([, v]) => v))
     localStorage.setItem(BUYER_KEY, JSON.stringify({ ...saved, ...contact }))
+    clearSignedInFlag()
     localStorage.setItem(ABANDONED_KEY, data.token)
     location.replace('/checkout')
   }, [data])
@@ -114,14 +114,13 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       // The account wins over buyer details this browser remembers from an earlier checkout (maybe someone else's).
       if (!mine) {
         // Session ended/deleted since a customer was previously signed in: clear their saved buyer details.
-        if (localStorage.getItem(SIGNED_IN_KEY) === '1') {
-          localStorage.removeItem(BUYER_KEY)
-          localStorage.removeItem(SIGNED_IN_KEY)
+        if (wasSignedIn()) {
+          clearBuyerStorage()
           setForm(EMPTY_BUYER)
         }
         return
       }
-      localStorage.setItem(SIGNED_IN_KEY, '1')
+      markSignedIn()
       const profile = { email: mine.email, name: `${mine.firstName} ${mine.lastName}`.trim(), phone: mine.phone }
       const first = mine.addresses[0]
       // Never inherit another person's remembered address/contact fields when signed in.

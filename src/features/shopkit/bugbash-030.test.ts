@@ -6,7 +6,7 @@ import { inMain, poShop } from './po.sample'
 import { post } from './ledger'
 import { pointSettings, parsePointsFor, savePointSettings, type PointPeriodRow } from './points'
 import { cleanBankNumber, missingPointsFor, rewardAvailability } from './points-contract'
-import { parseWholeInput } from './admin/NumberInput'
+import { parseLenient, parseWholeInput } from './admin/NumberInput'
 import { deleteResellerGroup, listResellerGroups } from './customers'
 import { signedRupiah } from './format'
 import { redeemReward, saveReward, saveRewardWindow, storeRewards } from './rewards'
@@ -158,7 +158,17 @@ describe('0.3.0 bug-bash regressions', () => {
     expect(view.rewards[0]!.availability.missingPoints).toBe(3)
   })
 
-  it('#4: NumberInput rejects malformed decimals and minus when disallowed, while keeping 1.500 and Rp1.500', () => {
+  it('#4: NumberInput lenient mode accepts ordinary edits; strict mode rejects malformed decimals and minus', () => {
+    // Default (lenient) mode matches 6920a40e81 on every edit
+    expect(parseLenient('', false)).toBeNull()
+    expect(parseLenient('85.0000', false)).toBe(850_000)
+    expect(parseLenient('85.00', false)).toBe(8_500)
+    expect(parseLenient('1150.000', false)).toBe(1_150_000)
+    expect(parseLenient('Rp 85.000,-', false)).toBe(85_000)
+    expect(parseLenient('-5', true)).toBe(-5)
+    expect(parseLenient('-5', false)).toBe(5)
+
+    // Strict mode (opt-in, Ubah Poin)
     expect(parseWholeInput('', { negative: false })).toEqual({ value: null, error: null })
     expect(parseWholeInput('1500', { negative: false })).toEqual({ value: 1500, error: null })
     expect(parseWholeInput('1.500', { negative: false })).toEqual({ value: 1500, error: null })

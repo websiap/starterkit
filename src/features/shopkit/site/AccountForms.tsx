@@ -27,19 +27,12 @@ function F({ id, label, error, hint, children, className }: { id: string; label:
   return <div className={cn('space-y-1.5', className)}><Label htmlFor={id}>{label}</Label>{children}
     {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>
 }
+import { clearBuyerStorage, markSignedIn } from './buyer-storage'
 const Card = ({ children, onSubmit }: { children: ReactNode; onSubmit: () => void }) =>
   <form className="space-y-4 rounded-xl border bg-card p-5" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>{children}</form>
 const Submit = ({ busy, children }: { busy: boolean; children: ReactNode }) =>
   <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{children}</Button>
 const Alert = ({ text }: { text: string }) => text ? <p className="text-sm text-destructive" role="alert">{text}</p> : null
-const BUYER_KEY = 'shopkit.buyer'
-const SIGNED_IN_KEY = 'shopkit.signedIn'
-const clearBuyerStorage = () => {
-  try { localStorage.removeItem(BUYER_KEY); localStorage.removeItem(SIGNED_IN_KEY) } catch { /* ignore */ }
-}
-const markSignedIn = () => {
-  try { localStorage.setItem(SIGNED_IN_KEY, '1') } catch { /* ignore */ }
-}
 /** Where to go after signing in: a same-site path from `?next=`, else the account page. */
 const nextPath = () => safeNextPath(new URLSearchParams(location.search).get('next'), location.origin, '/akun')
 
