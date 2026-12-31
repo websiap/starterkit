@@ -238,6 +238,7 @@ func (u *updater) stageAndSwap(send func(frame) error) (string, error) {
 		}
 	}()
 
+	client := u.httpClient()
 	// 1. Download SHA256SUMS.
 	sumsCtx, cancelSums := context.WithTimeout(context.Background(), 30*time.Second)
 	sumsReq, err := http.NewRequestWithContext(sumsCtx, http.MethodGet, origin.String()+"/agent/SHA256SUMS", nil)
@@ -246,7 +247,7 @@ func (u *updater) stageAndSwap(send func(frame) error) (string, error) {
 		_ = tmpFile.Close()
 		return "", errors.New("Gagal menyiapkan unduhan SHA256SUMS.")
 	}
-	sumsResp, err := u.client.Do(sumsReq)
+	sumsResp, err := client.Do(sumsReq)
 	if err != nil {
 		cancelSums()
 		_ = tmpFile.Close()
@@ -273,7 +274,7 @@ func (u *updater) stageAndSwap(send func(frame) error) (string, error) {
 		_ = tmpFile.Close()
 		return "", errors.New("Gagal menyiapkan unduhan agent baru.")
 	}
-	binResp, err := u.client.Do(binReq)
+	binResp, err := client.Do(binReq)
 	if err != nil {
 		cancelBin()
 		_ = tmpFile.Close()
@@ -359,6 +360,17 @@ func (u *updater) stageAndSwap(send func(frame) error) (string, error) {
 	}
 	cleanupTmp = false
 	return newVer, nil
+}
+
+func (u *updater) httpClient() *http.Client {
+	c := http.Client{Timeout: 2 * time.Minute}
+	if u.client != nil {
+		c = *u.client
+	}
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("pengalihan (redirect) tidak diizinkan saat mengunduh pembaruan")
+	}
+	return &c
 }
 
 func makeBackup(src, dst string) error {

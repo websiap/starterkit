@@ -209,8 +209,7 @@ func (db userDB) checkShadow(name string) error {
 		if len(parts) < 2 || parts[0] != name {
 			continue
 		}
-		pw := parts[1]
-		if (len(pw) > 1 && pw[0] == '!' && pw != "!!") || (len(pw) > 1 && pw[0] == '*') || strings.Contains(pw, "LK") {
+		if isLockedShadowPassword(parts[1]) {
 			return fmt.Errorf("Akun Linux %q sedang dikunci.", name)
 		}
 		if len(parts) >= 8 && parts[7] != "" {
@@ -225,6 +224,24 @@ func (db userDB) checkShadow(name string) error {
 		return nil
 	}
 	return nil
+}
+
+// isLockedShadowPassword distinguishes passwordless accounts from locked ones.
+// Any run of only '!' and '*' (e.g. "!", "!!", "*", "!*") means password login is disabled (no hash) and is allowed.
+// "LK" is a lock marker only when it is the entire field after leading '!'/'*' (never matched inside a hash).
+// A hash prefixed with '!' or '*' (e.g. "!$6$...", "*$y$...") indicates a locked password and is refused.
+func isLockedShadowPassword(pw string) bool {
+	if pw == "" {
+		return false
+	}
+	rest := strings.TrimLeft(pw, "!*")
+	if rest == "" {
+		return false
+	}
+	if rest == "LK" {
+		return true
+	}
+	return pw[0] == '!' || pw[0] == '*'
 }
 
 func (db userDB) lookupGroups(name string, primaryGid uint32) (gids []uint32, privileged []string, err error) {

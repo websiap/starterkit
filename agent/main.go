@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -115,7 +116,16 @@ func uninstall() error {
 		return errors.New("run as root (sudo websiap-agent uninstall)")
 	}
 	_ = exec.Command("systemctl", "disable", "websiap-agent").Run()
-	for _, path := range []string{unitPath, configPath(), binaryPath} {
+	dir := filepath.Dir(configPath())
+	for _, path := range []string{
+		unitPath,
+		configPath(),
+		filepath.Join(dir, "update.json"),
+		filepath.Join(dir, "update.json.tmp"),
+		binaryPath,
+		binaryPath + ".prev",
+		binaryPath + ".prev.tmp",
+	} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

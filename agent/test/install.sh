@@ -77,21 +77,25 @@ server=$(api GET /api/servers | jq --argjson id "$server_id" '.[] | select(.id =
 [ "$(jq -r .agent_version <<<"$server")" = "$(cat public/agent/VERSION)" ] || fail "agent version is not public/agent/VERSION"
 pass "install: service active, server online, version $(jq -r .agent_version <<<"$server")"
 
-# 4. Reinstall with a new token: the old credential stops working.
+# 4. Reinstall with a new token while stale update.json and .prev exist: both are cleaned up and old credential stops working.
 old_credential=$(in_server 'cat /etc/websiap-agent/config.json' | jq -r .credential)
+in_server 'echo "{\"from\":\"0.1.0\",\"to\":\"0.3.0\",\"backup\":\"/usr/local/bin/websiap-agent.prev\",\"started_at\":9999999999,\"attempts\":0,\"phase\":\"verifying\"}" > /etc/websiap-agent/update.json && cp /usr/local/bin/websiap-agent /usr/local/bin/websiap-agent.prev'
 install "$(api POST "/api/admin/servers/$server_id/token")"
+in_server 'test ! -e /etc/websiap-agent/update.json && test ! -e /usr/local/bin/websiap-agent.prev' \
+  || fail "stale update.json or .prev left after reinstall"
 new_credential=$(in_server 'cat /etc/websiap-agent/config.json' | jq -r .credential)
 [ "$old_credential" != "$new_credential" ] || fail "reinstall kept the old credential"
 status=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/api/agent/connect" -H 'Upgrade: websocket' -H "Authorization: Bearer $old_credential")
 [ "$status" = 401 ] || fail "old credential answered $status, expected 401"
 wait_online true
-pass "reinstall: new credential, old one refused, server online"
+pass "reinstall: stale update files removed, new credential, old one refused, server online"
 
-# 5. Uninstall.
+# 5. Uninstall also removes update.json and .prev.
+in_server 'echo "{}" > /etc/websiap-agent/update.json && cp /usr/local/bin/websiap-agent /usr/local/bin/websiap-agent.prev'
 in_server 'websiap-agent uninstall' >/dev/null
 [ "$(in_server 'systemctl is-active websiap-agent' || true)" != active ] || fail "service still active"
-in_server 'test ! -e /usr/local/bin/websiap-agent && test ! -e /etc/websiap-agent && test ! -e /etc/systemd/system/websiap-agent.service' \
+in_server 'test ! -e /usr/local/bin/websiap-agent && test ! -e /usr/local/bin/websiap-agent.prev && test ! -e /etc/websiap-agent && test ! -e /etc/systemd/system/websiap-agent.service' \
   || fail "files left after uninstall"
 wait_online false
-pass "uninstall: service stopped, files removed, server offline"
+pass "uninstall: service stopped, files (incl. update.json/.prev) removed, server offline"
 echo "All install checks passed."

@@ -56,6 +56,34 @@ func TestParseOpenRequest(t *testing.T) {
 	}
 }
 
+func TestIsLockedShadowPassword(t *testing.T) {
+	cases := []struct {
+		pw     string
+		locked bool
+	}{
+		{"", false},
+		{"!", false},
+		{"!!", false},
+		{"*", false},
+		{"!*", false},
+		{"*!", false},
+		{"!**", false},
+		{"$6$saltsalt$abcLKdef1234567890", false},
+		{"$y$j9T$AbcLKx12$9xYzLKhashValue", false},
+		{"LK", true},
+		{"!LK", true},
+		{"*LK", true},
+		{"!!LK", true},
+		{"!$6$saltsalt$abc1234567890", true},
+		{"*$y$j9T$Abc12345$hashValue", true},
+	}
+	for _, tc := range cases {
+		if got := isLockedShadowPassword(tc.pw); got != tc.locked {
+			t.Errorf("isLockedShadowPassword(%q) = %v, want %v", tc.pw, got, tc.locked)
+		}
+	}
+}
+
 func TestLookupLinuxUser(t *testing.T) {
 	dir := t.TempDir()
 	home := filepath.Join(dir, "home-deploy")

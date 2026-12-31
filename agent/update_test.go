@@ -231,6 +231,45 @@ func TestUpdaterRefusesBadUpdates(t *testing.T) {
 			t.Fatalf("expected unsafe URL error, got %v", err)
 		}
 	})
+
+	t.Run("redirects refused on sums and binary", func(t *testing.T) {
+		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/agent/SHA256SUMS" {
+				_, _ = w.Write([]byte(sha256Hex(newBin) + "  websiap-agent-linux-amd64\n"))
+				return
+			}
+			_, _ = w.Write(newBin)
+		}))
+		defer target.Close()
+
+		redirSums := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+		}))
+		defer redirSums.Close()
+		u1, self1, _ := makeTestUpdater(t, redirSums.URL, "0.3.0", "amd64", oldBin)
+		if _, err := u1.stageAndSwap(nil); err == nil {
+			t.Fatal("expected redirect refusal for SHA256SUMS")
+		}
+		if got, _ := os.ReadFile(self1); string(got) != string(oldBin) {
+			t.Fatal("old binary modified on sums redirect")
+		}
+
+		redirBin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/agent/SHA256SUMS" {
+				_, _ = w.Write([]byte(sha256Hex(newBin) + "  websiap-agent-linux-amd64\n"))
+				return
+			}
+			http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+		}))
+		defer redirBin.Close()
+		u2, self2, _ := makeTestUpdater(t, redirBin.URL, "0.3.0", "amd64", oldBin)
+		if _, err := u2.stageAndSwap(nil); err == nil {
+			t.Fatal("expected redirect refusal for binary")
+		}
+		if got, _ := os.ReadFile(self2); string(got) != string(oldBin) {
+			t.Fatal("old binary modified on binary redirect")
+		}
+	})
 }
 
 func TestUpdaterRollbackCrashLoopAndTimeout(t *testing.T) {
