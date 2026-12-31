@@ -1,5 +1,14 @@
 Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.ts`).
 
+## 0.3.1
+Perbaikan kecepatan, poin di bulan Januari, dan hak akses staf.
+- Daftar Order di admin jauh lebih ringan dan cepat dibuka untuk toko dengan ribuan sampai puluhan ribu pesanan, termasuk setelah toko sempat sepi.
+- Di /akun/poin pada bulan Januari, jadwal dan tombol hadiah kini selalu sesuai dengan sisa batas penukaran tahun yang berlaku.
+- Kalau batas penukaran tahun ini sudah habis, /akun/poin memberi tahu tanggal kamu bisa menukar lagi jika ada jadwal berikutnya.
+- Di Hak Akses, mencentang "Ubah poin pelanggan" otomatis ikut mencentang "Lihat pelanggan", dan izin yang masih dipakai oleh izin lain tidak bisa dilepas sebelum izin pemakainya dimatikan.
+- Halaman admin yang tidak boleh dibuka staf kini langsung menampilkan pesan tidak punya akses tanpa memunculkan tabel kosong atau filter.
+- Staf dengan izin lihat produk, diskon, atau PO List tetap bisa menekan "Lihat" untuk membaca detailnya tanpa tombol simpan. Staf dengan izin tambah produk juga langsung melihat salinan produk setelah menambah atau menduplikat.
+
 ## 0.3.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.0.
 Poin Loyalitas membantu pelanggan kembali belanja: mereka mengumpulkan poin dari pesanan dan menukarnya dengan hadiah. Awalnya mati; nyalakan di Apps > Poin Loyalitas kalau ingin memakainya. Kalau dibiarkan mati, toko Anda tidak berubah.

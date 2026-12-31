@@ -3,14 +3,35 @@
 ## Where the work stands (2026-12-31)
 
 Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starterkit-shopkit`). Released: `shopkit/v0.1.0` (`cc30da1d86`),
-`shopkit/v0.1.1` (`1a49621359`), and `shopkit/v0.2.0` (`7d02cbc37b`: Paket A and the starter up to `38c03d5139`; tag on origin, Release
-workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), and Phase 15 steps 15a to 15i (Paket A)
+`shopkit/v0.1.1` (`1a49621359`), `shopkit/v0.2.0` (`7d02cbc37b`), and `shopkit/v0.3.0` (`72a12eeb5f`: Paket B Stage 1 — points, rewards,
+redemptions, `/akun/poin`, 5 emails, `shopkit_0048_orders_unshipped`, and black-box fixes; tag on origin, package in installer). `origin/usecase/shopkit`
+is at `1091c0b151` (`main` merged in by GitHub). `shopkit_0048` and everything before it are pushed and released — never edit them.
+Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf` + fixes through `15029cf55b`), **16c**
-(`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, fixes L and C `a377f9f83f`), **16d** (`6f76973243`, `36e8987f86`, `b07d8426da`, `3d53655b59`, `168e97e9a7`), and **16e** (part 1 through `6a81ebedd4`, part 2 through `1c0fae0737`) are **all pushed** to `origin/usecase/shopkit` at `1c0fae0737` (`shopkit_0043`–`0047` are pushed — never edit them). Local on top (not pushed, not tagged/released): `shopkit_0048_orders_unshipped` (admin Home `5,045 → 55` read at 5,000 orders, `listOrders(?tab=unshipped)` `10,007 → 27` read), unified expiring-points reminder (`expiringRedeemNote`, `{{ redeem_note }}`, old-template guard, `ScheduleTab` warning, `shots-16e-3/`), the 9 black-box tester fixes for 0.3.0 (`b2da0947fd`, `09bd1c0f37`: lenient `NumberInput` default + opt-in `strict`, `site/buyer-storage.ts`, `RecoverCart` clearing `signedIn`), Decision 22 copy/spec/test (`884f62fe4b`, clarified add-only in follow-up commit), long unbroken text wrapping (`wrap-anywhere` + `min-w-0`), and `PointsSettings` empty `per`/`arrivalDays` fields (`|| null`). Ready for push and `shopkit/v0.3.0` tag once the user approves. No balance (16f) or affiliate code exists yet.
+**0.3.1 (local only, NOT pushed, NOT tagged/released)**:
+- **Part 1 redo (`3016c34784`, accepted)**: replaced local-only `shopkit_0049_orders_list_indexes` with `shopkit_0049_order_counts`
+  (`shopkit_order_counts` `WITHOUT ROWID`, `GROUP BY` backfill, SQL triggers, partial index `shopkit_orders_rare_ship`). Survives DO sleep
+  and order writes; `backup/dump.ts` dumps tables+INSERTs before `CREATE TRIGGER` (no double-count). Full lifecycle (`stage1-proof.test.ts`):
+  **110 read / 67 written (off)**, **167 read / 78 written (on)**. Realistic 5k COLD (= warm): all tabs p1/p5 **43–302**, `active` **466 / 1,702**;
+  50k spread COLD: `(all)` **48/128**, `active` **364/1,197**, `done` **49/142**; 50k all-failed-old: `failed` **123/62**. `HOME_AUDIT` 5k: `home` 55,
+  `ordAll` 45, `ordActive` 30, `ordUnshipped` 28.
+- **Part 2 (`d9320dc962`, accepted) + follow-up (`16763f342d`)**: unified `redemptionContext()` in `rewards.ts` so January `/akun/poin` schedule
+  and reward availability match `redeemReward` verbatim across all 72 combinations (`january-points.test.ts`); added `nextRedeemDay` on `/akun/poin`
+  when the yearly limit is reached (refusal text unchanged).
+- **Part 3 (`0b32b4be71` + fix `650fb1bb2c`)**: `point.edit` requires `customer.view` + `point.view` in `withViews` (existing staff DB rows stay
+  untouched on read via `withSameGroupViews`); `StaffAccess` initializes `picked` with `withViews(member.permissions)` and disables locked prerequisites
+  with `"Diperlukan oleh <label>."`; shared `RequireAccess`/`withAccess` wraps all 59 non-redirect shopkit admin routes (`product/edit/*`,
+  `discount/edit/*`, `po/edit/*` use their group's `view` permission so view-only `'Lihat'` and `product.create` save/duplicate navigation work).
+  Verified in Chromium on throwaway port 5198 for `product.view`, `discount.view`, `po.view`, and `product.create`.
+- **Part 4 (look only, no change)**: `shopkit.allowBackorder` (`settings.ts:75`, default `true`) is saved on Pengaturan > General but never read
+  anywhere (`product-form.ts:31` hardcodes `false`, migration defaults to `0`). Reported 3 options to the user via `t7`.
+- `src/project/release-notes.md` has `## 0.3.1` ready (plain Indonesian, < 2,000 chars). No balance (16f) or affiliate code exists yet.
 
-Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **76 files passed, 632 passed, 7 skipped**, shard 2/2 **76 files passed, 664 passed, 1 skipped** (total **152 files, 1,296 passed, 8 skipped, 0 failed**; includes `bugbash-030.test.ts`, 7 tests). Earlier Stage 1 proof run: `stage1-proof.test.ts` (7 tests), `store-points.test.ts` (10 tests, including 250-state B4 parity where all 6 reasons occur), `rewards.test.ts` (33 tests), `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (4 tests) passed **85/85** across all 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, `2028-02-29 12:00` WIB); 64-seed extended fuzz sweep passed **64/64**. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5 (45/6 at 500c/5k orders); `redeemReward` = 23/17 (120/12 at 200 entries / 100 orders / 50 requests / 20 rewards); `pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0 (9 at 500c); `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) = 1,040/0 (540 at 500); `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`, 5,006/0 both at 5k); Order detail = 0 extra on page load; `pointsSummary` (`/akun`) off = 0/0, on = 9/0; `storeRewards` (`/akun/poin`, 200 entries / 100 orders / 50 requests / 20 rewards) = 176/0 (83/0 at 500c/5k); `count5000` (26 batches) = 164,108/30,029; `close500` (3 steps) = 46,652/2,001; `expiring` (10 steps) = 26,518/3,010. Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
+Last run (2026-12-31, on `650fb1bb2c`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~2m45s each):
+shard 1/2 **77 files, 640 passed, 7 skipped**, shard 2/2 **77 files, 672 passed, 1 skipped** (total **154 files, 1,312 passed, 8 skipped, 0 failed**;
+includes `order-list.test.ts`, `january-points.test.ts`, and `staff.test.ts` link-permission table test). Note: `--maxWorkers=2` per shard is ~3.5× faster
+than `--maxWorkers=3` on this machine. Earlier Stage 1 proof run: `stage1-proof.test.ts` (7 tests), `store-points.test.ts` (10 tests, including 250-state B4 parity), `rewards.test.ts` (33 tests), `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (4 tests) passed **85/85** across all 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, `2028-02-29 12:00` WIB); 64-seed extended fuzz sweep passed **64/64**. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5 (45/6 at 500c/5k orders); `redeemReward` = 23/17 (120/12 at 200 entries / 100 orders / 50 requests / 20 rewards); `pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0 (9 at 500c); `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) = 1,040/0 (540 at 500); `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`, 55/0 at 5k); Order detail = 0 extra on page load; `pointsSummary` (`/akun`) off = 0/0, on = 9/0; `storeRewards` (`/akun/poin`, 200 entries / 100 orders / 50 requests / 20 rewards) = 176/0 (83/0 at 500c/5k); `count5000` (26 batches) = 164,108/30,029; `close500` (3 steps) = 46,652/2,001; `expiring` (10 steps) = 26,518/3,010.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
@@ -37,8 +58,9 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Push the local commits and tag `shopkit/v0.3.0`** — both wait for the user's explicit word (`src/project/release-notes.md` and `installer.json` are prepared, not tagged).
-2. **Paket B, PLAN.md Phase 16, step 16f** (Stage 2: balance base).
+1. **Review and push local 0.3.1 commits / tag `shopkit/v0.3.1`** — both wait for the user's explicit word (`src/project/release-notes.md` has `## 0.3.1` ready).
+2. **User decision on `shopkit.allowBackorder` (Part 4)**: currently saved on Pengaturan > General (`default: true`) but unused everywhere. Options: connect as-is (risks overselling on existing shops that saved General), connect with default `false` (still `true` for shops that already saved General), or remove the checkbox.
+3. **Paket B, PLAN.md Phase 16, step 16f** (Stage 2: balance base).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -54,7 +76,9 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 ## Known, left as is
 
 - Every order clears the storefront cache (stock may have changed), so a busy store rebuilds it often. With 500 products and 5,000 orders:
-  home 6,000 rows when not cached, staff order list 5,000 (`?page=1`) to 20,006 (`?tab=active`) rows per view, 30-day sales report 35,000. Admin Home's `unshipped` count is now indexed by `shopkit_0048_orders_unshipped` (`5,045 → 55` read at 5,000 orders; `listOrders(?tab=unshipped)` `10,007 → 27`).
+  home 6,000 rows when not cached, 30-day sales report 35,000. Admin Home (`5,045 → 55` read at 5,000 orders) and unfiltered admin order list
+  (`shopkit_0049_order_counts`: `43–302` COLD at 5k except `active` p5 `1,702`) are now indexed/counted. Search (`?q=`) on order list still scans
+  `haystack` (5,041 at 5k, 50,041 at 50k).
 - Two simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the pending report accepted.
 - A manual sync to a new region version deletes and writes everything again (estimated 60,000 to 80,000 rows written, near the Free Plan's
   100,000 a day). `GET regions` (Pengaturan > Pengiriman and General) counts all regions: about 19,000 rows read per view.
