@@ -62,7 +62,7 @@ Not complete: 100% filled with teachers at 74% (1 seed, 25 s: 1,491 of 1,513 blo
 
 - [x] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
 - [x] One guided page, tried by five invented schools (`REVIEW.md`); changes to SPEC made first (decisions 12 to 20).
-- [ ] The prototypes follow the new SPEC; faults of `REVIEW.md` gone.
+- [x] The prototypes follow the new SPEC; faults of `REVIEW.md` gone.
 - [ ] Reviewed by the user.
 
 Exit: the user approved the guided page and the board. Tests: none.
@@ -141,3 +141,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: solver tested with a real, anonymised school (SPEC, open question 3): every lesson placed, no conflicts, also with the lessons without a teacher locked in place. The data, its numbers and anything made from it stay out of git. What it asks of SPEC is in `HANDOFF.md`.
 - 2026-12-31: the user asked for one guided page instead of separate screens, with help such as how many teachers are needed. "Pelajaran" and "Buat jadwal" became steps of the new "Susun jadwal"; the board scrolls while a card is held near its edge. Checked in a browser: an empty school from the first step to a timetable on the board, the sample school, the board, 1366 and 360 px.
 - 2026-12-31: prototypes tried by five workers as five invented schools; findings in [`REVIEW.md`](REVIEW.md). Two faults of the board fixed.
+- 2026-12-31: SPEC extended with the findings, and the prototypes changed to follow it (three workers, then a review that fixed what the tests had missed: saving a subject no longer changes its fixed times or a lesson's own rooms, single periods of a day off can be opened, short teacher names are never the same). Checked in a browser at 1366 and 360 px: an empty school from the first step to the board, fixed times, class teachers, electives, replacing a teacher, comparing drafts.

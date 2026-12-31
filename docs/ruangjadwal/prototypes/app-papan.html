@@ -11,70 +11,114 @@
 <script src="assets/shell.js"></script>
 </head>
 <body>
-<style>#toasts { bottom: 9rem }</style>
+<style>
+#toasts { bottom: 9rem }
+.card-cell .pin { position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; }
+.card-cell .warn-t { position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; }
+.card-cell[data-noteacher=true] { border-style: dashed; border-width: 1.5px; }
+</style>
 <main id="page" data-page="papan" data-title="Papan" class="space-y-4"></main>
 <script>
 // The board (SPEC 10). Choosing a lesson and then a place is the one way that works everywhere; dragging with a mouse
 // does the same two steps.
 const { esc } = UI, $ = (id) => document.getElementById(id)
 const phone = matchMedia('(max-width: 767px)').matches
-let view = phone ? 'class' : 'all', who = 0, picked = null, reason = '', blocked = null, undo = [], redo = [], saved = true, timer = null, blocks = [], list = [], bad = new Map(), drag = null
+let view = phone ? 'class' : 'all', who = 0, picked = null, reason = '', blocked = null, undo = [], redo = [], saved = true, timer = null, blocks = [], list = [], bad = new Map(), drag = null, sortKey = 'name', sortDir = 1
 const PERIOD = 46
 const WEEK = [1, 2, 3, 4, 5, 6, 7].filter((day) => S.BELLS.some((b) => b.days[day]))
 const LISTS = { class: () => S.CLASSES, teacher: () => S.TEACHERS, room: () => S.ROOMS }
 const draft = () => S.draft(), readOnly = () => draft().status !== 'draft'
 const block = (key) => blocks.find((b) => b.key === key)
-const teachersOf = (b) => S.names(b.lesson.teachers.map(S.teacher)), classesOf = (b) => S.names(b.lesson.classes.map(S.klass))
+const fixedOf = (b) => b?.lesson.fixed?.[Number(b.key.split(':')[1])] ?? null
+const noTeacher = (b) => !b.lesson.teachers.length && S.subject(b.lesson.subject).teaching !== 'none'
+const roomsText = (b) => (b.rooms ?? (b.room ? [b.room] : [])).map((id) => S.room(id)?.name).filter(Boolean).join(' + ')
+const teachersOf = (b) => b.lesson.teachers.length ? S.names(b.lesson.teachers.map(S.teacher)) : noTeacher(b) ? 'belum punya guru' : 'tanpa guru'
+const classesOf = (b) => S.names(b.lesson.classes.map(S.klass))
+const shortTeachers = (b) => b.lesson.teachers.length ? b.lesson.teachers.map((id) => S.short(id)).join('+') : noTeacher(b) ? 'Tanpa guru' : ''
+const clearToasts = () => { const box = $('toasts'); if (box) box.innerHTML = '' }
 
 function render() {
   const keepScroll = ['grid-scroll', 'tray-scroll'].map((id) => [id, $(id)?.scrollLeft ?? 0, $(id)?.scrollTop ?? 0]), focus = document.activeElement?.dataset?.key
-  if (view !== 'all' && !LISTS[view]().length) view = 'all'
-  if (view !== 'all' && !LISTS[view]().some((x) => x.id === who)) who = LISTS[view]()[0].id
+  if (view !== 'all' && view !== 'recap' && !LISTS[view]().length) view = 'all'
+  if (view !== 'all' && view !== 'recap' && !LISTS[view]().some((x) => x.id === who)) who = LISTS[view]()[0].id
   blocks = S.blocks(); list = S.placed(draft().places)
-  const clashes = S.conflicts(draft().places), tray = blocks.filter((b) => !list.some((x) => x.key === b.key))
+  const clashes = S.conflicts(draft().places), tray = blocks.filter((b) => !list.some((x) => x.key === b.key)), st = S.status(draft().places)
   bad = new Map(clashes.flatMap((c) => [[c.key, c.text], ...(c.by ? [[c.by, c.text]] : [])]))
-  const d = draft()
+  const d = draft(), showPick = view !== 'all' && view !== 'recap'
   if (!S.db.drafts.length) { $('page').innerHTML = '<div class="mx-auto max-w-md space-y-4 py-16 text-center"><h1 class="text-xl font-semibold">Belum ada jadwal</h1><p class="text-sm text-muted-foreground">Isi data dan buat jadwal dulu, baru hasilnya bisa diatur di sini.</p><a class="btn btn-primary" href="app-susun.html">Susun jadwal</a></div>'; return }
   $('page').innerHTML = `
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="sr-only">Papan</h1>
-      <select class="input w-full bg-card font-medium sm:w-72" aria-label="Draf" onchange="openDraft(Number(this.value))">${S.db.drafts.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)}${x.status === 'published' ? ' (terbit)' : ''}</option>`).join('')}</select>
-      <div class="tabs-list w-full sm:w-fit" role="tablist" aria-label="Tampilan">${[['all', 'Semua'], ['class', 'Kelas'], ['teacher', 'Guru'], ['room', 'Ruang']].map(([k, l]) => `<button class="tabs-trigger" role="tab" aria-selected="${view === k}" ${k !== 'all' && !LISTS[k]().length ? 'disabled' : ''} onclick="show('${k}')">${l}</button>`).join('')}</div>
-      ${view === 'all' ? '' : `<select class="input w-full bg-card sm:w-52" aria-label="Pilih yang ditampilkan" onchange="who=Number(this.value);render()">${LISTS[view]().map((x) => `<option value="${x.id}" ${x.id === who ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`}
-      <div class="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
-        ${readOnly() ? '<button class="btn btn-primary" onclick="copyDraft()"><i data-lucide="copy"></i>Salin jadi draf</button>' : `
-        <span class="mr-auto text-sm text-muted-foreground sm:mr-2" role="status">${saved ? 'Tersimpan' : 'Belum tersimpan'}</span>
-        <button class="btn btn-ghost btn-icon" aria-label="Urungkan" title="Urungkan (Ctrl+Z)" ${undo.length ? '' : 'disabled'} onclick="back()"><i data-lucide="undo-2"></i></button>
-        <button class="btn btn-ghost btn-icon" aria-label="Ulangi" title="Ulangi (Ctrl+Y)" ${redo.length ? '' : 'disabled'} onclick="forward()"><i data-lucide="redo-2"></i></button>
-        <button class="btn btn-outline" aria-label="Kunci banyak pelajaran" onclick="P.open('locks')"><i data-lucide="lock"></i><span class="hidden sm:inline">Kunci</span></button>
-        <button class="btn btn-primary" onclick="publish()">Terbitkan</button>`}
+      <select class="input w-full bg-card font-medium sm:w-48 lg:w-56" aria-label="Draf" onchange="openDraft(Number(this.value))">${S.db.drafts.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)}${x.status === 'published' ? ' (terbit)' : x.status === 'archived' ? ' (arsip)' : ''}</option>`).join('')}</select>
+      <div class="tabs-list max-w-full overflow-x-auto sm:w-fit" role="tablist" aria-label="Tampilan">${[['all', 'Semua'], ['class', 'Kelas'], ['teacher', 'Guru'], ['room', 'Ruang'], ['recap', 'Rekap guru']].map(([k, l]) => `<button class="tabs-trigger shrink-0 px-2" role="tab" aria-selected="${view === k}" ${k !== 'all' && k !== 'recap' && !LISTS[k]().length ? 'disabled' : ''} onclick="show('${k}')">${l}</button>`).join('')}</div>
+      ${showPick ? `<select class="input w-full bg-card sm:w-44" aria-label="Pilih yang ditampilkan" onchange="who=Number(this.value);render()">${LISTS[view]().map((x) => `<option value="${x.id}" ${x.id === who ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+      <div class="flex w-full flex-wrap items-center gap-1 sm:ml-auto sm:w-auto">
+        ${S.db.drafts.length > 1 ? '<button class="btn btn-outline btn-sm h-9 px-3" onclick="openCompare()">Bandingkan</button>' : ''}
+        ${readOnly() ? '<button class="btn btn-primary btn-sm h-9 px-3" onclick="copyDraft()"><i data-lucide="copy"></i>Salin jadi draf</button>' : `
+        <span class="mr-auto text-xs text-muted-foreground sm:mr-1 sm:text-sm" role="status">${saved ? 'Tersimpan' : 'Belum tersimpan'}</span>
+        <button class="btn btn-ghost btn-icon size-8" aria-label="Urungkan" title="Urungkan (Ctrl+Z)" ${undo.length ? '' : 'disabled'} onclick="back()"><i data-lucide="undo-2"></i></button>
+        <button class="btn btn-ghost btn-icon size-8" aria-label="Ulangi" title="Ulangi (Ctrl+Y)" ${redo.length ? '' : 'disabled'} onclick="forward()"><i data-lucide="redo-2"></i></button>
+        <button class="btn btn-outline btn-sm h-9 px-3" aria-label="Kunci banyak pelajaran" onclick="P.open('locks')"><i data-lucide="lock"></i><span class="hidden sm:inline">Kunci</span></button>
+        <button class="btn btn-primary btn-sm h-9 px-3" onclick="publish()">Terbitkan</button>`}
       </div>
     </div>
     ${readOnly() ? '<p class="rounded-lg bg-muted px-3 py-2 text-sm">Jadwal ini sudah terbit, jadi tidak bisa diubah. Salin jadi draf untuk mengubahnya.</p>' : ''}
     ${clashes.length ? `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><p class="font-medium text-destructive">${clashes.length} bentrok</p><ul class="mt-1 space-y-1">${clashes.map((c) => `<li class="flex flex-wrap items-baseline gap-x-2"><span>${S.DAYS[c.day]} jam ${c.period}, ${esc(c.name)}: ${esc(c.text)}</span><button class="text-primary underline underline-offset-2" onclick="pick('${c.key}')">Pindahkan</button></li>`).join('')}</ul></div>` : ''}
-    <div class="flex flex-col gap-4 ${view === 'all' ? '' : 'xl:flex-row'}">
-      <div class="min-w-0 flex-1">${view === 'all' ? everything() : one()}</div>
-      ${readOnly() ? '' : trayPanel(tray)}
+    ${view === 'recap' ? '' : '<div id="about" class="flex h-9 items-center truncate rounded-lg border bg-muted/40 px-3 text-xs text-muted-foreground sm:text-sm" aria-live="polite">Arahkan atau fokus ke pelajaran untuk melihat keterangan lengkap.</div>'}
+    <div class="flex flex-col gap-4 ${view === 'all' || view === 'recap' ? '' : 'xl:flex-row'}">
+      <div class="min-w-0 flex-1">${view === 'all' ? everything() : view === 'recap' ? recapView() : one()}</div>
+      ${readOnly() || view === 'recap' ? '' : trayPanel(tray, st)}
     </div>
-    ${picked ? pickBar() : ''}
+    ${picked && view !== 'recap' ? pickBar() : ''}
     ${UI.dialog('locks', 'Kunci banyak pelajaran', `<p class="text-sm text-muted-foreground">Pelajaran yang dikunci tidak bisa dipindah, dan tetap di tempatnya saat jadwal dibuat lagi.</p>
-      <div class="grid gap-3 sm:grid-cols-2">${UI.field('Kelas', `<select id="k-class" class="input"><option value="">Semua kelas</option>${S.CLASSES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>`)}${UI.field('Hari', `<select id="k-day" class="input"><option value="">Semua hari</option>${WEEK.map((n) => `<option value="${n}">${S.DAYS[n]}</option>`).join('')}</select>`)}</div>
+      <div class="grid gap-3 sm:grid-cols-2">${UI.field('Kelas', `<select id="k-class" class="input"><option value="">Semua kelas</option>${S.CLASSES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>`)}${UI.field('Hari', `<select id="k-day" class="input"><option value="">Semua hari</option>${WEEK.map((n) => `<option value="${n}">${S.DAYS[n]}</option>`).join('')}</select>`)}</div>
       ${UI.field('Guru', `<select id="k-teacher" class="input"><option value="">Semua guru</option>${S.TEACHERS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`)}`, '<button class="btn btn-outline" onclick="lockMany(false)">Buka kunci</button><button class="btn btn-primary" onclick="lockMany(true)">Kunci</button>')}
-    ${UI.dialog('sure', 'Terbitkan jadwal?', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="publishNow()">Tetap terbitkan</button>')}`
+    ${UI.dialog('sure', 'Terbitkan jadwal?', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="publishNow()">Tetap terbitkan</button>')}
+    ${UI.dialog('published', 'Jadwal diterbitkan', `<p class="text-sm text-muted-foreground">Jadwal ini sekarang bisa dilihat oleh guru, orang tua, dan siapa saja yang membuka tautan jadwal umum (selama tautan aktif), serta anggota yang masuk ke aplikasi.</p>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-outline btn-sm" onclick="P.toast('Contoh prototipe: tautan jadwal disalin.')"><i data-lucide="link"></i>Salin tautan</button>
+        <button class="btn btn-outline btn-sm" onclick="P.toast('Contoh prototipe: halaman cetak dibuka.')"><i data-lucide="printer"></i>Cetak</button>
+        <button class="btn btn-outline btn-sm" onclick="P.toast('Contoh prototipe: file Excel diunduh.')"><i data-lucide="download"></i>Unduh Excel</button>
+      </div>`, '<button class="btn btn-primary" data-close>Tutup</button>')}
+    ${UI.dialog('compare', 'Bandingkan draf', '<div id="compare-body"></div>', '<button class="btn btn-outline" data-close>Tutup</button>')}`
+  const cmp = $('compare')?.querySelector('.max-w-lg'); if (cmp) { cmp.classList.remove('max-w-lg'); cmp.classList.add('max-w-3xl') }
   for (const [id, x, y] of keepScroll) if ($(id)) { $(id).scrollLeft = x; $(id).scrollTop = y }
   if (focus) document.querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true })
   P.icons()
 }
 
+function about(key) {
+  const el = $('about'), b = block(key); if (!el || !b) return
+  const s = S.subject(b.lesson.subject), at = list.find((x) => x.key === key), fix = fixedOf(b)
+  const r = at ? roomsText(at) : b.lesson.rooms.map((id) => S.room(id)?.name).filter(Boolean).join(' + ')
+  const t = b.lesson.teachers.length ? teachersOf(b) : noTeacher(b) ? 'belum punya guru' : 'tanpa guru'
+  el.textContent = `${s.name} · ${classesOf(b)} · ${t} · ${at ? `${S.DAYS[at.day]} ${S.clock(at.start)}–${S.clock(at.end)}` : 'Belum mendapat tempat'}${r ? ` · ${r}` : ''}${fix ? ` · Tetap ${S.DAYS[fix.day]} jam ${fix.period}` : ''}`
+  el.classList.remove('text-muted-foreground')
+}
+
 function card(b, style, small) {
-  const s = S.subject(b.lesson.subject), text = `${s.name}, ${classesOf(b)}, ${teachersOf(b)}, ${b.length} jam${b.room ? ', ' + S.room(b.room).name : ''}${b.locked ? ', dikunci' : ''}`
-  const under = view === 'teacher' || view === 'room' || small === 'tray' ? classesOf(b) : b.lesson.teachers.map((t) => S.teacher(t).code).join('+')
-  return `<button class="card-cell" style="--hue:${s.hue};${style}" data-key="${b.key}" data-picked="${picked === b.key}" data-bad="${bad.has(b.key)}" title="${esc(text)}${bad.has(b.key) ? '\n' + esc(bad.get(b.key)) : ''}" aria-label="${esc(text)}" aria-pressed="${picked === b.key}" onclick="tap('${b.key}')"><b>${s.code}</b><span>${esc(under)}</span>${b.locked ? '<svg class="lock" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>' : ''}</button>`
+  const s = S.subject(b.lesson.subject), fix = fixedOf(b), missingT = noTeacher(b), rText = roomsText(b)
+  const text = `${s.name}, ${classesOf(b)}, ${teachersOf(b)}, ${b.length} jam${rText ? ', ' + rText : ''}${fix ? `, waktu tetap ${S.DAYS[fix.day]} jam ${fix.period}` : b.locked ? ', dikunci' : ''}${missingT ? ', belum punya guru' : ''}`
+  const warnIcon = missingT ? '<svg class="warn-t" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/></svg>' : ''
+  const markIcon = fix ? '<svg class="pin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3H8v2h1v5l-2 2v2h4v7l1 1 1-1v-7h4v-2l-2-2V5h1z"/></svg>' : b.locked ? '<svg class="lock" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>' : ''
+  let inner = ''
+  if (view === 'all' && small !== 'tray') {
+    const top = b.length >= 2 ? s.name : s.code
+    const under = b.length >= 2 ? shortTeachers(b) : b.lesson.teachers.length ? b.lesson.teachers.map((t) => S.teacher(t).code).join('+') : missingT ? '?' : ''
+    inner = `<b class="truncate px-0.5">${esc(top)}</b><span class="px-0.5">${esc(under)}</span>`
+  } else if (small === 'tray') {
+    inner = `<b class="truncate px-0.5">${esc(s.code)}</b><span class="px-0.5">${esc(missingT ? 'Tanpa guru' : classesOf(b))}</span>`
+  } else {
+    const under = view === 'class' ? (b.lesson.teachers.length ? shortTeachers(b) : missingT ? 'Tanpa guru' : '') : classesOf(b)
+    const time = b.start != null ? S.clock(b.start) : ''
+    inner = `<b class="truncate px-0.5">${esc(s.code)}</b><span class="tabular-nums opacity-90">${time}</span><span class="px-0.5">${esc(under)}</span>`
+  }
+  return `<button class="card-cell ${view !== 'all' && small !== 'tray' ? 'flex flex-col justify-center' : ''}" style="--hue:${s.hue};${style}" data-key="${b.key}" data-picked="${picked === b.key}" data-bad="${bad.has(b.key)}" data-noteacher="${missingT}" title="${esc(text)}${bad.has(b.key) ? '\n' + esc(bad.get(b.key)) : ''}" aria-label="${esc(text)}" aria-pressed="${picked === b.key}" onmouseenter="about('${b.key}')" onfocus="about('${b.key}')" onclick="tap('${b.key}')">${inner}${warnIcon}${markIcon}</button>`
 }
 
 /** For the chosen lesson, every place of the week: free, possible by changing places, or refused with the reason. */
 function targets() {
-  if (!picked || draft().places[picked]?.locked) return []
+  if (!picked || draft().places[picked]?.locked || fixedOf(block(picked))) return []
   const b = block(picked), now = draft().places[picked], out = []
   for (const day of WEEK) for (const p of S.periods(S.bellOf(b.lesson.classes[0]), day)) {
     if (now && list.some((x) => x.key === picked) && now.day === day && now.period === p.n) continue
@@ -89,21 +133,21 @@ const target = (t, style) => `<button class="target" style="${style}" data-kind=
 /** All classes: one row each, grouped by bell pattern because the times in the header differ. */
 function everything() {
   const all = targets()
-  return `<div id="grid-scroll" class="overflow-auto rounded-xl border bg-card" style="max-height:calc(100svh - 15rem)">${S.BELLS.map((bell) => {
+  return `<div id="grid-scroll" class="overflow-auto rounded-xl border bg-card" style="max-height:calc(100svh - 17rem)">${S.BELLS.map((bell) => {
     const columns = WEEK.flatMap((day) => S.periods(bell, day).map((p, i, x) => ({ day, ...p, last: i === x.length - 1, pause: x[i + 1] && x[i + 1].start > p.end })))
     const col = (day, n) => columns.findIndex((c) => c.day === day && c.n === n) + 2
     const line = `display:grid;grid-template-columns:72px repeat(${columns.length},${PERIOD}px);width:max-content`
     const edge = (c) => c.last ? 'border-right:2px solid var(--muted-foreground)' : c.pause ? 'border-right:2px solid var(--input)' : 'border-right:1px solid var(--border)'
-    return `<section aria-label="Pola jam ${bell.name}">
+    return `<section aria-label="Pola jam ${esc(bell.name)}">
       <div class="sticky top-0 z-[8] border-b bg-muted" style="${line}">
-        <div class="sticky left-0 z-[9] row-span-2 flex items-center border-r bg-muted px-2 text-xs font-semibold">${bell.name}</div>
+        <div class="sticky left-0 z-[9] row-span-2 flex items-center border-r bg-muted px-2 text-xs font-semibold">${esc(bell.name)}</div>
         ${WEEK.filter((day) => bell.days[day]).map((day) => `<div class="px-2 pt-1 text-xs font-semibold" style="grid-row:1;grid-column:${col(day, 1)}/span ${S.periods(bell, day).length};border-right:2px solid var(--muted-foreground)">${S.DAYS[day]}</div>`).join('')}
         ${columns.map((c, i) => `<div class="pb-1 text-center text-[10px] leading-tight text-muted-foreground" style="grid-row:2;grid-column:${i + 2};${edge(c)}"><b class="block text-xs text-foreground">${c.n}</b>${S.clock(c.start)}</div>`).join('')}
       </div>
       ${S.CLASSES.filter((c) => c.bell === bell.id).map((c) => {
         const mine = picked && block(picked).lesson.classes.includes(c.id)
         return `<div class="${mine ? 'dim' : ''} border-b" style="${line};height:44px">
-          <button class="sticky left-0 z-[7] border-r bg-card px-2 text-left text-sm font-medium hover:underline" style="grid-row:1;grid-column:1" title="Lihat ${c.name} saja" onclick="show('class',${c.id})">${c.name}</button>
+          <button class="sticky left-0 z-[7] border-r bg-card px-2 text-left text-sm font-medium hover:underline" style="grid-row:1;grid-column:1" title="Lihat ${esc(c.name)} saja" onclick="show('class',${c.id})">${esc(c.name)}</button>
           ${columns.map((x, i) => `<div style="grid-row:1;grid-column:${i + 2};${edge(x)}"></div>`).join('')}
           ${list.filter((b) => b.lesson.classes.includes(c.id)).map((b) => card(b, `grid-row:1;grid-column:${col(b.day, b.period)}/span ${b.length};margin:2px`)).join('')}
           ${mine ? all.map((t) => target(t, `grid-row:1;grid-column:${col(t.day, t.period)};margin:2px`)).join('') : ''}
@@ -114,36 +158,100 @@ function everything() {
 
 /** One class, teacher, or room: days across and the clock down, so lessons with other bells stand right too. */
 function one() {
-  const own = list.filter((b) => view === 'class' ? b.lesson.classes.includes(who) : view === 'teacher' ? b.lesson.teachers.includes(who) : b.room === who)
+  const own = list.filter((b) => view === 'class' ? b.lesson.classes.includes(who) : view === 'teacher' ? b.lesson.teachers.includes(who) : b.rooms.includes(who))
   const used = view === 'class' ? [S.bellOf(who)] : [...new Set([...own, ...(picked ? [block(picked)] : [])].map((b) => S.bellOf(b.lesson.classes[0])))], bells = used.length ? used : S.BELLS // a class in the afternoon does not start at 07.00
-  const all = targets(), from = Math.min(...bells.map((b) => b.start)), to = Math.max(...bells.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 28
+  const all = targets(), from = Math.min(...bells.map((b) => b.start)), to = Math.max(...bells.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 8
   const bell = view === 'class' ? S.bellOf(who) : null
   const box = (day, start, end) => `position:absolute;left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)} + 1px);width:calc((100% - 38px) / ${WEEK.length} - 2px);top:${y(start) + 1}px;height:${(end - start) * scale - 2}px`
   const no = view === 'teacher' ? S.teacher(who).no : []
-  return `<div class="relative rounded-xl border bg-card ${picked ? 'dim' : ''}" style="height:${y(to) + 6}px">
-    ${WEEK.map((day) => `<div class="absolute top-0 truncate border-l py-1 text-center text-xs font-semibold" style="left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)});width:calc((100% - 38px) / ${WEEK.length});height:100%">${phone ? S.DAYS[day].slice(0, 3) : S.DAYS[day]}</div>`).join('')}
-    ${bell ? S.periods(bell, WEEK.reduce((a, b) => (S.periods(bell, b).length > S.periods(bell, a).length ? b : a))).map((p) => `<div class="absolute left-0 w-[37px] text-center text-[10px] leading-tight text-muted-foreground" style="top:${y(p.start) + 4}px"><b class="block text-xs text-foreground">${p.n}</b>${S.clock(p.start)}</div>`).join('') : Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) => from + i * 60).map((m) => `<div class="absolute right-0 left-0 border-t" style="top:${y(m)}px"><span class="pl-1 text-[10px] text-muted-foreground">${S.clock(m)}</span></div>`).join('')}
-    ${bell ? Object.entries(bell.days).map(([day, x]) => x.filter((p) => !p.n).map((p) => `<div class="flex items-center justify-center rounded bg-muted text-[10px] text-muted-foreground" style="${box(Number(day), p.start, p.end)}">${phone ? '' : p.label}</div>`).join('')).join('') : ''}
-    ${no.map((m) => `<div class="flex items-start justify-center rounded pt-1 text-[10px] text-muted-foreground" style="${box(m.day, Math.max(from, m.start), Math.min(to, m.end))};background:repeating-linear-gradient(135deg,var(--muted) 0 5px,transparent 5px 10px)">Tidak bisa</div>`).join('')}
-    ${own.map((b) => card(b, box(b.day, b.start, b.end))).join('')}
-    ${all.map((t) => target(t, box(t.day, t.start, t.end))).join('')}
+  return `<div>
+    <div data-days class="sticky top-14 z-[9] flex rounded-t-xl border bg-muted/95 backdrop-blur" style="padding-left:38px">
+      ${WEEK.map((day) => `<div class="min-w-0 flex-1 truncate border-l py-1.5 text-center text-xs font-semibold">${phone ? S.DAYS[day].slice(0, 3) : S.DAYS[day]}</div>`).join('')}
+    </div>
+    <div class="relative rounded-b-xl border border-t-0 bg-card ${picked ? 'dim' : ''}" style="height:${y(to) + 12}px">
+      ${WEEK.map((day) => `<div class="pointer-events-none absolute top-0 bottom-0 border-l" style="left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)});width:calc((100% - 38px) / ${WEEK.length})"></div>`).join('')}
+      ${bell ? S.periods(bell, WEEK.reduce((a, b) => (S.periods(bell, b).length > S.periods(bell, a).length ? b : a))).map((p) => `<div class="absolute left-0 w-[37px] text-center text-[10px] leading-tight text-muted-foreground" style="top:${y(p.start) + 4}px"><b class="block text-xs text-foreground">${p.n}</b>${S.clock(p.start)}</div>`).join('') : Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) => from + i * 60).filter((m) => m <= to - 15).map((m) => `<div class="pointer-events-none absolute right-0 left-0 border-t" style="top:${y(m)}px"><span class="bg-card px-0.5 text-[10px] text-muted-foreground tabular-nums">${S.clock(m)}</span></div>`).join('')}
+      ${bell ? Object.entries(bell.days).map(([day, x]) => x.filter((p) => !p.n).map((p) => `<div class="flex items-center justify-center rounded bg-muted text-[10px] text-muted-foreground" style="${box(Number(day), p.start, p.end)}">${phone ? '' : esc(p.label)}</div>`).join('')).join('') : ''}
+      ${no.map((m) => `<div class="flex items-start justify-center rounded pt-1 text-[10px] text-muted-foreground" style="${box(m.day, Math.max(from, m.start), Math.min(to, m.end))};background:repeating-linear-gradient(135deg,var(--muted) 0 5px,transparent 5px 10px)">${phone ? 'Tdk bisa' : 'Tidak bisa'}</div>`).join('')}
+      ${own.map((b) => card(b, box(b.day, b.start, b.end))).join('')}
+      ${all.map((t) => target(t, box(t.day, t.start, t.end))).join('')}
+    </div>
   </div>`
 }
 
-function trayPanel(tray) {
+/** All teachers in one sortable table: daily hours, week load, idle periods, and split-pattern days. */
+function recapView() {
+  const showBoth = S.BELLS.length > 1
+  const val = (r, k) => k.startsWith('d') ? r.days[Number(k.slice(1)) - 1] : r[k]
+  const rows = [...S.recap(draft().places)].sort((a, b) => {
+    const x = val(a, sortKey), y = val(b, sortKey)
+    return (typeof x === 'string' ? x.localeCompare(y, 'id') : x - y) * sortDir
+  })
+  const th = (k, label, cls = '') => {
+    const active = sortKey === k, arrow = active ? (sortDir > 0 ? ' ↑' : ' ↓') : ''
+    return `<th class="${cls}" aria-sort="${active ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="inline-flex items-center gap-0.5 font-medium hover:text-foreground" onclick="sortRecap('${k}')">${label}${arrow}</button></th>`
+  }
+  return `<div class="overflow-x-auto rounded-xl border bg-card">
+    <table id="recap" class="tbl">
+      <thead><tr class="bg-muted/50">
+        ${th('name', 'Guru', 'sticky left-0 z-[2] border-r bg-muted/95 backdrop-blur')}
+        ${WEEK.map((d) => th('d' + d, S.DAYS[d].slice(0, 3), 'text-center')).join('')}
+        ${th('total', 'Jumlah', 'text-right')}
+        ${th('idle', 'Kosong', 'text-right')}
+        ${showBoth ? th('bothDays', 'Hari dua pola', 'text-right') : ''}
+      </tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td class="sticky left-0 z-[1] border-r bg-card"><button class="text-left font-medium text-primary hover:underline" onclick="show('teacher',${r.id})">${esc(r.name)}</button></td>
+        ${WEEK.map((d) => `<td class="text-center tabular-nums ${r.days[d - 1] ? '' : 'text-muted-foreground'}">${r.days[d - 1] || '–'}</td>`).join('')}
+        <td class="text-right tabular-nums ${r.total > r.load ? 'font-semibold text-destructive' : ''}">${r.total} / ${r.load}</td>
+        <td class="text-right tabular-nums">${r.idle}</td>
+        ${showBoth ? `<td class="text-right tabular-nums">${r.bothDays}</td>` : ''}
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`
+}
+function sortRecap(key) {
+  if (sortKey === key) sortDir = -sortDir
+  else { sortKey = key; sortDir = key === 'name' ? 1 : -1 }
+  render()
+}
+
+function openCompare() {
+  const stats = S.db.drafts.map((d) => ({ d, st: S.status(d.places), q: S.quality(d.places) }))
+  const row = (label, fn) => `<tr><th class="sticky left-0 bg-card text-left font-medium text-muted-foreground">${label}</th>${stats.map((x) => `<td class="text-center tabular-nums">${fn(x)}</td>`).join('')}</tr>`
+  const badge = (s) => s === 'published' ? '<span class="badge badge-success">Terbit</span>' : s === 'archived' ? '<span class="badge badge-secondary">Arsip</span>' : '<span class="badge badge-outline">Draf</span>'
+  $('compare-body').innerHTML = `<div class="overflow-x-auto rounded-lg border"><table class="tbl">
+    <thead><tr class="bg-muted/50"><th class="sticky left-0 bg-muted/95"></th>${stats.map(({ d }) => `<th class="text-center"><div class="font-semibold text-foreground">${esc(d.name)}</div><div class="mt-0.5">${badge(d.status)}</div></th>`).join('')}</tr></thead>
+    <tbody>
+      ${row('Belum mendapat tempat', ({ st }) => st.total - st.placed)}
+      ${row('Belum punya guru', ({ st }) => st.noTeacher)}
+      ${row('Bentrok', ({ st }) => `<span class="${st.conflicts ? 'font-semibold text-destructive' : ''}">${st.conflicts}</span>`)}
+      ${row('Jam kosong kelas', ({ q }) => q.classes)}
+      ${row('Jam kosong guru', ({ q }) => q.teachers)}
+      <tr><th class="sticky left-0 bg-card"></th>${stats.map(({ d }) => `<td class="text-center">${d.id === draft().id ? '<span class="text-xs text-muted-foreground">Sedang dibuka</span>' : `<button class="btn btn-outline btn-sm" onclick="P.close('compare');openDraft(${d.id})">Buka</button>`}</td>`).join('')}</tr>
+    </tbody>
+  </table></div>`
+  P.open('compare')
+}
+
+function trayPanel(tray, st) {
   return `<section class="rounded-xl border bg-card p-3 ${view === 'all' ? '' : 'xl:w-64'}" aria-label="Belum mendapat tempat">
-    <h2 class="text-sm font-medium">${tray.length ? `${tray.length} pelajaran belum mendapat tempat` : 'Semua pelajaran sudah mendapat tempat'}</h2>
+    <h2 class="text-sm font-medium">${st.complete ? 'Jadwal lengkap' : esc(st.text)}</h2>
+    ${st.noTeacher ? `<p class="mt-1 text-xs text-muted-foreground"><a class="text-primary underline underline-offset-2" href="app-susun.html?langkah=tugas">Bagi tugas</a></p>` : ''}
     ${tray.length ? `<div id="tray-scroll" class="mt-2 flex flex-wrap gap-2">${tray.map((b) => card(b, `width:${b.length > 1 ? 88 : 60}px;height:40px`, 'tray')).join('')}</div>` : ''}</section>`
 }
 
 function pickBar() {
-  const b = block(picked), at = list.find((x) => x.key === picked), all = targets(), n = (kind) => all.filter((t) => t.kind === kind).length
-  const locked = draft().places[picked]?.locked
+  const b = block(picked), at = list.find((x) => x.key === picked), fix = fixedOf(b), all = targets(), n = (kind) => all.filter((t) => t.kind === kind).length
+  const locked = draft().places[picked]?.locked && !fix
+  const reasonHtml = fix
+    ? `Waktu pelajaran ini ditetapkan ${S.DAYS[fix.day]} jam ${fix.period}. <a class="ml-1 text-primary underline underline-offset-2" href="app-susun.html?langkah=mapel">Ubah di Mapel</a>`
+    : esc(reason || (locked ? 'Pelajaran ini dikunci.' : at ? `${S.DAYS[at.day]}, ${S.clock(at.start)}–${S.clock(at.end)}. Pilih tempat baru.` : S.why(draft().places, b)))
   return `<div class="h-28"></div><div class="fixed inset-x-0 bottom-0 z-30 border-t bg-popover p-3 shadow-lg md:left-64"><div class="flex flex-wrap items-center gap-x-4 gap-y-2">
     <div class="min-w-0 flex-1 basis-56"><p class="truncate font-medium">${esc(b.name)} <span class="font-normal text-muted-foreground">${b.length} jam, ${esc(teachersOf(b))}</span></p>
-      <p id="reason" class="text-sm" role="status">${esc(reason || (locked ? 'Pelajaran ini dikunci.' : at ? `${S.DAYS[at.day]}, ${S.clock(at.start)}–${S.clock(at.end)}. Pilih tempat baru.` : S.why(draft().places, b)))}</p></div>
-    ${locked ? '' : `<p class="flex gap-3 text-xs">${[['free', 'kosong'], ['swap', 'bisa ditukar']].map(([k, l]) => `<button class="flex items-center gap-1 ${n(k) ? 'underline underline-offset-2' : ''}" ${n(k) ? '' : 'disabled'} onclick="seek('${k}')"><i class="target inline-block size-4" data-kind="${k}"></i>${n(k)} ${l}</button>`).join('')}<span class="flex items-center gap-1"><i class="target inline-block size-4" data-kind="no"></i>tidak bisa</span></p>`}
-    <div class="flex flex-wrap gap-2">${blocked ? `<button class="btn btn-primary btn-sm" onclick="force()">Keluarkan ${blocked.gone.length === 1 ? esc(block(blocked.gone[0]).name) : blocked.gone.length + ' pelajaran'}, taruh di sini</button>` : ''}${at ? `<button class="btn btn-outline btn-sm" onclick="lock()"><i data-lucide="${locked ? 'lock-open' : 'lock'}"></i>${locked ? 'Buka kunci' : 'Kunci'}</button>${locked ? '' : '<button class="btn btn-outline btn-sm" onclick="takeOut()">Keluarkan</button>'}` : ''}<button class="btn btn-ghost btn-sm" onclick="cancel()">Batal</button></div>
+      <p id="reason" class="text-sm" role="status">${reasonHtml}</p></div>
+    ${locked || fix ? '' : `<p class="flex gap-3 text-xs">${[['free', 'kosong'], ['swap', 'bisa ditukar']].map(([k, l]) => `<button class="flex items-center gap-1 ${n(k) ? 'underline underline-offset-2' : ''}" ${n(k) ? '' : 'disabled'} onclick="seek('${k}')"><i class="target inline-block size-4" data-kind="${k}"></i>${n(k)} ${l}</button>`).join('')}<span class="flex items-center gap-1"><i class="target inline-block size-4" data-kind="no"></i>tidak bisa</span></p>`}
+    <div class="flex flex-wrap gap-2">${blocked ? `<button class="btn btn-primary btn-sm" onclick="force()">Keluarkan ${blocked.gone.length === 1 ? esc(block(blocked.gone[0]).name) : blocked.gone.length + ' pelajaran'}, taruh di sini</button>` : ''}${at && !fix ? `<button class="btn btn-outline btn-sm" onclick="lock()"><i data-lucide="${locked ? 'lock-open' : 'lock'}"></i>${locked ? 'Buka kunci' : 'Kunci'}</button>${locked ? '' : '<button class="btn btn-outline btn-sm" onclick="takeOut()">Keluarkan</button>'}` : ''}<button class="btn btn-ghost btn-sm" onclick="cancel()">Batal</button></div>
   </div></div>`
 }
 
@@ -152,7 +260,7 @@ let sought = -1
 function seek(kind) { const all = document.querySelectorAll(`.target[data-day][data-kind=${kind}]`), el = all[++sought % all.length]; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }) }
 const tell = (el) => { if (blocked) return; reason = `${S.DAYS[el.dataset.day]} jam ${el.dataset.period}: ${el.title}`; $('reason').textContent = reason }
 function show(next, id) { view = next; if (id) who = id; render() }
-function openDraft(id) { S.db.current = id; S.save(); clearTimeout(timer); saved = true; picked = null; undo = []; redo = []; render() }
+function openDraft(id) { S.db.current = id; S.save(); clearTimeout(timer); saved = true; picked = null; reason = ''; blocked = null; undo = []; redo = []; render() }
 function pick(key) { picked = key; reason = ''; blocked = null; render() }
 function cancel() { picked = null; reason = ''; blocked = null; render() }
 function tap(key) { if (drag?.moved || readOnly()) return; picked === key ? cancel() : pick(key) }
@@ -163,10 +271,11 @@ function change(places) {
   put(places)
 }
 function put(places) { draft().places = places; saved = false; clearTimeout(timer); timer = setTimeout(() => { S.save(); saved = true; render() }, 2000); render() }
-function back() { if (!undo.length) return; redo.push(draft().places); picked = null; put(undo.pop()) }
-function forward() { if (!redo.length) return; undo.push(draft().places); picked = null; put(redo.pop()) }
+function back() { if (!undo.length) return; redo.push(draft().places); picked = null; reason = ''; blocked = null; put(undo.pop()); clearToasts(); P.toast('Dibatalkan.') }
+function forward() { if (!redo.length) return; undo.push(draft().places); picked = null; reason = ''; blocked = null; put(redo.pop()); clearToasts(); P.toast('Diulangi.') }
 function drop(day, period) {
-  const places = draft().places, b = block(picked)
+  const places = draft().places, b = block(picked), fix = fixedOf(b)
+  if (fix) return P.toast(`Waktu pelajaran ini ditetapkan ${S.DAYS[fix.day]} jam ${fix.period}.`, 'error')
   if (places[picked]?.locked) return P.toast('Pelajaran ini dikunci.', 'error')
   const { refused, room } = S.tryPlace(list, b, day, period), name = b.name
   let next = null, done = `${name} pindah ke ${S.DAYS[day]} jam ${period}.`
@@ -190,12 +299,15 @@ function lockMany(locked) {
 }
 function copyDraft() { S.addDraft('Salinan ' + draft().name, structuredClone(draft().places)); openDraft(S.db.current); P.toast('Draf baru dibuat.') }
 function publish() {
-  const n = S.conflicts(draft().places).length, left = blocks.length - list.length
+  const n = S.conflicts(draft().places).length
   if (n) return P.toast(`Masih ada ${n} bentrok. Selesaikan dulu di papan.`, 'error')
-  if (!left) return publishNow()
-  $('sure-text').textContent = `${left} pelajaran belum mendapat tempat. Tetap terbitkan?`; P.open('sure')
+  const st = S.status(draft().places), parts = []
+  if (st.total - st.placed) parts.push(`${st.total - st.placed} pelajaran belum mendapat tempat`)
+  if (st.noTeacher) parts.push(`${st.noTeacher} pelajaran belum punya guru`)
+  if (!parts.length) return publishNow()
+  $('sure-text').textContent = `${parts.join(', ')}. Lanjutkan menerbitkan?`; P.open('sure')
 }
-function publishNow() { P.close('sure'); for (const d of S.db.drafts) if (d.status === 'published') d.status = 'archived'; draft().status = 'published'; S.save(); picked = null; render(); P.toast('Jadwal diterbitkan.') }
+function publishNow() { P.close('sure'); for (const d of S.db.drafts) if (d.status === 'published') d.status = 'archived'; draft().status = 'published'; S.save(); picked = null; render(); P.open('published') }
 
 // Dragging, with a mouse only: a finger scrolls, and taps instead.
 document.addEventListener('pointerdown', (e) => { const el = e.target.closest('[data-key]'); drag = el && e.pointerType === 'mouse' && e.button === 0 && !readOnly() ? { key: el.dataset.key, x: e.clientX, y: e.clientY, html: el.innerHTML, hue: el.style.getPropertyValue('--hue') } : null })

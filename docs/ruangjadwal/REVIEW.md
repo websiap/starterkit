@@ -14,15 +14,15 @@
 
 - [x] In a new school the board's class and teacher views failed, and every button after that seemed dead.
 - [x] The day header of an afternoon class was hundreds of pixels high.
-- [ ] "Semua pelajaran sudah mendapat tempat" reads as "the timetable is finished", also with lessons without a teacher (3 of 5 schools).
-- [ ] 12 hours silently become 10; the lesson sheet stops at 8. SPEC 3 allows 10 blocks of 6.
-- [ ] A subject cannot be renamed, and not deleted before its hours are emptied level by level (3 of 5). A teacher cannot be renamed.
-- [ ] The split "2+2+1" changes on a click instead of offering choices, and is read as sharing out teachers (4 of 5).
-- [ ] Codes such as BIND and USS must be matched with the full names (4 of 5).
-- [ ] The message about a move stays after undo.
-- [ ] "Bagikan otomatis" leaves lessons over when another division would fit.
-- [ ] With few teachers entered, the calculator advises a load of 208 hours.
-- [ ] On a phone the day names scroll away and lessons show no start time.
+- [x] "Semua pelajaran sudah mendapat tempat" reads as "the timetable is finished", also with lessons without a teacher (3 of 5 schools).
+- [x] 12 hours silently become 10; the lesson sheet stops at 8. SPEC 3 allows 10 blocks of 6.
+- [x] A subject cannot be renamed, and not deleted before its hours are emptied level by level (3 of 5). A teacher cannot be renamed.
+- [x] The split "2+2+1" changes on a click instead of offering choices, and is read as sharing out teachers (4 of 5).
+- [x] Codes such as BIND and USS must be matched with the full names (4 of 5).
+- [x] The message about a move stays after undo.
+- [x] "Bagikan otomatis" leaves lessons over when another division would fit.
+- [x] With few teachers entered, the calculator advises a load of 208 hours.
+- [x] On a phone the day names scroll away and lessons show no start time.
 
 ## In SPEC, missing from the guided page
 

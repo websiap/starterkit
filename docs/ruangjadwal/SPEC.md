@@ -228,7 +228,7 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 
 Screen **Papan**, for one draft: days and periods across, classes down. Other views: one class, one teacher, one room. The lessons not placed yet are in a tray.
 
-- Cells show names as far as they fit, and codes in cells of one period; the bar above the board gives everything in full for the lesson pointed at. The names of days stay visible while scrolling, and every lesson in the view of one class, teacher, or room shows its start time.
+- Cells show names as far as they fit, and codes in cells of one period; a teacher is the first name with its title, and more of the name when another teacher has the same (Ahmad F., Ahmad R.); the bar above the board gives everything in full for the lesson pointed at. The names of days stay visible while scrolling, and every lesson in the view of one class, teacher, or room shows its start time.
 - **Rekap guru**: all teachers in one table, with the periods of each day, the week against the load, idle periods, and days with lessons in more than one pattern. A row opens the teacher's timetable.
 - Picking up a lesson colours every place: free, possible by swapping with one lesson, or refused with its reason. A lesson dropped on a refused place goes back. When lessons in the way are all that refuses it, **Keluarkan {lessons}, taruh di sini** puts them in the tray.
 - **Tukar**: dropped on another lesson, both change places when both then fit.

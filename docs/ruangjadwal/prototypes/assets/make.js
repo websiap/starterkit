@@ -53,17 +53,32 @@ function working() {
 function finish() {
   const { chosen } = run, { places } = run.solver, list = S.placed(places)
   const name = `Draf ${S.db.next.draft}`
-  S.addDraft(name, structuredClone(places))
-  result = { name, seconds: Math.round((performance.now() - run.began) / 1000), total: S.blocks().filter((b) => b.lesson.classes.some((c) => chosen.includes(c))).length, left: S.blocks().filter((b) => b.lesson.classes.some((c) => chosen.includes(c)) && !list.some((x) => x.key === b.key)).map((b) => S.why(places, b)), ...S.quality(places) }
+  const saved = structuredClone(places)
+  S.addDraft(name, saved)
+  const st = S.status(saved)
+  result = {
+    name,
+    seconds: Math.round((performance.now() - run.began) / 1000),
+    total: S.blocks().filter((b) => b.lesson.classes.some((c) => chosen.includes(c))).length,
+    left: S.blocks().filter((b) => b.lesson.classes.some((c) => chosen.includes(c)) && !list.some((x) => x.key === b.key)).map((b) => S.why(places, b)),
+    status: st,
+    ...S.quality(saved),
+  }
   run = null; render(); if (step !== 'buat') P.toast(`${name} sudah jadi.`)
 }
 function finished() {
-  const r = result, fine = !r.left.length
-  return `${title(fine ? 'Semua pelajaran mendapat tempat' : `${r.left.length} pelajaran belum mendapat tempat`, `Disimpan sebagai ${esc(r.name)}, selesai dalam ${r.seconds} detik.`)}
+  const r = result, st = r.status, fine = st.complete
+  return `${title(fine ? 'Jadwal lengkap' : st.text, `Disimpan sebagai ${esc(r.name)}, selesai dalam ${r.seconds} detik.`)}
     <div class="space-y-6">
-      <dl class="grid grid-cols-3 divide-x rounded-xl border bg-card py-4 text-center text-sm">${[['Mendapat tempat', `${r.total - r.left.length} dari ${r.total}`], ['Jam kosong kelas', r.classes], ['Jam kosong guru', r.teachers]].map(([l, v]) => `<div class="px-2"><dt class="text-muted-foreground">${l}</dt><dd class="text-lg font-semibold tabular-nums">${v}</dd></div>`).join('')}</dl>
-      ${fine ? '' : `<section class="space-y-2"><h2 class="font-semibold">Kenapa tidak mendapat tempat</h2><ul class="divide-y rounded-xl border bg-card px-4 text-sm">${r.left.map((x) => `<li class="py-3">${esc(x)}</li>`).join('')}</ul></section>`}
-      <div class="flex flex-wrap gap-2"><a class="btn btn-primary" href="app-papan.html"><i data-lucide="layout-grid"></i>Buka di papan</a><button class="btn btn-outline" onclick="start()"><i data-lucide="refresh-cw"></i>Coba lagi</button><button class="btn btn-ghost" onclick="result=null;render()">Ubah pilihan</button></div>
+      <dl class="grid grid-cols-2 gap-y-4 rounded-xl border bg-card py-4 text-center text-sm sm:grid-cols-5 sm:divide-x">${[
+        ['Mendapat tempat', `${st.placed} dari ${st.total}`],
+        ['Tanpa guru', st.noTeacher],
+        ['Bentrok', st.conflicts],
+        ['Jam kosong kelas', r.classes],
+        ['Jam kosong guru', r.teachers],
+      ].map(([l, v]) => `<div class="px-2"><dt class="text-muted-foreground">${l}</dt><dd class="text-lg font-semibold tabular-nums">${v}</dd></div>`).join('')}</dl>
+      ${r.left.length ? `<section class="space-y-2"><h2 class="font-semibold">Kenapa tidak mendapat tempat</h2><ul class="divide-y rounded-xl border bg-card px-4 text-sm">${r.left.map((x) => `<li class="py-3">${esc(x)}</li>`).join('')}</ul></section>` : ''}
+      <div class="flex flex-wrap gap-2"><a class="btn btn-primary" href="app-papan.html"><i data-lucide="layout-grid"></i>Buka di papan</a>${st.noTeacher ? `<button class="btn btn-outline" onclick="go('tugas')"><i data-lucide="users"></i>Bagi tugas</button>` : ''}<button class="btn btn-outline" onclick="start()"><i data-lucide="refresh-cw"></i>Coba lagi</button><button class="btn btn-ghost" onclick="result=null;render()">Kembali ke pilihan</button></div>
     </div>`
 }
 addEventListener('beforeunload', (e) => { if (run) e.preventDefault() })

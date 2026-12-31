@@ -11,10 +11,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. The prototypes follow the SPEC of 2026-12-31 (sections 3, 5 to 11) and lose the faults in [`REVIEW.md`](REVIEW.md): first `assets/data.js`, then the guided page and the board.
-2. The user reviews them.
-3. `spec-interactive.html` still shows the SPEC of 2026-12-30; bring it up to date or take it out.
-4. Phase 3: data.
+1. The user reviews the prototypes, which now follow the SPEC of 2026-12-31.
+2. `spec-interactive.html` still shows the SPEC of 2026-12-30; bring it up to date or take it out.
+3. Phase 3: data. `assets/data.js` has the behaviour to follow for sharing out, replacing a teacher, fixed times and short names (`short`).
 
 ## What exists
 
