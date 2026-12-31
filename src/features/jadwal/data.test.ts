@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { NEW_BELL, daysOf, planOf, type Plan } from './bells'
 import type { State } from './contract'
-import { codeFor, hoursOf, parseSplit, readTeachers, share, shortNames, splitOptions, splitWords, stepsOf, teacherHours, teachersNeeded } from './data'
+import { codeFor, hoursOf, parseSplit, publishName, readTeachers, share, shortNames, splitOptions, splitWords, stepsOf, teacherHours, teachersNeeded } from './data'
 import { lesson, school, teacher } from './testing/state'
 
 describe('the few numbers of a bell pattern', () => {
@@ -86,6 +86,20 @@ test('a code from a name', () => {
   for (let i = 0; i < 40; i++) taken.push(codeFor('Ahmad Fauzi', taken))
   expect(new Set(taken).size).toBe(40)
   expect(taken.every(code => code.length <= 12)).toBe(true)
+})
+
+test('the name to propose when a draft is published', () => {
+  const draft = (id: number, name: string): State['drafts'][number] => ({ id, name, status: 'draft', revision: 1, createdAt: '', publishedAt: null }), terms = [{ id: 1, name: '2026/2027 Ganjil', active: true }]
+  const propose = (name: string, ...others: string[]) => publishName(school({ term: 1, terms, drafts: [draft(1, name), ...others.map((other, i) => draft(i + 2, other))] }), { id: 1, name })
+  expect(propose('Draf 2', 'Draf 1')).toBe('Jadwal 2026/2027 Ganjil')
+  expect(propose('Salinan Draf 2')).toBe('Jadwal 2026/2027 Ganjil')
+  expect(propose('Draf 3', 'Jadwal 2026/2027 Ganjil')).toBe('Jadwal 2026/2027 Ganjil (2)')
+  expect(propose('Salinan Jadwal 2026/2027 Ganjil (2)', 'jadwal 2026/2027 ganjil', 'Jadwal 2026/2027 Ganjil (2)')).toBe('Jadwal 2026/2027 Ganjil (3)')
+  // A name of the school's own stays.
+  expect(propose('Jadwal Ramadan', 'Draf 1')).toBe('Jadwal Ramadan')
+  expect(propose('Salinan Jadwal Ramadan', 'Jadwal Ramadan')).toBe('Jadwal Ramadan (2)')
+  const long = 'x'.repeat(60)
+  expect(propose(`Salinan ${long}`, long)).toBe(`${'x'.repeat(56)} (2)`)
 })
 
 test('each step says what it has and what is missing', () => {

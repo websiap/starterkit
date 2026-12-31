@@ -1,5 +1,5 @@
 // Calculations on the school's data for the guided page and the server. Pure, like rules.ts.
-import { LIMITS, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
+import { LIMITS, type DraftInfo, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
 import { PRIORITY, WEIGHTS, type BellEntry, type Mark, type SchoolRule, type Weights } from './rules'
 
 export const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
@@ -189,6 +189,14 @@ export const STALE_DATA = 'Data sekolah sudah diubah di tempat lain. Muat ulang 
 /** The drafts that count for the limit; a published or archived timetable does not. */
 export const draftsOf = (state: State) => state.drafts.filter(({ status }) => status === 'draft')
 export const publishedOf = (state: State) => state.drafts.find(({ status }) => status === 'published')
+/** The name to propose when a draft is published: its own, or that of the term while it only has a number. Never one that another timetable has. */
+export function publishName(state: State, { id, name }: Pick<DraftInfo, 'id' | 'name'>): string {
+  const taken = new Set(state.drafts.filter(item => item.id !== id).map(item => item.name.toLowerCase())), copied = name.replace(/^(Salinan )+/, '')
+  const own = /^Draf \d+$/.test(copied) ? `Jadwal ${byId(state.terms, state.term)?.name ?? ''}`.trim() : copied
+  if (own.length <= 60 && !taken.has(own.toLowerCase())) return own
+  const base = own.replace(/ \(\d+\)$/, '')
+  for (let n = 2; ; n++) { const next = `${base.slice(0, 60 - ` (${n})`.length).trim()} (${n})`; if (!taken.has(next.toLowerCase())) return next }
+}
 
 export type StepId = 'jam' | 'kelas' | 'mapel' | 'guru' | 'tugas' | 'buat'
 export type Step = { id: StepId; label: string; note: string; state: 'done' | 'todo' | 'bad' }

@@ -6,7 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
 - Current goal: none open. Phases 1 to 9 of `PLAN.md` are done; a trial was deployed on 2026-12-31 (Worker `ruangjadwal`, the user's account).
-- Uncommitted or half-done: nothing. The six sample schools are committed, not deployed.
+- Uncommitted or half-done: nothing. The user deployed the six sample schools; the name asked when publishing is committed, not deployed.
 - Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31, before phase 9); the rules of phase 9 in a dev copy at both sizes. On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next

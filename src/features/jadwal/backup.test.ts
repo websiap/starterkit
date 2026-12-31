@@ -31,9 +31,9 @@ test('TC-36 a backup loaded into an empty database is the same school, and work 
   await change('saveRule', { id: null, kind: 'apart', strict: false, subjects: [one!.id, two!.id], classes: [], teachers: [], edge: 'first', n: 0 })
   await change('addRoom', { name: `Ruang "A'; --"\\`, capacity: 1 })
   const first = (await change('addDraft', { placements })).result.id
-  await change('publishDraft', { id: first, revision: 1, left, noTeacher: 0 })
+  await change('publishDraft', { id: first, revision: 1, name: 'Jadwal', left, noTeacher: 0 })
   const second = (await change('copyDraft', { id: first })).result.id
-  await change('publishDraft', { id: second, revision: 1, left, noTeacher: 0 })
+  await change('publishDraft', { id: second, revision: 1, name: 'Jadwal', left, noTeacher: 0 })
   await change('copyDraft', { id: second })
   await change('addTerm', { name: 'Genap', copyFrom: (await state()).term })
 

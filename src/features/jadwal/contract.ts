@@ -145,7 +145,7 @@ export const CHANGES = {
   copyDraft: object({ id }),
   deleteDraft: object({ id }),
   /** `left` and `noTeacher` are what the person was told and agreed to: blocks without a place, lessons without a teacher. */
-  publishDraft: object({ id, revision: id, left: int(0, LIMITS.lessons * LIMITS.blocks), noTeacher: int(0, LIMITS.lessons) }),
+  publishDraft: object({ id, revision: id, name: shortName, left: int(0, LIMITS.lessons * LIMITS.blocks), noTeacher: int(0, LIMITS.lessons) }),
   setLink: object({ enabled: bool }),
   renewLink: object({}),
   importRows: object({ kind: one<ImportKind>('teachers', 'classes', 'subjects', 'rooms', 'lessons'), commit: bool, rows: list(list(text(200), 6), LIMITS.importRows) }),

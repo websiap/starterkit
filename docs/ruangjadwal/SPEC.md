@@ -273,7 +273,7 @@ Screen **Jadwal**: the published timetable and the drafts of the term, each with
 
 - **Bandingkan** puts two of them side by side: their numbers, and the lessons that differ in time, room, or teacher, for all classes or one. Blocks of a lesson with the same length are alike.
 
-- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pertemuan belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher (a block is a "pertemuan" in the UI, a lesson a "pelajaran"). The question has the numbers of that moment; when the data changed since, publishing is refused and asked again. Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
+- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pertemuan belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher (a block is a "pertemuan" in the UI, a lesson a "pelajaran"). The question has the numbers of that moment; when the data changed since, publishing is refused and asked again. The question also asks for the **name**, filled in already: a draft that only has a number gets that of the term ("Jadwal 2026/2027 Ganjil", then "… (2)"), another keeps its own. Only admins see the name; guests see the school, the term, and the date. Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
 - A published timetable cannot be changed: it is copied to a new draft and published again. The board shows it without the tools, with the data of the day it was published.
 - **Jadikan draf** also works for an archived one. Lessons that no longer exist are left out, and the app says how many.
 - The published timetable cannot be deleted: "Jadwal yang terbit tidak bisa dihapus."
@@ -381,5 +381,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-38 | H10 to H14, each just inside and just outside; as Sebisanya nothing is refused and each breach is counted; the solver places every block of schools with rules and breaks none that is "Harus"; Cek data names the ones that cannot be kept |
 | TC-39 | Rules are checked when saved, never there twice, copied with the term, and follow what is deleted; lessons at the same time move together on the board and come back with one undo |
 | TC-40 | Each sample school has the size it says, nothing missing and nobody above their load, and gets a complete timetable without empty periods for its classes; another one replaces it, but never data of the school itself |
+| TC-41 | Publishing saves the name with it and refuses an empty one; the proposed name is never one that another timetable has |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).

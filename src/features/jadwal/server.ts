@@ -326,8 +326,9 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     data.touch('drafts')
   },
   /** Freezes a draft as the timetable in effect; the one before it goes to the archive in the same write (TC-20). */
-  publishDraft(data, { id, revision, left, noTeacher }) {
+  publishDraft(data, { id, revision, name, left, noTeacher }) {
     const draft = data.draft(id)
+    if (!name) refuse('Tulis nama jadwalnya.')
     if (draft.status !== 'draft') refuse('Jadwal ini sudah terbit.')
     if (draft.revision !== revision) refuse(STALE_DRAFT)
     const state = readState(data.sql, data.term)!, timetable = open(compile(state), JSON.parse(draft.placements)), now = statusOf(state, timetable)
@@ -335,7 +336,7 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     if (now.total - now.placed !== left || now.noTeacher !== noTeacher) refuse(STALE_DATA)
     const at = new Date().toISOString()
     data.run("UPDATE jadwal_drafts SET status = 'archived' WHERE term_id = ? AND status = 'published'", data.term)
-    data.run("UPDATE jadwal_drafts SET status = 'published', placements = ?, snapshot = ?, revision = revision + 1, updated_at = ?, published_at = ? WHERE id = ?", JSON.stringify(placementsOf(timetable)), JSON.stringify(freeze(state)), at, at, id)
+    data.run("UPDATE jadwal_drafts SET status = 'published', name = ?, placements = ?, snapshot = ?, revision = revision + 1, updated_at = ?, published_at = ? WHERE id = ?", name, JSON.stringify(placementsOf(timetable)), JSON.stringify(freeze(state)), at, at, id)
     data.run('INSERT OR IGNORE INTO jadwal_link (id, code) VALUES (1, ?)', newCode())
     data.touch('drafts', 'link')
   },

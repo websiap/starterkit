@@ -19,9 +19,9 @@ async function drafted() {
   const placements = placementsOf(solver.result()), { result: { id } } = await change('addDraft', { placements })
   const read = async (draft: number) => (await call(`/api/admin/jadwal/draft?id=${draft}`, { cookie })).json<Draft>()
   /** Publishes, agreeing to whatever is missing. */
-  const publish = async (draft: number) => {
+  const publish = async (draft: number, name = 'Jadwal') => {
     const now = await state(), { placements, revision } = await read(draft), timetable = open(compile(now), placements)
-    return post('publishDraft', { id: draft, revision, left: timetable.at.filter(s => s < 0).length, noTeacher: missing(now).length })
+    return post('publishDraft', { id: draft, revision, name, left: timetable.at.filter(s => s < 0).length, noTeacher: missing(now).length })
   }
   return { ...app, id, placements, read, publish }
 }
@@ -43,15 +43,19 @@ test('TC-20 publishing is refused with a conflict; else it archives the timetabl
   expect([refused.status, (await refused.json<{ error: string }>()).error]).toEqual([409, expect.stringMatching(/^Masih ada \d+ bentrok\. Selesaikan dulu di papan\.$/)])
   expect((await state()).drafts.every(({ status }) => status === 'draft')).toBe(true)
 
-  expect((await publish(id)).status).toBe(200)
+  // It gets its name in the same write.
+  const nameless = await publish(id, ' ')
+  expect([nameless.status, (await nameless.json<{ error: string }>()).error]).toEqual([409, 'Tulis nama jadwalnya.'])
+  expect((await publish(id, 'Jadwal Ganjil')).status).toBe(200)
   await change('copyDraft', { id })
   const second = (await state()).drafts[0]!
-  expect((await publish(second.id)).status).toBe(200)
+  expect((await publish(second.id, 'Jadwal Ramadan')).status).toBe(200)
+  expect((await state()).drafts.filter(({ status }) => status !== 'draft').map(({ name }) => name)).toEqual(['Jadwal Ramadan', 'Jadwal Ganjil'])
   expect((await state()).drafts.filter(({ status }) => status !== 'draft').map(({ id, status }) => [id, status])).toEqual([[second.id, 'published'], [id, 'archived']])
 
   // It is frozen: no changes, no second time, no deleting while it is in effect.
   const { revision } = await read(second.id)
-  for (const [name, input] of [['saveDraft', { id: second.id, revision, placements: [] }], ['publishDraft', { id: second.id, revision, left: 0, noTeacher: 0 }], ['deleteDraft', { id: second.id }]] as const) expect((await post(name, input)).status, name).toBe(409)
+  for (const [name, input] of [['saveDraft', { id: second.id, revision, placements: [] }], ['publishDraft', { id: second.id, revision, name: 'Jadwal', left: 0, noTeacher: 0 }], ['deleteDraft', { id: second.id }]] as const) expect((await post(name, input)).status, name).toBe(409)
   await change('deleteDraft', { id })
   expect((await state()).drafts.find(item => item.id === id)).toBeUndefined()
 })
@@ -59,9 +63,9 @@ test('TC-20 publishing is refused with a conflict; else it archives the timetabl
 test('publishing something else than what the person agreed to is refused', async () => {
   const { id, placements, change, post } = await drafted()
   const { result } = await change('addDraft', { placements: placements.slice(3) })
-  expect(await (await post('publishDraft', { id: result.id, revision: 1, left: 0, noTeacher: 0 })).json()).toEqual({ error: 'Data sekolah sudah diubah di tempat lain. Muat ulang untuk melanjutkan.' })
-  expect((await post('publishDraft', { id, revision: 2, left: 0, noTeacher: 0 })).status).toBe(409)
-  expect((await post('publishDraft', { id: result.id, revision: 1, left: 3, noTeacher: 0 })).status).toBe(200)
+  expect(await (await post('publishDraft', { id: result.id, revision: 1, name: 'Jadwal', left: 0, noTeacher: 0 })).json()).toEqual({ error: 'Data sekolah sudah diubah di tempat lain. Muat ulang untuk melanjutkan.' })
+  expect((await post('publishDraft', { id, revision: 2, name: 'Jadwal', left: 0, noTeacher: 0 })).status).toBe(409)
+  expect((await post('publishDraft', { id: result.id, revision: 1, name: 'Jadwal', left: 3, noTeacher: 0 })).status).toBe(200)
 })
 
 test('TC-19 a published timetable does not change with the data, and a subject or class it has cannot be deleted', async () => {

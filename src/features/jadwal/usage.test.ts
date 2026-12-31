@@ -37,7 +37,7 @@ test('TC-37 a page and a change of a school with 40 classes read and write few r
     const { id } = run('addDraft', { placements: solution }).result
     measure('draft', () => readDraft(sql, id))
     run('saveDraft', { id, revision: 1, placements: solution })
-    run('publishDraft', { id, revision: 2, left: 0, noTeacher: 0 })
+    run('publishDraft', { id, revision: 2, name: 'Jadwal', left: 0, noTeacher: 0 })
     forgetPublished(sql)
     measure('first visit', () => readPublished(sql))
     run('setHours', { subject: 5, classes: classes.map(({ id }) => id), blocks: [2, 1] })
