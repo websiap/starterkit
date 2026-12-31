@@ -1,5 +1,11 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.8.4
+- Salah mengisi kata sandi berkali-kali saat membuat data contoh atau Reset sekarang dibatasi. Setelah lima kali salah, tunggu sebentar atau masuk lagi. Pemilik akun tidak terkunci.
+- Akun Bendahara yang masuk dengan Google dan belum punya kata sandi sekarang melihat cara memasangnya, bukan pesan kata sandi salah.
+- Teks di halaman Pengguna, Pengaturan, Backup, dan halaman masuk sekarang memakai kata Bendahara dan Pengguna, bukan admin dan member.
+- Halaman yang isinya lebar tidak lagi membuat seluruh layar ikut bergeser ke samping.
+
 ## 0.8.3
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.8.2.
 
