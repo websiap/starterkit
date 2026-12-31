@@ -5,7 +5,13 @@
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "PantawDb" }]
+    "bindings": [
+      { "name": "DB", "class_name": "PantawDb" },
+      { "name": "AGENT_RELAY", "class_name": "AgentRelay" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PantawDb"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PantawDb"] },
+    { "tag": "v2", "new_sqlite_classes": ["AgentRelay"] }
+  ]
 }
