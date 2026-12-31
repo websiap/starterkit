@@ -4,7 +4,10 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager`, synced with `origin/main` at `4a828504a`. Latest release: 0.4.3, tag `cf-manager/v0.4.3` on `07397c6683`; its workflow succeeded and the installer catalog offers it. Neither 0.4.2 nor 0.4.3 has been tried on a real Cloudflare account. Nothing is waiting to be pushed.
+- Branch `usecase/cf-manager`, synced with `origin/main` at `38c03d5139` (merge commit `6c0649e39`). Latest released tag: `cf-manager/v0.4.3` on `07397c6683`. Neither 0.4.2 nor 0.4.3 has been tried on a real Cloudflare account.
+- Release `0.4.4` is prepared locally (not tagged or pushed yet):
+  - `src/project/release-notes.md` adds `## 0.4.4` (starter changes since `cf-manager/v0.4.3`: admin password confirmation for admin account changes and turning off that setting, rate-limited password change attempts, and `DataTable` overlapping search/filter URL updates). `mcp` is disabled, so MCP changes are omitted; `mcp_0004_token_names` still runs because disabled plugin migrations still apply.
+  - `src/features/cf/upgrade.test.ts` rewinds a fresh database to the exact schema of `cf-manager/v0.4.3`, seeds all starter tables (including `mcp_grants`) and all 13 `cf*` tables plus an encrypted token sealed with `CF_TOKEN_KEY`, applies `mcp_0004_token_names`, and verifies every row stays intact and the saved token still decrypts.
 - 0.4.3 fixed the search boxes. Fast typing lost most letters on every page, because the box waited for the address, and each address change first runs the shell's loader (`/api/auth/me`).
   - `SearchInput` (`cf/admin/shared.tsx`) keeps its own text and reports it after 300 ms, at once when empty. Pages have no debounce of their own any more.
   - `useParamPatch` (same file) is the only way these pages change their address: it builds on the address the router is heading for, so a search and a filter changed together do not undo each other, and a late search does not cancel a click to another page.
@@ -25,7 +28,8 @@ Rewrite this file at the end of every session.
 ## Good to know
 
 - `useParamPatch` reads `UNSAFE_DataRouterContext` of react-router: `useNavigation` tells the pending address a render too late. Check it when react-router gets a new major version.
-- The starter's `SearchBox` (`src/ui/data-table/DataTable.tsx`) with `use-data-table.ts` has the same gap for a filter changed while a search is on its way (seen by reading, not tried in a browser); a fix belongs on `main`.
+- The starter's `DataTable` (`src/ui/data-table/DataTable.tsx`, `use-data-table.ts`) now queues overlapping search/filter URL updates and resets the search box on "Atur ulang" (merged from `main`).
+- `EXPORT_NEEDS_PASSWORD` (`src/features/cf/contract.ts`) still tells Google-only admins to create a password via Reset kata sandi on `/admin/users`. With `auth.confirmAdminChanges` enabled by default, resetting an admin password requires an existing password, so a Google-only admin needs another admin or admin recovery (`ADMIN_RECOVERY_CODE`). Update that copy in a future `cf` change.
 - Cloudflare's documentation says that `/dns_records/batch` runs deletes, patches, puts, posts in one database transaction and applies nothing when one fails, but that propagation is not atomic. It does not say whether a record's type may be changed in place, so the app does not rely on that (read 2026-12-30).
 - A DNS action that failed is not tried again by the next save; the message tells the user to remove the hostname, save, and add it again.
 - Builds permission: the token needs **Account → Workers Builds Configuration → Read** for repositories and builds (the API reference calls it "Workers CI"). The pre-filled token link includes it with the undocumented key `workers_ci` (confirmed by the user in the dashboard, 2026-11-26). Rolling (regenerating) a token keeps its permissions: add it with Edit on `dash.cloudflare.com/profile/api-tokens`, then press Sinkronkan. The Builds API needs a user-scoped token. Without the permission Cloudflare answers 403 (code 10000) on `/accounts/{id}/builds/workers/{tag}/triggers`; with it, 200 (an empty list for a Worker not connected to Builds). The probe's fallback for an account without Workers, `builds/account/limits`, is not in the documentation and was not verified.
