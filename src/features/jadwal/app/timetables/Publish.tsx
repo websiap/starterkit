@@ -2,7 +2,8 @@
 // "Terbitkan": asks about what is missing, and afterwards says who sees the timetable now (SPEC 11).
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { FileSpreadsheet, Printer } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -10,6 +11,7 @@ import { statusOf } from '../../check'
 import type { Draft, DraftInfo } from '../../contract'
 import { byId, publishedOf } from '../../data'
 import { compile, open } from '../../rules'
+import { useExcel } from '../export/excel'
 import { useLinks } from '../links'
 import { draftKey, useSchool } from '../school'
 import { Share } from './Share'
@@ -40,5 +42,6 @@ function Ask({ info, onClose }: { info: DraftInfo; onClose: () => void }) {
 }
 
 function Done({ info, onClose }: { info: DraftInfo; onClose: () => void }) {
-  return <Dialog open onOpenChange={onClose}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>{info.name} sudah terbit</DialogTitle><DialogDescription>Bagikan tautan ini ke guru dan orang tua. Perubahan data sekolah sesudah ini tidak mengubah jadwal yang terbit.</DialogDescription></DialogHeader><Share /><DialogFooter><Button onClick={onClose}>Selesai</Button></DialogFooter></DialogContent></Dialog>
+  const links = useLinks(), excel = useExcel()
+  return <Dialog open onOpenChange={onClose}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>{info.name} sudah terbit</DialogTitle><DialogDescription>Bagikan tautan ini ke guru dan orang tua. Perubahan data sekolah sesudah ini tidak mengubah jadwal yang terbit.</DialogDescription></DialogHeader><Share /><DialogFooter><Button asChild variant="outline"><Link to={links.print(info.id)}><Printer />Cetak</Link></Button><Button variant="outline" onClick={() => void excel(info)}><FileSpreadsheet />Unduh Excel</Button><Button onClick={onClose}>Selesai</Button></DialogFooter></DialogContent></Dialog>
 }

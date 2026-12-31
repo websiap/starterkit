@@ -264,8 +264,8 @@ Screen **Jadwal**: the published timetable and the drafts of the term, each with
 ## 12. Showing, printing, exporting
 
 - **Public link** `/j/<code>`: the published timetable of the active term; choose a class, teacher, or room, by name or by searching; opens on today by the clock of the phone, marks the lesson that is on now, and remembers the choice on that phone. A wide screen shows the whole week. A member sees the same page after signing in, at **Jadwal**, also when the link is off. Not indexed by search engines. An admin turns it off or renews it, and the old address then answers 404. Without a published timetable: "Jadwal belum diterbitkan."
-- **Print** (A4, from the browser, also to PDF): one page per class, per teacher, or per room, for one or all of them; and one large table of all classes. School name, logo, term, and publishing date at the top. A draft prints "DRAF".
-- **Excel**: a sheet per class, a sheet per teacher, and one list with a row per lesson period (day, period, start, end, class, subject, teacher, room).
+- **Print** (A4, from the browser, also to PDF): one page per class, per teacher, or per room, for one or all of them; the week stands by the clock and shares the height of the page, so it always fits, and blocks without a place are named below it. And one large table of all classes, lying down, over as many pages as stay readable, with a page that explains the codes. In colour or without. School name, logo, term, and publishing date at the top. A draft prints "DRAF".
+- **Excel**: one list with a row per lesson period and class (day, period, start, end, class, subject, teacher, room), then a sheet per class and a sheet per teacher. Made in the browser, from any timetable.
 
 The public page is served from memory in the Durable Object and changes only on publishing, with another active term, or with the link, so visits read no rows (three when the object has slept). The timetable is inside the page, so a visit is one request.
 

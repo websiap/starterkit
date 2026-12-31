@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // One class, teacher, or room: days across and the clock down, so lessons of other bell patterns stand right too.
 import { useMemo } from 'react'
-import { lanes } from '../../board'
+import { blocksOf, lanes } from '../../board'
 import { clock } from '../../bells'
 import { byId, marksOf, openDays, periodsOf } from '../../data'
 import { DAY_NAMES } from '../../rules'
@@ -17,13 +17,7 @@ const AXIS = 38, SCALE = 1.35
 
 export function Calendar({ kind, id, timetable, labels, bad, picked, places }: ViewProps & { kind: Kind; id: number }) {
   const { state } = useSchool(), { model } = timetable, days = openDays(state), shown = picked !== null && belongs(labels[picked]!, kind, id)
-  const own = useMemo(() => {
-    const owner = model.owners.findIndex(item => item.kind === kind && item.id === id)
-    return model.blocks.flatMap((block, b) => {
-      const spot = timetable.spotOf(b)
-      return spot && (kind === 'room' ? timetable.room[b] === owner || block.held.includes(owner) : belongs(labels[b]!, kind, id)) ? [{ b, day: spot.day, start: spot.start, end: spot.end }] : []
-    })
-  }, [timetable, model, labels, kind, id])
+  const own = useMemo(() => blocksOf(timetable, kind, id), [timetable, kind, id])
   const klass = kind === 'class' ? byId(state.classes, id) : undefined, bell = klass && byId(state.bells, klass.bell)!
   // Only the hours of the patterns in use: a class in the afternoon does not start at 07.00.
   const used = bell ? [bell] : state.bells.filter((_, i) => own.some(({ b }) => model.blocks[b]!.bell === i) || (shown && model.blocks[picked]!.bell === i))

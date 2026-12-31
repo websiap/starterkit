@@ -1,6 +1,6 @@
 // What the board does with a timetable (SPEC 10): the places a block can go to, swapping, and the teachers' week. Pure;
 // every rule comes from rules.ts. The functions try things on the timetable they get and leave it as it was.
-import { DAY_NAMES, className, open, placementsOf, refusalText, subjectName, type Placement, type Refusal, type Timetable } from './rules'
+import { DAY_NAMES, className, open, placementsOf, refusalText, subjectName, type OwnerKind, type Placement, type Refusal, type Timetable } from './rules'
 import type { State } from './contract'
 import { loadOf, sum } from './data'
 
@@ -99,6 +99,15 @@ export function without(timetable: Timetable, b: number): Placement[] {
 export function lock(timetable: Timetable, blocks: number[], locked: boolean): Placement[] {
   const { model } = timetable, chosen = new Set(blocks.map(b => `${model.lessons[model.blocks[b]!.lesson]!.id} ${model.blocks[b]!.index}`))
   return placementsOf(timetable).map(placement => (chosen.has(`${placement.lesson} ${placement.block}`) ? { ...placement, locked } : placement))
+}
+
+/** The placed blocks of one class, teacher, or room, with their time. */
+export function blocksOf(timetable: Timetable, kind: OwnerKind, id: number) {
+  const { model } = timetable, owner = model.owners.findIndex(item => item.kind === kind && item.id === id)
+  return model.blocks.flatMap(({ owners, held }, b) => {
+    const spot = timetable.spotOf(b)
+    return spot && (owners.includes(owner) || held.includes(owner) || timetable.room[b] === owner) ? [{ b, day: spot.day, start: spot.start, end: spot.end }] : []
+  })
 }
 
 /** Things side by side: which column each one gets, and how many columns there are where it stands. */

@@ -5,13 +5,13 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-31)
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
-- Current goal: `PLAN.md` phase 7, printing and Excel. Phase 6 is done: a draft is published, and teachers open it with the public link.
+- Current goal: `PLAN.md` phase 8, the whole app from `/setup` to print. Phase 7 is done: any timetable goes to paper and to Excel.
 - Uncommitted or half-done: nothing.
-- Checks: `bun run check` and `bun run test` pass; browser checks of publishing, the public link, and the board at 1366 and 360 px (2026-12-31).
+- Checks: `bun run check` and `bun run test` pass; browser checks of printing (pages counted in the PDF) and Excel at 1366 and 360 px (2026-12-31). On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next
 
-1. Phase 7: print pages and Excel, from `usecase/ruangujian` (`app/print/`, `app/results/xlsx-write.ts`; the reading half is already in `app/import/xlsx-read.ts`). `useTimetable` of `app/timetables/load.ts` gives a timetable with the data it belongs to, for a draft as well as a published one. Add Cetak and Excel to the rows of `List.tsx`, to the board, and to the dialog after publishing (SPEC 11); a draft prints "DRAF".
+1. Phase 8 (`PLAN.md`): one run from `/setup` to print, backup and restore with the app's tables, and the rows read and written against the Free Plan. Open an exported file in Excel or LibreOffice once; here it was only read back as XML.
 2. `spec-interactive.html` still shows the SPEC of 2026-12-30; bring it up to date or take it out.
 
 ## What exists
@@ -22,6 +22,7 @@ In `src/features/jadwal/`:
 - `check.ts`: `checkData` (before generating) and `statusOf` (what a timetable misses, in the words the board must use too).
 - `board.ts`: what the board does with a timetable (`placesFor`, `take`, `lock`, `recap`, `lanes`), pure. `app/board/`: `Page.tsx` loads a timetable, `View.tsx` keeps what is shown, `editor.ts` keeps undo and saving, `Board.tsx` the choice and the bar, `Everything.tsx` / `Calendar.tsx` / `Recap.tsx` the views, `hands.ts` the mouse and the arrow keys.
 - `publish.ts`: `freeze` (the data a published timetable keeps, a `State`) and `publicOf` (what the link and members get, every field named). `compare.ts`: `differences`. `app/timetables/`: the page Jadwal, the list of timetables (also below step 6), publishing, the link. `app/viewer/`: the published timetable for a phone, in the app (`Member.tsx`) and on `/j/<code>` (`entry.tsx`, its own small bundle). `app/board/Reading.tsx` shows a published one with the board's views; `Frozen` gives them its data.
+- `app/print/`: `pages.ts` says what goes on each sheet (pure, in millimetres), `Sheets.tsx` draws them, `Paper.tsx` puts them in their own document at the end of `<body>`, `Page.tsx` is `/app/jadwal/cetak`. `app/export/`: `sheets.ts` (what is in the Excel file, pure), `xlsx-write.ts`, `excel.ts` (`useExcel`, the download).
 - `app/generate/`: `worker.ts` runs the solver; `run.tsx` (`useRun()`) lives above the steps and saves the result. `app/guide/Make.tsx` is step 6.
 - `contract.ts`: `State`, `LIMITS`, and `CHANGES`: every change with its input. `store.ts`: SQL and the `Data` of one term; `server.ts`: what each change does; `import.ts`, `sample.ts`.
 - API: `GET /api/admin/jadwal?term=` and `POST /api/admin/jadwal/<change>` with `{ term, input }`, which answers only the parts of the state it touched. `GET /api/admin/jadwal/draft?id=` has the placements of one draft; `state.drafts` only names them.

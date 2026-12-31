@@ -23,6 +23,8 @@ export function useView(state: State, id: number) {
   return {
     view, kind, lists, who: kind && (byId(lists[kind] as { id: number }[], Number(params.get('pilih'))) ?? lists[kind][0]!).id,
     show: (next: View, who?: number) => setParams(now => { now.set('draf', String(id)); now.set('lihat', VIEWS.find(([key]) => key === next)![1]); if (who) now.set('pilih', String(who)); else now.delete('pilih'); return now }, { replace: true }),
+    /** The view in the words of the address. */
+    word: VIEWS.find(([key]) => key === view)![1],
     open: (next: string) => setParams(now => { now.set('draf', next); return now }),
   }
 }

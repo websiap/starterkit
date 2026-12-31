@@ -2,7 +2,7 @@
 // The board of one draft. Choosing a lesson and then a place is the one way that works everywhere; dragging with a
 // mouse does the same two steps.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Check, Loader2, Lock, Redo2, Send, Undo2 } from 'lucide-react'
+import { Check, Loader2, Lock, Printer, Redo2, Send, Undo2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -119,6 +119,7 @@ export function Board({ info, first, reload, onPublish }: { info: DraftInfo; fir
         <Button variant="ghost" size="icon" aria-label="Urungkan" title="Urungkan (Ctrl+Z)" disabled={!undo} onClick={() => back(undo, 'Dibatalkan.')}><Undo2 /></Button>
         <Button variant="ghost" size="icon" aria-label="Ulangi" title="Ulangi (Ctrl+Y)" disabled={!redo} onClick={() => back(redo, 'Diulangi.')}><Redo2 /></Button>
         <Button variant="outline" aria-label="Kunci banyak pelajaran" onClick={() => setLocking(true)}><Lock />Kunci</Button>
+        <Button asChild variant="outline" size="icon"><Link to={links.print(info.id, at.word, who)} aria-label="Cetak" title="Cetak"><Printer /></Link></Button>
         {/* What is published is what was saved. */}
         <Button disabled={editor.dirty || editor.saving} onClick={onPublish}><Send />Terbitkan</Button>
       </ViewBar>
