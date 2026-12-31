@@ -28,10 +28,12 @@ describe('per-server agent update', () => {
     expect(await noReauth.json()).toMatchObject({ code: 'reauth' })
     expect((await reauth(admin.cookie)).status).toBe(200)
 
-    // Old agent without `self_update` capability is refused.
+    // Old agent without `self_update` capability is refused and pointed at the tokenless update command.
     const oldRefused = await trigger(admin.cookie, server.id)
     expect(oldRefused.status).toBe(409)
-    expect((await oldRefused.json<{ error: string }>()).error).toContain('Perintah pemasangan baru')
+    const oldError = (await oldRefused.json<{ error: string }>()).error
+    expect(oldError).toContain('sh -s update')
+    expect(oldError).not.toContain('Perintah pemasangan baru')
 
     // Already up-to-date agent is refused.
     const upToDate = await onlineServer(admin.cookie, 'Current Agent', CURRENT_SELF_UPDATE)

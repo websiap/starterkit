@@ -17,7 +17,7 @@ import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { formatDateTime } from './format'
 
-function CopyCommand({ command }: { command: string }) {
+export function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
     try {

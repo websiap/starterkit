@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
-import { AGENT_VERSION, agentOutdated, agentSupportsSelfUpdate, parseId } from '@/features/servers/contract'
+import { AGENT_VERSION, agentOutdated, agentSupportsSelfUpdate, parseId, updateCommand } from '@/features/servers/contract'
 import { badId, notFound, relayOf } from '@/features/servers/relay-client'
 
 /**
@@ -22,7 +22,7 @@ export const POST: Handler<Env> = async c => {
   const status = await relay.status()
   if (!status.connected || !status.hello) return c.json({ error: 'Server sedang offline: agent tidak tersambung.' }, 409)
   if (!agentSupportsSelfUpdate(status.hello)) {
-    return c.json({ error: 'Agent di server ini belum mendukung pembaruan dari halaman ini. Jalankan "Perintah pemasangan baru" satu kali lagi.' }, 409)
+    return c.json({ error: `Agent di server ini belum mendukung pembaruan dari halaman ini. Jalankan perintah pembaruan sekali lewat terminal aplikasi ini atau SSH: ${updateCommand(new URL(c.req.url).origin)}` }, 409)
   }
   if (!agentOutdated(status.hello.version)) {
     return c.json({ error: `Agent di server ini sudah versi terbaru (${status.hello.version}).` }, 409)

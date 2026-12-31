@@ -4,7 +4,7 @@ import { Link, useOutletContext, useParams, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, SquareTerminal, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { AGENT_VERSION, agentOutdated, type AgentUpdate, type ServerDetail, type TerminalSession } from '@/features/servers/contract'
+import { AGENT_VERSION, agentOutdated, updateCommand, type AgentUpdate, type ServerDetail, type TerminalSession } from '@/features/servers/contract'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -20,7 +20,7 @@ import { formatDateTime } from './format'
 import { StatusBadge } from './ServerList'
 import { ServerActions } from './ServerActions'
 import { SessionHistory } from './SessionHistory'
-import { AccessPanel } from './AccessPanel'
+import { AccessPanel, CopyCommand } from './AccessPanel'
 import { MetricsPanel } from './Metrics'
 import { cn } from '@/ui/utils'
 
@@ -105,15 +105,26 @@ export default function ServerPage() {
     {server.online && server.linux_user !== 'root' && !server.linux_user_supported && <Alert variant="destructive" role="alert"><AlertDescription>
       <p>Agent di server ini belum mendukung akun Linux non-root. Minta admin memperbarui agent di server ini terlebih dahulu.</p>
     </AlertDescription></Alert>}
-    {agentOutdated(server.agent_version) && <Alert role="status"><AlertDescription className="space-y-2">
-      <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}.{admin
-        ? server.online && server.self_update_supported
-          ? ' Tekan tombol di bawah untuk memperbarui agent di server ini. Semua sesi terminal yang sedang berjalan akan ditutup.'
-          : ' Untuk memperbarui, pilih "Perintah pemasangan baru" di menu aksi server, lalu jalankan perintahnya di server. Mulai versi ini, pembaruan berikutnya bisa lewat tombol "Perbarui agent" (cukup sekali ini jalankan perintah manual).'
-        : ' Minta admin memperbaruinya.'}</p>
-      {admin && server.online && server.self_update_supported && <Button size="sm" disabled={updating || updateRunning} onClick={() => setConfirmUpdate(true)}>
-        <RefreshCw />{updateRunning ? 'Pembaruan sedang berjalan…' : 'Perbarui agent'}
-      </Button>}
+    {admin && server.enrolled && !server.online && <Alert role="status"><AlertDescription className="space-y-1">
+      <p className="font-medium">Server sedang offline.</p>
+      <p>Jika agent berhenti, terhapus, atau sempat terputus saat pemasangan ulang: masuk ke server lewat SSH atau konsol provider VPS, pilih &ldquo;Pasang ulang agent&rdquo; di menu aksi server untuk membuat perintah baru, lalu jalankan perintah itu di sana. Hak akses dan riwayat sesi tetap tersimpan.</p>
+      <p className="text-xs text-muted-foreground">Jangan jalankan perintah &ldquo;Pasang ulang agent&rdquo; di terminal aplikasi ini.</p>
+    </AlertDescription></Alert>}
+    {agentOutdated(server.agent_version) && (!admin || server.online) && <Alert role="status"><AlertDescription className="space-y-2">
+      {!admin
+        ? <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}. Minta admin memperbaruinya.</p>
+        : server.self_update_supported
+          ? <>
+              <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}. Tekan tombol di bawah untuk memperbarui agent (pengaturan dan akses tetap sama). Semua sesi terminal yang sedang berjalan akan ditutup.</p>
+              <Button size="sm" disabled={updating || updateRunning} onClick={() => setConfirmUpdate(true)}>
+                <RefreshCw />{updateRunning ? 'Pembaruan sedang berjalan…' : 'Perbarui agent'}
+              </Button>
+            </>
+          : <>
+              <p>Agent di server ini versi {server.agent_version}; versi terbaru {AGENT_VERSION}. Jalankan perintah ini untuk memperbarui agent (pengaturan dan akses tetap sama):</p>
+              <CopyCommand command={updateCommand(window.location.origin)} />
+              <p className="text-xs text-muted-foreground">Perintah ini boleh dijalankan di terminal aplikasi ini atau lewat SSH. Semua terminal yang sedang terbuka akan tertutup sebentar saat agent dimulai ulang. Cukup dijalankan sekali; pembaruan berikutnya bisa lewat tombol &ldquo;Perbarui agent&rdquo;.</p>
+            </>}
     </AlertDescription></Alert>}
     {admin && latestUpdate && (latestUpdate.status === 'failed'
       ? <Alert variant="destructive" role="alert"><AlertDescription>

@@ -22,7 +22,7 @@ export function ServerActions({ server, afterDelete }: { server: Server; afterDe
     <RowActions label={`Aksi untuk ${server.name}`}
       actions={[
         { label: 'Ganti nama', icon: Pencil, onSelect: () => setOpen('rename') },
-        { label: 'Perintah pemasangan baru', icon: KeyRound, onSelect: () => setOpen('token') },
+        { label: 'Pasang ulang agent', icon: KeyRound, onSelect: () => setOpen('token') },
       ]}
       danger={[{ label: 'Hapus server', icon: Trash2, onSelect: () => setOpen('delete') }]} />
     {open === 'rename' && <RenameServerDialog server={server} onClose={() => setOpen(null)} />}
