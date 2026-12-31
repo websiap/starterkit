@@ -9,6 +9,7 @@ import { FormSheet } from '@/ui/FormSheet'
 import { Button } from '@/ui/components/button'
 import { RequestError, request, useUnsaved } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { retiringOpenAiModel } from '../agent/provider'
 import { agentRegistry } from '../agent/settings'
 import type { ConnectionTest } from '../contract'
 import { settingsSaved } from './test-chat'
@@ -128,9 +129,19 @@ export const readerOf = (settings: SettingsMap): Read => key => {
   return state && (isSecret(state) ? state.configured : state.value)
 }
 
+const retiringWarnings = (read: Read) => {
+  const provider = String(read('sapabot.aiProvider'))
+  const baseUrl = String(read('sapabot.aiBaseUrl'))
+  return {
+    fast: retiringOpenAiModel(String(read('sapabot.aiModelFast')), provider, baseUrl, 'fast'),
+    smart: retiringOpenAiModel(String(read('sapabot.aiModelSmart')), provider, baseUrl, 'smart'),
+  }
+}
+
 /** What is set now, and the button that opens the form. Without `onEdit` it is only to be read. */
 export function SectionCard({ id, read, onEdit, children }: { id: SectionId; read: Read; onEdit?: () => void; children?: ReactNode }) {
   const { title, description, icon: Icon, rows } = SECTIONS[id]
+  const warnings = id === 'koneksi' && onEdit ? Object.values(retiringWarnings(read)).filter(Boolean) : []
   return (
     <section aria-labelledby={`agen-${id}`} className="flex flex-col gap-4 rounded-lg border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -151,6 +162,12 @@ export function SectionCard({ id, read, onEdit, children }: { id: SectionId; rea
           </div>
         ))}
       </dl>
+      {warnings.map(w => (
+        <p key={w!.model} role="alert" className="flex items-start gap-2 text-sm text-warning">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">{w!.message}</span>
+        </p>
+      ))}
       {children && <div className="mt-auto space-y-3 pt-1 text-xs text-muted-foreground">{children}</div>}
     </section>
   )
@@ -265,17 +282,24 @@ export function SectionSheet({ id, settings, onClose }: { id: SectionId; setting
     }
     if (isSecret(state)) return null
     const value = read(key)
-    return <SettingField {...common} definition={definition} state={state} value={value} edited={key in edits}
-      isDefault={key in edits ? edits[key] === null || edits[key] === definition.default : state.isDefault}
-      onChange={next => change(key, next === state.value ? undefined : next)} onReset={() => change(key, state.isDefault ? undefined : null)} />
+    const retiring = key === 'sapabot.aiModelFast' ? modelWarnings.fast : key === 'sapabot.aiModelSmart' ? modelWarnings.smart : null
+    return (
+      <div key={key} className="space-y-2">
+        <SettingField {...common} definition={definition} state={state} value={value} edited={key in edits}
+          isDefault={key in edits ? edits[key] === null || edits[key] === definition.default : state.isDefault}
+          onChange={next => change(key, next === state.value ? undefined : next)} onReset={() => change(key, state.isDefault ? undefined : null)} />
+        {retiring && <p role="alert" className="text-sm text-warning">{retiring.message}</p>}
+      </div>
+    )
   }
 
   const special = (key: Key) => {
     const definition = definitionOf(key)
     return definition.type === 'secret' ? Boolean(read(key)) : read(key) !== definition.default
   }
-  // A service of one's own needs its model's name.
-  const unfold = unfolded ?? (advanced.some(key => special(key) || errors[key]) || (id === 'koneksi' && filled(read('sapabot.aiBaseUrl'))))
+  const modelWarnings = id === 'koneksi' ? retiringWarnings(read) : { fast: null, smart: null }
+  // A service of one's own needs its model's name, and a retiring saved model must be visible.
+  const unfold = unfolded ?? (advanced.some(key => special(key) || errors[key]) || (id === 'koneksi' && (filled(read('sapabot.aiBaseUrl')) || Boolean(modelWarnings.fast || modelWarnings.smart))))
   const backupWithoutKey = id === 'koneksi' && read('sapabot.aiFallbackProvider') !== 'none' && !read('sapabot.aiFallbackApiKey')
 
   return (

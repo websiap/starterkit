@@ -315,7 +315,7 @@ const declaration = defineSettings({
       section: 'sapabot',
       type: 'number',
       label: 'Variasi jawaban (0–1)',
-      description: '0 = paling konsisten, 1 = lebih bervariasi.',
+      description: '0 = paling konsisten, 1 = lebih bervariasi. Sebagian model terbaru (seperti GPT-6 dan Claude terbaru) mengabaikan pengaturan ini.',
       default: 0.4,
       min: 0,
       max: 1,

@@ -179,7 +179,7 @@ export default function CostsPage() {
               type="text"
               value={modelId}
               onChange={e => setModelId(e.target.value)}
-              placeholder="mis. gpt-4o-mini"
+              placeholder="mis. gpt-6-luna"
               className="w-full rounded-md border bg-background px-2.5 py-1.5 text-sm"
             />
           </div>
