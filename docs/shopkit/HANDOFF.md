@@ -25,8 +25,9 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
   `discount/edit/*`, `po/edit/*` use their group's `view` permission so view-only `'Lihat'` and `product.create` save/duplicate navigation work).
   Shared `AdminLink` (`RequireAccess.tsx`) guards cross-group `<Link>` targets across 14 admin components (enforced by a source test in `staff.test.ts`).
   Verified in Chromium on throwaway port 5198 for `product.view`, `discount.view`, `po.view`, and `product.create`.
-- **Part 4 (look only, no change)**: `shopkit.allowBackorder` (`settings.ts:75`, default `true`) is saved on Pengaturan > General but never read
-  anywhere (`product-form.ts:31` hardcodes `false`, migration defaults to `0`). Reported 3 options to the user via `t7`.
+- **Part 4 (done)**: removed the unused `"Tetap bisa dibeli walau stok habis (Default)"` checkbox (`shopkit.allowBackorder`) from Pengaturan > General,
+  `contract.ts`, and `settings.ts` (no migration; old stored rows stay unread harmlessly and saves from an open 0.3.0 General page are still accepted).
+  Per-product `allowBackorder` stays untouched and new products still start with it off.
 - `src/project/release-notes.md` has `## 0.3.1` ready (plain Indonesian, < 2,000 chars). No balance (16f) or affiliate code exists yet.
 
 Last run (2026-12-31, on `650fb1bb2c`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~2m45s each):
@@ -60,8 +61,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 ## Next
 
 1. **Review and push local 0.3.1 commits / tag `shopkit/v0.3.1`** — both wait for the user's explicit word (`src/project/release-notes.md` has `## 0.3.1` ready).
-2. **User decision on `shopkit.allowBackorder` (Part 4)**: currently saved on Pengaturan > General (`default: true`) but unused everywhere. Options: connect as-is (risks overselling on existing shops that saved General), connect with default `false` (still `true` for shops that already saved General), or remove the checkbox.
-3. **Paket B, PLAN.md Phase 16, step 16f** (Stage 2: balance base).
+2. **Paket B, PLAN.md Phase 16, step 16f** (Stage 2: balance base).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.

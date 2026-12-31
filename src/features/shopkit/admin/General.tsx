@@ -152,10 +152,6 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
           </div>
         </Side>
         <Side title="Pengaturan Produk">
-          <div className="flex items-start gap-2">
-            <Checkbox id="allowBackorder" checked={form.allowBackorder} onCheckedChange={(checked) => set('allowBackorder')(checked === true)} />
-            <Label htmlFor="allowBackorder" className="font-normal leading-snug">Tetap bisa dibeli walau stok habis (Default)</Label>
-          </div>
           <Field id="outOfStock" label="Setelah stok habis" error={errors.outOfStock}>
             <Select id="outOfStock" value={form.outOfStock} options={OUT_OF_STOCK} onChange={set('outOfStock')} />
           </Field>

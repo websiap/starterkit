@@ -1,9 +1,11 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { dumpChunks, ROWLESS_TABLES } from '@/features/backup/dump'
 import { putSetting } from '@/features/settings/server'
 import type { GeneralSettings } from './contract'
 import { nextInvoiceNumber } from './general'
+import { emptyDraft } from './product-form'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit/general'
@@ -16,9 +18,11 @@ const inDb = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(e
 describe('Pengaturan General', () => {
   it('starts at Berdu’s defaults and saves every field, the store name as the site title', async () => {
     const initial = await read()
-    expect(initial).toMatchObject({ timezone: 'Asia/Jakarta', allowBackorder: true, variations: true, outOfStock: 'keep', reduceStockOn: 'checkout', expireAfter: '20160', expiryWarning: '10080', invoiceFormat: 'YYMMDD000001', invoiceStart: 1, invoicePrefix: '', unpaidReminder: 'never' })
+    expect(initial).toMatchObject({ timezone: 'Asia/Jakarta', variations: true, outOfStock: 'keep', reduceStockOn: 'checkout', expireAfter: '20160', expiryWarning: '10080', invoiceFormat: 'YYMMDD000001', invoiceStart: 1, invoicePrefix: '', unpaidReminder: 'never' })
+    expect('allowBackorder' in initial).toBe(false)
+    expect(emptyDraft().allowBackorder).toBe(false)
 
-    const next: GeneralSettings = { ...initial, storeName: '  Toko Berkah  ', storeAddress: 'Jl. Dago No. 10', storePostalCode: '40131', storePhone: '+62 811-1234', allowBackorder: false, variations: false, outOfStock: 'hide', reduceStockOn: 'staff_confirm', expireAfter: '4320', expiryWarning: '1440', invoicePrefix: 'TB-', invoiceFormat: 'YYMM0001', invoiceStart: 100, unpaidReminder: '1440', timezone: 'Asia/Makassar' }
+    const next: GeneralSettings = { ...initial, storeName: '  Toko Berkah  ', storeAddress: 'Jl. Dago No. 10', storePostalCode: '40131', storePhone: '+62 811-1234', variations: false, outOfStock: 'hide', reduceStockOn: 'staff_confirm', expireAfter: '4320', expiryWarning: '1440', invoicePrefix: 'TB-', invoiceFormat: 'YYMM0001', invoiceStart: 100, unpaidReminder: '1440', timezone: 'Asia/Makassar' }
     const saved = await call(API, { method: 'PUT', cookie: admin, body: next })
     expect(saved.status).toBe(200)
     expect(await saved.json()).toEqual({ ...next, storeName: 'Toko Berkah' })
@@ -26,6 +30,33 @@ describe('Pengaturan General', () => {
     const publicSettings = await (await call('/api/auth/settings')).json<Record<string, unknown>>()
     expect(publicSettings['site.title']).toBe('Toko Berkah')
     expect(publicSettings['shopkit.variations']).toBe(false)
+    expect('shopkit.allowBackorder' in publicSettings).toBe(false)
+  })
+
+  it('keeps working with a legacy shopkit.allowBackorder row in settings and accepts saves from an open 0.3.0 General page', async () => {
+    await inDb((sql) => {
+      sql.exec(
+        "INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('shopkit.allowBackorder', 'true', ?, 1) ON CONFLICT (key) DO UPDATE SET value = 'true'",
+        new Date().toISOString(),
+      )
+    })
+    const current = await read()
+    expect('allowBackorder' in current).toBe(false)
+
+    // A General page opened on 0.3.0 still posts allowBackorder in the JSON body.
+    const saved = await call(API, { method: 'PUT', cookie: admin, body: { ...current, storeName: 'Toko Lama', allowBackorder: true } })
+    expect(saved.status).toBe(200)
+    const body = await saved.json<Record<string, unknown>>()
+    expect(body.storeName).toBe('Toko Lama')
+    expect('allowBackorder' in body).toBe(false)
+
+    const pub = await (await call('/api/auth/settings')).json<Record<string, unknown>>()
+    expect(pub['site.title']).toBe('Toko Lama')
+    expect('shopkit.allowBackorder' in pub).toBe(false)
+
+    // Backup dump runs cleanly with the unread legacy row still present.
+    const dumpSql = await inDb((sql) => [...dumpChunks(sql, { appName: 'shopkit', username: 'admin', now: new Date(), rowlessTables: ROWLESS_TABLES })].join(''))
+    expect(dumpSql).toContain('shopkit.allowBackorder')
   })
 
   it('saves nothing when a field is invalid, and names each bad field', async () => {

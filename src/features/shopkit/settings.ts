@@ -72,7 +72,6 @@ const declaration = defineSettings({
       section, type: 'text', label: 'Telepon', default: '', maxLength: 30, hidden: true,
       validate: (value) => (/^[0-9+()\- ]*$/.test(value) ? null : 'Telepon hanya berisi angka, spasi, +, -, dan tanda kurung.'),
     },
-    'shopkit.allowBackorder': { section, type: 'boolean', label: 'Tetap bisa dibeli walau stok habis (Default)', default: true, hidden: true },
     'shopkit.outOfStock': { section, type: 'select', label: 'Setelah stok habis', default: 'keep', options: OUT_OF_STOCK, hidden: true },
     'shopkit.reduceStockOn': { section, type: 'select', label: 'Kurangi stok ketika', default: 'checkout', options: REDUCE_STOCK_ON, hidden: true },
     'shopkit.expireAfter': { section, type: 'select', label: 'Expired Setelah', default: '20160', options: EXPIRE_AFTER, hidden: true },

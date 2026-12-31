@@ -250,8 +250,7 @@ CSV export of orders, products, customers.
 
 **General** (as Berdu): Nama Toko, Email asal pengiriman (sender name; the address comes from SMTP), Zona Waktu
 (default Asia/Jakarta), store address (region search, Alamat, Kode Pos, Telepon) used as shipping origin.
-Pengaturan Produk: default "Tetap bisa dibeli walau stok habis"; Setelah stok habis: Pertahankan / Sembunyikan
-produk. Manajemen Order: **Kurangi stok ketika** Checkout / Konfirmasi Pembayaran (oleh Pembeli) / Konfirmasi
+Pengaturan Produk: Setelah stok habis: Pertahankan / Sembunyikan produk (the old default "Tetap bisa dibeli walau stok habis" checkbox was removed in 0.3.1 because it had no effect; each product keeps its own setting and new products start with it off). Manajemen Order: **Kurangi stok ketika** Checkout / Konfirmasi Pembayaran (oleh Pembeli) / Konfirmasi
 Pembayaran (oleh Staf Admin) / Pengiriman Order; Expired Setelah (2 jam … 30 hari, or never); Peringatan Expired.
 Nomor Invoice: Prefix, Format (`YYMMDD000001`, `YYMMDD0001`, `YYMM0001`, `MMDD0001`, `YY0001`, `MM0001`, `0001`, `1`),
 Nomor mulai. Order Belum Dibayar: Kirim Pengingat (after N hours/days, or never).

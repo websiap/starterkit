@@ -8,6 +8,7 @@ Perbaikan kecepatan, poin di bulan Januari, dan hak akses staf.
 - Di Hak Akses, mencentang "Ubah poin pelanggan" otomatis ikut mencentang "Lihat pelanggan", dan izin yang masih dipakai oleh izin lain tidak bisa dilepas sebelum izin pemakainya dimatikan.
 - Halaman admin yang tidak boleh dibuka staf kini langsung menampilkan pesan tidak punya akses tanpa memunculkan tabel kosong atau filter.
 - Tautan ke halaman lain di admin hanya muncul kalau staf tersebut memang boleh membukanya.
+- Pilihan "Tetap bisa dibeli walau stok habis (Default)" dihapus dari Pengaturan > General karena sebelumnya tidak berpengaruh. Pilihan per produk tetap ada dan produk yang sudah ada tidak berubah.
 
 ## 0.3.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.0.

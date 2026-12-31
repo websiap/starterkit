@@ -55,7 +55,6 @@ export type GeneralSettings = {
   storeDistrict: string
   storePostalCode: string
   storePhone: string
-  allowBackorder: boolean
   outOfStock: string
   reduceStockOn: string
   expireAfter: string
@@ -82,7 +81,6 @@ export const GENERAL_KEYS = {
   storeDistrict: 'shopkit.storeDistrict',
   storePostalCode: 'shopkit.storePostalCode',
   storePhone: 'shopkit.storePhone',
-  allowBackorder: 'shopkit.allowBackorder',
   outOfStock: 'shopkit.outOfStock',
   reduceStockOn: 'shopkit.reduceStockOn',
   expireAfter: 'shopkit.expireAfter',
