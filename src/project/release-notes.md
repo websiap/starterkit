@@ -1,5 +1,11 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.10
+Perbaikan keamanan dan kejelasan untuk asisten AI yang terhubung ke Memokit.
+- Memori yang disimpan oleh asisten AI kini selalu tercatat sebagai Agen AI, bukan Manusia. Saat mengubah memori, asisten juga tidak bisa menggantinya menjadi Manusia.
+- Asisten AI tidak lagi bisa menghapus isi Daftar Tolak hanya dengan menebak nomor. Sekarang asisten harus menyertakan isi memori yang cocok. Menghapus langsung dari halaman Daftar Tolak tetap seperti biasa.
+- Penjelasan semua alat asisten AI kini lebih sesuai dengan cara kerjanya, termasuk bahwa membaca satu memori juga mencatat jumlah dan waktu terakhir dibuka paling banyak sekali sehari.
+
 ## 0.1.9
 Perbaikan teks izin untuk asisten AI. Izinnya sendiri tidak berubah.
 - Halaman izin sebelumnya salah menyebut bahwa asisten AI bisa menghapus ruang dan dokumen. Yang benar, asisten tidak bisa menghapus keduanya.
