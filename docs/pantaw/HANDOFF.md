@@ -5,13 +5,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2027-01-01)
 
 - Branch `usecase/pantaw`, pushed. Phases 0-5 done; Phase 6 has the README only.
-- Release `0.1.0` prepared (`src/project/installer.json`, `release-notes.md`); tag `pantaw/v0.1.0` waits for the user's confirmation of the notes.
+- Released `0.1.0` (tag `pantaw/v0.1.0` at `0e5ec1c58`); the installer holds the package, with no catalog settings (not shown).
 - Not deployed. Not proven: real Telegram delivery, an agent over the internet (TC-14), measured Free Plan cost (SPEC section 8 is an estimate).
 
 ## Next
 
-1. Tag `pantaw/v0.1.0`.
-2. Phase 6 on a deploy, on the user's word.
+1. Phase 6 on a deploy, on the user's word.
 
 ## Next
 
