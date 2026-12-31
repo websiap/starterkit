@@ -13,7 +13,7 @@ import { Label } from '@/ui/components/label'
 import { dateLabel, formatNumber, rupiah } from '../format'
 import type { PointEntryKind } from '../ledger'
 import { cleanBankNumber, missingPointsFor } from '../points-contract'
-import { POINT_ENTRY_KIND_LABELS, REDEMPTION_STATUS_LABELS } from '../admin/points-ui'
+import { pointEntryKindLabel, REDEMPTION_STATUS_LABELS } from '../admin/points-ui'
 import type { RedemptionStatus, StorePointsRequest, StorePointsReward, StorePointsView } from '../rewards'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
@@ -34,6 +34,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
   const [data, setData] = useState<StorePointsView>(initial)
   const [loadingPage, setLoadingPage] = useState(false)
   const [redeeming, setRedeeming] = useState<StorePointsReward | null>(null)
+  const [converting, setConverting] = useState(false)
   const [cancelling, setCancelling] = useState<StorePointsRequest | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [cancelBusy, setCancelBusy] = useState(false)
@@ -100,7 +101,9 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
 
   return <div className="space-y-6">
     {data.asStaff && <div role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
-      Kamu sedang membuka halaman ini sebagai staf. Nomor rekening dan alamat disembunyikan. Masuk dengan akun pelanggan sendiri untuk menukar hadiah atau membatalkan penukaran.
+      {data.use === 'balance'
+        ? 'Kamu sedang membuka halaman ini sebagai staf. Masuk dengan akun pelanggan sendiri untuk mengubah poin menjadi saldo.'
+        : 'Kamu sedang membuka halaman ini sebagai staf. Nomor rekening dan alamat disembunyikan. Masuk dengan akun pelanggan sendiri untuk menukar hadiah atau membatalkan penukaran.'}
     </div>}
 
     {neg && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
@@ -156,8 +159,23 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
       </ul>
     </section>}
 
+    {/* Convert to balance */}
+    {data.use !== 'rewards' && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 text-sm">
+      <div className="min-w-0 space-y-1">
+        <h2 className="font-semibold">Ubah poin jadi saldo</h2>
+        <p className="text-muted-foreground">
+          1 poin = {rupiah(data.pointValue)}.
+          {data.autoBalance && data.balanceEnabled && ' Poin baru otomatis berubah menjadi saldo setelah siap dipakai.'}
+          {!data.balanceEnabled && ' Fitur Saldo sedang nonaktif sementara. Poinmu tetap tersimpan.'}
+        </p>
+      </div>
+      {!data.asStaff && data.balanceEnabled && <Button disabled={data.usable < 1 || loadingPage} onClick={() => setConverting(true)}>
+        Ubah jadi saldo
+      </Button>}
+    </section>}
+
     {/* Schedule & limits */}
-    <section className="space-y-1.5 rounded-xl border bg-card p-5 text-sm">
+    {data.use !== 'balance' && <section className="space-y-1.5 rounded-xl border bg-card p-5 text-sm">
       <h2 className="font-semibold">Jadwal penukaran</h2>
       {data.yearLeft === 0
         ? <p className="text-muted-foreground">
@@ -180,10 +198,10 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
         Batas tahun {data.limitYear}: {formatNumber(data.yearUsed)} dari {formatNumber(data.yearMax)} penukaran
         {data.yearLeft !== null ? ` (sisa ${formatNumber(data.yearLeft)} kali).` : '.'}
       </p>}
-    </section>
+    </section>}
 
     {/* Rewards */}
-    <section className="space-y-3">
+    {data.use !== 'balance' && <section className="space-y-3">
       <h2 className="text-lg font-semibold">Hadiah</h2>
       {data.rewards.length === 0
         ? <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">Belum ada hadiah yang tersedia saat ini.</p>
@@ -217,10 +235,10 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
             </li>
           })}
         </ul>}
-    </section>
+    </section>}
 
     {/* Requests */}
-    <section className="space-y-3">
+    {(data.use !== 'balance' || data.requests.items.length > 0 || data.requests.page > 1) && <section className="space-y-3">
       <h2 className="text-lg font-semibold">Penukaran saya</h2>
       {data.requests.items.length === 0
         ? data.requests.page > 1
@@ -263,7 +281,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
             </div>
           </div>}
         </div>}
-    </section>
+    </section>}
 
     {/* History */}
     <section className="space-y-3">
@@ -280,7 +298,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
             {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 p-4 text-sm">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="font-medium">
-                  {h.kind === 'order' ? 'Pesanan' : h.kind === 'staff' ? 'Diubah toko' : (POINT_ENTRY_KIND_LABELS[h.kind as PointEntryKind] ?? h.kind)}
+                  {pointEntryKindLabel(h, true)}
                   {h.orderNumber && <span className="text-muted-foreground"> · #{h.orderNumber}</span>}
                 </p>
                 {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
@@ -303,6 +321,23 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
           </div>}
         </div>}
     </section>
+
+    {converting && <ConvertPointsDialog
+      data={data}
+      onClose={() => setConverting(false)}
+      onRefresh={async () => {
+        const res = await fetch(`/api/shopkit/points?page=${data.history.page}&rpage=${data.requests.page}`, { cache: 'no-store' })
+        if (!res.ok) return null
+        const fresh = await res.json() as StorePointsView
+        setData(fresh)
+        return fresh
+      }}
+      onDone={async (amount) => {
+        setConverting(false)
+        toast.success(`Berhasil diubah menjadi saldo ${rupiah(amount)}.`)
+        await reload(1, data.requests.page)
+      }}
+    />}
 
     {redeeming && <RedeemDialog
       reward={redeeming}
@@ -349,6 +384,74 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
 function RequestBadge({ status }: { status: RedemptionStatus }) {
   const variant = status === 'done' ? 'default' : status === 'rejected' ? 'destructive' : status === 'cancelled' ? 'secondary' : status === 'approved' ? 'outline' : 'secondary'
   return <Badge variant={variant} className={status === 'cancelled' ? 'text-muted-foreground' : undefined}>{REDEMPTION_STATUS_LABELS[status]}</Badge>
+}
+
+function ConvertPointsDialog({ data, onClose, onRefresh, onDone }: {
+  data: StorePointsView
+  onClose: () => void
+  onRefresh: () => Promise<StorePointsView | null>
+  onDone: (amount: number) => Promise<void>
+}) {
+  const [ptsRaw, setPtsRaw] = useState(String(Math.max(1, data.usable)))
+  const [seen, setSeen] = useState(data.usable)
+  const [seenValue, setSeenValue] = useState(data.pointValue)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const idemRef = useRef(newIdemKey())
+  const pts = /^\d+$/.test(ptsRaw.trim()) ? Number(ptsRaw.trim()) : 0
+  const amount = pts * seenValue
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    if (pts < 1) { setError('Jumlah poin harus bilangan bulat minimal 1.'); return }
+    if (pts > seen) { setError(`Poinmu yang bisa dipakai saat ini ${formatNumber(seen)} poin.`); return }
+    setBusy(true); setError('')
+    try {
+      const res = await fetch('/api/shopkit/points/convert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points: pts, seen, seenPointValue: seenValue, idempotencyKey: idemRef.current }),
+      })
+      const body = await res.json().catch(() => ({})) as { ok?: true; amount?: number; error?: string; errors?: Record<string, string> }
+      if (res.status === 401) { location.href = `/akun/masuk?next=${encodeURIComponent('/akun/poin')}`; return }
+      if (!res.ok || !body.ok) {
+        idemRef.current = newIdemKey()
+        if (res.status === 409) {
+          const fresh = await onRefresh()
+          if (fresh) { setSeen(fresh.usable); setSeenValue(fresh.pointValue) }
+        }
+        setError(body.errors ? Object.values(body.errors)[0] ?? 'Periksa isian.' : body.error ?? 'Gagal mengubah poin.')
+        return
+      }
+      await onDone(body.amount ?? amount)
+    } catch {
+      setError('Gagal terhubung. Periksa koneksi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Dialog open onOpenChange={(open) => { if (!busy && !open) onClose() }}>
+    <DialogContent>
+      <DialogHeader className="pr-10">
+        <DialogTitle>Ubah poin jadi saldo</DialogTitle>
+        <DialogDescription>1 poin = {rupiah(seenValue)}. Poin yang masa berlakunya paling dekat dipakai lebih dulu.</DialogDescription>
+      </DialogHeader>
+      <form className="space-y-4" onSubmit={(e) => void submit(e)}>
+        <div className="space-y-1.5">
+          <Label htmlFor="convert-pts">Jumlah poin (maks. {formatNumber(seen)})</Label>
+          <Input id="convert-pts" inputMode="numeric" value={ptsRaw} onChange={(e) => { setPtsRaw(e.target.value); setError('') }} disabled={busy} />
+          <p className="text-sm font-medium tabular-nums">Saldo yang didapat: {rupiah(amount)}</p>
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
+          <Button type="submit" disabled={busy || seen < 1}>{busy ? <><Loader2 className="animate-spin" />Memproses…</> : 'Ubah jadi saldo'}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 }
 
 function RedeemDialog({

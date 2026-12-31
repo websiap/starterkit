@@ -237,6 +237,8 @@ export type RefundPreviewInput =
   | { mode: 'total' | 'minus_shipping' | 'custom'; amount?: number }
   | { position: number; amount: number }
 
+export type PointsUse = 'rewards' | 'balance' | 'both'
+
 export type RefundPreview = {
   pointsLost: number
   pendingLost: number
@@ -248,6 +250,34 @@ export type RefundPreview = {
   toBalance: number
   toMoney: number
   customerDeleted: boolean
+  balanceUntouched?: boolean
+}
+
+export function parseConvertPointsPayload(value: unknown): {
+  value: { points: number; seen: number; seenPointValue: number; idempotencyKey?: string }
+} | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const errors: Record<string, string> = {}
+  if (typeof value.points !== 'number' || !Number.isInteger(value.points) || value.points < 1) {
+    errors.points = 'Jumlah poin harus bilangan bulat minimal 1.'
+  } else if (value.points > 1_000_000) {
+    errors.points = 'Jumlah maksimal 1.000.000 poin sekali ubah.'
+  }
+  if (typeof value.seen !== 'number' || !Number.isInteger(value.seen)) {
+    errors.seen = 'Muat ulang halaman.'
+  }
+  if (typeof value.seenPointValue !== 'number' || !Number.isInteger(value.seenPointValue) || value.seenPointValue < 1) {
+    errors.seenPointValue = 'Muat ulang halaman.'
+  }
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      points: value.points as number,
+      seen: value.seen as number,
+      seenPointValue: value.seenPointValue as number,
+      ...(typeof value.idempotencyKey === 'string' && value.idempotencyKey.trim() ? { idempotencyKey: value.idempotencyKey.trim().slice(0, 80) } : {}),
+    },
+  }
 }
 
 export type CustomerDeleteInfo = {

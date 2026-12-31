@@ -8,6 +8,7 @@ import {
   isBalanceExpired,
   nextBalanceValidUntil,
 } from './balance-contract'
+import { formatNumber } from './format'
 import { dayIn } from './report'
 
 export type LedgerTable = 'shopkit_point_entries'
@@ -29,6 +30,8 @@ export type LedgerPost = {
   reason?: string
   actorId?: number | null
   at: number
+  /** Optional link to the balance ledger entry when points were converted to balance (kind stays 'redeem'). */
+  balanceEntryId?: number | null
   /** Optional floor check enforced synchronously before inserting. */
   minAfter?: number
 }
@@ -210,9 +213,9 @@ export function post(sql: SqlStorage, table: LedgerTable, entry: LedgerPost): nu
   if (entry.minAfter !== undefined && after < entry.minAfter) {
     throw new Error(`Ledger balance cannot go below ${entry.minAfter}`)
   }
-  return sql.exec<{ id: number }>(
-    `INSERT INTO ${table} (customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+  const id = sql.exec<{ id: number }>(
+    `INSERT INTO ${table} (customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at, balance_entry_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     entry.customerId,
     entry.periodId,
     entry.delta,
@@ -222,5 +225,72 @@ export function post(sql: SqlStorage, table: LedgerTable, entry: LedgerPost): nu
     entry.reason ?? '',
     entry.actorId ?? null,
     entry.at,
+    entry.balanceEntryId ?? null,
   ).one().id
+
+  // 16j ("Langsung jadi saldo"): single door for automatic point-to-balance conversion.
+  // Only positive usable additions ('order', 'staff', 'redeem_return') convert; 'carry', negative entries,
+  // closed periods, off settings, and deleted/non-login customers are skipped.
+  if (
+    entry.delta > 0 &&
+    after > 0 &&
+    (entry.kind === 'order' || entry.kind === 'staff' || entry.kind === 'redeem_return')
+  ) {
+    maybeAutoConvertPoints(sql, entry.customerId, entry.periodId, entry.delta, after, entry.orderId ?? null, entry.actorId ?? null, entry.at)
+  }
+
+  return id
+}
+
+function maybeAutoConvertPoints(
+  sql: SqlStorage,
+  customerId: number,
+  periodId: number,
+  added: number,
+  periodAfter: number,
+  orderId: number | null,
+  actorId: number | null,
+  at: number,
+): void {
+  if (!getSetting(sql, 'shopkit.points')) return
+  if (getSetting(sql, 'shopkit.pointsUse') !== 'balance') return
+  if (!getSetting(sql, 'shopkit.pointsAutoBalance')) return
+  if (!getSetting(sql, 'shopkit.balance')) return
+  const pointValue = Number(getSetting(sql, 'shopkit.pointsValue'))
+  if (!Number.isInteger(pointValue) || pointValue < 1) return
+
+  const customer = sql.exec<{ type: string }>('SELECT type FROM shopkit_customers WHERE id = ?', customerId).toArray()[0]
+  if (!customer || customer.type !== 'login') return
+
+  const today = dayIn(at, getSetting(sql, 'shopkit.timezone'))
+  const openPeriods = sql.exec<{ id: number; usable_until: string | null; closed_at: number | null }>(
+    'SELECT id, usable_until, closed_at FROM shopkit_point_periods WHERE closed_at IS NULL',
+  ).toArray()
+  const target = openPeriods.find((p) => p.id === periodId)
+  if (!target || (target.usable_until !== null && today > target.usable_until)) return
+
+  let sum = 0
+  for (const p of openPeriods) {
+    const bal = p.id === periodId ? periodAfter : amountOf(sql, 'shopkit_point_entries', customerId, p.id)
+    if (p.usable_until === null || today <= p.usable_until) sum += bal
+    else if (bal < 0) sum += bal // unclosed past-closing minus covers first before converting (P6)
+  }
+  const usableTotal = Math.max(0, sum)
+  const convertQty = Math.min(added, usableTotal, periodAfter)
+  if (convertQty <= 0) return
+
+  const balEntry = postBalance(sql, {
+    customerId,
+    delta: convertQty * pointValue,
+    kind: 'point_convert',
+    orderId,
+    reason: `Otomatis dari ${formatNumber(convertQty)} poin`,
+    actorId,
+    at,
+  })
+  sql.exec(
+    `INSERT INTO shopkit_point_entries (customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at, balance_entry_id)
+     VALUES (?, ?, ?, ?, 'redeem', ?, 'Diubah jadi saldo', ?, ?, ?)`,
+    customerId, periodId, -convertQty, periodAfter - convertQty, orderId, actorId, at, balEntry.id,
+  )
 }

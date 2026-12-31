@@ -1218,4 +1218,22 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   ALTER TABLE shopkit_order_items ADD COLUMN refund_balance INTEGER NOT NULL DEFAULT 0 CHECK(refund_balance >= 0);
   ALTER TABLE shopkit_order_items ADD COLUMN refund_money INTEGER NOT NULL DEFAULT 0 CHECK(refund_money >= 0);`,
   },
+  {
+    // Paket B Stage 2 (16j): link point conversions to balance entries without rebuilding shopkit_point_entries (ADD COLUMN only).
+    // No forward REFERENCES clause to shopkit_balance_entries (created in 0050, later in sqlite_master) since both ledgers are append-only.
+    name: 'shopkit_0054_point_convert',
+    sql: `ALTER TABLE shopkit_point_entries ADD COLUMN balance_entry_id INTEGER;
+  CREATE TABLE shopkit_point_conversions (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER,
+    idempotency_key TEXT NOT NULL,
+    points INTEGER NOT NULL CHECK(points >= 1),
+    point_value INTEGER NOT NULL CHECK(point_value >= 1),
+    amount INTEGER NOT NULL CHECK(amount >= 1),
+    balance_entry_id INTEGER REFERENCES shopkit_balance_entries(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(customer_id, idempotency_key)
+  );
+  CREATE INDEX shopkit_point_conversions_customer ON shopkit_point_conversions(customer_id, id DESC);`,
+  },
 ]

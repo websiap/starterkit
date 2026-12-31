@@ -30,7 +30,7 @@ import { ExportMenu } from './ExportMenu'
 import { Field, Select } from './fields'
 import { NumberInput, parseWholeInput } from './NumberInput'
 import { PaymentBadge, ShippingBadge } from './OrderStatus'
-import { deleteCustomerDescription, periodLabel, POINT_ENTRY_KIND_LABELS } from './points-ui'
+import { deleteCustomerDescription, periodLabel, pointEntryKindLabel } from './points-ui'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const back = { to: '/admin/customer', label: 'Pelanggan' }
@@ -209,7 +209,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
                   {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">
-                        {POINT_ENTRY_KIND_LABELS[h.kind]}
+                        {pointEntryKindLabel(h)}
                         {h.orderNumber && <> · <AdminLink className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</AdminLink></>}
                         {h.actor && <span className="font-normal text-muted-foreground"> · {h.actor}</span>}
                       </p>

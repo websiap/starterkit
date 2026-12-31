@@ -27,6 +27,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0051_balance_expiry',
   'shopkit_0052_order_balance',
   'shopkit_0053_mixed_refunds',
+  'shopkit_0054_point_convert',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -357,19 +358,23 @@ describe('upgrade 0044 -> 0045 (shopkit_point_entries rebuild + backups)', () =>
       return { beforeRows, afterRows, indexes, rejectedInvalid, preDump, postDump }
     })
 
-    expect(pre.afterRows).toEqual(pre.beforeRows)
+    const stripConvertCol = (rows: Record<string, SqlStorageValue>[]) => rows.map(({ balance_entry_id, ...rest }) => {
+      expect(balance_entry_id).toBeNull()
+      return rest
+    })
+    expect(stripConvertCol(pre.afterRows)).toEqual(pre.beforeRows)
     expect(pre.indexes).toContain('shopkit_point_entries_customer_period')
     expect(pre.indexes).toContain('shopkit_point_entries_period')
     expect(pre.rejectedInvalid).toBe(true)
 
-    // 2. Restore pre-0045 dump into fresh DO, then apply 0045 migration.
+    // 2. Restore pre-0045 dump into fresh DO, then apply 0045+ migrations.
     const restoredPre = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
       await storage.deleteAll()
       replaySql(storage.sql, pre.preDump)
       applyMigrations(storage)
       return readRows(storage.sql, 'shopkit_point_entries', 'id')
     })
-    expect(restoredPre).toEqual(pre.beforeRows)
+    expect(stripConvertCol(restoredPre)).toEqual(pre.beforeRows)
 
     // 3. Restore post-0045 dump into fresh DO and verify every new table's rows survive.
     const restoredPost = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {

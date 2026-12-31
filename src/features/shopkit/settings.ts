@@ -138,6 +138,13 @@ const declaration = defineSettings({
       options: [{ value: 'always', label: 'Kapan saja' }, { value: 'windows', label: 'Berdasarkan jadwal' }],
     },
     'shopkit.rewardYearMax': { section, type: 'number', label: 'Maksimal penukaran per tahun', default: 0, min: 0, max: 1000, integer: true, hidden: true },
+    // Paket B stage 2: points into balance (points.ts / ledger.ts). Edited on Apps > Poin Loyalitas (16j).
+    'shopkit.pointsUse': {
+      section, type: 'select', label: 'Poin dipakai untuk', default: 'rewards', hidden: true,
+      options: [{ value: 'rewards', label: 'Hadiah' }, { value: 'balance', label: 'Saldo' }, { value: 'both', label: 'Hadiah dan saldo' }],
+    },
+    'shopkit.pointsValue': { section, type: 'number', label: 'Nilai 1 poin (Rp)', default: 1_000, min: 1, max: 1_000_000, integer: true, hidden: true },
+    'shopkit.pointsAutoBalance': { section, type: 'boolean', label: 'Langsung jadi saldo', default: false, hidden: true },
     // Paket B stage 2: Saldo Pelanggan (balance.ts). Hidden; edited on Apps > Saldo Pelanggan (16f).
     'shopkit.balance': { section, type: 'boolean', label: 'Saldo Pelanggan', default: false, hidden: true },
     'shopkit.balancePartial': { section, type: 'boolean', label: 'Izinkan pembayaran sebagian dengan saldo di checkout', default: true, hidden: true },

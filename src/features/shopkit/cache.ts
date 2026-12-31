@@ -136,6 +136,7 @@ const NON_STOREFRONT_WRITES = new Set([
   // Paket B points & rewards never touch storefront pages.
   'shopkitSavePointSettings',
   'shopkitAdjustPoints',
+  'shopkitConvertPoints',
   'shopkitSaveReward',
   'shopkitDeleteReward',
   'shopkitOrderRewards',

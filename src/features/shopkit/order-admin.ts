@@ -546,7 +546,8 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
   }
 
   const split = splitRefund(extraRefund, row.balance_used, row.balance_state, itemRefundBalances(sql, row.id), row.customer_id !== null)
-  const splitFields = { toBalance: split.toBalance, toMoney: split.toMoney, customerDeleted: row.customer_id === null }
+  const balanceUntouched = getSetting(sql, 'shopkit.pointsUse') !== 'rewards'
+  const splitFields = { toBalance: split.toBalance, toMoney: split.toMoney, customerDeleted: row.customer_id === null, balanceUntouched }
 
   const t = sql.exec<{ customer_id: number | null; net: number; earns: number; period_id: number | null; ready: number }>(
     'SELECT customer_id, net, earns, period_id, ready FROM shopkit_turnover WHERE order_id = ?',

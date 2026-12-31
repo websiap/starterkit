@@ -42,10 +42,10 @@ export function exportPointsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PA
   const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
   const items = sql.exec<{
     id: number; at: number; customer_code: string | null; customer_name: string | null; first_day: string; last_day: string | null
-    kind: string; delta: number; after: number; order_number: string | null; reason: string; actor: string | null
+    kind: string; balance_entry_id: number | null; delta: number; after: number; order_number: string | null; reason: string; actor: string | null
   }>(
     `SELECT e.id, e.at, c.code AS customer_code, trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) AS customer_name,
-            p.first_day, p.last_day, e.kind, e.delta, e.after, o.number AS order_number, e.reason, u.username AS actor
+            p.first_day, p.last_day, e.kind, e.balance_entry_id, e.delta, e.after, o.number AS order_number, e.reason, u.username AS actor
      FROM shopkit_point_entries e
      JOIN shopkit_point_periods p ON p.id = e.period_id
      LEFT JOIN shopkit_customers c ON c.id = e.customer_id
@@ -57,7 +57,7 @@ export function exportPointsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PA
   const rows: Cell[][] = items.map((r) => [
     r.id, time.format(new Date(r.at)), r.customer_code ?? '', r.customer_name ?? '',
     r.last_day ? `${r.first_day} s.d. ${r.last_day}` : `${r.first_day}+`,
-    POINT_KIND_LABELS[r.kind] ?? r.kind, r.delta, r.after, r.order_number ?? '', r.reason, r.actor ?? '',
+    r.balance_entry_id !== null ? 'Diubah jadi saldo' : (POINT_KIND_LABELS[r.kind] ?? r.kind), r.delta, r.after, r.order_number ?? '', r.reason, r.actor ?? '',
   ])
   return { header: POINTS_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
 }

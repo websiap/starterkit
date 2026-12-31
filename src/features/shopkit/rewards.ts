@@ -7,7 +7,7 @@ import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
 import { canCustomerEarnPoints, closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow, type PointsWhen } from './points'
-import { cleanBankNumber, expiringRedeemNote, parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
+import { cleanBankNumber, expiringRedeemNote, parseRewardPayload, rewardAvailability, type PointsUse, type RewardAvailability } from './points-contract'
 import { unusedMedia } from './products'
 import { addDays, dayIn, dayStart } from './report'
 
@@ -298,6 +298,7 @@ export const hasOpenRedemption = (sql: SqlStorage): boolean =>
   sql.exec("SELECT 1 FROM shopkit_redemptions WHERE status IN ('waiting', 'approved') LIMIT 1").toArray().length > 0
 
 export const pointsEnabled = (sql: SqlStorage): boolean => getSetting(sql, 'shopkit.points')
+export const pointsUseSetting = (sql: SqlStorage): PointsUse => (getSetting(sql, 'shopkit.pointsUse') || 'rewards') as PointsUse
 
 /** Deleting a reward someone asked for is refused; hide it instead. */
 export function deleteReward(sql: SqlStorage, id: number): { ok: true; unusedImages: string[] } | { status: 409; error: string } | null {
@@ -671,7 +672,7 @@ function redemptionContext(sql: SqlStorage, customerId: number, today: string) {
 }
 
 /** Cheap summary for `/akun`: null when points are off or not signed in (zero extra reads when off). */
-export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { usable: number; balance: number; pending: number; canEarn: boolean } | null {
+export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now = Date.now()): { usable: number; balance: number; pending: number; canEarn: boolean; use: PointsUse; balanceEnabled: boolean } | null {
   if (!getSetting(sql, 'shopkit.points')) return null
   const session = customerSessionOf(sql, sessionHash, now)
   if (!session) return null
@@ -683,7 +684,7 @@ export function pointsSummary(sql: SqlStorage, sessionHash: string | null, now =
   ).toArray().map((p) => Math.min(0, amountOf(sql, 'shopkit_point_entries', session.customerId, p.id)))
   const allBalances = [...open.map((x) => x.balance), ...pastNegative]
   const balance = allBalances.reduce((s, b) => s + b, 0)
-  return { usable: usablePointsOf(allBalances), balance, pending: 0, canEarn: canCustomerEarnPoints(sql, session.customerId) }
+  return { usable: usablePointsOf(allBalances), balance, pending: 0, canEarn: canCustomerEarnPoints(sql, session.customerId), use: pointsUseSetting(sql), balanceEnabled: !!getSetting(sql, 'shopkit.balance') }
 }
 
 export type StorePointsReward = {
@@ -726,6 +727,10 @@ export type StorePointsView = {
   asStaff: boolean
   canEarn: boolean
   today: string
+  use: PointsUse
+  pointValue: number
+  autoBalance: boolean
+  balanceEnabled: boolean
   when: PointsWhen
   arrivalDays: number
   waitDays: number
@@ -755,7 +760,7 @@ export type StorePointsView = {
   rewards: StorePointsReward[]
   addresses: { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }[]
   requests: { items: StorePointsRequest[]; page: number; pageSize: number; hasMore: boolean }
-  history: { items: { id: number; period: string; delta: number; after: number; kind: string; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
+  history: { items: { id: number; period: string; delta: number; after: number; kind: string; balanceEntryId: number | null; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
 }
 
 const STORE_PAGE_SIZE = 20
@@ -834,12 +839,18 @@ export function storeRewards(
     }
   }
 
+  const use = pointsUseSetting(sql)
+  const pointValue = getSetting(sql, 'shopkit.pointsValue') || 1_000
+  const autoBalance = !!getSetting(sql, 'shopkit.pointsAutoBalance')
+  const balanceEnabled = !!getSetting(sql, 'shopkit.balance')
   const { mode, win, upcoming, yearMax, limitYear, yearUsed, windowUsed } = redemptionContext(sql, session.customerId, today)
   const expiringSoon = expiringCandidate ? {
     ...expiringCandidate,
-    redeemNote: expiringNoteFor(sql, session.customerId, expiringCandidate.usableUntil, effectiveUsable, {
-      mode, win, upcoming, yearMax, today, yearUsed, limitYear, windowUsed,
-    }),
+    redeemNote: use === 'balance'
+      ? (balanceEnabled ? `Ubah menjadi saldo paling lambat ${dateLabel(expiringCandidate.usableUntil)}.` : null)
+      : expiringNoteFor(sql, session.customerId, expiringCandidate.usableUntil, effectiveUsable, {
+        mode, win, upcoming, yearMax, today, yearUsed, limitYear, windowUsed,
+      }),
   } : null
 
   const rewardRows = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE visible = 1 ORDER BY position ASC, id ASC').toArray()
@@ -954,8 +965,8 @@ export function storeRewards(
 
   // Paginated history (LIMIT 21, NO users join so staff usernames never leak!).
   const histPage = Math.max(1, Math.floor(opts.page ?? 1))
-  const histRows = sql.exec<{ id: number; period_id: number; delta: number; after: number; kind: string; order_id: number | null; reason: string; at: number }>(
-    `SELECT id, period_id, delta, after, kind, order_id, reason, at
+  const histRows = sql.exec<{ id: number; period_id: number; delta: number; after: number; kind: string; balance_entry_id: number | null; order_id: number | null; reason: string; at: number }>(
+    `SELECT id, period_id, delta, after, kind, balance_entry_id, order_id, reason, at
      FROM shopkit_point_entries WHERE customer_id = ?
      ORDER BY id DESC LIMIT ? OFFSET ?`,
     session.customerId, STORE_PAGE_SIZE + 1, (histPage - 1) * STORE_PAGE_SIZE,
@@ -983,6 +994,10 @@ export function storeRewards(
     asStaff: session.isStaff,
     canEarn,
     today,
+    use,
+    pointValue,
+    autoBalance,
+    balanceEnabled,
     when,
     arrivalDays,
     waitDays,
@@ -1019,6 +1034,7 @@ export function storeRewards(
         delta: h.delta,
         after: h.after,
         kind: h.kind,
+        balanceEntryId: h.balance_entry_id,
         orderNumber: h.order_id !== null ? orderNumbers.get(h.order_id) ?? null : null,
         reason: h.reason,
         at: h.at,
@@ -1050,6 +1066,7 @@ export function redeemReward(
     if (!session) return { status: 401 as const, error: 'Silakan masuk ke akun pelanggan.' }
     if (session.isStaff) return { status: 403 as const, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
     if (!getSetting(sql, 'shopkit.points')) return { status: 409 as const, error: 'Program poin sedang nonaktif.' }
+    if (pointsUseSetting(sql) === 'balance') return { status: 409 as const, error: 'Poin saat ini hanya bisa diubah menjadi saldo.' }
 
     // Deduplicate double-click / retry BEFORE consuming rate limit, points, or stock.
     const idemKey = typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim() ? input.idempotencyKey.trim().slice(0, 80) : null
@@ -1543,9 +1560,12 @@ export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): nu
           const usableTotal = effectiveUsableFor(sql, r.customer_id, today, openPeriods)
           if (usableTotal > 0) {
             const expiringAmount = Math.min(r.after, usableTotal)
-            const redeemNote = expiringNoteFor(sql, r.customer_id, p.usable_until, usableTotal, {
-              mode, win, upcoming, yearMax, today,
-            })
+            const use = pointsUseSetting(sql)
+            const redeemNote = use === 'balance'
+              ? (getSetting(sql, 'shopkit.balance') ? `Ubah menjadi saldo paling lambat ${dateLabel(p.usable_until)}.` : null)
+              : expiringNoteFor(sql, r.customer_id, p.usable_until, usableTotal, {
+                mode, win, upcoming, yearMax, today,
+              })
             const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
               points_amount: formatNumber(expiringAmount),
               usable_until: dateLabel(p.usable_until),

@@ -9,7 +9,7 @@ import { refreshAccess } from '../access-client'
 import type { ResellerGroup } from '../customer'
 import { dateLabel, formatNumber, rupiah } from '../format'
 import type { PointSettingsView, PointsFor, PointsWhen } from '../points'
-import type { CountPreview } from '../points-contract'
+import type { CountPreview, PointsUse } from '../points-contract'
 import type { RewardRequires, RewardScheduleMode, RewardView, RewardWindowView } from '../rewards'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -28,13 +28,17 @@ import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { Field, Select, Side } from './fields'
 import { ImagesField } from './ImagesField'
 import { NumberInput } from './NumberInput'
-import { countEstimateText, defaultWindowDates, monthDayLabel, nextPeriodHint, periodLabel, pointsExampleHint, rateHint, REQUIRES_LABELS } from './points-ui'
+import { countEstimateText, defaultWindowDates, monthDayLabel, nextPeriodHint, periodLabel, pointsExampleHint, pointValueExampleText, rateHint, REQUIRES_LABELS } from './points-ui'
 import { APP_LINKS, SectionNav } from './SectionNav'
+import { AdminLink } from './RequireAccess'
 
 const POINTS_API = '/api/admin/shopkit/points'
 const REWARDS_API = '/api/admin/shopkit/rewards'
 const SCHEDULE_API = '/api/admin/shopkit/rewards/schedule'
-const DESCRIPTION = 'Beri poin untuk belanja pelanggan yang bisa ditukar hadiah.'
+const descriptionFor = (use?: PointsUse) =>
+  use === 'balance' ? 'Beri poin untuk belanja pelanggan yang bisa diubah menjadi saldo.'
+    : use === 'both' ? 'Beri poin untuk belanja pelanggan yang bisa ditukar hadiah atau diubah menjadi saldo.'
+    : 'Beri poin untuk belanja pelanggan yang bisa ditukar hadiah.'
 
 type Tab = 'rules' | 'rewards' | 'schedule'
 
@@ -47,9 +51,11 @@ export default function PointsSettings() {
     refetchInterval: (query) => (query.state.data?.countJob ? 30_000 : false),
   })
 
+  const description = descriptionFor(data?.use)
+
   if (!data) {
     return <div className="space-y-6">
-      <PageHeader title="Poin Loyalitas" description={DESCRIPTION} />
+      <PageHeader title="Poin Loyalitas" description={description} />
       <SectionNav links={APP_LINKS} label="Apps" />
       {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
         : <p role="status" className="text-sm text-muted-foreground">Memuat pengaturan…</p>}
@@ -58,16 +64,19 @@ export default function PointsSettings() {
 
   if (!data.enabled) {
     return <div className="space-y-6">
-      <PageHeader title="Poin Loyalitas" description={DESCRIPTION} />
+      <PageHeader title="Poin Loyalitas" description={description} />
       <SectionNav links={APP_LINKS} label="Apps" />
       <OffView initial={data} onSaved={() => void refetch()} />
     </div>
   }
 
+  const showRewardsTabs = data.use !== 'balance'
+  const activeTab: Tab = !showRewardsTabs ? 'rules' : tab
+
   return <div className="space-y-6">
-    <PageHeader title="Poin Loyalitas" description={DESCRIPTION} />
+    <PageHeader title="Poin Loyalitas" description={description} />
     <SectionNav links={APP_LINKS} label="Apps" />
-    <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="space-y-6">
+    {showRewardsTabs ? <Tabs value={activeTab} onValueChange={(v) => setTab(v as Tab)} className="space-y-6">
       <TabsList className="max-w-full overflow-x-auto">
         <TabsTrigger value="rules">Aturan</TabsTrigger>
         <TabsTrigger value="rewards">Hadiah</TabsTrigger>
@@ -76,7 +85,7 @@ export default function PointsSettings() {
       <TabsContent value="rules" className="m-0"><RulesForm initial={data} onSaved={() => void refetch()} /></TabsContent>
       <TabsContent value="rewards" className="m-0"><RewardsTab /></TabsContent>
       <TabsContent value="schedule" className="m-0"><ScheduleTab settings={data} /></TabsContent>
-    </Tabs>
+    </Tabs> : <RulesForm initial={data} onSaved={() => void refetch()} />}
   </div>
 }
 
@@ -109,6 +118,9 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
         until: initial.until,
         arrivalDays: initial.arrivalDays,
         waitDays: initial.waitDays,
+        use: initial.use,
+        pointValue: initial.pointValue,
+        autoBalance: initial.autoBalance,
       })
       await refreshAccess()
       revalidator.revalidate()
@@ -124,7 +136,11 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
   return <Card className="max-w-2xl">
     <CardHeader>
       <CardTitle>Poin Loyalitas sedang nonaktif</CardTitle>
-      <CardDescription>Aktifkan untuk memberi poin dari belanja pelanggan yang bisa ditukar hadiah di halaman akun.</CardDescription>
+      <CardDescription>
+        {initial.use === 'balance'
+          ? 'Aktifkan untuk memberi poin dari belanja pelanggan yang bisa diubah menjadi saldo di halaman akun.'
+          : 'Aktifkan untuk memberi poin dari belanja pelanggan yang bisa ditukar hadiah di halaman akun.'}
+      </CardDescription>
     </CardHeader>
     <CardContent className="space-y-5">
       {initial.countStopped && <Alert>
@@ -139,7 +155,9 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
         </AlertDescription>
       </Alert>}
       <p className="text-sm text-muted-foreground">
-        Saat nonaktif, poin dan hadiah disembunyikan dari pelanggan. Permintaan penukaran yang sudah masuk tetap bisa Anda selesaikan di menu Pelanggan &gt; Penukaran Hadiah.
+        {initial.use === 'balance'
+          ? 'Saat nonaktif, poin disembunyikan dari pelanggan dan tidak bisa diubah menjadi saldo. Data yang sudah ada tetap tersimpan.'
+          : 'Saat nonaktif, poin dan hadiah disembunyikan dari pelanggan. Permintaan penukaran yang sudah masuk tetap bisa Anda selesaikan di menu Pelanggan > Penukaran Hadiah.'}
       </p>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Hitung belanja sejak</legend>
@@ -152,7 +170,10 @@ function OffView({ initial, onSaved }: { initial: PointSettingsView; onSaved: ()
           <input type="radio" name="off-from" className="mt-0.5 size-4 accent-primary" checked={from === yearStart} onChange={() => setFrom(yearStart)} />
           <span><span className="block font-medium">1 Januari {year}</span><span className="block text-muted-foreground">{initial.countStopped ? 'Melanjutkan penghitungan sebelumnya tanpa menghitung ganda.' : 'Order terbayar sejak awal tahun ikut dihitung bertahap setelah Anda menyimpan.'}</span></span>
         </label>}
-        {showJanPreview && preview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{countEstimateText(preview)}</p>}
+        {showJanPreview && preview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {countEstimateText(preview)}
+          {initial.use === 'balance' && initial.autoBalance && initial.balanceEnabled && ' Karena Langsung jadi saldo aktif, poin yang dihitung akan langsung masuk ke saldo pelanggan.'}
+        </p>}
       </fieldset>
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
       <Button disabled={busy} onClick={() => void enable()}>
@@ -175,6 +196,9 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
     until: initial.until || '01-31',
     arrivalDays: initial.arrivalDays,
     waitDays: initial.waitDays,
+    use: initial.use,
+    pointValue: initial.pointValue,
+    autoBalance: initial.autoBalance,
   })
   const [baseline, setBaseline] = useState(form)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -191,11 +215,14 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
       until: initial.until || '01-31',
       arrivalDays: initial.arrivalDays,
       waitDays: initial.waitDays,
+      use: initial.use,
+      pointValue: initial.pointValue,
+      autoBalance: initial.autoBalance,
     }
     setBaseline(next)
     setForm((cur) => (JSON.stringify(cur) === JSON.stringify(baseline) ? next : cur))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial.enabled, initial.from, initial.per, initial.when, initial.yearly, initial.until, initial.arrivalDays, initial.waitDays, JSON.stringify(initial.for)])
+  }, [initial.enabled, initial.from, initial.per, initial.when, initial.yearly, initial.until, initial.arrivalDays, initial.waitDays, initial.use, initial.pointValue, initial.autoBalance, JSON.stringify(initial.for)])
 
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
   useUnsaved(dirty, busy)
@@ -299,7 +326,11 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
             <label className="flex cursor-pointer items-center justify-between gap-4">
               <div>
                 <p className="font-medium">Aktifkan Poin Loyalitas</p>
-                <p className="text-sm text-muted-foreground">Jika dimatikan, poin dan hadiah disembunyikan dari pelanggan. Order yang dibayar saat aktif tetap mendapat poin saat siap.</p>
+                <p className="text-sm text-muted-foreground">
+                  {form.use === 'balance'
+                    ? 'Jika dimatikan, poin disembunyikan dari pelanggan. Order yang dibayar saat aktif tetap mendapat poin saat siap.'
+                    : 'Jika dimatikan, poin dan hadiah disembunyikan dari pelanggan. Order yang dibayar saat aktif tetap mendapat poin saat siap.'}
+                </p>
               </div>
               <Switch checked={form.enabled} onCheckedChange={(checked) => set('enabled', checked)} aria-label="Aktifkan Poin Loyalitas" />
             </label>
@@ -362,6 +393,58 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
         </Card>
 
         <Card>
+          <CardHeader><CardTitle>Poin dipakai untuk</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <fieldset className="space-y-2">
+              <legend className="sr-only">Poin dipakai untuk</legend>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input type="radio" name="points-use" className="mt-0.5 size-4 accent-primary" checked={form.use === 'rewards'} onChange={() => { set('use', 'rewards'); set('autoBalance', false) }} />
+                <span><span className="block font-medium">Hadiah</span><span className="block text-muted-foreground">Pelanggan menukar poin dengan hadiah di tab Hadiah.</span></span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input type="radio" name="points-use" className="mt-0.5 size-4 accent-primary" checked={form.use === 'balance'} onChange={() => set('use', 'balance')} />
+                <span><span className="block font-medium">Saldo</span><span className="block text-muted-foreground">Poin diubah menjadi saldo belanja pelanggan.</span></span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input type="radio" name="points-use" className="mt-0.5 size-4 accent-primary" checked={form.use === 'both'} onChange={() => { set('use', 'both'); set('autoBalance', false) }} />
+                <span><span className="block font-medium">Hadiah dan saldo</span><span className="block text-muted-foreground">Pelanggan bebas memilih menukar hadiah atau mengubah jadi saldo.</span></span>
+              </label>
+              {errors.use && <p className="text-xs text-destructive">{errors.use}</p>}
+            </fieldset>
+
+            {form.use !== 'rewards' && !initial.balanceEnabled && <Alert>
+              <AlertDescription>
+                <p>Saldo Pelanggan sedang nonaktif, jadi penukaran poin ke saldo dijeda. Aktifkan di <AdminLink to="/admin/app/balance" className="font-medium underline">Apps &gt; Saldo Pelanggan</AdminLink>.</p>
+              </AlertDescription>
+            </Alert>}
+
+            {form.use !== 'rewards' && (() => {
+              const ex = pointValueExampleText(form.per || initial.per, form.pointValue || 1)
+              return <div className="space-y-4">
+                <Field id="points-value" label="Nilai 1 poin (Rp)" error={errors.pointValue} hint="Rp1 sampai Rp1.000.000.">
+                  <NumberInput id="points-value" value={form.pointValue || null} onChange={(v) => set('pointValue', v ?? 0)} aria-invalid={!!errors.pointValue || undefined} />
+                </Field>
+                <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium">{ex.text}</p>
+                {ex.warn && <Alert variant="destructive">
+                  <AlertDescription>
+                    <p>Perhatian: nilai 1 poin sama dengan atau lebih besar dari belanja yang dibutuhkan (100% atau lebih). Periksa kembali sebelum menyimpan.</p>
+                  </AlertDescription>
+                </Alert>}
+              </div>
+            })()}
+
+            {form.use === 'balance' && <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border p-3">
+              <div>
+                <p className="text-sm font-medium">Langsung jadi saldo</p>
+                <p className="text-xs text-muted-foreground">Setiap poin baru yang siap dipakai langsung berubah menjadi saldo setelah menutup minus (jika ada). Poin lama tetap bisa diubah manual.</p>
+              </div>
+              <Switch checked={form.autoBalance} onCheckedChange={(checked) => set('autoBalance', checked)} aria-label="Langsung jadi saldo" />
+            </label>}
+            {errors.autoBalance && <p className="text-xs text-destructive">{errors.autoBalance}</p>}
+          </CardContent>
+        </Card>
+
+        <Card>
           <CardHeader><CardTitle>Masa berlaku</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <fieldset className="space-y-2">
@@ -411,7 +494,10 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
               <input type="radio" name="points-from" className="mt-0.5 size-4 accent-primary" checked={form.from === yearStart} onChange={() => set('from', yearStart)} />
               <span><span className="block font-medium">1 Januari {year}</span><span className="block text-muted-foreground">Order terbayar sejak awal tahun dihitung bertahap.</span></span>
             </label>}
-            {showJanPreview && preview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{countEstimateText(preview)}</p>}
+            {showJanPreview && preview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+              {countEstimateText(preview)}
+              {form.use === 'balance' && form.autoBalance && initial.balanceEnabled && ' Karena Langsung jadi saldo aktif, poin yang dihitung akan langsung masuk ke saldo pelanggan.'}
+            </p>}
             {errors.from && <p className="text-xs text-destructive">{errors.from}</p>}
           </CardContent>
         </Card>

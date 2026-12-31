@@ -3,10 +3,11 @@
 // target = floor(readyNet / rupiah_per_point); posts (target - sum(delta where kind = 'order')).
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
-import { amountOf, post, type PointEntryKind } from './ledger'
-import type { CountJobProgress, CountPreview, CountStoppedInfo } from './points-contract'
+import { formatNumber } from './format'
+import { amountOf, post, postBalance, type PointEntryKind } from './ledger'
+import type { CountJobProgress, CountPreview, CountStoppedInfo, PointsUse } from './points-contract'
 import { addDays, dayIn, dayStart } from './report'
-import { pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
+import { customerSessionOf, pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
 import { settleOrder } from './settle'
 
 /** Usable points across currently open periods: max(0, sum of balances across usable periods). Shared by display and spending. */
@@ -16,7 +17,14 @@ export const usablePointsOf = (balances: number[]): number =>
 const BATCH = 200
 export const COUNT_STEP_MS = 60_000
 export const COUNT_DAILY_LIMIT = 8_000
+/** Measured at 19.08 rows written/order with Langsung jadi saldo ON (vs 6.08 OFF): 3,000/day ≈ 57k rows written, leaving Free Plan headroom. */
+export const COUNT_DAILY_LIMIT_AUTO = 3_000
 export const COUNT_EST_ROWS_PER_ORDER = 5
+export const COUNT_EST_ROWS_PER_ORDER_AUTO = 19
+export const countDailyLimit = (sql: SqlStorage): number =>
+  getSetting(sql, 'shopkit.pointsUse') === 'balance' && getSetting(sql, 'shopkit.pointsAutoBalance')
+    ? COUNT_DAILY_LIMIT_AUTO
+    : COUNT_DAILY_LIMIT
 const ADJUST_LIMIT_PER_15M = 10
 const HISTORY_PAGE_SIZE = 20
 const MAX_ADJUST = 1_000_000
@@ -48,6 +56,10 @@ export type PointSettingsView = {
   until: string
   arrivalDays: number
   waitDays: number
+  use: PointsUse
+  pointValue: number
+  autoBalance: boolean
+  balanceEnabled: boolean
   period: {
     id: number
     firstDay: string
@@ -83,6 +95,7 @@ export type PointHistoryEntry = {
   delta: number
   after: number
   kind: PointEntryKind
+  balanceEntryId: number | null
   orderNumber: string | null
   reason: string
   actor: string | null
@@ -346,12 +359,14 @@ export function countPreview(sql: SqlStorage, fromDay?: string, now = Date.now()
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const from = fromDay && isValidDay(fromDay) ? fromDay : `${dayIn(now, timeZone).slice(0, 4)}-01-01`
   const orders = countPaidOrdersFrom(sql, from)
+  const auto = getSetting(sql, 'shopkit.pointsUse') === 'balance' && getSetting(sql, 'shopkit.pointsAutoBalance')
+  const dailyLimit = countDailyLimit(sql)
   return {
     from,
     orders,
-    estimatedRowsWritten: orders * COUNT_EST_ROWS_PER_ORDER,
-    dailyLimit: COUNT_DAILY_LIMIT,
-    estimatedDays: orders === 0 ? 0 : Math.ceil(orders / COUNT_DAILY_LIMIT),
+    estimatedRowsWritten: orders * (auto ? COUNT_EST_ROWS_PER_ORDER_AUTO : COUNT_EST_ROWS_PER_ORDER),
+    dailyLimit,
+    estimatedDays: orders === 0 ? 0 : Math.ceil(orders / dailyLimit),
   }
 }
 
@@ -387,8 +402,9 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
     "SELECT from_day, after_id, next_at, day, done_today, done_total, total FROM shopkit_settle_jobs WHERE kind = 'count'",
   ).toArray()[0]
   if (countJob && (countJob.next_at === null || countJob.next_at <= now)) {
+    const dailyLimit = countDailyLimit(sql)
     const doneToday = countJob.day === today ? countJob.done_today : 0
-    const remainingToday = COUNT_DAILY_LIMIT - doneToday
+    const remainingToday = dailyLimit - doneToday
     if (remainingToday <= 0) {
       const tomorrow = dayStart(addDays(today, 1), timeZone)
       sql.exec("UPDATE shopkit_settle_jobs SET next_at = ? WHERE kind = 'count'", tomorrow)
@@ -405,7 +421,7 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
       } else {
         const nextDoneToday = doneToday + rows.length
         const nextDoneTotal = countJob.done_total + rows.length
-        const nextAt = nextDoneToday >= COUNT_DAILY_LIMIT
+        const nextAt = nextDoneToday >= dailyLimit
           ? dayStart(addDays(today, 1), timeZone)
           : now + COUNT_STEP_MS
         sql.exec(
@@ -503,6 +519,10 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
     until: getSetting(sql, 'shopkit.pointsUntil') || '01-31',
     arrivalDays: getSetting(sql, 'shopkit.arrivalDays'),
     waitDays: getSetting(sql, 'shopkit.waitDays'),
+    use: (getSetting(sql, 'shopkit.pointsUse') || 'rewards') as PointsUse,
+    pointValue: getSetting(sql, 'shopkit.pointsValue') || 1_000,
+    autoBalance: !!getSetting(sql, 'shopkit.pointsAutoBalance'),
+    balanceEnabled: !!getSetting(sql, 'shopkit.balance'),
     period: current ? {
       id: current.id,
       firstDay: current.first_day,
@@ -522,7 +542,7 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
         doneTotal: row.done_total,
         total: row.total,
         doneToday: row.day === today ? row.done_today : 0,
-        dailyLimit: COUNT_DAILY_LIMIT,
+        dailyLimit: countDailyLimit(sql),
         nextAt: row.next_at,
       }
     })(),
@@ -545,9 +565,14 @@ type SavePointInput = {
   until: string
   arrivalDays: number
   waitDays: number
+  use: PointsUse
+  pointValue: number
+  autoBalance: boolean
 }
 
-function validatePointInput(value: unknown, today: string, prevFrom: string): { value: SavePointInput } | { errors: Record<string, string> } {
+type PointDefaults = { use: PointsUse; pointValue: number; autoBalance: boolean; balanceOn: boolean }
+
+function validatePointInput(value: unknown, today: string, prevFrom: string, defaults: PointDefaults): { value: SavePointInput } | { errors: Record<string, string> } {
   if (!value || typeof value !== 'object') return { errors: { form: 'Data tidak valid.' } }
   const v = value as Record<string, unknown>
   const errors: Record<string, string> = {}
@@ -584,8 +609,27 @@ function validatePointInput(value: unknown, today: string, prevFrom: string): { 
     pointsFor = [...new Set(clean)]
   } else errors.for = 'Pilihan penerima poin tidak valid.'
 
+  const rawUse = v.use === undefined ? defaults.use : v.use
+  let use: PointsUse = defaults.use
+  if (rawUse === 'rewards' || rawUse === 'balance' || rawUse === 'both') {
+    use = rawUse
+    if ((use === 'balance' || use === 'both') && use !== defaults.use && !defaults.balanceOn) {
+      errors.use = 'Aktifkan Apps > Saldo Pelanggan dulu sebelum memakai poin untuk saldo.'
+    }
+  } else errors.use = 'Pilihan penggunaan poin tidak valid.'
+
+  const pointValue = v.pointValue === undefined ? defaults.pointValue : v.pointValue
+  if (typeof pointValue !== 'number' || !Number.isInteger(pointValue) || pointValue < 1 || pointValue > 1_000_000) {
+    errors.pointValue = 'Nilai 1 poin harus Rp1 sampai Rp1.000.000.'
+  }
+  const rawAuto = v.autoBalance === undefined ? defaults.autoBalance : v.autoBalance === true
+  const autoBalance = use === 'balance' ? rawAuto : false
+  if (autoBalance && !defaults.autoBalance && !defaults.balanceOn) {
+    errors.autoBalance = 'Aktifkan Apps > Saldo Pelanggan dulu sebelum mengaktifkan Langsung jadi saldo.'
+  }
+
   if (Object.keys(errors).length) return { errors }
-  return { value: { enabled, from, for: pointsFor, per: per as number, when: when as PointsWhen, yearly, until, arrivalDays: arrivalDays as number, waitDays: waitDays as number } }
+  return { value: { enabled, from, for: pointsFor, per: per as number, when: when as PointsWhen, yearly, until, arrivalDays: arrivalDays as number, waitDays: waitDays as number, use, pointValue: pointValue as number, autoBalance } }
 }
 
 /** Saves point settings inside a transaction and schedules `count` / `ready` jobs when needed. */
@@ -593,7 +637,12 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
   const { sql } = storage
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const prevFrom = getSetting(sql, 'shopkit.pointsFrom')
-  const parsed = validatePointInput(raw, today, prevFrom)
+  const parsed = validatePointInput(raw, today, prevFrom, {
+    use: (getSetting(sql, 'shopkit.pointsUse') || 'rewards') as PointsUse,
+    pointValue: getSetting(sql, 'shopkit.pointsValue') || 1_000,
+    autoBalance: !!getSetting(sql, 'shopkit.pointsAutoBalance'),
+    balanceOn: !!getSetting(sql, 'shopkit.balance'),
+  })
   if ('errors' in parsed) return parsed
   const input = parsed.value
 
@@ -646,6 +695,9 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
     putSetting(sql, 'shopkit.pointsUntil', input.until, actorId)
     putSetting(sql, 'shopkit.arrivalDays', input.arrivalDays, actorId)
     putSetting(sql, 'shopkit.waitDays', input.waitDays, actorId)
+    putSetting(sql, 'shopkit.pointsUse', input.use, actorId)
+    putSetting(sql, 'shopkit.pointsValue', input.pointValue, actorId)
+    putSetting(sql, 'shopkit.pointsAutoBalance', input.autoBalance, actorId)
 
     // Update running period only when it has no entries; otherwise non-expiring period ends today on rate/mode change.
     const current = sql.exec<PointPeriodRow>(
@@ -849,7 +901,7 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
   const safePage = Math.max(1, Math.floor(page))
   const total = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_entries WHERE customer_id = ?', customer.id).one().n
   const items = sql.exec<PointHistoryEntry>(
-    `SELECT e.id, e.period_id AS periodId, e.delta, e.after, e.kind, o.number AS orderNumber, e.reason, u.username AS actor, e.at
+    `SELECT e.id, e.period_id AS periodId, e.delta, e.after, e.kind, e.balance_entry_id AS balanceEntryId, o.number AS orderNumber, e.reason, u.username AS actor, e.at
      FROM shopkit_point_entries e
      LEFT JOIN shopkit_orders o ON o.id = e.order_id
      LEFT JOIN users u ON u.id = e.actor_id
@@ -907,6 +959,112 @@ export function adjustPoints(
     post(sql, 'shopkit_point_entries', {
       customerId: customer.id, periodId: period.id, delta: input.delta, kind: 'staff', reason, actorId, at: now, ...(input.delta < 0 ? { minAfter: 0 } : {}),
     })
-    return { ok: true as const, balance: current + input.delta, periodId: period.id }
+    return { ok: true as const, balance: amountOf(sql, 'shopkit_point_entries', customer.id, period.id), periodId: period.id }
+  })
+}
+
+export type ConvertPointsInput = { points: number; seen: number; seenPointValue: number; idempotencyKey?: string }
+export type ConvertPointsResult =
+  | { ok: true; points: number; pointValue: number; amount: number; balanceEntryId: number }
+  | { status: 401 | 403 | 409 | 429; error: string }
+  | { errors: Record<string, string> }
+
+/**
+ * Manual conversion of loyalty points into customer balance at `/akun/poin`.
+ * Own customer session only (TC-52), same rate limit as redeeming (10/15m), idempotent via `idempotencyKey`,
+ * deducts from positive open periods soonest-ending first, and writes balance strictly via `postBalance`.
+ */
+export function convertPoints(
+  storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
+  sessionHash: string | null,
+  input: ConvertPointsInput,
+  _clientKey: string,
+  now = Date.now(),
+): ConvertPointsResult {
+  const { sql } = storage
+  return storage.transactionSync((): ConvertPointsResult => {
+    const session = customerSessionOf(sql, sessionHash, now)
+    if (!session) return { status: 401 as const, error: 'Silakan masuk ke akun pelanggan.' }
+    if (session.isStaff) return { status: 403 as const, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
+    if (!getSetting(sql, 'shopkit.points')) return { status: 409 as const, error: 'Program poin sedang nonaktif.' }
+    const use = (getSetting(sql, 'shopkit.pointsUse') || 'rewards') as PointsUse
+    if (use !== 'balance' && use !== 'both') return { status: 409 as const, error: 'Penukaran poin ke saldo sedang tidak aktif.' }
+    if (!getSetting(sql, 'shopkit.balance')) return { status: 409 as const, error: 'Saldo Pelanggan sedang nonaktif.' }
+
+    const customer = sql.exec<{ type: string }>('SELECT type FROM shopkit_customers WHERE id = ?', session.customerId).toArray()[0]
+    if (!customer || customer.type !== 'login') return { status: 403 as const, error: 'Hanya akun pelanggan yang bisa mengubah poin menjadi saldo.' }
+
+    const idemKey = typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim() ? input.idempotencyKey.trim().slice(0, 80) : null
+    if (idemKey) {
+      const prior = sql.exec<{ points: number; point_value: number; amount: number; balance_entry_id: number }>(
+        'SELECT points, point_value, amount, balance_entry_id FROM shopkit_point_conversions WHERE customer_id = ? AND idempotency_key = ?',
+        session.customerId, idemKey,
+      ).toArray()[0]
+      if (prior) {
+        return { ok: true as const, points: prior.points, pointValue: prior.point_value, amount: prior.amount, balanceEntryId: prior.balance_entry_id }
+      }
+    }
+
+    const limited = reserveAttemptKeys(sql, [[`shopkit-redeem:${session.customerId}`, ADJUST_LIMIT_PER_15M]])
+    if (limited) return { status: 429 as const, error: limited.error }
+
+    if (!Number.isInteger(input.points) || input.points < 1) return { errors: { points: 'Jumlah poin harus bilangan bulat minimal 1.' } }
+    if (input.points > MAX_ADJUST) return { errors: { points: 'Jumlah maksimal 1.000.000 poin sekali ubah.' } }
+
+    const pointValue = getSetting(sql, 'shopkit.pointsValue') || 1_000
+    if (input.seenPointValue !== pointValue) {
+      return { status: 409 as const, error: `Nilai 1 poin baru saja berubah menjadi Rp${formatNumber(pointValue)}.` }
+    }
+
+    closePastPeriodsForCustomer(sql, session.customerId, now)
+    const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+    const open = sql.exec<PointPeriodRow>(
+      'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND (usable_until IS NULL OR usable_until >= ?) ORDER BY CASE WHEN usable_until IS NULL THEN 1 ELSE 0 END ASC, usable_until ASC, id ASC',
+      today,
+    ).toArray().map((period) => ({ period, balance: amountOf(sql, 'shopkit_point_entries', session.customerId, period.id) }))
+    const usableTotal = usablePointsOf(open.map((x) => x.balance))
+    if (input.seen !== usableTotal) {
+      return { status: 409 as const, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
+    }
+    if (input.points > usableTotal) {
+      return { status: 409 as const, error: 'Poinmu belum cukup.' }
+    }
+
+    const amount = input.points * pointValue
+    const balEntry = postBalance(sql, {
+      customerId: session.customerId,
+      delta: amount,
+      kind: 'point_convert',
+      reason: `Tukar ${formatNumber(input.points)} poin`,
+      actorId: null,
+      at: now,
+    })
+    sql.exec(
+      `INSERT INTO shopkit_point_conversions (customer_id, idempotency_key, points, point_value, amount, balance_entry_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      session.customerId, idemKey ?? `manual-${balEntry.id}`, input.points, pointValue, amount, balEntry.id, now,
+    )
+
+    let remaining = input.points
+    for (const { period, balance } of open) {
+      if (remaining <= 0) break
+      if (balance <= 0) continue
+      const take = Math.min(remaining, balance)
+      post(sql, 'shopkit_point_entries', {
+        customerId: session.customerId,
+        periodId: period.id,
+        delta: -take,
+        kind: 'redeem',
+        balanceEntryId: balEntry.id,
+        reason: 'Diubah jadi saldo',
+        actorId: null,
+        at: now,
+        minAfter: 0,
+      })
+      remaining -= take
+    }
+    if (remaining !== 0) throw new Error('Point conversion allocation mismatch')
+
+    return { ok: true as const, points: input.points, pointValue, amount, balanceEntryId: balEntry.id }
   })
 }

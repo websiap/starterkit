@@ -11,15 +11,20 @@ export const GET: Handler<Env> = async (c) => {
   const account = await db.shopkitAccount(hash)
   if (!account) return c.redirect('/akun/masuk')
   const [po, points, balance] = await Promise.all([db.shopkitMyPo(hash), db.shopkitPointsSummary(hash), db.shopkitBalanceSummary(hash)])
+  const useAction = points?.use === 'balance'
+    ? (points.balanceEnabled ? 'siap diubah jadi saldo' : 'terkumpul')
+    : points?.use === 'both'
+      ? (points.balanceEnabled ? 'siap ditukar hadiah atau saldo' : 'siap ditukar hadiah')
+      : 'siap ditukar hadiah'
   const pointsLine = points === null
     ? null
     : points.balance < 0
       ? `Poinmu −${formatNumber(Math.abs(points.balance))}: ${formatNumber(Math.abs(points.balance))} poin berikutnya menutup poin dari pesanan yang direfund.`
       : !points.canEarn
         ? points.usable > 0
-          ? `${formatNumber(points.usable)} poin siap ditukar hadiah. Akunmu saat ini tidak mengumpulkan poin baru.`
+          ? `${formatNumber(points.usable)} poin ${useAction}. Akunmu saat ini tidak mengumpulkan poin baru.`
           : 'Akunmu tidak mengumpulkan poin.'
-        : `${formatNumber(points.usable)} poin siap ditukar hadiah.`
+        : `${formatNumber(points.usable)} poin ${useAction}.`
   return storePage(c, { title: 'Akun Saya', path: '/akun', noindex: true, cacheControl: 'private, no-store' }, <div class="space-y-5">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold tracking-tight">Halo, {account.firstName}</h1>

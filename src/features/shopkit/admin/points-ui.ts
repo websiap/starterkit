@@ -14,6 +14,29 @@ export const POINT_ENTRY_KIND_LABELS: Record<PointEntryKind, string> = {
   redeem_return: 'Poin dikembalikan',
 }
 
+/** Label for a point ledger row (reads "Diubah jadi saldo" when linked to a balance entry). */
+export function pointEntryKindLabel(entry: { kind: PointEntryKind | string; balanceEntryId?: number | null }, customerFacing = false): string {
+  if (entry.balanceEntryId != null) return 'Diubah jadi saldo'
+  if (customerFacing) {
+    if (entry.kind === 'order') return 'Pesanan'
+    if (entry.kind === 'staff') return 'Diubah toko'
+  }
+  return POINT_ENTRY_KIND_LABELS[entry.kind as PointEntryKind] ?? entry.kind
+}
+
+/** Computed example explaining what 1 point equals in balance rupiah and % of spend. */
+export function pointValueExampleText(per: number, pointValue: number): { text: string; warn: boolean } {
+  const safePer = Math.max(1, per)
+  const pct = (pointValue / safePer) * 100
+  const formattedPct = Number.isInteger(pct)
+    ? String(pct)
+    : pct.toLocaleString('id-ID', { maximumFractionDigits: pct < 1 ? 2 : 1 })
+  return {
+    text: `Belanja ${rupiah(safePer)} = 1 poin = saldo ${rupiah(pointValue)} (${formattedPct}%)`,
+    warn: pointValue >= safePer,
+  }
+}
+
 export const REDEMPTION_STATUS_LABELS: Record<RedemptionStatus, string> = {
   waiting: 'Menunggu',
   approved: 'Disetujui',
@@ -92,6 +115,9 @@ export function refundWarningText(preview: RefundPreview | null): string | null 
   }
   if (preview.pointsMinus > 0) {
     parts.push(`${formatNumber(preview.pointsMinus)} poin menjadi minus dan akan dipotong dari poin berikutnya.`)
+    if (preview.balanceUntouched) {
+      parts.push('Saldo pelanggan tidak dikurangi.')
+    }
   }
   if (preview.pendingLost > 0) {
     parts.push(`${formatNumber(preview.pendingLost)} poin yang masih menunggu tidak jadi masuk.`)

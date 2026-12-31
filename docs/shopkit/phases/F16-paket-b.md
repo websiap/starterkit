@@ -599,6 +599,56 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
 ### Customer deletion & returned COD
 
 - `balanceDeleteBlockReason`: blocks deletion only when an order with `balance_state = 'held'` still waits for money (`unpaid`, `confirmable`, `awaiting_shipping_cost`, `processing`, `cod`) or has `refund_requested`. Finished/paid orders no longer block deletion.
+
+## 16j. Points into balance (rules)
+
+### Settings (`settings.ts`, hidden, edited on `Apps > Poin Loyalitas`)
+
+- `shopkit.pointsUse`: `'rewards'` (`Hadiah`, default — exact `0.3.1` behavior) | `'balance'` (`Saldo`) | `'both'` (`Hadiah dan saldo`).
+- `shopkit.pointsValue`: integer `1`–`1_000_000` (default `1_000` -> `Belanja Rp50.000 = 1 poin = saldo Rp1.000 (2%)`). Warn clearly when `pointsValue >= pointsPer` (`>= 100%`).
+- `shopkit.pointsAutoBalance`: boolean (default `false`), only active when `pointsUse === 'balance'`.
+- Switching `pointsUse` to `'balance'`/`'both'` or enabling `pointsAutoBalance` requires `shopkit.balance === true` (otherwise 422 telling staff to enable `Apps > Saldo Pelanggan` first). Saving unrelated fields or disabling points while `shopkit.balance` is off stays allowed so staff are never trapped.
+
+### Migration `shopkit_0054_point_convert` (`ADD COLUMN` only — zero table rebuild)
+
+- `ALTER TABLE shopkit_point_entries ADD COLUMN balance_entry_id INTEGER REFERENCES shopkit_balance_entries(id) ON DELETE SET NULL;` (preserves the released table's CHECK constraint and avoids rebuilding 50k rows against the 100k/day Free Plan write limit).
+- New empty table `shopkit_point_conversions` (`id`, `customer_id`, `idempotency_key`, `points`, `point_value`, `amount`, `balance_entry_id`, `created_at`, `UNIQUE(customer_id, idempotency_key)`).
+- Conversion rows write `kind = 'redeem'` with `balance_entry_id` set; history displays `"Diubah jadi saldo"` on `/akun/poin`, staff `CustomerDetail`, and `exportPointsPage` whenever `balance_entry_id IS NOT NULL`.
+- `deleteCustomer` clears `shopkit_point_conversions.customer_id = NULL`.
+
+### Manual conversion (`/akun/poin`, `POST /api/shopkit/points/convert`)
+
+- Allowed only when `points === true`, `balance === true`, `pointsUse` is `'balance'` or `'both'`, customer has `type === 'login'`, and session is the customer's own (`Login Sebagai Pelanggan` refused with `"Masuk dengan akun pelanggan sendiri untuk melakukan ini."`).
+- Same rate limit as redeeming (`10/15m` per customer).
+- Request carries `points` (whole number `>= 1`), `seen` (usable points seen), `seenPointValue` (value per point seen), and `idempotencyKey`. Idempotent per `(customer_id, idempotency_key)`.
+- Runs `closePastPeriodsForCustomer` first (P6), checks `seen === usableTotal` and `seenPointValue === currentPointValue` (409 on mismatch, dialog refreshes), checks `points <= usableTotal` (409 if not enough).
+- Single transaction: credits `points * pointValue` via `postBalance({ kind: 'point_convert', ... })` (extends `valid_until` like any credit), inserts `shopkit_point_conversions`, and deducts `points` from positive open periods soonest-ending first via `post(..., { kind: 'redeem', balanceEntryId, reason: 'Diubah jadi saldo' })`. Never spends from closed periods.
+
+### Automatic conversion (`Langsung jadi saldo`, inside `ledger.ts` `post()`)
+
+- Triggers right after inserting a positive entry (`delta > 0`) with `kind IN ('order', 'staff', 'redeem_return')`. **Never** converts `'carry'`, `'redeem'`, `'expire'`, or negative entries.
+- Runs only when ALL hold: `shopkit.points === true`, `shopkit.pointsUse === 'balance'`, `shopkit.pointsAutoBalance === true`, `shopkit.balance === true`, `shopkit.pointsValue >= 1`, the entry's period is still usable on `dayIn(entry.at, timeZone)` (so late-alarm closing Step 1 entries expire instead of converting), and the customer exists with `type === 'login'`.
+- Computes `usableTotal = max(0, SUM(balance))` across all usable periods plus any unclosed past-closing negative periods (covering minuses first even before the closing alarm runs).
+- Converts `convertQty = Math.min(entry.delta, usableTotal, entry.after)` strictly from `entry.periodId` (so pre-existing points in any period stay unconverted and can be converted by hand): calls `postBalance({ kind: 'point_convert', ... })` and appends a `'redeem'` row with `delta = -convertQty`, `balanceEntryId`, `reason = 'Diubah jadi saldo'`.
+- Running `settleOrder` twice changes nothing (`diff === 0`, `post()` is not called).
+- While `shopkit.points` or `shopkit.balance` is off, automatic conversion skips (Decision 19 order points stay as points and can be converted by hand once both are on).
+
+### Refund and `Batalkan Refund` after conversion
+
+- Refund deducts points via `settlePoints` (may push points below zero). The customer's rupiah balance is **never** touched.
+- `refundPreview` returns `balanceUntouched: true` when `pointsUse !== 'rewards'`; `refundWarningText` appends `"Saldo pelanggan tidak dikurangi."` whenever `pointsMinus > 0 && balanceUntouched` (exact `0.3.1` wording under `Hadiah` alone).
+- `Batalkan Refund` returns points via `settlePoints`; because `convertQty = min(delta, usableTotal, after)`, returning points covers the minus first and converts nothing extra.
+
+### Row budget & `Saldo`-only wording
+
+- **Measured migration cost (`points-convert.test.ts`, `ADD COLUMN` only, no forward FK to `shopkit_balance_entries`):**
+  - `5,000` entries: **241 read / 1 written**
+  - `50,000` entries: **241 read / 1 written**
+- **Measured `countStep` cost for 50 orders (`points-convert.test.ts`):**
+  - `Langsung jadi saldo` **OFF**: **2,523 read / 304 written** (`6.08` written/order)
+  - `Langsung jadi saldo` **ON**: **4,124 read / 954 written** (`19.08` written/order)
+  - Daily count cap (`countDailyLimit(sql)`): `8,000/day` when auto-convert is off (~49k written/day); lowered to **`3,000/day` (`COUNT_DAILY_LIMIT_AUTO`)** when `Langsung jadi saldo` is on (~57k written/day, leaving headroom under Cloudflare's 100k/day Free Plan write limit). `countPreview` uses `COUNT_EST_ROWS_PER_ORDER_AUTO = 19` when active.
+- With `Saldo` alone (`pointsUse === 'balance'`): hide `Hadiah` and `Jadwal` tabs on `/admin/app/points`, hide `Penukaran Hadiah` nav/Home count unless `hasOpenRedemption()`, hide the 4 redemption email templates in `listEmailTemplates`, omit reward sections on `/akun/poin` (unless the customer has existing requests), and change `Poin Akan Hangus` `redeem_note` to `"Ubah menjadi saldo paling lambat <date>."` (or empty when balance is off). With `Hadiah` alone everything matches `0.3.1`.
 - Returned COD (`payment_status === 'cod' && shipping_status === 'return_received'`): treated as closed by `isBalanceClosed` and `isAwaitingPayment`; shows `Saldo dikembalikan` and asks for nothing on invoice, admin detail, admin list, print, WhatsApp, email, and export.
 
 ### Omzet & points

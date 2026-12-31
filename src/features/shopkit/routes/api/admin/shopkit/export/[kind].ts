@@ -22,9 +22,9 @@ export const GET: Handler<Env> = async (c) => {
   if (refused) return refused
   const db = database(c.env)
   if (kind === 'points' || kind === 'redemptions') {
-    const on = await db.shopkitPointsEnabled()
+    const [on, use] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitPointsUse()])
     if (kind === 'points' && !on) return notFound(c, 'Poin')
-    if (kind === 'redemptions' && !on && !await db.shopkitHasOpenRedemption()) return notFound(c, 'Penukaran Hadiah')
+    if (kind === 'redemptions' && !(on && use !== 'balance') && !await db.shopkitHasOpenRedemption()) return notFound(c, 'Penukaran Hadiah')
     const fullBank = kind === 'redemptions' ? can(await accessOf(c), 'point.redeem') : false
     let header: string[] = []
     const rows: Cell[][] = []
