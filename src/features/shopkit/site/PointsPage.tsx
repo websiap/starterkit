@@ -160,7 +160,10 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     <section className="space-y-1.5 rounded-xl border bg-card p-5 text-sm">
       <h2 className="font-semibold">Jadwal penukaran</h2>
       {data.yearLeft === 0
-        ? <p className="text-muted-foreground">Batas penukaran tahun {data.limitYear} sudah tercapai.</p>
+        ? <p className="text-muted-foreground">
+            Batas penukaran tahun {data.limitYear} sudah tercapai.
+            {data.nextRedeemDay && <> Kamu bisa menukar lagi mulai {dateLabel(data.nextRedeemDay)}.</>}
+          </p>
         : data.scheduleMode === 'always'
           ? <p className="text-muted-foreground">Penukaran hadiah dibuka kapan saja selama stok tersedia.</p>
           : data.window

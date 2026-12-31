@@ -614,6 +614,35 @@ function nextWindow(sql: SqlStorage, today: string): WindowJoinRow | null {
   ).toArray()[0] ?? null
 }
 
+function nextRedeemDayOf(sql: SqlStorage, customerId: number, today: string, mode: RewardScheduleMode, limitYear: string, yearMax: number): string | null {
+  if (yearMax <= 0) return null
+  if (mode === 'always') return `${Number(limitYear) + 1}-01-01`
+  const later = sql.exec<{ first_day: string; p_first: string; p_until: string | null }>(
+    `SELECT w.first_day, p.first_day AS p_first, p.usable_until AS p_until
+     FROM shopkit_reward_windows w
+     JOIN shopkit_point_periods p ON p.id = w.period_id
+     WHERE p.closed_at IS NULL AND (p.usable_until IS NULL OR p.usable_until >= ?)
+       AND w.first_day > ?
+     ORDER BY w.first_day ASC, w.id ASC LIMIT 20`,
+    today, today,
+  ).toArray()
+  const usedByYear = new Map<string, number>()
+  for (const w of later) {
+    const wYear = w.p_until !== null ? w.p_first.slice(0, 4) : (w.first_day > today ? w.first_day.slice(0, 4) : today.slice(0, 4))
+    let used = usedByYear.get(wYear)
+    if (used === undefined) {
+      used = sql.exec<{ n: number }>(
+        `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+         WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
+        customerId, wYear,
+      ).one().n
+      usedByYear.set(wYear, used)
+    }
+    if (used < yearMax) return w.first_day
+  }
+  return null
+}
+
 /** Single source of truth for schedule window and yearly/window limit checks (used by storeRewards, redeemReward, and expiringNoteFor). */
 function redemptionContext(sql: SqlStorage, customerId: number, today: string) {
   const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
@@ -720,6 +749,7 @@ export type StorePointsView = {
   yearMax: number
   yearUsed: number
   yearLeft: number | null
+  nextRedeemDay: string | null
   window: { name: string; firstDay: string; lastDay: string; maxPerCustomer: number | null; used: number; left: number | null } | null
   nextWindow: { name: string; firstDay: string; lastDay: string } | null
   rewards: StorePointsReward[]
@@ -967,6 +997,9 @@ export function storeRewards(
     yearMax,
     yearUsed,
     yearLeft: yearMax > 0 ? Math.max(0, yearMax - yearUsed) : null,
+    nextRedeemDay: yearMax > 0 && yearUsed >= yearMax
+      ? nextRedeemDayOf(sql, session.customerId, today, mode, limitYear, yearMax)
+      : null,
     window: win ? {
       name: win.name,
       firstDay: win.first_day,
