@@ -10,6 +10,7 @@ import type { RpcContext } from '@/server/plugin'
 import { isAddress, type TestMailResult } from './contract'
 import { compose, type Mailbox } from './mime'
 import { openSmtp, SmtpError, type SmtpConfig, type SmtpSession } from './smtp'
+import { navLabel } from '@/app.config'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -105,7 +106,7 @@ async function configOf(storage: Storage, env: object): Promise<{ config: SmtpCo
   } catch {
     return { error: t('Kata sandi SMTP tidak bisa dibaca: SETTINGS_KEY belum diatur di server.') }
   }
-  if (!password) return { error: t('Kata sandi SMTP belum diisi atau tidak bisa dibaca. Isi lagi di Pengaturan.') }
+  if (!password) return { error: t('Kata sandi SMTP belum diisi atau tidak bisa dibaca. Isi lagi di {settings}.', { settings: navLabel('/admin/settings', t('Pengaturan')) }) }
   return {
     config: {
       host, port: getSetting(sql, 'mail.port'), security: getSetting(sql, 'mail.security') === 'starttls' ? 'starttls' : 'tls',
@@ -228,7 +229,7 @@ export async function sendTestMail(storage: Storage, env: object, token: string 
     const reply = await session.send({
       from: setup.from.address, to, data: compose({
         from: setup.from, to, subject: t('Email tes dari {site}', { site }),
-        text: t('Email ini dikirim dari Pengaturan > Email (SMTP) di {site}.\n\nJika Anda menerimanya, pengaturan SMTP sudah benar.', { site }),
+        text: t('Email ini dikirim dari {settings} > Email (SMTP) di {site}.\n\nJika Anda menerimanya, pengaturan SMTP sudah benar.', { settings: navLabel('/admin/settings', t('Pengaturan')), site }),
       }),
     })
     await session.close()
