@@ -2,7 +2,7 @@
 // `/checkout`: Data Pembeli → Pengiriman → Pembayaran on one page, with the order summary beside it. The server
 // prices everything again when the order is made; this page shows what it will charge.
 import { openPayment } from './online'
-import { ONLINE_MIN, PAYMENT_METHODS, type PaymentMethod } from '../payment'
+import { ONLINE_MIN, PAYMENT_METHODS, type DisplayPaymentMethod } from '../payment'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -101,7 +101,9 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   const [preview, setPreview] = useState<CheckoutPreview | null>(null)
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [shipping, setShipping] = useState('')
-  const [payment, setPayment] = useState<PaymentMethod | ''>('')
+  const [payment, setPayment] = useState<DisplayPaymentMethod | ''>('')
+  const [useBalance, setUseBalance] = useState(false)
+  const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -133,7 +135,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   const [linked] = useState(() => { if (po) return ''; const code = sessionStorage.getItem(LINK_COUPON) ?? ''; sessionStorage.removeItem(LINK_COUPON); return code })
   const [coupon, setCoupon] = useState(linked)
   const [couponText, setCouponText] = useState(linked)
-  const load = useCallback(async (district: string | null, choice: { shipping: string; payment: string; coupon: string; email: string } = { shipping: '', payment: '', coupon: '', email: '' }) => {
+  const load = useCallback(async (district: string | null, choice: { shipping: string; payment: string; coupon: string; email: string; useBalance: boolean } = { shipping: '', payment: '', coupon: '', email: '', useBalance: false }) => {
     try {
       const response = await fetch('/api/shopkit/checkout/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, district, ...choice, po: po?.code }) })
       if (response.status === 409) { setLoadError((await response.json() as { error: string }).error); return }
@@ -142,11 +144,17 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       setPreview(next)
       setLoadError('')
       setShipping((current) => (next.options.some((o) => optionKey(o) === current) ? current : next.options.length === 1 ? optionKey(next.options[0]!) : ''))
-      setPayment((current) => (current && next.payments[current] ? current : PAYMENT_METHODS.filter((m) => next.payments[m]).length === 1 ? PAYMENT_METHODS.find((m) => next.payments[m])! : current))
+      setPayment((current) => {
+        if (current === 'balance') return next.balance?.canUseFull ? 'balance' : ''
+        if (current && next.payments[current]) return current
+        const avail = PAYMENT_METHODS.filter((m) => next.payments[m])
+        return avail.length === 1 && !next.balance?.canUseFull ? avail[0]! : current
+      })
+      if (!next.balance || next.balance.canUseFull || !next.balance.allowPartial) setUseBalance(false)
     } catch { setLoadError('Gagal memuat checkout. Periksa koneksi, lalu muat ulang halaman.') }
   }, [lines, po?.code])
-  const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email })
-  useEffect(() => { void reload() }, [form.district?.code, shipping, payment, coupon, load]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email, useBalance })
+  useEffect(() => { void reload() }, [form.district?.code, shipping, payment, coupon, useBalance, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const opened = useRef(false)
   useEffect(() => {
@@ -177,6 +185,8 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   const option = preview.options.find((o) => optionKey(o) === shipping)
   const discount = preview.discounts.products + preview.discounts.shipping
   const total = preview.cart.subtotal - discount + (option?.cost ?? 0)
+  const balanceApplied = preview.balance?.applied ?? 0
+  const dueNow = option?.cost === null ? total : Math.max(0, total - balanceApplied)
   const couponError = coupon && preview.discounts.coupon?.code === coupon.toUpperCase() ? preview.discounts.coupon.error : null
   // Only digital products: no address, courier, or dropshipper; step 2 is skipped.
   const digitalOnly = preview.cart.digitalOnly
@@ -206,7 +216,13 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       const response = await fetch('/api/shopkit/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         ...buyer, district: digitalOnly ? '' : form.district!.code, address: digitalOnly ? '' : buyer.address, note, newsletter,
         dropshipper: dropship && !digitalOnly ? { name: dropName, phone: dropPhone } : null,
-        lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon, ...(captcha.enabled ? { turnstile: captcha.token } : {}),
+        lines, shipping, payment, expectedTotal: total, coupon: couponError ? '' : coupon,
+        ...(payment === 'balance' || useBalance ? {
+          useBalance: payment !== 'balance' && useBalance,
+          seenBalance: preview!.balance?.available,
+          checkoutKey,
+        } : {}),
+        ...(captcha.enabled ? { turnstile: captcha.token } : {}),
         ...(po ? { po: po.code } : { abandoned: localStorage.getItem(ABANDONED_KEY) ?? undefined }),
       }) })
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
@@ -218,6 +234,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
         return
       }
       captcha.reset()
+      setCheckoutKey(crypto.randomUUID())
       if (body.errors) {
         setErrors(body.errors)
         setStep(Math.min(...Object.keys(body.errors).map((k) => STEP_OF[k] ?? 1)) as 1 | 2 | 3)
@@ -249,8 +266,8 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       })}
     </div>}
   </div>
-  const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} coupon={couponBox} onEdit={po?.onEdit}
-    uniqueCodeMode={(payment === 'transfer' || (!payment && preview.payments.transfer)) ? preview.payments.uniqueCode : 'off'} />
+  const summary = <Summary cart={preview.cart} gifts={preview.gifts} discounts={preview.discounts.applied} option={option} total={total} balanceApplied={balanceApplied} dueNow={dueNow} coupon={couponBox} onEdit={po?.onEdit}
+    uniqueCodeMode={(payment === 'transfer' || (!payment && preview.payments.transfer && !preview.balance?.canUseFull)) ? preview.payments.uniqueCode : 'off'} />
   return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
     <details className="rounded-xl border bg-card lg:hidden">
       <summary className="flex cursor-pointer items-center justify-between p-4 text-sm font-medium">Ringkasan pesanan<span className="tabular-nums">{rupiah(total)}</span></summary>
@@ -320,19 +337,33 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       </Step>}
 
       <Step n={3} label={digitalOnly ? 2 : 3} title="Pembayaran" step={step} done={false} onEdit={() => setStep(3)} brief="">
+        {preview.balance && preview.balance.available > 0 && option?.cost !== null && !preview.balance.canUseFull && preview.balance.allowPartial && (
+          <label className="mb-3 flex cursor-pointer items-start gap-2.5 rounded-lg border bg-muted/40 p-3 text-sm">
+            <Checkbox className="mt-0.5" checked={useBalance} onCheckedChange={(on) => { setUseBalance(on === true); setCheckoutKey(crypto.randomUUID()) }} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">Gunakan saldo {rupiah(preview.balance.available)}</span>
+              <span className="block text-xs text-muted-foreground">Sisa bayar setelah dipotong saldo: {rupiah(Math.max(0, total - preview.balance.available))}.</span>
+            </span>
+          </label>
+        )}
+        {preview.balance && preview.balance.available > 0 && option?.cost === null && (
+          <p className="mb-3 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Saldo belum bisa dipakai kalau ongkir dihitung staf.</p>
+        )}
+        {preview.balance?.error && <p className="mb-3 text-xs text-destructive" role="alert">{preview.balance.error}</p>}
         <div role="radiogroup" aria-label="Metode pembayaran" className="space-y-2">
-          {preview.payments.online && <Choice checked={payment === 'online'} onSelect={() => setPayment('online')} title="Pembayaran Online" note={total < ONLINE_MIN && option?.cost !== null ? `Minimal ${rupiah(ONLINE_MIN)}.` : 'QRIS, virtual account, atau e-wallet. Terkonfirmasi otomatis.'} />}
+          {preview.balance?.canUseFull && option?.cost !== null && <Choice checked={payment === 'balance'} onSelect={() => { setPayment('balance'); setUseBalance(false); setCheckoutKey(crypto.randomUUID()) }} title="Saldo" note="Langsung lunas tanpa kode unik." right={rupiah(preview.balance.available)} />}
+          {preview.payments.online && <Choice checked={payment === 'online'} onSelect={() => setPayment('online')} title="Pembayaran Online" note={dueNow < ONLINE_MIN && option?.cost !== null ? `Minimal ${rupiah(ONLINE_MIN)}.` : 'QRIS, virtual account, atau e-wallet. Terkonfirmasi otomatis.'} />}
           {preview.payments.transfer && <Choice checked={payment === 'transfer'} onSelect={() => setPayment('transfer')} title="Transfer Bank" note="Rekening tujuan tampil di halaman invoice setelah pesanan dibuat." />}
           {preview.payments.cod && <Choice checked={payment === 'cod'} onSelect={() => setPayment('cod')} title="Bayar di Tempat" note={preview.payments.codNote} />}
-          {!PAYMENT_METHODS.some((m) => preview.payments[m]) && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
+          {!preview.balance?.canUseFull && !PAYMENT_METHODS.some((m) => preview.payments[m]) && <p className="text-sm text-muted-foreground">Toko belum menyiapkan metode pembayaran.</p>}
         </div>
         {errors.payment && <p className="mt-2 text-sm text-destructive" role="alert">{errors.payment}</p>}
         {captcha.enabled && <div className="mt-5 space-y-1.5">
           <div ref={captcha.ref} className="min-h-[65px]" />
           {!captcha.token && <p className="text-xs text-muted-foreground">Menunggu verifikasi keamanan…</p>}
         </div>}
-        <Button type="button" size="lg" className="mt-5 h-12 w-full" disabled={busy || !payment || (captcha.enabled && !captcha.token)} onClick={() => void submit()}>
-          {busy ? <><Loader2 className="animate-spin" />Membuat pesanan…</> : `Buat Pesanan · ${rupiah(total)}`}
+        <Button type="button" size="lg" className="mt-5 h-12 w-full" disabled={busy || !payment || !!preview.balance?.error || (captcha.enabled && !captcha.token)} onClick={() => void submit()}>
+          {busy ? <><Loader2 className="animate-spin" />Membuat pesanan…</> : payment === 'balance' ? `Bayar dengan Saldo · ${rupiah(total)}` : balanceApplied > 0 ? `Buat Pesanan · Sisa ${rupiah(dueNow)}` : `Buat Pesanan · ${rupiah(total)}`}
         </Button>
       </Step>
     </div>
@@ -370,8 +401,8 @@ function Choice({ checked, onSelect, title, note, right, image }: { checked: boo
   </button>
 }
 
-function Summary({ cart, gifts, discounts, option, total, uniqueCodeMode, coupon, onEdit }: {
-  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; uniqueCodeMode: 'add' | 'subtract' | 'off'; coupon: ReactNode; onEdit?: () => void
+function Summary({ cart, gifts, discounts, option, total, balanceApplied, dueNow, uniqueCodeMode, coupon, onEdit }: {
+  cart: PricedCart; gifts: PricedLine[]; discounts: AppliedDiscount[]; option: ShippingOption | undefined; total: number; balanceApplied: number; dueNow: number; uniqueCodeMode: 'add' | 'subtract' | 'off'; coupon: ReactNode; onEdit?: () => void
 }) {
   return <div className="space-y-4">
     <h2 className="hidden font-semibold lg:block">Ringkasan</h2>
@@ -398,6 +429,10 @@ function Summary({ cart, gifts, discounts, option, total, uniqueCodeMode, coupon
       {discounts.filter((d) => d.amount > 0).map((d) => <div key={d.id} className="flex justify-between gap-3 text-primary">
         <dt>{d.shipping ? 'Diskon ongkir' : 'Diskon'}: {d.name}</dt><dd className="tabular-nums">−{rupiah(d.amount)}</dd></div>)}
       <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(total)}</dd></div>
+      {balanceApplied > 0 && <>
+        <div className="flex justify-between text-primary"><dt>Saldo dipakai</dt><dd className="tabular-nums">−{rupiah(balanceApplied)}</dd></div>
+        <div className="flex justify-between font-semibold"><dt>Sisa bayar</dt><dd className="tabular-nums">{rupiah(dueNow)}</dd></div>
+      </>}
     </dl>
     {uniqueCodeMode !== 'off' && <p className="text-xs text-muted-foreground">
       {uniqueCodeMode === 'subtract' ? 'Kode unik dikurangkan dari total transfer di halaman invoice.' : 'Kode unik ditambahkan pada total transfer di halaman invoice.'}

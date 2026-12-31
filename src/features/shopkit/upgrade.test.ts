@@ -25,6 +25,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0049_order_counts',
   'shopkit_0050_balance',
   'shopkit_0051_balance_expiry',
+  'shopkit_0052_order_balance',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -281,7 +282,15 @@ describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
 
     expect(result.recordedAfter.slice(result.recordedBefore.length)).toEqual([...ADDED_AFTER_0_2_0])
     expect(result.recordedAfter.length).toBe(migrations.length)
-    expect(result.ordersAfter).toEqual(result.ordersBefore)
+    expect(result.ordersAfter.map(({ balance_used, balance_state, balance_full, checkout_key, ...rest }) => {
+      expect({ balance_used, balance_state, balance_full, checkout_key }).toEqual({
+        balance_used: 0,
+        balance_state: 'none',
+        balance_full: 0,
+        checkout_key: null,
+      })
+      return rest
+    })).toEqual(result.ordersBefore)
     expect(result.sumAfter).toEqual(result.sumBefore)
     expect(result.turnoverExists).toBe(true)
     expect(result.turnoverCount).toBe(0)

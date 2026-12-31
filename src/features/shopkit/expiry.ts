@@ -8,7 +8,7 @@ import { deliverDue, nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import { abandonedDue, sendAbandonedReminders } from './abandoned'
-import { balanceDue, runBalanceAlarm } from './balance'
+import { balanceDue, returnOrderBalance, runBalanceAlarm } from './balance'
 import { queueOrderMail } from './notifications'
 import { checkDue, onlineDue } from './online'
 import { poDue, settleClosedPo } from './po-list'
@@ -84,6 +84,7 @@ export function expireDue(storage: Storage, now: number): number {
       sql.exec(`UPDATE shopkit_order_payments SET status = 'rejected' WHERE order_id = ? AND status = 'pending'`, order.id)
       if (order.stock_status === 'reduced') moveOrderStock(sql, order.id, order.number, 1, 'restore')
       sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, NULL, ?)', order.id, 'expired', 'Otomatis: lewat batas waktu bayar', now)
+      returnOrderBalance(sql, order.id, 'Otomatis: lewat batas waktu bayar', null, now)
       settleOrder(sql, order.id, now)
     }
     if (due.length > 0) invalidateStorefrontCache(sql)

@@ -505,8 +505,25 @@ Complete read-only classification of `shopkit_orders.total` readers in `src/feat
 | `src/features/shopkit/templates.ts:53` & `email-templates.ts:33,53,71,74,95,98,127` | `order_price` template variable & email bodies (`Pembayaran Terkonfirmasi`, `Order Akan Expired`, `Peringatan Belum Dibayar`, `Konfirmasi Pembayaran`, `Dibayar Online`) | **full value** for `order_price` (per SPEC: stays the total); add `{{ balance_used }}` & `{{ amount_due }}` for **still to pay** prompts |
 | `src/features/shopkit/marketing.ts:51` & `tracking.ts:71` | Purchase tracking event `value` & eligibility check | **full value** (per SPEC Table: "Purchase of Pelacakan: The full total") |
 | `src/features/shopkit/turnover.ts:25,27` & `settle.ts:98` | Net turnover for points/commission (`netOf`) | **full value** (per SPEC & existing note below: `netOf` stays as is) |
-| `src/features/shopkit/drafts.ts:50,53,60,117,123,124,136` | Staff drafts (cannot use balance per SPEC) | **full value** (`balance_used = 0`) |
+| `src/features/shopkit/drafts.ts:50,53,60,117,123,124,136,161,173` | Staff drafts & duplicating an order into a draft (cannot use balance per SPEC) | **full value** (`balance_used = 0`; raw `payment_method`) |
+| `src/features/shopkit/admin/OrderPayment.tsx:22,35-40,68-78,95-102,169` | Payment action dialogs: hides `total`/`method`/`refund` while `balance_state = 'held'`; `paid` dialog compares/shows `dueOf` (`Sisa bayar`) | **still to pay** (`dueOf`) in `paid` dialog; guards on `balance_state = 'held'` until 16i |
+| `src/features/shopkit/site/CheckoutPage.tsx:104,179,215,320-340` | Checkout preview, partial balance tick, `Saldo` method, `seenBalance`, `checkoutKey`, submit label | **full value** for `expectedTotal` & `track` (`Purchase`); **still to pay** (`dueNow`) for button & summary |
+| `src/features/shopkit/po-list.ts:47,131,232,277,284` & `po-results.ts:26` | PO commitments & revenue reports (reads `payment_status`, not `total`/`payment_method`) | **full value** (no balance change needed; late paid checks `poHasRoom` before reclaiming balance) |
+| `src/features/shopkit/abandoned.ts` | Abandoned cart reminders (does not read `shopkit_orders`) | n/a |
 | `src/features/shopkit/customer-auth.ts:107` | Customer account order list query | **full value** |
+
+### 16g migration benchmark & row costs (`shopkit_0052_order_balance`)
+
+- **Migration benchmark** (real workerd Durable Object SQLite with all indexes & triggers):
+  - Recreating `payment_method` (Duitku's `0031` pattern): **5k orders: 17,405 read / 10,378 written**; **50k orders: 152,405 read / 100,378 written** (exceeds Cloudflare's 100k/day Free Plan write limit!).
+  - **`ADD COLUMN` only** (`balance_used`, `balance_state`, `balance_full`, `checkout_key` + 2 empty partial indexes): **5k & 50k orders: 370 read / 2 written** (`~3–4` written with extra cols).
+- **Checkout row costs (`order-balance.test.ts`):**
+  - Balance **off**: `72 read / 24 written`
+  - Balance **on, unused**: `75 read / 22 written`
+  - Balance **on, partial used**: `92 read / 31 written`
+- **Full order lifecycle (`stage1-proof.test.ts`, balance off):** unchanged at **111 read / 67 written (points off)** and **168 read / 78 written (points on)**.
+- **Every order end returning held balance (`returnOrderBalance`, idempotent by `balance_state`):** `cancelOrder` (`orders.ts`), `paymentAction('reject')` & `paymentAction('expire')` (`order-admin.ts`), `expireDue` (`expiry.ts`), `shippingAction('return_received')` for unpaid COD (`order-admin.ts`). Customer deletion refused while any order has `balance_state = 'held'`. No `DELETE FROM shopkit_orders` in app code.
+- **16i temporary guards:** `refund`, `refund_item`, `total`, `method`, and `editOrder` refuse orders with `balance_used > 0 && balance_state === 'held'` (`409`: `"Order yang memakai saldo belum bisa diubah atau direfund di versi ini."`).
 
 ## Later steps
 

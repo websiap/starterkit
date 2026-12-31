@@ -289,7 +289,7 @@ const plugin = definePlugin({
     shopkitActRedemption: write((ctx: RpcContext, actorId: number, code: string, action: rewards.RedemptionAction, origin = '') => expiry.rescheduled(ctx, rewards.actRedemption(ctx.storage, actorId, code, action, origin))),
     shopkitBalanceEnabled: read(({ sql }: RpcContext) => balance.balanceEnabled(sql)),
     shopkitBalanceSettings: read(({ sql }: RpcContext) => balance.balanceSettings(sql)),
-    shopkitSaveBalanceSettings: write((ctx: RpcContext, actorId: number, enabled: boolean, months?: number, origin = '') => expiry.rescheduled(ctx, balance.saveBalanceSettings(ctx.storage.sql, actorId, enabled, months, origin))),
+    shopkitSaveBalanceSettings: write((ctx: RpcContext, actorId: number, enabled: boolean, months?: number, origin = '', allowPartial?: boolean) => expiry.rescheduled(ctx, balance.saveBalanceSettings(ctx.storage.sql, actorId, enabled, months, origin, Date.now(), allowPartial))),
     shopkitHasPositiveBalance: read(({ sql }: RpcContext) => balance.hasPositiveBalance(sql)),
     shopkitBalanceOverview: read(({ sql }: RpcContext, opts?: { page?: number; size?: number }) => balance.balanceOverview(sql, opts)),
     shopkitReconcileBalances: read(({ sql }: RpcContext) => balance.reconcileBalances(sql)),

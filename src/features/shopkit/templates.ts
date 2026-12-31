@@ -1,6 +1,6 @@
 // Email and WhatsApp templates (pure): `{{ variable }}` filling, and the order variables under Berdu's names so a
 // template written for Berdu can be pasted in. Unknown names stay as typed, so a typo shows in the message.
-import { PAYMENT_METHOD_LABELS } from './payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS } from './payment'
 import { formatNumber, preorderLabel, rupiah } from './format'
 import type { PreOrder } from './contract'
 import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type AdminOrder } from './order'
@@ -51,7 +51,7 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     confirm_payment_link: link,
     review_link: ctx.reviews ? `${link}#ulasan` : '',
     order_price: order.total === null ? waiting : rupiah(order.total),
-    payment_method: PAYMENT_METHOD_LABELS[order.paymentMethod], payment_status: PAYMENT_STATUS_LABELS[order.paymentStatus],
+    payment_method: DISPLAY_PAYMENT_METHOD_LABELS[order.paymentMethod], payment_status: PAYMENT_STATUS_LABELS[order.paymentStatus],
     processing_fee: rupiah(order.uniqueCode),
     products: order.items.map(line).join('\n'),
     products_with_total: order.items.map((i) => `${line(i)} = ${rupiah(i.price * i.qty)}`).join('\n'),

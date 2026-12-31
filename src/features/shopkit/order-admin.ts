@@ -10,7 +10,8 @@ import type { FieldErrors } from './contract'
 import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { onlineReady } from './duitku'
-import { applyUniqueCode, PAYMENT_METHOD_LABELS, type PaymentMethod, type UniqueCodeMode } from './payment'
+import { ORDER_BALANCE_BLOCK_MSG, reclaimOrderBalance, returnOrderBalance } from './balance'
+import { applyUniqueCode, dueOf, effectivePaymentMethod, ORDER_METHOD_SQL, PAYMENT_METHOD_LABELS, type PaymentMethod, type UniqueCodeMode } from './payment'
 import { canSendPayment, PAID_ACTIVE_SQL, SHIPPABLE_PAYMENT_SQL, STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
@@ -62,12 +63,12 @@ const ORDER_LIST: ListSpec = {
   facets: {
     payment: { column: 'payment_status', values: valuesOf(PAYMENT_VALUES) },
     shipping: { column: 'shipping_status', values: valuesOf(SHIPPING_VALUES) },
-    method: { column: 'payment_method', values: { transfer: 'transfer', online: 'online', cod: 'cod' } },
+    method: { column: 'payment_method', values: { transfer: 'transfer', online: 'online', cod: 'cod', balance: 'balance' } },
   },
 }
 
 // The phone is searchable as written and as bare digits; resi numbers too.
-const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
+const ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, ${ORDER_METHOD_SQL} AS payment_method, o.shipping_cost, o.created_at, o.balance_used, o.balance_state, o.balance_full,
   (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count, ${orderLabelsSql('o.id')} AS labels, ${hasPreorderSql('o.id')} AS preorder,
   o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '')
     || ' ' || coalesce((SELECT group_concat(resi, ' ') FROM shopkit_shipments s WHERE s.order_id = o.id), '') AS haystack
@@ -86,7 +87,7 @@ export function dayStart(date: string, timeZone: string): number | null {
 
 type OrderBaseRow = Omit<OrderSummary, 'item_count' | 'labels' | 'preorder'> & { id: number }
 
-const ORDER_BASE_COLS = 'o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at'
+const ORDER_BASE_COLS = `o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, ${ORDER_METHOD_SQL} AS payment_method, o.shipping_cost, o.created_at, o.balance_used, o.balance_state, o.balance_full`
 
 const FAILED_PAY = new Set(['failed', 'rejected', 'cancelled', 'expired'])
 const PAID_ACTIVE_PAY = new Set(['paid', 'refund_rejected'])
@@ -165,7 +166,8 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
     const chosen = (state.filters[id] ?? []).filter((value) => Object.hasOwn(facet.values, value)).map((value) => facet.values[value]!)
     chosenFacets[id] = chosen
     if (chosen.length) {
-      where.push(`(${facet.column} IN (${chosen.map(() => '?').join(', ')}))`)
+      const col = id === 'method' ? ORDER_METHOD_SQL : facet.column
+      where.push(`(${col} IN (${chosen.map(() => '?').join(', ')}))`)
       values.push(...chosen)
     }
   }
@@ -379,7 +381,8 @@ export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSumma
 export type AdminRow = {
   id: number; number: string; secret: string; email: string; name: string; phone: string; dropship_name: string | null; dropship_phone: string | null
   district: string; region_label: string; address: string; postal_code: string; note: string; newsletter: number; pickup: number; shipping_name: string; shipping_estimate: string
-  shipping_cost: number | null; grams: number; payment_method: AdminOrder['paymentMethod']; unique_code: number; subtotal: number; discount: number; total: number | null
+  shipping_cost: number | null; grams: number; payment_method: PaymentMethod; unique_code: number; subtotal: number; discount: number; total: number | null
+  balance_used: number; balance_state: 'none' | 'held' | 'returned'; balance_full: number
   payment_status: AdminOrder['paymentStatus']; shipping_status: AdminOrder['shippingStatus']; stock_status: AdminOrder['stockStatus']; staff_note: string
   refund_reason: string | null; refund_amount: number | null; refund_note: string | null; expires_at: number | null; paid_at: number | null; created_at: number; digital_sent_at: number | null
   printed_invoice: number | null; printed_slip: number | null; printed_thermal: number | null
@@ -410,7 +413,8 @@ export function getAdminOrder(sql: SqlStorage, number: string): AdminOrder | nul
   return {
     po: poOfOrder(sql, row.id),
     number: row.number, invoiceUrl: `/invoice/${encodeURIComponent(row.number)}?s=${row.secret}`, createdAt: row.created_at, expiresAt: row.expires_at, paidAt: row.paid_at,
-    paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status, shippingStatus: row.shipping_status, stockStatus: row.stock_status, paymentMethod: effectivePaymentMethod(row.payment_method, row.balance_full),
+    balanceUsed: row.balance_used, balanceState: row.balance_state, balanceFull: !!row.balance_full, amountDue: dueOf(row.total, row.balance_used),
     buyer: { name: row.name, email: row.email, phone: row.phone, newsletter: !!row.newsletter },
     customer: sql.exec<{ code: string; name: string; type: 'login' | 'guest' | 'manual' }>(`SELECT c.code, trim(c.first_name || ' ' || c.last_name) AS name, c.type
       FROM shopkit_customers c JOIN shopkit_orders o ON o.customer_id = c.id WHERE o.id = ?`, row.id).toArray()[0] ?? null,
@@ -640,6 +644,10 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         if (row.payment_status === 'awaiting_shipping_cost') return conflict('Isi ongkos kirim dulu.')
         if (!['unpaid', 'confirmable', 'cod', 'expired'].includes(row.payment_status)) return conflict('Order ini tidak bisa ditandai terbayar.')
         if (row.payment_status === 'expired' && !poHasRoom(sql, row.id)) return conflict('Jumlah komitmen PO-nya sudah dipakai order lain, atau produknya dibatalkan toko.')
+        if (row.balance_state === 'returned') {
+          const reclaim = reclaimOrderBalance(sql, row.id, actorId, now)
+          if (!reclaim.ok) return conflict(reclaim.error)
+        }
         markPaid(sql, row, row.payment_status === 'confirmable' ? 'Konfirmasi pembayaran pembeli diterima' : 'Ditandai terbayar', actorId, notify, now)
         return { ok: true }
       }
@@ -658,6 +666,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         rejectReports()
         giveBack()
         log('rejected', input.reason)
+        returnOrderBalance(sql, row.id, input.reason, actorId, now)
         queueOrderMail(sql, 'order_rejected', row.number, notify)
         return { ok: true }
       }
@@ -667,9 +676,11 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         rejectReports()
         giveBack()
         log('expired')
+        returnOrderBalance(sql, row.id, 'Ditandai expired oleh staf', actorId, now)
         return { ok: true }
       }
       case 'method': {
+        if (row.balance_used > 0 && row.balance_state === 'held') return conflict(ORDER_BALANCE_BLOCK_MSG)
         if (!['unpaid', 'cod'].includes(row.payment_status) || !NOT_SENT.includes(row.shipping_status) || row.shipping_cost === null) return conflict('Metode pembayaran order ini tidak bisa diubah.')
         if (row.payment_method === input.method) return conflict('Order ini sudah memakai metode itu.')
         if (input.method === 'online' && !onlineReady(sql)) return conflict('Pembayaran Online belum aktif di Pengaturan > Pembayaran.')
@@ -686,12 +697,14 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         return { ok: true }
       }
       case 'total': {
+        if (row.balance_used > 0 && row.balance_state === 'held') return conflict(ORDER_BALANCE_BLOCK_MSG)
         if (!['unpaid', 'confirmable', 'cod'].includes(row.payment_status) || row.total === null) return conflict('Total order ini tidak bisa diubah.')
         sql.exec('UPDATE shopkit_orders SET total = ?, updated_at = ? WHERE id = ?', input.total, now, row.id)
         log('total', `${rupiah(row.total)} → ${rupiah(input.total)}`)
         return { ok: true }
       }
       case 'refund': {
+        if (row.balance_used > 0 && row.balance_state === 'held') return conflict(ORDER_BALANCE_BLOCK_MSG)
         if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) return conflict('Order ini tidak bisa direfund.')
         const { amount, most } = resolveOrderRefund(sql, row, input.mode, input.amount)
         if (amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
@@ -718,6 +731,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         return { ok: true }
       }
       case 'refund_item': {
+        if (row.balance_used > 0 && row.balance_state === 'held') return conflict(ORDER_BALANCE_BLOCK_MSG)
         if (!['paid', 'refund_requested', 'refund_rejected'].includes(row.payment_status) || row.total === null) return conflict('Hanya produk di order terbayar yang bisa direfund.')
         const items = sql.exec<{ position: number; name: string; variant: string; qty: number; price: number; po_entry_id: number | null; refund_amount: number | null }>(
           'SELECT position, name, variant, qty, price, po_entry_id, refund_amount FROM shopkit_order_items WHERE order_id = ?', row.id).toArray()
@@ -864,6 +878,9 @@ export function shippingAction(storage: Storage, actorId: number, number: string
           if (ordered.every((i) => (qty.get(i.position) ?? 0) >= i.qty)) sql.exec(`UPDATE shopkit_orders SET stock_status = 'not_reduced' WHERE id = ?`, row.id)
         }
         log('return_received', restock ? 'Stok dikembalikan' : '')
+        if (row.payment_status === 'cod') {
+          returnOrderBalance(sql, row.id, 'Pesanan COD retur diterima', actorId, now)
+        }
         return { ok: true }
       }
       case 'delivered': {
@@ -993,6 +1010,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     if (!row) return null
     if (!['unpaid', 'awaiting_shipping_cost', 'cod'].includes(row.payment_status) || row.shipping_status !== 'unshipped')
       return { status: 409, error: 'Order hanya bisa diedit selama belum dibayar dan belum dikirim.' }
+    if (row.balance_used > 0 && row.balance_state === 'held') return { status: 409, error: ORDER_BALANCE_BLOCK_MSG }
     if (input.email && input.email !== row.email && !isAddress(input.email)) return { errors: { email: 'Isi email yang benar.' } }
     const region = input.pickup ? null : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ? AND level = 3', input.district).toArray()[0]
     if (!input.pickup && !region) return { errors: { district: 'Pilih kecamatan.' } }

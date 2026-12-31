@@ -10,17 +10,20 @@ is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and relea
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B Stage 2 (16f, "Balance, base + expiry") is DONE locally** (4 local commits on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
+**Paket B Stage 2 (16f + 16g) is DONE locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF
 - `0f4174f7db` — 16f Part 1: `shopkit_0050_balance`, `balance-contract.ts`, `balance.ts`, `ledger.ts` (`postBalance`), `Apps > Saldo Pelanggan`, `CustomerBalanceCard`, `/akun/saldo`, `balance_added` (default off), `balance.*` permissions, `balance.test.ts`
 - `e75ce964de` — Bank Indonesia compliance hints (texts only) in `Apps > Poin Loyalitas` (`Tidak hangus` + reward `requires === 'bank'`)
 - `bbca119abf` — 16f Part 2: rolling balance expiry (`PADG 32/2025 art. 47 (2) d`), `shopkit_0051_balance_expiry`, `shopkit.balanceMonths` (12, 1–60), `balance_expiring` (default ON), `balanceDue` (O(1), 9 rows read at 5k), `runBalanceAlarm`, `SPEC.md` Decision 23 + TC-79..TC-81, `balance-expiry.test.ts`
-- Plus this commit: `PLAN.md` (16f ticked + log), `phases/F16-paket-b.md` (16f benchmarks + full 16g `order.total` reader audit table), and `HANDOFF.md`.
+- `ec32ff96b9` — 16f docs/log + initial 16g audit
+- `264db4112b` — 16f repairs F1–F3 + read-only `/admin/app/balance` for `balance.view`
+- `b5558472ee` — test-only new-year date fixes (`bugbash-030.test.ts`, `points-admin.test.ts`, `stage1-proof.test.ts`)
+- Plus this commit: **16g** (`shopkit_0052_order_balance` `ADD COLUMN` only, `dueOf`/`ORDER_DUE_SQL`, `effectivePaymentMethod`/`ORDER_METHOD_SQL`, idempotent `holdOrderBalance`/`returnOrderBalance`/`reclaimOrderBalance`, checkout balance UI + `seenBalance` + `checkoutKey` + `allowPartial`, invoice `Sisa bayar`, Duitku & staff late payment reclaim, 16i guards, `order-balance.test.ts`, updated `PLAN.md`, `phases/F16-paket-b.md`, `HANDOFF.md`).
 
-No checkout balance use (16g) or affiliate code (Stage 3) exists yet.
+No 16h full screen sweep (emails/WhatsApp/reports/export/print), 16i mixed-order edits/refunds, 16j points-to-balance, or Stage 3 affiliate code exists yet.
 
-Last run (2026-12-31, on `bbca119abf`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~3m55s each):
-shard 1/2 **78 files, 650 passed, 7 skipped**, shard 2/2 **78 files, 681 passed, 1 skipped** (total **156 files, 1,331 passed, 8 skipped, 0 failed**).
+Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite on `2027-01-01` (157 files: shard 1 79 files, shard 2 78 files; 8 skipped) passed every test except the 3 `bugbash-030` + 1 `points-admin` date bugs (fixed in `b5558472ee`, re-run 34/34 green) and `order-list.test.ts` reference query missing the 3 new `balance_*` columns (updated & re-run green).
+16g measured costs (see `phases/F16-paket-b.md`): migration `ADD COLUMN` only = **370 read / 2–4 written** at 5k & 50k orders (recreating `payment_method` would write **100,378** at 50k); checkout off = **72/24**, on unused = **75/22**, on used = **92/31**; order lifecycle off = **111/67** (points off) / **168/78** (points on).
 16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
 `storeBalance` = **15 read**, `adjustBalance` = **16 read / 14 written**, `reconcileBalances` = **60,004 read** (`ok: true`, 50,001 entries), order lifecycle off = **110/67** (unchanged);
 5k balances expiring in one day: `balanceDue` = **9 read** (O(1) with `INDEXED BY`), `balanceOverview` (all 5k expiring soon) = **5,046 read**, alarm = **25 batches, 45,211 read, 30,001 written**.
@@ -53,8 +56,8 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Review and push local 16f commits** (orchestrator `t7` / user approval — local only right now).
-2. **Paket B, PLAN.md Phase 16, step 16g** (paying with balance: `orders.balance_used`, `dueOf`, `balance` payment method; read-only `order.total` reader audit and held-balance expiry note are already in `phases/F16-paket-b.md`).
+1. **Review and push local 16f + 16g commits** (orchestrator `t7` / user approval — local only right now).
+2. **Paket B, PLAN.md Phase 16, step 16h** (`Sisa bayar` on every remaining screen: order detail/list, print, emails, WhatsApp, reports, export), then **16i** (changes and refunds of mixed orders, lifting the temporary 409 guards from 16g).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -93,13 +96,15 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0051`, RPC methods `shopkit*`).
-- **Paket B Stage 2 (16f, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0052`, RPC methods `shopkit*`).
+- **Paket B Stage 2 (16f + 16g, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
   `nextBalanceValidUntil`, `formatBalanceDate`), `balance.ts` (`balanceSettings`, `saveBalanceSettings`, `balanceOverview`, `reconcileBalances`,
   `customerBalance`, `adjustBalance`, `balanceSummary`, `storeBalance`, `effectiveBalanceOf`, `expireCustomerBalanceIfNeeded`, `balanceDue`,
-  `runBalanceAlarm`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer), `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`,
-  `site/BalancePage.tsx`, `routes/admin/app/balance.tsx`, `routes/public/akun/saldo.tsx`, `balance.test.ts`, `balance-expiry.test.ts`,
-  `shopkit_0050_balance` & `shopkit_0051_balance_expiry` (local only).
+  `runBalanceAlarm`, `holdOrderBalance`, `returnOrderBalance`, `reclaimOrderBalance`), `payment.ts` (`dueOf`/`ORDER_DUE_SQL`,
+  `effectivePaymentMethod`/`ORDER_METHOD_SQL`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer, refuses expired debits, stores `month`),
+  `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`, `site/BalancePage.tsx`, `site/CheckoutPage.tsx` (balance tick + `Saldo` method + `seenBalance` + `checkoutKey`),
+  `routes/admin/app/balance.tsx` (read-only for `balance.view`), `routes/public/akun/saldo.tsx`, `routes/public/invoice/[number].tsx` (`Sisa bayar`),
+  `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `shopkit_0050_balance`–`shopkit_0052_order_balance` (local only).
 - **Paket B (16a + 16b + 16c + 16d + 16e part 1)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
   `ledger.ts` (sole writer), `points.ts` (periods, `settlePoints`, idempotent `closeCustomerPeriod`, paced `count` job 200/step 1m apart 8,000/day,
   `countPreview`, `runPointsAlarm`, `pointsDue`, settings with `today`/`timeZone`, `customerPoints`, rate-limited `adjustPoints`), `rewards.ts` (rewards/windows/redemptions,

@@ -10,7 +10,7 @@ export const GET: Handler<Env> = async (c) => {
   return c.json(await database(c.env).shopkitBalanceSettings())
 }
 
-/** Switches Saldo Pelanggan on/off and updates Masa berlaku saldo (1–60 months). Off keeps all existing balances and stops expiry. */
+/** Switches Saldo Pelanggan on/off and updates Masa berlaku saldo (1–60 months) and partial checkout toggle. Off keeps all existing balances and stops expiry. */
 export const PUT: Handler<Env> = async (c) => {
   const parsed = parseBalanceSettingsPayload(await jsonInput(c))
   if (!parsed) return invalidRequest(c)
@@ -20,5 +20,6 @@ export const PUT: Handler<Env> = async (c) => {
     parsed.value.enabled,
     parsed.value.months,
     new URL(c.req.url).origin,
+    parsed.value.allowPartial,
   ))
 }

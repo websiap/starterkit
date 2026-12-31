@@ -40,6 +40,10 @@ const EXPIRE_WARN_BATCH = 50
 const EXPIRE_WARN_SCAN = 200
 
 export const balanceEnabled = (sql: SqlStorage): boolean => !!getSetting(sql, 'shopkit.balance')
+export const balanceAllowPartial = (sql: SqlStorage): boolean => getSetting(sql, 'shopkit.balancePartial') !== false
+
+export const ORDER_BALANCE_BLOCK_MSG = 'Order yang memakai saldo belum bisa diubah atau direfund di versi ini.'
+export const ORDER_BALANCE_RECLAIM_ERROR = 'Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup lagi.'
 
 export function balanceMonths(sql: SqlStorage): number {
   const raw = Number(getSetting(sql, 'shopkit.balanceMonths'))
@@ -110,6 +114,7 @@ export function balanceSettings(sql: SqlStorage, now = Date.now()): BalanceSetti
   ).toArray()[0]
   return {
     enabled,
+    allowPartial: balanceAllowPartial(sql),
     months: balanceMonths(sql),
     today,
     totalHeld: row?.total_held ?? 0,
@@ -125,11 +130,13 @@ export function saveBalanceSettings(
   months?: number,
   origin = '',
   now = Date.now(),
+  allowPartial?: boolean,
 ): BalanceSettingsView {
   const prevEnabled = balanceEnabled(sql)
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
   putSetting(sql, 'shopkit.balance', enabled, actorId)
+  if (typeof allowPartial === 'boolean') putSetting(sql, 'shopkit.balancePartial', allowPartial, actorId)
   if (typeof months === 'number' && Number.isInteger(months) && months >= BALANCE_MONTHS_MIN && months <= BALANCE_MONTHS_MAX) {
     putSetting(sql, 'shopkit.balanceMonths', months, actorId)
   }
@@ -158,11 +165,125 @@ export function hasPositiveBalance(sql: SqlStorage): boolean {
   return (row?.customer_count ?? 0) > 0
 }
 
-/** Exact deletion refusal reason when a customer holds an active positive balance, else null. */
+/** Exact deletion refusal reason when a customer holds an active positive balance or an order holding a balance, else null. */
 export function balanceDeleteBlockReason(sql: SqlStorage, customerId: number, now = Date.now()): string | null {
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const amount = effectiveBalanceOf(sql, customerId, today)
-  return amount > 0 ? `Pelanggan ini masih punya saldo ${rupiah(amount)}. Selesaikan dulu.` : null
+  if (amount > 0) return `Pelanggan ini masih punya saldo ${rupiah(amount)}. Selesaikan dulu.`
+  const held = sql.exec<{ number: string }>(
+    "SELECT number FROM shopkit_orders WHERE customer_id = ? AND balance_state = 'held' LIMIT 1",
+    customerId,
+  ).toArray()[0]
+  if (held) return `Pelanggan ini masih punya pesanan (#${held.number}) yang memakai saldo. Selesaikan dulu.`
+  return null
+}
+
+/**
+ * Single door to take balance when creating an order (inside checkout's transaction).
+ * Enforces `balance_used` & `balance_state = 'held'` synchronously.
+ */
+export function holdOrderBalance(
+  sql: SqlStorage,
+  orderId: number,
+  orderNumber: string,
+  customerId: number,
+  amount: number,
+  full: boolean,
+  now: number,
+): void {
+  if (amount <= 0) return
+  postBalance(sql, {
+    customerId,
+    delta: -amount,
+    kind: 'order_pay',
+    orderId,
+    reason: `Pembayaran pesanan #${orderNumber}`,
+    actorId: null,
+    at: now,
+  })
+  sql.exec(
+    "UPDATE shopkit_orders SET balance_used = ?, balance_state = 'held', balance_full = ? WHERE id = ?",
+    amount, full ? 1 : 0, orderId,
+  )
+}
+
+/**
+ * Single idempotent door to return a held order balance (cancel, reject, expire, COD return).
+ * Keyed strictly by `shopkit_orders.balance_state = 'held'`, never by scanning ledger rows.
+ * Still runs while Saldo Pelanggan is off (SPEC: "returns to it go on").
+ */
+export function returnOrderBalance(
+  sql: SqlStorage,
+  orderId: number,
+  reason: string,
+  actorId: number | null,
+  now: number,
+): number {
+  const order = sql.exec<{ id: number; number: string; customer_id: number | null; balance_used: number; balance_state: string }>(
+    'SELECT id, number, customer_id, balance_used, balance_state FROM shopkit_orders WHERE id = ?',
+    orderId,
+  ).toArray()[0]
+  if (!order || order.balance_used <= 0 || order.balance_state !== 'held' || order.customer_id === null) return 0
+  const changed = sql.exec(
+    "UPDATE shopkit_orders SET balance_state = 'returned' WHERE id = ? AND balance_state = 'held' RETURNING id",
+    order.id,
+  ).toArray()
+  if (!changed.length) return 0
+  postBalance(sql, {
+    customerId: order.customer_id,
+    delta: order.balance_used,
+    kind: 'order_return',
+    orderId: order.id,
+    reason,
+    actorId,
+    at: now,
+  })
+  sql.exec(
+    'INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)',
+    order.id, 'balance_returned', `${rupiah(order.balance_used)}: ${reason}`, actorId, now,
+  )
+  return order.balance_used
+}
+
+/**
+ * Single idempotent door to re-take a returned order balance on a late payment (Duitku callback or staff Tandai Terbayar).
+ * Returns `{ ok: false, error }` when the balance was spent or expired since it went back.
+ */
+export function reclaimOrderBalance(
+  sql: SqlStorage,
+  orderId: number,
+  actorId: number | null,
+  now: number,
+): { ok: true; reclaimed: number } | { ok: false; error: string } {
+  const order = sql.exec<{ id: number; number: string; customer_id: number | null; balance_used: number; balance_state: string }>(
+    'SELECT id, number, customer_id, balance_used, balance_state FROM shopkit_orders WHERE id = ?',
+    orderId,
+  ).toArray()[0]
+  if (!order || order.balance_used <= 0 || order.balance_state !== 'returned') return { ok: true, reclaimed: 0 }
+  if (order.customer_id === null) return { ok: false, error: ORDER_BALANCE_RECLAIM_ERROR }
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  if (effectiveBalanceOf(sql, order.customer_id, today) < order.balance_used) {
+    return { ok: false, error: ORDER_BALANCE_RECLAIM_ERROR }
+  }
+  const changed = sql.exec(
+    "UPDATE shopkit_orders SET balance_state = 'held' WHERE id = ? AND balance_state = 'returned' RETURNING id",
+    order.id,
+  ).toArray()
+  if (!changed.length) return { ok: true, reclaimed: 0 }
+  postBalance(sql, {
+    customerId: order.customer_id,
+    delta: -order.balance_used,
+    kind: 'order_pay',
+    orderId: order.id,
+    reason: `Pembayaran ulang pesanan #${order.number}`,
+    actorId,
+    at: now,
+  })
+  sql.exec(
+    'INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)',
+    order.id, 'balance_reclaimed', rupiah(order.balance_used), actorId, now,
+  )
+  return { ok: true, reclaimed: order.balance_used }
 }
 
 /**

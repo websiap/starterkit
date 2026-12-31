@@ -1,6 +1,7 @@
 // Pembayaran Online (Durable Object only): a buyer's Duitku transactions and what a payment does to its order. Duitku is
 // called between writes (`steps`), never while holding the write lock. A callback, the buyer's return, and the alarm
 // all lead to the same question to Duitku; only its answer marks an order paid.
+import { reclaimOrderBalance } from './balance'
 import { poHasRoom } from './po-list'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import type { RpcContext } from '@/server/plugin'
@@ -12,7 +13,7 @@ import type { AdminRow } from './order-admin'
 import { markPaid } from './order-admin'
 import { settleOrder } from './settle'
 import { invalidateStorefrontCache } from './cache'
-import { ONLINE_MIN } from './payment'
+import { dueOf, ONLINE_MIN } from './payment'
 
 type Payment = { id: number; order_id: number; merchant_order_id: string; amount: number; status: 'pending' | 'paid' | 'failed' | 'expired'; reference: string; payment_url: string; expires_at: number; check_at: number | null; checks: number }
 type Order = AdminRow & { origin: string | null }
@@ -45,21 +46,22 @@ function prepare(sql: SqlStorage, number: string, secret: string, clientKey: str
   const order = orderFor(sql, number, secret)
   if (!order) return MISSING
   const conflict = (error: string) => ({ status: 409 as const, error })
-  if (order.payment_method !== 'online' || order.payment_status !== 'unpaid' || order.total === null) return conflict('Pesanan ini tidak menunggu pembayaran online.')
+  if (order.balance_full || order.payment_method !== 'online' || order.payment_status !== 'unpaid' || order.total === null) return conflict('Pesanan ini tidak menunggu pembayaran online.')
   if (!onlineReady(sql)) return conflict('Pembayaran online sedang tidak tersedia. Hubungi toko.')
-  if (order.total < ONLINE_MIN) return conflict(`Pembayaran online minimal ${rupiah(ONLINE_MIN)}. Hubungi toko.`)
+  const amount = dueOf(order.total, order.balance_used)!
+  if (amount < ONLINE_MIN) return conflict(`Pembayaran online minimal ${rupiah(ONLINE_MIN)}. Hubungi toko.`)
   if (!order.email) return conflict('Pesanan ini belum punya email. Hubungi toko.')
   const now = Date.now()
   const minutes = Math.min(DUITKU_MAX_MINUTES, order.expires_at === null ? DUITKU_MAX_MINUTES : Math.floor((order.expires_at - now) / MINUTE))
   if (minutes < 1) return conflict('Batas waktu bayar pesanan ini sudah habis.')
   const open = sql.exec<Payment>(`SELECT * FROM shopkit_online_payments WHERE order_id = ? AND status = 'pending' AND payment_url <> '' AND amount = ? AND expires_at > ?
-    ORDER BY id DESC LIMIT 1`, order.id, order.total, now + 2 * MINUTE).toArray()[0]
+    ORDER BY id DESC LIMIT 1`, order.id, amount, now + 2 * MINUTE).toArray()[0]
   if (open) return { url: open.payment_url }
   if (sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_online_payments WHERE order_id = ?', order.id).one().n >= ORDER_LIMIT) return TOO_MANY
   // Unique at Duitku for the merchant, also when two stores (or a test store) share one project and number alike.
   const merchantOrderId = `${order.number}-${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')}`
   const payment = sql.exec<Payment>('INSERT INTO shopkit_online_payments (order_id, merchant_order_id, amount, expires_at, created_at) VALUES (?, ?, ?, ?, ?) RETURNING *',
-    order.id, merchantOrderId, order.total, now + minutes * MINUTE, now).one()
+    order.id, merchantOrderId, amount, now + minutes * MINUTE, now).one()
   return { payment, order, minutes }
 }
 
@@ -102,20 +104,29 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
     sql.exec(`UPDATE shopkit_online_payments SET status = 'paid', amount = ?, paid_at = ?, check_at = NULL WHERE id = ?`, result.amount, now, payment.id)
     const detail = `${rupiah(result.amount)} lewat Duitku (${result.reference || payment.reference})`
     const notify = order.origin ? notifyBuyer(order.origin) : null
-    const total = order.total === null ? null : order.total - order.unique_code
+    const fullNoCode = order.total === null ? null : order.total - order.unique_code
+    const expectedDue = dueOf(fullNoCode, order.balance_used)
     if (order.payment_status === 'expired' && !poHasRoom(sql, order.id)) {
       // A PO List's order that expired gave its quantity back, and another order took it or the store cancelled the product: only a refund is left.
       sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
         `Dibayar ${rupiah(result.amount)} secara online setelah expired; jumlah komitmen PO-nya sudah dipakai order lain, atau produknya dibatalkan toko.`, now, now, order.id)
       log(sql, order.id, 'online_late', detail)
-    } else if (['unpaid', 'confirmable', 'cod', 'expired'].includes(order.payment_status) && total === result.amount) {
-      // Staff may have changed the method after the page was opened: what was paid decides.
-      sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, total, order.id)
-      markPaid(sql, order, detail, null, notify, now)
-      // An order that expired meanwhile gave its stock back, which may have been sold since: staff must know.
-      const short = oversold(sql, order.id)
-      if (short.length) log(sql, order.id, 'online_oversold', short.join(', '))
+    } else if (['unpaid', 'confirmable', 'cod', 'expired'].includes(order.payment_status) && expectedDue === result.amount) {
+      // If the order's held balance had returned (e.g. expired), re-take it before marking paid. Never drop money.
+      const reclaim = order.balance_state === 'returned' ? reclaimOrderBalance(sql, order.id, null, now) : { ok: true as const, reclaimed: 0 }
+      if (!reclaim.ok) {
+        sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
+          reclaim.error, now, now, order.id)
+        log(sql, order.id, 'online_late', `${detail}; ${reclaim.error}`)
+      } else {
+        // Staff may have changed the method after the page was opened: what was paid decides. Keep orders.total as full value.
+        sql.exec(`UPDATE shopkit_orders SET payment_method = 'online', unique_code = 0, total = ? WHERE id = ?`, fullNoCode, order.id)
+        markPaid(sql, order, detail, null, notify, now)
+        // An order that expired meanwhile gave its stock back, which may have been sold since: staff must know.
+        const short = oversold(sql, order.id)
+        if (short.length) log(sql, order.id, 'online_oversold', short.join(', '))
+      }
     } else if (order.payment_status === 'cancelled' || order.payment_status === 'rejected') {
       // Its quantity went back to the PO List when it was cancelled; this money buys nothing there.
       sql.exec('UPDATE shopkit_order_items SET po_entry_id = NULL WHERE order_id = ?', order.id)
@@ -124,8 +135,8 @@ export function applyTransaction(storage: Pick<DurableObjectStorage, 'sql' | 'tr
       log(sql, order.id, 'online_late', detail)
     } else if (order.payment_status === 'unpaid' || order.payment_status === 'expired') {
       sql.exec(`UPDATE shopkit_orders SET payment_status = 'confirmable', updated_at = ? WHERE id = ?`, now, order.id)
-      log(sql, order.id, 'online_mismatch', `${detail}, total order ${order.total === null ? 'belum ada' : rupiah(order.total)}`)
-    } else if (['confirmable', 'cod', 'awaiting_shipping_cost'].includes(order.payment_status)) log(sql, order.id, 'online_mismatch', `${detail}, total order ${order.total === null ? 'belum ada' : rupiah(order.total)}`)
+      log(sql, order.id, 'online_mismatch', `${detail}, sisa bayar order ${expectedDue === null ? 'belum ada' : rupiah(expectedDue)}`)
+    } else if (['confirmable', 'cod', 'awaiting_shipping_cost'].includes(order.payment_status)) log(sql, order.id, 'online_mismatch', `${detail}, sisa bayar order ${expectedDue === null ? 'belum ada' : rupiah(expectedDue)}`)
     else log(sql, order.id, 'online_extra', detail)
     settleOrder(sql, order.id, now)
     queueOrderMail(sql, 'staff_online_paid', order.number, notify)

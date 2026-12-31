@@ -1,4 +1,4 @@
-import { PAYMENT_METHOD_LABELS } from '@/features/shopkit/payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS } from '@/features/shopkit/payment'
 import type { Handler } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Env } from '@/server/types'
@@ -97,7 +97,7 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
       {refundOf(o) > 0 && <div><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     </div>
     <div class="cols" style="margin-top:20px">
-      <div><p class="label">Pembayaran</p><p>{PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
+      <div><p class="label">Pembayaran</p><p>{DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
         {unpaid && data.accounts.map((a) => <p class="small">{a.bank} <span class="mono">{a.number}</span> a.n. {a.name}</p>)}</div>
       <div>{o.note && <><p class="label">Catatan pembeli</p><p>{o.note}</p></>}</div>
     </div>
@@ -130,7 +130,7 @@ function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     {totalLines(o).map(([label, value]) => <div class="row"><span>{label}</span><span>{value}</span></div>)}
     <div class="row"><strong>Total</strong><strong>{o.total === null ? '-' : rupiah(o.total)}</strong></div>
     {refundOf(o) > 0 && <div class="row"><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
-    <hr /><p>{PAYMENT_METHOD_LABELS[o.paymentMethod]} · {ADMIN_PAYMENT_LABELS[o.paymentStatus]}</p>
+    <hr /><p>{DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]} · {ADMIN_PAYMENT_LABELS[o.paymentStatus]}</p>
     <p class="c" style="margin-top:6px">Terima kasih</p>
   </section>
 }

@@ -12,6 +12,7 @@ import { orderLabelsSql, saveLabelSet, setOrderLabel } from './labels'
 import { migrations } from './migrations'
 import type { OrderSummary } from './order'
 import { dayStart, listOrders, TABS } from './order-admin'
+import { ORDER_METHOD_SQL } from './payment'
 import { readyStore } from './order.sample'
 import { hasPreorderSql } from './preorder'
 import { inMain, restored } from './po.sample'
@@ -32,7 +33,7 @@ const REF_ORDER_LIST: ListSpec = {
     method: { column: 'payment_method', values: { transfer: 'transfer', online: 'online', cod: 'cod' } },
   },
 }
-const REF_ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at,
+const REF_ORDER_ROWS = `(SELECT o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, ${ORDER_METHOD_SQL} AS payment_method, o.shipping_cost, o.created_at, o.balance_used, o.balance_state, o.balance_full,
   (SELECT coalesce(sum(qty), 0) FROM shopkit_order_items i WHERE i.order_id = o.id) AS item_count, ${orderLabelsSql('o.id')} AS labels, ${hasPreorderSql('o.id')} AS preorder,
   o.number || ' ' || o.name || ' ' || o.email || ' ' || o.phone || ' ' || replace(replace(replace(o.phone, ' ', ''), '-', ''), '+', '')
     || ' ' || coalesce((SELECT group_concat(resi, ' ') FROM shopkit_shipments s WHERE s.order_id = o.id), '') AS haystack

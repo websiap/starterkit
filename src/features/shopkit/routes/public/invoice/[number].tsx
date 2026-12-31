@@ -4,6 +4,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
+import { dueOf } from '@/features/shopkit/payment'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import type { InvoiceIsland } from '@/features/shopkit/site/InvoiceActions'
 
@@ -28,7 +29,9 @@ export const GET: Handler<Env> = async (c) => {
   const waiting = invoice.paymentStatus === 'unpaid'
   const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: general.timezone }).format(Date.now())
-  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, name: invoice.name, reviews: invoice.reviews,
+  const due = dueOf(invoice.total, invoice.balanceUsed ?? 0)
+  const usedBalance = invoice.balanceUsed ?? 0
+  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: due, name: invoice.name, reviews: invoice.reviews,
     // Staff look at buyers' invoices too: the buyer's browser counts the purchase, not theirs.
     count: sessionToken(c) ? null : invoice.count, today, returned: c.req.query('bayar') !== undefined }
   const report = invoice.payment
@@ -57,17 +60,17 @@ export const GET: Handler<Env> = async (c) => {
       <p class="mt-1 text-sm">Staf toko sedang menghitung ongkos kirim. Setelah itu total dan cara membayar tampil di halaman ini.</p>
     </section>}
 
-    {waiting && invoice.total !== null && invoice.paymentMethod === 'online' && <section class="space-y-1 rounded-xl border bg-card p-5">
-      <p class="text-sm text-muted-foreground">Total yang harus dibayar</p>
-      <p class="text-3xl font-semibold tabular-nums">{rupiah(invoice.total)}</p>
+    {waiting && due !== null && invoice.paymentMethod === 'online' && <section class="space-y-1 rounded-xl border bg-card p-5">
+      <p class="text-sm text-muted-foreground">{usedBalance > 0 ? 'Sisa yang harus dibayar' : 'Total yang harus dibayar'}</p>
+      <p class="text-3xl font-semibold tabular-nums">{rupiah(due)}</p>
       {invoice.expiresAt && <p class="text-sm font-medium text-amber-700">Bayar sebelum {when(invoice.expiresAt)}</p>}
       <p class="text-sm text-muted-foreground">{invoice.can.pay ? 'Pilih QRIS, virtual account, atau e-wallet di halaman pembayaran Duitku. Status pesanan berubah sendiri setelah dibayar.' : 'Pembayaran online sedang tidak tersedia. Hubungi toko untuk cara membayar lain.'}</p>
     </section>}
 
-    {waiting && invoice.total !== null && invoice.paymentMethod === 'transfer' && <section class="space-y-4 rounded-xl border bg-card p-5">
+    {waiting && due !== null && invoice.paymentMethod === 'transfer' && <section class="space-y-4 rounded-xl border bg-card p-5">
       <div class="space-y-1">
-        <p class="text-sm text-muted-foreground">Total yang harus ditransfer</p>
-        <div class="flex flex-wrap items-center gap-3"><p class="text-3xl font-semibold tabular-nums">{rupiah(invoice.total)}</p>{copy(String(invoice.total), 'Salin jumlah')}</div>
+        <p class="text-sm text-muted-foreground">{usedBalance > 0 ? 'Sisa yang harus ditransfer' : 'Total yang harus ditransfer'}</p>
+        <div class="flex flex-wrap items-center gap-3"><p class="text-3xl font-semibold tabular-nums">{rupiah(due)}</p>{copy(String(due), 'Salin jumlah')}</div>
         {invoice.uniqueCode !== 0 && <p class="text-sm text-muted-foreground">Transfer tepat sampai 3 digit terakhir ({invoice.uniqueCode > 0 ? '+' : '−'}{Math.abs(invoice.uniqueCode)} kode unik) supaya pembayaranmu cepat dicek.</p>}
         {invoice.expiresAt && <p class="text-sm font-medium text-amber-700">Bayar sebelum {when(invoice.expiresAt)}</p>}
       </div>
@@ -143,7 +146,7 @@ export const GET: Handler<Env> = async (c) => {
 
     {invoice.paymentStatus === 'cod' && <section class="rounded-xl border bg-card p-5">
       <h2 class="font-semibold">Bayar di Tempat</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Siapkan {rupiah(invoice.total ?? 0)} saat {invoice.pickup ? 'mengambil pesanan di toko' : 'pesanan sampai'}.{invoice.codNote && ` ${invoice.codNote}`}</p>
+      <p class="mt-1 text-sm text-muted-foreground">Siapkan {rupiah(due ?? 0)} saat {invoice.pickup ? 'mengambil pesanan di toko' : 'pesanan sampai'}.{invoice.codNote && ` ${invoice.codNote}`}</p>
     </section>}
 
     {invoice.preorder && !['cancelled', 'expired', 'rejected', 'failed', 'refunded'].includes(invoice.paymentStatus) && <section class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -170,6 +173,10 @@ export const GET: Handler<Env> = async (c) => {
           : invoice.discount > 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Diskon</dt><dd class="tabular-nums">−{rupiah(invoice.discount)}</dd></div>}
         {invoice.uniqueCode !== 0 && <div class="flex justify-between"><dt class="text-muted-foreground">Kode unik</dt><dd class="tabular-nums">{invoice.uniqueCode > 0 ? '' : '−'}{rupiah(Math.abs(invoice.uniqueCode))}</dd></div>}
         <div class="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd class="tabular-nums">{invoice.total === null ? 'Menunggu ongkir' : rupiah(invoice.total)}</dd></div>
+        {usedBalance > 0 && <>
+          <div class="flex justify-between text-primary"><dt>Saldo dipakai{invoice.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd class="tabular-nums">−{rupiah(usedBalance)}</dd></div>
+          <div class="flex justify-between font-semibold"><dt>Sisa bayar</dt><dd class="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
+        </>}
       </dl>
     </section>
 

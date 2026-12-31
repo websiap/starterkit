@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
-import { PAYMENT_METHOD_LABELS } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS } from '../payment'
 import { allowed } from '../access-client'
 import { AdminLink } from './RequireAccess'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -152,7 +152,7 @@ function PaymentBox({ order }: { order: AdminOrder }) {
     : null
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-medium">Pembayaran</h2><PaymentBadge status={s} />
-      <span className="text-sm text-muted-foreground">{PAYMENT_METHOD_LABELS[order.paymentMethod]}</span></div>
+      <span className="text-sm text-muted-foreground">{DISPLAY_PAYMENT_METHOD_LABELS[order.paymentMethod]}</span></div>
     {text && <p className="text-sm text-muted-foreground">{text}</p>}
     <OrderPaymentActions order={order} />
   </section>
@@ -273,7 +273,7 @@ function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }
       {order.address ? <><p>{order.address.line}</p><p className="text-muted-foreground">{order.address.region}{order.address.postalCode && ` ${order.address.postalCode}`}</p></> : <p>{order.shippingStatus === 'none' ? 'Produk digital, tanpa pengiriman' : 'Ambil di Toko'}</p>}
     </Row>
     {order.address && <Row label="Kurir">{order.shipping.name}{order.shipping.estimate && ` · ${order.shipping.estimate}`} · {formatNumber(order.shipping.grams)} g</Row>}
-    <Row label="Pembayaran">{PAYMENT_METHOD_LABELS[order.paymentMethod]}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
+    <Row label="Pembayaran">{DISPLAY_PAYMENT_METHOD_LABELS[order.paymentMethod]}{order.paidAt && ` · dibayar ${time.format(new Date(order.paidAt))}`}</Row>
     {order.expiresAt && ['unpaid', 'confirmable', 'awaiting_shipping_cost'].includes(order.paymentStatus) && <Row label="Expired">{time.format(new Date(order.expiresAt))}</Row>}
     <StockRow order={order} />
     {order.digital && <DigitalRow order={order} sentAt={order.digital.sentAt} />}

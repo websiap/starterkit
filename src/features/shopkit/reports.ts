@@ -2,6 +2,7 @@
 import { getSetting } from '@/features/settings/server'
 import { hasLabelSql } from './labels'
 import { SHIPPABLE_PAYMENT_SQL } from './order'
+import { ORDER_METHOD_SQL } from './payment'
 import { addDays, BREAKDOWN_ROWS, dayIn, daysBetween, dayStart, FAILED_STATUSES, provinceOf, type HomeFigures, type ReportPoint, type ReportQuery, type ReportRow, type SalesReport } from './report'
 
 const PAYMENT_WHERE: Record<ReportQuery['payment'], string> = {
@@ -29,7 +30,7 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
   const timeZone = timeZoneOf(sql)
   const start = dayStart(query.from, timeZone), end = dayStart(addDays(query.to, 1), timeZone)
   const where = `o.created_at >= ? AND o.created_at < ? AND ${PAYMENT_WHERE[query.payment]} AND ${SHIPPING_WHERE[query.shipping]}
-    ${query.method === 'all' ? '' : `AND o.payment_method = '${query.method}'`} ${query.label === null ? '' : `AND ${hasLabelSql('o.id')}`}`
+    ${query.method === 'all' ? '' : `AND ${ORDER_METHOD_SQL} = '${query.method}'`} ${query.label === null ? '' : `AND ${hasLabelSql('o.id')}`}`
   const args = query.label === null ? [start, end] : [start, end, query.label]
   const orders = sql.exec<OrderRow>(`SELECT o.id, o.created_at, o.subtotal, o.discount, o.total, o.shipping_cost, o.name, o.email, o.region_label, o.pickup,
       c.code AS customer_code, trim(c.first_name || ' ' || c.last_name) AS customer_name,

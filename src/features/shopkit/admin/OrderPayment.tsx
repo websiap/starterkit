@@ -2,7 +2,7 @@
 // Payment actions on an order (Berdu's): Tandai Terbayar, Konfirmasi Pembayaran / Belum Dibayar for a buyer's report,
 // Tolak Order, Tandai Expired, Ubah Metode, Ubah Total, and the rate of a Menunggu Ongkir order. The server decides
 // what each state allows; `paymentChoices` only hides what it would refuse.
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from '../payment'
 import { paymentPermission } from '../permissions'
 import { allowed } from '../access-client'
 import { useState } from 'react'
@@ -19,7 +19,7 @@ import { SendEmailTick } from './fields'
 import { RefundPointsWarning } from './RefundPointsWarning'
 
 export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost' | 'refund' | 'reject_refund' | 'cancel_refund'
-type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total'> & { shipping_cost?: number | null; shipping_paid?: number | null }
+type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total' | 'balance_used' | 'balance_state'> & { shipping_cost?: number | null; shipping_paid?: number | null }
 
 const NOT_SENT = ['unshipped', 'packed']
 const WAITING = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
@@ -29,15 +29,16 @@ export const paymentChoices = (o: Facts) => stateChoices(o).filter((choice) => a
 
 function stateChoices(o: Facts): PaymentDialog[] {
   const s = o.payment_status
+  const holdsBalance = (o.balance_used ?? 0) > 0 && o.balance_state === 'held'
   const choices: PaymentDialog[] = []
   if (s === 'awaiting_shipping_cost' || (s === 'cod' && o.shipping_cost === null)) choices.push('shipping_cost')
   if (s === 'confirmable') choices.push('paid', 'reject_report')
   else if (['unpaid', 'cod', 'expired'].includes(s) && o.total !== null) choices.push('paid')
-  if (['unpaid', 'confirmable', 'cod'].includes(s) && o.total !== null) choices.push('total')
-  if (['unpaid', 'cod'].includes(s) && NOT_SENT.includes(o.shipping_status) && o.total !== null && o.shipping_cost !== null) choices.push('method')
+  if (!holdsBalance && ['unpaid', 'confirmable', 'cod'].includes(s) && o.total !== null) choices.push('total')
+  if (!holdsBalance && ['unpaid', 'cod'].includes(s) && NOT_SENT.includes(o.shipping_status) && o.total !== null && o.shipping_cost !== null) choices.push('method')
   if (WAITING.includes(s)) choices.push('expire')
   if ((WAITING.includes(s) || s === 'cod') && NOT_SENT.includes(o.shipping_status)) choices.push('reject')
-  if (['paid', 'refund_requested', 'refund_rejected'].includes(s) && o.total !== null) choices.push('refund')
+  if (!holdsBalance && ['paid', 'refund_requested', 'refund_rejected'].includes(s) && o.total !== null) choices.push('refund')
   if (s === 'refund_requested') choices.push('reject_refund')
   if (s === 'refunded') choices.push('cancel_refund')
   return choices
@@ -64,15 +65,18 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
   const done = (message: string) => toast.success(message)
   const confirmable = facts.payment_status === 'confirmable'
   const total = facts.total
+  const due = dueOf(total, facts.balance_used ?? 0)
 
   switch (dialog) {
     case 'paid': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel={confirmable ? 'Konfirmasi Pembayaran' : 'Ya, Terbayar'}
       title={confirmable ? 'Konfirmasi pembayaran ini?' : 'Tandai order ini terbayar?'}
       description={confirmable && report
         ? `Pembeli melaporkan transfer ${rupiah(report.amount)} dari ${report.fromBank} a.n. ${report.fromName} ke ${report.toBank} ${report.toNumber} (${report.transferDate}). Pastikan dana sudah masuk ke rekening.`
-        : `Total ${total === null ? '' : rupiah(total)}. Pastikan pembayaran sudah diterima.`}
+        : (facts.balance_used ?? 0) > 0
+          ? `Sisa bayar ${due === null ? '' : rupiah(due)} (total ${total === null ? '' : rupiah(total)}, saldo ${rupiah(facts.balance_used ?? 0)}). Pastikan pembayaran sudah diterima.`
+          : `Total ${total === null ? '' : rupiah(total)}. Pastikan pembayaran sudah diterima.`}
       onConfirm={async () => { await send(number, { action: 'paid' }, email); done('Order terbayar.') }}>
-      {confirmable && report && total !== null && report.amount !== total && <p className="text-sm font-medium text-destructive">Jumlah yang dilaporkan berbeda dari total order ({rupiah(total)}).</p>}
+      {confirmable && report && due !== null && report.amount !== due && <p className="text-sm font-medium text-destructive">Jumlah yang dilaporkan berbeda dari {(facts.balance_used ?? 0) > 0 ? 'sisa bayar' : 'total order'} ({rupiah(due)}).</p>}
       <SendEmailTick checked={email} onChange={setEmail} />
     </ConfirmDialog>
     case 'reject_report': return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Belum Dibayar" destructive
@@ -95,7 +99,7 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
       const others = PAYMENT_METHODS.filter((m) => m !== facts.payment_method)
       const next = method && others.includes(method) ? method : others[0]!
       return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Ubah Metode"
-        title="Ubah metode pembayaran" description={`Sekarang ${PAYMENT_METHOD_LABELS[facts.payment_method]}.`}
+        title="Ubah metode pembayaran" description={`Sekarang ${DISPLAY_PAYMENT_METHOD_LABELS[facts.payment_method]}.`}
         onConfirm={async () => { await send(number, { action: 'method', method: next }); done('Metode pembayaran diubah.') }}>
         <div className="space-y-1.5"><Label htmlFor="new-method">Metode baru</Label>
           <select id="new-method" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={next} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
@@ -166,7 +170,8 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
 export function OrderPaymentActions({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<PaymentDialog | null>(null)
   const shippingOff = order.discounts.filter((d) => d.shipping).reduce((sum, d) => sum + d.amount, 0)
-  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod, 
+  const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod,
+    balance_used: order.balanceUsed ?? 0, balance_state: order.balanceState ?? 'none',
     total: order.total === null ? null : order.total - order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0),
     shipping_cost: order.shipping.cost, shipping_paid: order.shipping.cost === null ? null : Math.max(0, order.shipping.cost - shippingOff) }
   const choices = paymentChoices(facts)

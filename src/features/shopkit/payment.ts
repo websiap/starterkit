@@ -3,9 +3,25 @@
 import type { FieldErrors } from './contract'
 
 export type PaymentMethod = 'transfer' | 'online' | 'cod'
+export type DisplayPaymentMethod = PaymentMethod | 'balance'
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { transfer: 'Transfer Bank', online: 'Pembayaran Online', cod: 'Bayar di Tempat' }
+export const DISPLAY_PAYMENT_METHOD_LABELS: Record<DisplayPaymentMethod, string> = { ...PAYMENT_METHOD_LABELS, balance: 'Saldo' }
 export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]
 export const isPaymentMethod = (value: unknown): value is PaymentMethod => PAYMENT_METHODS.includes(value as PaymentMethod)
+export const isCheckoutPayment = (value: unknown): value is DisplayPaymentMethod => value === 'balance' || isPaymentMethod(value)
+
+/** Single rule for the payment method shown on screens, filters, reports, exports, and emails. */
+export const effectivePaymentMethod = (method: PaymentMethod, balanceFull: number | boolean): DisplayPaymentMethod =>
+  balanceFull ? 'balance' : method
+/** SQL twin of `effectivePaymentMethod` (expects table alias `o`). */
+export const ORDER_METHOD_SQL = "CASE WHEN o.balance_full = 1 THEN 'balance' ELSE o.payment_method END"
+
+/** Single rule for Sisa bayar (`total - balance_used`, never below 0; null while awaiting shipping cost). */
+export const dueOf = (total: number | null, balanceUsed = 0): number | null =>
+  total === null ? null : Math.max(0, total - balanceUsed)
+/** SQL twin of `dueOf` (expects table alias `o`). */
+export const ORDER_DUE_SQL = 'CASE WHEN o.total IS NULL THEN NULL ELSE MAX(0, o.total - o.balance_used) END'
+
 /** The least Duitku takes, in rupiah. */
 export const ONLINE_MIN = 10_000
 

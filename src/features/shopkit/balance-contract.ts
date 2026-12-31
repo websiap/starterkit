@@ -70,15 +70,16 @@ export type AdjustBalanceInput = {
   seen: number
 }
 
-export function parseBalanceSettingsPayload(value: unknown): { value: { enabled: boolean; months?: number } } | FieldErrors | null {
+export function parseBalanceSettingsPayload(value: unknown): { value: { enabled: boolean; months?: number; allowPartial?: boolean } } | FieldErrors | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const v = value as Record<string, unknown>
   if (typeof v.enabled !== 'boolean') return null
-  if (v.months === undefined) return { value: { enabled: v.enabled } }
+  if (v.allowPartial !== undefined && typeof v.allowPartial !== 'boolean') return null
+  if (v.months === undefined) return { value: { enabled: v.enabled, ...(v.allowPartial !== undefined ? { allowPartial: v.allowPartial } : {}) } }
   if (typeof v.months !== 'number' || !Number.isInteger(v.months) || v.months < BALANCE_MONTHS_MIN || v.months > BALANCE_MONTHS_MAX) {
     return { errors: { months: `Isi masa berlaku antara ${BALANCE_MONTHS_MIN} sampai ${BALANCE_MONTHS_MAX} bulan.` } }
   }
-  return { value: { enabled: v.enabled, months: v.months } }
+  return { value: { enabled: v.enabled, months: v.months, ...(v.allowPartial !== undefined ? { allowPartial: v.allowPartial } : {}) } }
 }
 
 export function parseAdjustBalancePayload(value: unknown): { value: AdjustBalanceInput } | FieldErrors | null {
@@ -102,6 +103,7 @@ export function parseAdjustBalancePayload(value: unknown): { value: AdjustBalanc
 
 export type BalanceSettingsView = {
   enabled: boolean
+  allowPartial: boolean
   months: number
   today: string
   totalHeld: number

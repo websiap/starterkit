@@ -53,21 +53,27 @@ export default function BalanceSettings() {
     if (data) setMonths(data.months)
   }, [data?.months])
 
-  async function save(enabled: boolean, nextMonths?: number) {
+  async function save(enabled: boolean, nextMonths?: number, allowPartial?: boolean) {
     if (saving) return
     setSaving(true)
     try {
-      await request(API, 'PUT', nextMonths === undefined ? { enabled } : { enabled, months: nextMonths })
+      await request(API, 'PUT', {
+        enabled,
+        ...(nextMonths !== undefined ? { months: nextMonths } : {}),
+        ...(allowPartial !== undefined ? { allowPartial } : {}),
+      })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: [`${API}/overview`] }),
         refreshAccess(),
       ])
       toast.success(
-        nextMonths !== undefined
-          ? 'Masa berlaku saldo disimpan.'
-          : enabled
-            ? 'Saldo Pelanggan diaktifkan.'
-            : 'Saldo Pelanggan dimatikan. Saldo yang sudah ada tetap tersimpan dan tidak kedaluwarsa.',
+        allowPartial !== undefined
+          ? (allowPartial ? 'Pembayaran sebagian diaktifkan.' : 'Pembayaran sebagian dimatikan.')
+          : nextMonths !== undefined
+            ? 'Masa berlaku saldo disimpan.'
+            : enabled
+              ? 'Saldo Pelanggan diaktifkan.'
+              : 'Saldo Pelanggan dimatikan. Saldo yang sudah ada tetap tersimpan dan tidak kedaluwarsa.',
       )
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 422) {
@@ -126,6 +132,15 @@ export default function BalanceSettings() {
                 </p>
               </div>
               <Switch id="balance-enabled" checked={data.enabled} disabled={saving || !canManage} onCheckedChange={(on) => void save(on)} />
+            </div>
+            <div className="flex flex-wrap items-start justify-between gap-4 border-t pt-5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <label htmlFor="balance-partial" className="block font-medium">Ijinkan pembayaran sebagian di checkout</label>
+                <p className="text-sm text-muted-foreground">
+                  Jika saldo pelanggan lebih kecil dari total, pelanggan bisa mencentang untuk memotong sisa bayar dengan saldo.
+                </p>
+              </div>
+              <Switch id="balance-partial" checked={data.allowPartial} disabled={saving || !canManage} onCheckedChange={(on) => void save(data.enabled, undefined, on)} />
             </div>
             <form className="flex flex-wrap items-end gap-3 border-t pt-5" onSubmit={(e) => { e.preventDefault(); void saveMonths(e.currentTarget) }}>
               <div className="w-full max-w-xs">

@@ -6,7 +6,7 @@ import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
 import { parseCartLines } from './cart-pricing'
 import type { FieldErrors, PreOrder } from './contract'
-import { isPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './payment'
+import { isCheckoutPayment, isPaymentMethod, type DisplayPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './payment'
 import type { ShippingOption } from './shipping'
 import type { TrackingLink } from './tracking-link'
 import type { OrderLabel } from './label'
@@ -49,7 +49,8 @@ export const ORDER_TABS = [
 /** A row of the staff order list. */
 export type OrderSummary = {
   id: number; number: string; name: string; email: string; phone: string; total: number | null; payment_status: PaymentStatus; shipping_status: ShippingStatus
-  payment_method: PaymentMethod; shipping_cost: number | null; item_count: number; created_at: number
+  payment_method: DisplayPaymentMethod; shipping_cost: number | null; item_count: number; created_at: number
+  balance_used?: number; balance_state?: 'none' | 'held' | 'returned'; balance_full?: number
   /** Label status ids, one per set (Order Custom Labels); none where a set has no default and nobody chose. */
   labels: number[]
   /** Some item is pre-order. */
@@ -82,7 +83,8 @@ export type AdminOrder = {
   /** The PO List period it was made from: its goods are not the shop's stock. */
   po: { code: string; name: string } | null
   number: string; invoiceUrl: string; createdAt: number; expiresAt: number | null; paidAt: number | null
-  paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: PaymentMethod
+  paymentStatus: PaymentStatus; shippingStatus: ShippingStatus; stockStatus: 'reduced' | 'not_reduced'; paymentMethod: DisplayPaymentMethod
+  balanceUsed?: number; balanceState?: 'none' | 'held' | 'returned'; balanceFull?: boolean; amountDue?: number | null
   buyer: { name: string; email: string; phone: string; newsletter: boolean }
   customer: { code: string; name: string; type: 'login' | 'guest' | 'manual' } | null
   dropshipper: { name: string; phone: string } | null
@@ -331,13 +333,28 @@ export type Buyer = {
 }
 
 /** `shipping`: `courier:<id>` or `pickup`. `expectedTotal`: subtotal minus discounts plus shipping the buyer saw, before kode unik. */
-export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: PaymentMethod; expectedTotal: number; coupon: string
+export type CheckoutInput = Buyer & { lines: CartInputLine[]; shipping: string; payment: DisplayPaymentMethod; expectedTotal: number; coupon: string
+  /** Whether the buyer ticked "Gunakan saldo" for a partial balance payment. */
+  useBalance?: boolean
+  /** Exact balance the buyer saw at checkout (required when using balance). */
+  seenBalance?: number
+  /** Optional idempotency key so a retried checkout never creates a second order or takes balance twice. */
+  checkoutKey?: string
   /** The browser's Checkout Tertinggal token: ordering removes that record. */
   abandoned?: string
   /** Paying from this PO List period instead of the cart. */
   po?: string }
 /** The checkout's choices so far, for the preview's discounts. */
-export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod | null; coupon: string; email: string; po?: string }
+export type CheckoutChoice = { shipping: string | null; payment: DisplayPaymentMethod | null; coupon: string; email: string; po?: string; useBalance?: boolean }
+
+export type CheckoutBalancePreview = {
+  available: number
+  allowPartial: boolean
+  canUseFull: boolean
+  applied: number
+  due: number | null
+  error: string | null
+}
 
 export type CheckoutPreview = {
   cart: PricedCart
@@ -348,6 +365,8 @@ export type CheckoutPreview = {
   /** Empty without a valid kecamatan. */
   options: ShippingOption[]
   payments: { transfer: boolean; online: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
+  /** Present only while Saldo Pelanggan is on and caller is a real signed-in customer session. */
+  balance: CheckoutBalancePreview | null
   /** For the chosen shipping and payment; `gifts` are the free products, priced 0. */
   discounts: DiscountResult
   gifts: PricedLine[]
@@ -368,7 +387,8 @@ export type StoreInvoice = {
   email: string; name: string; phone: string; address: string; regionLabel: string; postalCode: string
   dropshipper: { name: string; phone: string } | null; note: string
   shippingName: string; shippingEstimate: string; pickup: boolean
-  paymentMethod: PaymentMethod
+  paymentMethod: DisplayPaymentMethod
+  balanceUsed?: number; balanceState?: 'none' | 'held' | 'returned'; balanceFull?: boolean; amountDue?: number | null
   items: StoreInvoiceItem[]
   /** Null without pre-order items. */
   preorder: OrderPreOrder | null
@@ -454,11 +474,17 @@ export function parseCheckout(value: unknown, opts?: { allowLooseEmail?: boolean
   }
   const shipping = text(value.shipping)
   if (!/^(courier:\d+|pickup|digital)$/.test(shipping)) errors.shipping = 'Pilih metode pengiriman.'
-  const payment = isPaymentMethod(value.payment) ? value.payment : null
+  const payment = isCheckoutPayment(value.payment) ? value.payment : null
   if (!payment) errors.payment = 'Pilih metode pembayaran.'
   const coupon = text(value.coupon).slice(0, 40)
+  const useBalance = value.useBalance === true
+  const seenBalance = typeof value.seenBalance === 'number' && Number.isInteger(value.seenBalance) && value.seenBalance >= 0 ? value.seenBalance : undefined
+  const checkoutKey = typeof value.checkoutKey === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value.checkoutKey) ? value.checkoutKey : undefined
   if (Object.keys(errors).length) return { errors }
   return { value: { email, name, phone, district, address, postalCode, dropshipper, note, newsletter: value.newsletter === true, lines, shipping, payment: payment!, expectedTotal: value.expectedTotal as number, coupon,
+    ...(useBalance ? { useBalance: true } : {}),
+    ...(seenBalance !== undefined ? { seenBalance } : {}),
+    ...(checkoutKey !== undefined ? { checkoutKey } : {}),
     abandoned: typeof value.abandoned === 'string' && /^[0-9a-f]{32}$/.test(value.abandoned) ? value.abandoned : undefined,
     po: typeof value.po === 'string' ? value.po.slice(0, 20) : undefined } }
 }

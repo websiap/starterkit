@@ -4,7 +4,7 @@
 import { bundleRule } from './bundles'
 import { isAddress } from '@/features/mail/contract'
 import { clearAbandoned } from './abandoned'
-import { downloadPath, orderDigital } from './digital'
+import { deliverDigital, downloadPath, orderDigital } from './digital'
 import { forSale, orderPreorder } from './preorder'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
@@ -15,12 +15,15 @@ import { customerIdOf, resellerGroupOf } from './customer-auth'
 import { priceDiscounts, type Buyer } from './discount-admin'
 import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
+import { balanceAllowPartial, balanceEnabled, effectiveBalanceOf, holdOrderBalance, returnOrderBalance } from './balance'
+import { dayIn } from './report'
+import { customerSessionOf } from './rewards'
 import { queueOrderMail, sendsEmail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
 import { orderReviews } from './reviews'
 import { isPaidActive, REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { onlineReady } from './duitku'
-import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
+import { applyUniqueCode, dueOf, effectivePaymentMethod, ONLINE_MIN, pickUniqueCode, type PaymentMethod, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
 import { countMode } from './marketing'
 import { listBankAccounts } from './payments'
@@ -88,13 +91,48 @@ export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], distric
   const cart = priceCart(find, lines, group, (code) => bundleRule(sql, code), po?.tierQty)
   const options = cart.digitalOnly ? [DIGITAL_OPTION] : district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   const option = optionFor(options, choice.shipping)
-  const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
+  const discountPayment: PaymentMethod | null = choice.payment === 'balance' ? null : choice.payment
+  const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, discountPayment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
   const payments = paymentsOffered(sql)
+  let balance: CheckoutPreview['balance'] = null
+  if (balanceEnabled(sql)) {
+    const session = customerSessionOf(sql, customerHash)
+    if (session && !session.isStaff) {
+      const today = dayIn(Date.now(), getSetting(sql, 'shopkit.timezone'))
+      const available = effectiveBalanceOf(sql, session.customerId, today)
+      const allowPartial = balanceAllowPartial(sql)
+      if (available > 0 || choice.useBalance || choice.payment === 'balance') {
+        const cost = option ? option.cost : null
+        const baseTotal = cost === null ? null : cart.subtotal - (result.products + result.shipping) + cost
+        const canUseFull = baseTotal !== null && baseTotal > 0 && available >= baseTotal
+        let applied = 0
+        let due = baseTotal
+        let error: string | null = null
+        if (cost === null) {
+          if (choice.useBalance || choice.payment === 'balance') error = 'Saldo belum bisa dipakai kalau ongkir dihitung staf.'
+        } else if (choice.payment === 'balance') {
+          if (canUseFull) { applied = baseTotal!; due = 0 }
+          else error = 'Saldo tidak cukup untuk membayar seluruh pesanan.'
+        } else if (choice.useBalance) {
+          if (!allowPartial) error = 'Pembayaran sebagian dengan saldo sedang tidak diizinkan.'
+          else if (canUseFull) error = 'Saldomu cukup untuk membayar seluruh pesanan. Pilih metode Saldo.'
+          else if (available > 0 && baseTotal! > 0) {
+            applied = Math.min(available, Math.max(0, baseTotal! - 1))
+            due = baseTotal! - applied
+            if (choice.payment === 'online' && due < ONLINE_MIN) {
+              error = `Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain, atau jangan pakai saldo.`
+            }
+          }
+        }
+        balance = { available, allowPartial, canUseFull, applied, due, error }
+      }
+    }
+  }
   // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver. A pre-order is paid up front.
   const setup = cart.digitalOnly ? null : deliverySetup(sql)
   const delivers = !setup || (setup.regions && setup.courier)
   const emailed = sendsEmail(sql, 'order_invoice', ...(cart.digitalOnly ? ['order_digital' as const] : []))
-  return { cart, delivers, emailed, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder && !po }, discounts: result, gifts: po ? giftLines(productFinder(sql), [], result.free, group) : giftLines(find, lines, result.free, group), coupons: choices }
+  return { cart, delivers, emailed, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder && !po }, balance, discounts: result, gifts: po ? giftLines(productFinder(sql), [], result.free, group) : giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -108,6 +146,16 @@ export const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(12))
 export function createOrder(storage: Storage, input: CheckoutInput, clientKey: string, customerHash: string | null = null, notify: Notify | null = null, now = Date.now()): CheckoutResult {
   const { sql } = storage
   return storage.transactionSync((): CheckoutResult => {
+    // Idempotency first: a retried checkout never takes balance, stock, or coupon twice.
+    if (input.checkoutKey) {
+      const existing = sql.exec<{ number: string; secret: string }>(
+        'SELECT number, secret FROM shopkit_orders WHERE checkout_key = ?',
+        input.checkoutKey,
+      ).toArray()[0]
+      if (existing) {
+        return { created: { number: existing.number, secret: existing.secret, url: `/invoice/${encodeURIComponent(existing.number)}?s=${existing.secret}` } }
+      }
+    }
     const po = input.po === undefined ? null : poCheckout(sql, customerHash, input.po, now)
     const group = resellerGroupOf(sql, customerHash)
     if (po && 'status' in po) return { conflict: { error: po.error, cart: priceCart(() => null, [], group) } }
@@ -127,12 +175,18 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     else if (input.postalCode && !sql.exec('SELECT 1 FROM shopkit_postal_codes WHERE district = ? AND code = ?', input.district, input.postalCode).toArray().length) {
       errors.postalCode = 'Pilih kode pos dari daftar.'
     }
+    const wantsFullBalance = input.payment === 'balance'
+    const chosenMethod: PaymentMethod | null = input.payment === 'balance' ? null : input.payment
+    const wantsBalance = wantsFullBalance || input.useBalance === true
     const payments = paymentsOffered(sql)
-    if (!payments[input.payment] || (input.payment === 'cod' && (digitalOnly || cart.preorder || po))) errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    if (chosenMethod !== null && (!payments[chosenMethod] || (chosenMethod === 'cod' && (digitalOnly || cart.preorder || po)))) {
+      errors.payment = 'Pilih metode pembayaran yang tersedia.'
+    }
     const options = digitalOnly ? [DIGITAL_OPTION] : district ? quoteShipping(sql, input.district, cart.grams) : []
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
-    const { result: discounts } = option ? priceDiscounts(sql, cart, option.cost, input.payment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
+    const discountPayment: PaymentMethod | null = chosenMethod
+    const { result: discounts } = option ? priceDiscounts(sql, cart, option.cost, discountPayment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
       : { result: null }
     if (discounts?.coupon?.error) errors.coupon = discounts.coupon.error
     if (Object.keys(errors).length) return { errors }
@@ -141,37 +195,91 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       return { conflict: { error: 'Ada produk yang stoknya habis atau berubah. Periksa keranjangmu.', cart } }
     }
     const discount = discounts!.products + discounts!.shipping
-    if (cart.subtotal - discount + (option!.cost ?? 0) !== input.expectedTotal) {
+    const baseTotal = cart.subtotal - discount + (option!.cost ?? 0)
+    if (baseTotal !== input.expectedTotal) {
       return { conflict: { error: 'Harga atau ongkos kirim berubah. Periksa lagi sebelum membuat pesanan.', cart, options } }
     }
-    if (input.payment === 'online' && option!.cost !== null && input.expectedTotal < ONLINE_MIN) return { errors: { payment: `Pembayaran Online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain.` } }
+
+    // Balance validation (strictly before rate limit, invoice number, stock, or order writes).
+    let balanceUsed = 0
+    let balanceFull = false
+    let balanceCustomerId: number | null = null
+    if (wantsBalance) {
+      if (!balanceEnabled(sql)) {
+        return { conflict: { error: 'Saldo Pelanggan sedang dimatikan.', cart, options } }
+      }
+      const session = customerSessionOf(sql, customerHash, now)
+      if (!session) {
+        return { conflict: { error: 'Masuk ke akunmu untuk memakai saldo.', cart, options } }
+      }
+      if (session.isStaff) {
+        return { conflict: { error: 'Saldo tidak bisa dipakai lewat Login Sebagai Pelanggan.', cart, options } }
+      }
+      if (option!.cost === null) {
+        return { errors: { payment: 'Saldo belum bisa dipakai kalau ongkir dihitung staf.' } }
+      }
+      const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+      const available = effectiveBalanceOf(sql, session.customerId, today)
+      if (input.seenBalance === undefined || available !== input.seenBalance) {
+        return { conflict: { error: 'Saldomu baru saja berubah. Muat ulang halaman checkout.', cart, options } }
+      }
+      balanceCustomerId = session.customerId
+      if (wantsFullBalance) {
+        if (baseTotal <= 0 || available < baseTotal) {
+          return { conflict: { error: 'Saldo tidak cukup untuk membayar seluruh pesanan.', cart, options } }
+        }
+        balanceUsed = baseTotal
+        balanceFull = true
+      } else {
+        if (!balanceAllowPartial(sql)) {
+          return { errors: { payment: 'Pembayaran sebagian dengan saldo sedang tidak diizinkan.' } }
+        }
+        if (available <= 0) {
+          return { conflict: { error: 'Saldomu baru saja berubah. Muat ulang halaman checkout.', cart, options } }
+        }
+        if (available >= baseTotal) {
+          return { errors: { payment: 'Saldomu cukup untuk membayar seluruh pesanan. Pilih metode Saldo.' } }
+        }
+        balanceUsed = available
+      }
+    }
+
+    const remainder = baseTotal - balanceUsed
+    if (!balanceFull && input.payment === 'online' && option!.cost !== null && remainder < ONLINE_MIN) {
+      const msg = balanceUsed > 0
+        ? `Sisa yang dibayar online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain, atau jangan pakai saldo.`
+        : `Pembayaran Online minimal ${rupiah(ONLINE_MIN)}. Pilih metode lain.`
+      return { errors: { payment: msg } }
+    }
     const limited = reserveAttemptKeys(sql, [po ? [`shopkit-po-checkout:${po.customerId}`, PO_CHECKOUT_LIMIT] : [`shopkit-checkout:${clientKey}`, CHECKOUT_LIMIT]])
     if (limited) return { limited: 'Terlalu banyak pesanan dari perangkat ini. Coba lagi nanti.' }
 
     const number = nextInvoiceNumber(sql, now)
     const secret = randomSecret()
     const cost = option!.cost
-    const status: PaymentStatus = input.payment === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
+    const storedMethod: PaymentMethod = chosenMethod ?? 'transfer'
+    const status: PaymentStatus = balanceFull ? 'paid' : storedMethod === 'cod' ? 'cod' : cost === null ? 'awaiting_shipping_cost' : 'unpaid'
     const mode = getSetting(sql, 'shopkit.uniqueCode') as UniqueCodeMode
-    const code = input.payment === 'transfer' ? takeUniqueCode(sql) : null
-    const applied = applyUniqueCode(cart.subtotal - discount + (cost ?? 0), code, mode)
+    const code = !balanceFull && storedMethod === 'transfer' ? takeUniqueCode(sql) : null
+    const applied = balanceFull ? { uniqueCode: 0, total: 0 } : applyUniqueCode(remainder, code, mode)
+    const orderTotal = cost === null ? null : balanceFull ? baseTotal : baseTotal + applied.uniqueCode
     // A gift comes from the shop's shelves, also when the goods come from a PO List.
     const shop = po ? productFinder(sql) : find
     const gifts = giftLines(shop, po ? [] : input.lines, discounts!.free, group)
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
-    const expiresAt = status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
-    const reduce = getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
+    const expiresAt = !balanceFull && status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
+    const reduce = balanceFull || getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
     const region = digitalOnly ? '' : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ?', input.district).one().label
 
     const orderId = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, email, name, phone, district, region_label, address, postal_code,
       dropship_name, dropship_phone, note, newsletter, courier_id, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method,
-      unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at, tracked_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) RETURNING id`, // tracked_at: may still count as a purchase (tracking.ts)
+      unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, paid_at, checkout_key, created_at, updated_at, tracked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) RETURNING id`, // tracked_at: may still count as a purchase (tracking.ts)
     number, secret, input.email, input.name, input.phone, digitalOnly ? '' : input.district, region, digitalOnly ? '' : input.address, digitalOnly ? '' : input.postalCode,
     digitalOnly ? null : input.dropshipper?.name ?? null, digitalOnly ? null : input.dropshipper?.phone ?? null, input.note, +input.newsletter, option!.courierId, +option!.pickup,
-    option!.name, option!.estimate, cost, cart.grams + gifts.reduce((sum, g) => sum + g.grams, 0), input.payment, applied.uniqueCode, cart.subtotal, discount,
-    cost === null ? null : applied.total,
-    status, digitalOnly ? 'none' : 'unshipped', reduce ? 'reduced' : 'not_reduced', expiresAt, now, now).one().id
+    option!.name, option!.estimate, cost, cart.grams + gifts.reduce((sum, g) => sum + g.grams, 0), storedMethod, applied.uniqueCode, cart.subtotal, discount,
+    orderTotal,
+    status, digitalOnly ? 'none' : 'unshipped', reduce ? 'reduced' : 'not_reduced', expiresAt, balanceFull ? now : null, input.checkoutKey ?? null, now, now).one().id
 
     discounts!.applied.forEach((d, position) => sql.exec(`INSERT INTO shopkit_order_discounts (order_id, position, discount_id, name, code, type, amount, shipping)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, orderId, position, d.id, d.name, d.code, d.type, d.amount, d.shipping ? 1 : 0))
@@ -187,14 +295,24 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
       line.image, line.price, line.compareAt, price?.cost ?? null, line.grams, line.qty, +!!product.digital,
       line.bundle?.name ?? null, line.bundle ? `${line.bundle.code}:${line.bundle.key}` : null, line.preorder?.days ?? null, line.preorder?.date ?? null, entry)
     })
-    if (reduce) moveOrderStock(sql, orderId, number, -1, 'checkout')
+    if (reduce) moveOrderStock(sql, orderId, number, -1, balanceFull ? 'paid' : 'checkout')
     if (!po) clearAbandoned(sql, input.abandoned, input.email)
     const customerId = checkoutCustomer(sql, input, option!.pickup || digitalOnly ? null : { district: input.district, address: input.address, postalCode: input.postalCode }, customerIdOf(sql, customerHash))
     if (customerId) sql.exec('UPDATE shopkit_orders SET customer_id = ? WHERE id = ?', customerId, orderId)
+    if (balanceUsed > 0 && balanceCustomerId !== null) {
+      holdOrderBalance(sql, orderId, number, balanceCustomerId, balanceUsed, balanceFull, now)
+    }
     sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'created', ?)", orderId, now)
     if (notify) sql.exec('UPDATE shopkit_orders SET origin = ? WHERE id = ?', notify.origin, orderId)
-    queueOrderMail(sql, 'order_invoice', number, notify)
-    queueOrderMail(sql, 'staff_new_order', number, notify)
+    if (balanceFull) {
+      sql.exec("INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'paid', 'Dibayar penuh dengan saldo', NULL, ?)", orderId, now)
+      queueOrderMail(sql, 'order_paid', number, notify)
+      const orderRow = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE id = ?', orderId).one()
+      deliverDigital(sql, orderRow, notify, null)
+    } else {
+      queueOrderMail(sql, 'order_invoice', number, notify)
+      queueOrderMail(sql, 'staff_new_order', number, notify)
+    }
     settleOrder(sql, orderId, now)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }
   })
@@ -205,6 +323,7 @@ type OrderRow = {
   email: string; name: string; phone: string; address: string; region_label: string; postal_code: string; dropship_name: string | null; dropship_phone: string | null
   note: string; shipping_name: string; shipping_estimate: string; pickup: number; payment_method: StoreInvoice['paymentMethod']
   subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; grams: number
+  balance_used: number; balance_state: 'none' | 'held' | 'returned'; balance_full: number
   stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null; tracked_at: number | null
 }
 
@@ -226,25 +345,26 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     'SELECT name, variant, bundle_name, image, product_id, qty, price, preorder_days, preorder_date, refund_amount FROM shopkit_order_items WHERE order_id = ? ORDER BY position', row.id).toArray()
   const slugs = new Map(sql.exec<{ id: number; slug: string }>(`SELECT id, slug FROM shopkit_products WHERE visibility != 'hidden'
     AND id IN (SELECT product_id FROM shopkit_order_items WHERE order_id = ?)`, row.id).toArray().map((r) => [r.id, r.slug]))
-  const transfer = row.payment_method === 'transfer'
+  const transfer = !row.balance_full && row.payment_method === 'transfer'
   return {
     number: row.number, createdAt: row.created_at, expiresAt: row.expires_at, emailed: sendsEmail(sql, 'order_invoice'), paymentStatus: row.payment_status, shippingStatus: row.shipping_status,
     email: row.email, name: row.name, phone: row.phone, address: row.address, regionLabel: row.region_label, postalCode: row.postal_code,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null, note: row.note,
-    shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
+    shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: effectivePaymentMethod(row.payment_method as PaymentMethod, row.balance_full),
+    balanceUsed: row.balance_used, balanceState: row.balance_state, balanceFull: !!row.balance_full, amountDue: dueOf(row.total, row.balance_used),
     items: items.map((i) => ({ name: i.name, variant: i.variant, bundle: i.bundle_name, image: i.image, slug: i.product_id === null ? null : slugs.get(i.product_id) ?? null, qty: i.qty, price: i.price, subtotal: i.price * i.qty, preorder: preorderOf(i), refund: i.refund_amount })),
     preorder: orderPreorder(sql, row.id, row.paid_at),
     subtotal: row.subtotal, discount: row.discount, discounts: sql.exec<{ name: string; code: string; amount: number; shipping: number }>('SELECT name, code, amount, shipping FROM shopkit_order_discounts WHERE order_id = ? ORDER BY position', row.id).toArray().map((d) => ({ ...d, shipping: !!d.shipping })),
     shippingCost: row.shipping_cost, uniqueCode: row.unique_code, total: row.total, grams: row.grams,
     accounts: transfer ? listBankAccounts(sql).map(({ id, bank, name, number }) => ({ id: id!, bank, name, number })) : [],
     instructions: transfer ? getSetting(sql, 'shopkit.transferInstructions') : '',
-    codNote: transfer ? '' : getSetting(sql, 'shopkit.codNote'),
+    codNote: transfer || row.balance_full ? '' : getSetting(sql, 'shopkit.codNote'),
     payment: sql.exec<PaymentReportView>(`SELECT transfer_date AS transferDate, to_bank AS toBank, to_name AS toName, to_number AS toNumber, from_bank AS fromBank,
       from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
     refundReason: row.refund_reason,
     refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
     shipments: withTracking(sql, sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray()),
-    can: { pay: row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
+    can: { pay: !row.balance_full && row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),
     reviews: orderReviews(sql, row),
     count: countMode(sql, row),
@@ -337,6 +457,7 @@ export function cancelOrder(storage: Storage, number: string, secret: string, cl
     sql.exec(`UPDATE shopkit_orders SET payment_status = 'cancelled', stock_status = 'not_reduced', updated_at = ? WHERE id = ?`, now, row.id)
     if (row.stock_status === 'reduced') moveOrderStock(sql, row.id, row.number, 1, 'restore')
     event(sql, row.id, 'cancelled', 'Dibatalkan pembeli')
+    returnOrderBalance(sql, row.id, 'Dibatalkan pembeli', null, now)
     settleOrder(sql, row.id, now)
     return { ok: true }
   })

@@ -1199,4 +1199,15 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   );
   INSERT INTO shopkit_balance_alarm (id, warn_pass_day, warn_after_day, warn_after_id, warn_done_day) VALUES (1, NULL, NULL, 0, NULL);`,
   },
+  {
+    // Paket B Stage 2 (16g): ADD COLUMN only (recreating payment_method would write 100,378 rows at 50k orders,
+    // exceeding Cloudflare's 100k/day Free Plan limit; ADD COLUMN writes ~3 rows regardless of table size).
+    name: 'shopkit_0052_order_balance',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN balance_used INTEGER NOT NULL DEFAULT 0 CHECK(balance_used >= 0);
+  ALTER TABLE shopkit_orders ADD COLUMN balance_state TEXT NOT NULL DEFAULT 'none' CHECK(balance_state IN ('none', 'held', 'returned'));
+  ALTER TABLE shopkit_orders ADD COLUMN balance_full INTEGER NOT NULL DEFAULT 0 CHECK(balance_full IN (0, 1));
+  ALTER TABLE shopkit_orders ADD COLUMN checkout_key TEXT;
+  CREATE UNIQUE INDEX shopkit_orders_checkout_key ON shopkit_orders(checkout_key) WHERE checkout_key IS NOT NULL;
+  CREATE INDEX shopkit_orders_balance_held ON shopkit_orders(customer_id) WHERE balance_state = 'held';`,
+  },
 ]
