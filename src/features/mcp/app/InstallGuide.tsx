@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { you } from '@/app.config'
+import { navLabel, roleLabel, you } from '@/app.config'
 import { CODING_AGENT_ID, nativeClientName } from '@/features/mcp/clients'
 import { claudeCodeCommand, codexCommand, codexLogin, cursorInstallLink, jsonConfig, serverName } from '@/features/mcp/snippets'
 import { t } from '@/locale'
@@ -141,9 +141,9 @@ export function InstallGuide({ clients, endpoint, onCreateToken }: {
     <details className="text-sm">
       <summary className="cursor-pointer font-medium">{t('Tidak berhasil?')}</summary>
       <ul className="mt-2 list-disc space-y-2 pl-5 text-muted-foreground">
-        <li>{t('Aplikasi ditolak atau tidak dikenal: minta admin mengizinkannya di Pengaturan, bagian Akses MCP.')}</li>
-        <li>{t('Alamat tidak ditemukan: buka lagi halaman ini. Jika alamat MCP tidak tampil, admin sedang mematikan MCP.')}</li>
-        <li>{you('Tadinya bisa, lalu berhenti: izin berakhir setelah 30 hari, setelah 7 hari tidak dipakai, saat kata sandi Anda diganti, atau saat admin mengubah pengaturan MCP. Hubungkan lagi dari aplikasi itu.', 'Tadinya bisa, lalu berhenti: izin berakhir setelah 30 hari, setelah 7 hari tidak dipakai, saat kata sandimu diganti, atau saat admin mengubah pengaturan MCP. Hubungkan lagi dari aplikasi itu.')}</li>
+        <li>{t('Aplikasi ditolak atau tidak dikenal: minta {admin} mengizinkannya di {settings}, bagian Akses MCP.', { admin: roleLabel('admin'), settings: navLabel('/admin/settings', t('Pengaturan')) })}</li>
+        <li>{t('Alamat tidak ditemukan: buka lagi halaman ini. Jika alamat MCP tidak tampil, {admin} sedang mematikan MCP.', { admin: roleLabel('admin') })}</li>
+        <li>{you('Tadinya bisa, lalu berhenti: izin berakhir setelah 30 hari, setelah 7 hari tidak dipakai, saat kata sandi Anda diganti, atau saat {admin} mengubah pengaturan MCP. Hubungkan lagi dari aplikasi itu.', 'Tadinya bisa, lalu berhenti: izin berakhir setelah 30 hari, setelah 7 hari tidak dipakai, saat kata sandimu diganti, atau saat {admin} mengubah pengaturan MCP. Hubungkan lagi dari aplikasi itu.', { admin: roleLabel('admin') })}</li>
       </ul>
     </details>
   </CardContent></Card>

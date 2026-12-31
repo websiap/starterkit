@@ -11,6 +11,7 @@ import { MCP_SCOPES, parseScopes, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { issueGrant, prune, refreshGrant, revoke, runtime, type Issued } from './server'
 import { newToken, sha256Hex, tokenHash } from './tokens'
+import { navLabel } from '@/app.config'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -272,7 +273,7 @@ export async function tokenRequest(storage: Storage, state: DurableObjectState, 
   if (!claimed || !scopes || claimed.expires_at <= now || claimed.client_id !== clientId || claimed.redirect_uri !== redirectUri
     || claimed.code_challenge !== challenge || claimed.resource !== config.resource || (resource !== undefined && resource !== claimed.resource)) return invalidGrant
   const issued = await issueGrant(storage, { userId: claimed.user_id, clientId: claimed.client_id, scopes }, now)
-  if ('error' in issued) return issued.error === 'too_many_grants' ? refuse('invalid_grant', t('Terlalu banyak koneksi aktif. Cabut salah satu di halaman Koneksi MCP lalu coba lagi.')) : invalidGrant
+  if ('error' in issued) return issued.error === 'too_many_grants' ? refuse('invalid_grant', t('Terlalu banyak koneksi aktif. Cabut salah satu di halaman {mcp} lalu coba lagi.', { mcp: navLabel('/app/mcp', t('Koneksi MCP')) })) : invalidGrant
   return bodyOf(issued)
 }
 
