@@ -5,8 +5,8 @@ Perbaikan saat jawaban AI kosong atau pesan gagal sampai ke pelanggan.
 - Jika AI tidak memberi jawaban teks atau berhenti sebelum selesai, bot mengirim pesan maaf dan menu. Satu tiket dibuka di Tiket Eskalasi, dan Biaya AI tetap dihitung.
 - Di Uji Bot, kini tampil keterangan jika AI tidak memberi jawaban teks.
 - Daftar percakapan di Kotak Masuk kini menandai "Gagal terkirim" atau "Belum pasti terkirim" saat balasan terakhir bermasalah. Tanda hilang saat balasan berikutnya berhasil atau dilaporkan sampai.
-- Balasan biasa yang gagal dikirim atau dilaporkan gagal oleh WhatsApp kini membuka tiket di Tiket Eskalasi dan memberi tahu Pemilik. Kampanye tidak membuat tiket karena sudah ada di Riwayat Kampanye.
-- Setiap percakapan hanya punya satu tiket terbuka, jadi Pemilik tidak menerima pemberitahuan berulang.
+- Balasan biasa yang gagal dikirim atau dilaporkan gagal oleh WhatsApp kini membuka tiket di Tiket Eskalasi. Kampanye tidak membuat tiket karena sudah ada di Riwayat Kampanye.
+- Setiap percakapan yang terdampak mendapat tiket, tetapi pemberitahuan ke Pemilik untuk gangguan seperti ini dikirim paling sering setiap 30 menit.
 
 ## 0.1.7
 Perbaikan untuk layanan AI yang kompatibel dengan OpenAI, dan tampilan yang lebih rapi.
