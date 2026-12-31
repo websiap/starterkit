@@ -87,11 +87,21 @@ export async function generateHubEd25519Keypair(): Promise<HubKeyPair> {
   }
 }
 
-/** Signs bytes with a PKCS#8 Ed25519 private key, returning the raw 64-byte signature (ssh.Signature.Blob). */
-export async function signEd25519(privateKeyPkcs8: string, message: string | Uint8Array): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey('pkcs8', toArrayBuffer(base64ToBytes(privateKeyPkcs8)), ED25519_ALGO, false, ['sign'])
+/** Imports a base64 PKCS#8 Ed25519 private key as a non-extractable WebCrypto signing key. */
+export async function importEd25519PrivateKey(privateKeyPkcs8: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey('pkcs8', toArrayBuffer(base64ToBytes(privateKeyPkcs8)), ED25519_ALGO, false, ['sign'])
+}
+
+/** Signs bytes with an already-imported Ed25519 CryptoKey, returning the raw 64-byte signature (ssh.Signature.Blob). */
+export async function signEd25519WithKey(key: CryptoKey, message: string | Uint8Array): Promise<Uint8Array> {
   const data = typeof message === 'string' ? textEncoder.encode(message) : message
   return new Uint8Array(await crypto.subtle.sign(ED25519_ALGO, key, toArrayBuffer(data)))
+}
+
+/** Signs bytes with a PKCS#8 Ed25519 private key, returning the raw 64-byte signature (ssh.Signature.Blob). */
+export async function signEd25519(privateKeyPkcs8: string, message: string | Uint8Array): Promise<Uint8Array> {
+  const key = await importEd25519PrivateKey(privateKeyPkcs8)
+  return signEd25519WithKey(key, message)
 }
 
 /** Verifies a raw 64-byte Ed25519 signature against an OpenSSH `ssh-ed25519` public key. */

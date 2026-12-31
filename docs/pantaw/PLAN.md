@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: Phase 0, step 4 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 2, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -18,16 +18,16 @@ Status: Phase 0, step 4 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2027-01-01). No prototypes: the screens are few and simple.
 - [x] Spike: the official agent connects (`SPIKE.md`).
-- [ ] Disable `notes` in `src/project/config.ts`.
+- [x] Disable `notes` in `src/project/config.ts`.
 
 Exit: the app starts without the notes pages.
 
 ### 1. Hub and agent connection (`src/features/agents/`)
 
-- [ ] New migration: drop the spike tables, create `agents_hub_keys` (encrypted private key) and `agents_systems`. Encrypt with `encryptSecret` from `src/features/settings/crypto.ts`.
-- [ ] Replace `AgentRelay` with `AgentHub` (one object, all sockets, one alarm): binding, export, and the `v2` class migration (never deployed, so edited in place). Keep the CBOR, signing, and decoding code; remove the spike route.
-- [ ] Handshake, fingerprint pinning, replaced connection, 30 s timeout; status and system facts written to `Db` by RPC.
-- [ ] 60 s poll of all agents; newest summary and bucket sums in each socket attachment, under 2 KiB.
+- [x] New migration: drop the spike tables, create `agents_hub_keys` (encrypted private key) and `agents_systems`. Encrypt with `encryptSecret` from `src/features/settings/crypto.ts`.
+- [x] Replace `AgentRelay` with `AgentHub` (one object, all sockets, one alarm): binding, export, and the `v2` class migration (never deployed, so edited in place). Keep the CBOR, signing, and decoding code; remove the spike route.
+- [x] Handshake, fingerprint pinning, replaced connection, 30 s timeout; status and system facts written to `Db` by RPC.
+- [x] 60 s poll of all agents; newest summary and bucket sums in each socket attachment, under 2 KiB.
 
 Exit: several agents stay connected and show as up in `Db`; a poll writes nothing. Tests: TC-03, TC-04, TC-05, TC-06, TC-08.
 
@@ -81,3 +81,4 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 
 - 2026-12-31: project created; spike passed (`baeb9f522`).
 - 2027-01-01: SPEC approved (user, `024aa2ec8`); plan written.
+- 2027-01-01: Phase 0 complete (`notes` disabled) and Phase 1 complete (`agents_0002_systems`, encrypted hub key with `SETTINGS_KEY`, single `AgentHub` DO with hibernation attachments + bucket sums + one 60 s alarm, spike route removed, TC-03/04/05/06/08 tested, real `beszel-agent` v0.22.0 smoke test passed on port 5190).

@@ -1,10 +1,39 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { SELF, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
+import { decryptSecret } from '@/features/settings/crypto'
 import { decodeCbor, encodeCbor } from './cbor'
-import { generateHubEd25519Keypair, sha256Hex, signEd25519, verifyEd25519 } from './crypto'
-import { ACTION, POLL_INTERVAL_MS } from './contract'
+import { base64ToBytes, generateHubEd25519Keypair, sha256Hex, signEd25519, verifyEd25519 } from './crypto'
+import {
+  ACTION,
+  addSampleToBucket,
+  AGENT_TAG,
+  BUCKET_SECONDS,
+  bucketStart,
+  CLOSE,
+  HANDSHAKE_TIMEOUT_MS,
+  HUB_KEY_AAD,
+  HUB_KEY_MISSING_ERROR,
+  HUB_NAME,
+  MAX_ATTACHMENT_BYTES,
+  serverTag,
+  type DecodedCombinedData,
+} from './contract'
+import { createSystem, ensureHubKey, signToken } from './server'
+
+const mainDb = () => env.DB.get(env.DB.idFromName('main'))
+const mainHub = () => env.AGENT_HUB.getByName(HUB_NAME)
+
+afterEach(async () => {
+  await runInDurableObject(mainHub(), async (_, state) => {
+    for (const socket of state.getWebSockets()) {
+      try { socket.close(1000, 'test cleanup') } catch { /* already closed */ }
+    }
+    await state.storage.deleteAlarm()
+    await state.storage.deleteAll()
+  })
+})
 
 function nextBinaryMessage(ws: WebSocket, timeoutMs = 2000): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
@@ -22,66 +51,161 @@ function nextBinaryMessage(ws: WebSocket, timeoutMs = 2000): Promise<Uint8Array>
   })
 }
 
-function buildCombinedDataResponse(requestId: number): Uint8Array {
-  const details = new Map<number, unknown>([
-    [0, 'test-host'],
-    [1, '6.8.0-test'],
-    [2, 4],
-    [3, 8],
-    [4, 'AMD Ryzen Test CPU'],
-    [5, 0],
-    [6, 'Ubuntu 24.04 LTS'],
-    [7, 'amd64'],
-    [9, 16_000_000_000],
-  ])
+function waitForClose(ws: WebSocket, timeoutMs = 2000): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket close')), timeoutMs)
+    ws.addEventListener('close', event => {
+      clearTimeout(timer)
+      resolve(event.code)
+    }, { once: true })
+  })
+}
+
+type SampleSpec = {
+  hostname?: string
+  osName?: string
+  arch?: string
+  cores?: number
+  threads?: number
+  memoryTotal?: number
+  agentVersion?: string
+  cpu?: number
+  memPct?: number
+  diskPct?: number
+  tx?: number
+  rx?: number
+  loadAvg?: [number, number, number]
+  uptime?: number
+  includeDetails?: boolean
+}
+
+function buildCombinedDataResponse(requestId: number, spec: SampleSpec = {}): Uint8Array {
+  const cpu = spec.cpu ?? 12.5
+  const memPct = spec.memPct ?? 28.12
+  const diskPct = spec.diskPct ?? 40.0
+  const tx = spec.tx ?? 1024
+  const rx = spec.rx ?? 2048
+  const loadAvg = spec.loadAvg ?? [0.42, 0.35, 0.28]
+  const includeDetails = spec.includeDetails ?? true
+
   const stats = new Map<number, unknown>([
-    [0, 12.5],
+    [0, cpu],
     [2, 16.0],
     [3, 4.5],
-    [4, 28.12],
+    [4, memPct],
     [5, 2.0],
     [9, 100.0],
     [10, 40.0],
-    [11, 40.0],
-    [26, [1024, 2048]],
-    [28, [0.42, 0.35, 0.28]],
-    // Uint8Slice encodes as CBOR byte string (major type 2) in Beszel.
+    [11, diskPct],
+    [26, [tx, rx]],
+    [28, loadAvg],
     [34, new Uint8Array([10, 15, 8, 20, 5, 12, 18, 12])],
-    [41, [16_000_000_000, 4_500_000_000, 2_000_000_000, 0]],
-    [43, [12, 3, 25]],
   ])
   const info = new Map<number, unknown>([
-    [3, 8],
-    [5, 123456],
-    [6, 12.5],
-    [7, 28.12],
-    [8, 40.0],
-    [10, '0.22.0'],
-    [18, 3072],
-    [19, [0.42, 0.35, 0.28]],
+    [0, spec.hostname ?? 'test-host'],
+    [3, spec.threads ?? 8],
+    [5, spec.uptime ?? 123456],
+    [6, cpu],
+    [7, memPct],
+    [8, diskPct],
+    [10, spec.agentVersion ?? '0.22.0'],
+    [18, tx + rx],
+    [19, loadAvg],
     [20, 2],
-  ])
-  const container = new Map<number, unknown>([
-    [0, 'web-app'],
-    [1, 1.2],
-    [2, 128.5],
-    [5, 2],
-    [6, 'Up 2 hours (healthy)'],
-    [7, 'abc123def456'],
-    [8, 'nginx:alpine'],
   ])
   const combined = new Map<number, unknown>([
     [0, stats],
     [1, info],
-    [2, [container]],
-    [4, details],
+    [2, []],
     [5, false],
     [6, new Map()],
   ])
+  if (includeDetails) {
+    combined.set(4, new Map<number, unknown>([
+      [0, spec.hostname ?? 'test-host'],
+      [1, '6.8.0-test'],
+      [2, spec.cores ?? 4],
+      [3, spec.threads ?? 8],
+      [4, 'AMD Ryzen Test CPU'],
+      [5, 0],
+      [6, spec.osName ?? 'Ubuntu 24.04 LTS'],
+      [7, spec.arch ?? 'amd64'],
+      [9, spec.memoryTotal ?? 16_000_000_000],
+    ]))
+  }
   return encodeCbor(new Map<number, unknown>([
     [0, requestId],
     [1, combined],
   ]))
+}
+
+async function createTestServer(name: string, token: string) {
+  const tokenHash = await sha256Hex(token)
+  const created = await database(env).agentsCreateSystem(name, tokenHash)
+  if (!created.ok) throw new Error(`agentsCreateSystem failed: ${created.error}`)
+  return { token, tokenHash, system: created.system, publicKeySsh: created.publicKeySsh }
+}
+
+async function connectAndVerifyAgent(
+  token: string,
+  fingerprint: string,
+  spec: SampleSpec = {},
+  version = '0.22.0',
+) {
+  const res = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
+    headers: { Upgrade: 'websocket', 'X-Token': token, 'X-Beszel': version },
+  })
+  expect(res.status).toBe(101)
+  const ws = res.webSocket!
+  ws.accept()
+
+  const challengeRaw = await nextBinaryMessage(ws)
+  const challenge = decodeCbor(challengeRaw) as Map<unknown, unknown>
+  expect(challenge.get(0)).toBe(ACTION.CheckFingerprint)
+  const challengeData = challenge.get(1) as Map<unknown, unknown>
+  const signature = challengeData.get(0) as Uint8Array
+  const challengeId = challenge.get(2) as number
+
+  const pubKey = await database(env).agentsPublicKey()
+  expect(pubKey).toBeTruthy()
+  expect(await verifyEd25519(pubKey!, token, signature)).toBe(true)
+
+  const initialGetDataPromise = nextBinaryMessage(ws)
+  ws.send(encodeCbor(new Map<number, unknown>([
+    [0, challengeId],
+    [2, new Map<number, unknown>([
+      [0, fingerprint],
+      [1, spec.hostname ?? 'test-host'],
+      [2, '45876'],
+      [3, spec.hostname ?? 'test-host'],
+    ])],
+  ])))
+
+  const dataReq = decodeCbor(await initialGetDataPromise) as Map<unknown, unknown>
+  expect(dataReq.get(0)).toBe(ACTION.GetData)
+  const opts = dataReq.get(1) as Map<unknown, unknown>
+  expect(opts.get(0)).toBe(60_000)
+  expect(opts.get(1)).toBe(true)
+  const dataReqId = dataReq.get(2) as number
+
+  const reportBytes = buildCombinedDataResponse(dataReqId, spec)
+  ws.send(reportBytes)
+
+  return { ws, signature, reportBytes }
+}
+
+async function waitForStatus(systemId: number, check: (status: Awaited<ReturnType<ReturnType<typeof mainHub>['systemStatus']>>) => boolean) {
+  const hub = mainHub()
+  let status = await hub.systemStatus(systemId)
+  for (let i = 0; i < 40 && !check(status); i++) {
+    await new Promise(r => setTimeout(r, 25))
+    status = await hub.systemStatus(systemId)
+  }
+  return status
+}
+
+async function waitForReportCount(systemId: number, count: number) {
+  return waitForStatus(systemId, status => status.reportCount >= count)
 }
 
 describe('agents CBOR codec', () => {
@@ -109,7 +233,6 @@ describe('agents CBOR codec', () => {
   })
 
   it('decodes float16 values emitted by fxamacker/cbor shortest float encoding', () => {
-    // CBOR float16 for 1.5 is 0xf9 0x3e 0x00, for 0.0 is 0xf9 0x00 0x00
     expect(decodeCbor(new Uint8Array([0xf9, 0x3e, 0x00]))).toBe(1.5)
     expect(decodeCbor(new Uint8Array([0xf9, 0x00, 0x00]))).toBe(0)
   })
@@ -119,7 +242,7 @@ describe('agents Ed25519 crypto', () => {
   it('generates an OpenSSH ssh-ed25519 keypair and signs/verifies raw 64-byte signatures', async () => {
     const pair = await generateHubEd25519Keypair()
     expect(pair.publicKeySsh.startsWith('ssh-ed25519 ')).toBe(true)
-    const token = 'spike-token-123456'
+    const token = 'pantaw-crypto-token-123456'
     const sig = await signEd25519(pair.privateKeyPkcs8, token)
     expect(sig.byteLength).toBe(64)
     expect(await verifyEd25519(pair.publicKeySsh, token, sig)).toBe(true)
@@ -127,10 +250,101 @@ describe('agents Ed25519 crypto', () => {
   })
 })
 
-describe('agents /api/beszel/agent-connect', () => {
-  it('rejects missing headers, wrong token, and invalid semver', async () => {
-    const missing = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect')
-    expect(missing.status).toBe(400)
+describe('TC-03: hub private key encryption & SETTINGS_KEY enforcement', () => {
+  it('encrypts the stored hub private key with SETTINGS_KEY and never exposes it via RPC', async () => {
+    const { system, token, tokenHash, publicKeySsh } = await createTestServer('Server A', 'tok-tc03-001')
+
+    const rawRow = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ private_key_encrypted: string; public_key_ssh: string }>(
+        'SELECT private_key_encrypted, public_key_ssh FROM agents_hub_keys WHERE id = 1',
+      ).toArray()[0]!,
+    )
+    expect(rawRow.private_key_encrypted.startsWith('v1:')).toBe(true)
+    expect(rawRow.public_key_ssh).toBe(publicKeySsh)
+
+    // Stored ciphertext cannot be decrypted without the right SETTINGS_KEY and AAD.
+    await expect(decryptSecret('', HUB_KEY_AAD, rawRow.private_key_encrypted)).rejects.toThrow()
+    await expect(decryptSecret('0'.repeat(64), HUB_KEY_AAD, rawRow.private_key_encrypted)).rejects.toThrow()
+    await expect(decryptSecret(env.SETTINGS_KEY, 'wrong.aad', rawRow.private_key_encrypted)).rejects.toThrow()
+
+    const decrypted = await decryptSecret(env.SETTINGS_KEY, HUB_KEY_AAD, rawRow.private_key_encrypted)
+    const rawKeyBytes = base64ToBytes(decrypted)
+    expect(rawKeyBytes.byteLength).toBeGreaterThan(32)
+
+    // Ciphertext itself is not a valid Ed25519 PKCS#8 key.
+    await expect(crypto.subtle.importKey(
+      'pkcs8',
+      new TextEncoder().encode(rawRow.private_key_encrypted),
+      { name: 'Ed25519' },
+      false,
+      ['sign'],
+    )).rejects.toThrow()
+
+    // No RPC response exposes the encrypted or plaintext private key.
+    const responses = [
+      await database(env).agentsPublicKey(),
+      await database(env).agentsListSystems(),
+      await database(env).agentsFindSystemByTokenHash(tokenHash),
+      await database(env).agentsFindSystemById(system.id),
+      await database(env).agentsSignToken(token),
+    ]
+    const serialized = JSON.stringify(responses)
+    expect(serialized).not.toContain(rawRow.private_key_encrypted)
+    expect(serialized).not.toContain(decrypted)
+    expect(serialized).not.toContain('private_key')
+    expect(serialized).not.toContain('privateKey')
+
+    // Signing fails cleanly without exposing key material when SETTINGS_KEY is missing or wrong.
+    const signMissing = await runInDurableObject(mainDb(), (_, state) =>
+      signToken(state.storage.sql, { SETTINGS_KEY: '' }, token),
+    )
+    expect(signMissing).toEqual({ ok: false, error: 'key_missing' })
+
+    const signWrong = await runInDurableObject(mainDb(), (_, state) =>
+      signToken(state.storage.sql, { SETTINGS_KEY: 'f'.repeat(64) }, token),
+    )
+    expect(signWrong).toEqual({ ok: false, error: 'decrypt_failed' })
+  })
+
+  it('refuses to create the hub key or add a server without a usable SETTINGS_KEY', async () => {
+    const tokenHash = await sha256Hex('tok-tc03-nokey')
+
+    for (const badKey of [undefined, '', 'short', 'g'.repeat(64)]) {
+      const keyResult = await runInDurableObject(mainDb(), (_, state) =>
+        ensureHubKey(state.storage, { SETTINGS_KEY: badKey }),
+      )
+      expect(keyResult).toEqual({ ok: false, error: HUB_KEY_MISSING_ERROR })
+
+      const sysResult = await runInDurableObject(mainDb(), (_, state) =>
+        createSystem(state.storage, { SETTINGS_KEY: badKey }, 'Blocked Server', tokenHash),
+      )
+      expect(sysResult).toEqual({ ok: false, error: HUB_KEY_MISSING_ERROR, status: 503 })
+    }
+
+    // Neither table received any row.
+    const counts = await runInDurableObject(mainDb(), (_, state) => ({
+      keys: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_hub_keys').toArray()[0]!.c,
+      systems: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_systems').toArray()[0]!.c,
+    }))
+    expect(counts).toEqual({ keys: 0, systems: 0 })
+  })
+
+  it('keeps the spike migration in place and applies agents_0002_systems cleanly', async () => {
+    const names = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ name: string }>('SELECT name FROM _migrations WHERE name LIKE ?', 'agents_%').toArray().map(r => r.name),
+    )
+    expect(names).toEqual(['agents_0001_spike', 'agents_0002_systems'])
+  })
+})
+
+describe('TC-04: handshake validation and 30 s silent agent timeout', () => {
+  it('refuses missing/oversized token, unknown token, bad version, and non-upgrade requests', async () => {
+    expect((await SELF.fetch('https://pantaw.local/api/beszel/agent-connect')).status).toBe(400)
+
+    const longToken = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
+      headers: { Upgrade: 'websocket', 'X-Token': 'x'.repeat(65), 'X-Beszel': '0.22.0' },
+    })
+    expect(longToken.status).toBe(400)
 
     const wrongToken = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
       headers: { Upgrade: 'websocket', 'X-Token': 'nope', 'X-Beszel': '0.22.0' },
@@ -138,8 +352,8 @@ describe('agents /api/beszel/agent-connect', () => {
     expect(wrongToken.status).toBe(401)
     expect(await wrongToken.text()).toBe('Invalid token')
 
-    const token = 'valid-semver-check-token'
-    await database(env).agentsRegisterToken(await sha256Hex(token), 'Test Server')
+    const { token } = await createTestServer('TC04 Host', 'tok-tc04-valid')
+
     const badVersion = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
       headers: { Upgrade: 'websocket', 'X-Token': token, 'X-Beszel': 'not-a-semver' },
     })
@@ -152,126 +366,303 @@ describe('agents /api/beszel/agent-connect', () => {
     expect(noUpgrade.status).toBe(426)
   })
 
-  it('completes CheckFingerprint handshake, verifies Ed25519 signature, decodes GetData, and polls on alarm', async () => {
-    const token = 'spike-handshake-token-001'
-    const tokenHash = await sha256Hex(token)
-    await database(env).agentsRegisterToken(tokenHash, 'Spike Host')
+  it('closes a silent agent after 30 seconds without affecting a verified agent', async () => {
+    const verifiedSrv = await createTestServer('Verified Host', 'tok-tc04-verified')
+    const silentSrv = await createTestServer('Silent Host', 'tok-tc04-silent')
 
-    const res = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
-      headers: {
-        Upgrade: 'websocket',
-        'X-Token': token,
-        'X-Beszel': '0.22.0',
-      },
+    const verified = await connectAndVerifyAgent(verifiedSrv.token, 'fp-verified', { hostname: 'verified-host' })
+    await waitForReportCount(verifiedSrv.system.id, 1)
+
+    const silentRes = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
+      headers: { Upgrade: 'websocket', 'X-Token': silentSrv.token, 'X-Beszel': '0.22.0' },
     })
-    expect(res.status).toBe(101)
-    const ws = res.webSocket
-    expect(ws).toBeTruthy()
-    ws!.accept()
+    expect(silentRes.status).toBe(101)
+    const silentWs = silentRes.webSocket!
+    silentWs.accept()
+    // Receive challenge and stay silent.
+    await nextBinaryMessage(silentWs)
 
-    // 1. Wait for CheckFingerprint request from hub
-    const challengeRaw = await nextBinaryMessage(ws!)
-    const challenge = decodeCbor(challengeRaw) as Map<unknown, unknown>
-    expect(challenge.get(0)).toBe(ACTION.CheckFingerprint)
-    const challengeData = challenge.get(1) as Map<unknown, unknown>
-    const challengeId = challenge.get(2) as number
-    const signature = challengeData.get(0) as Uint8Array
-    expect(signature).toBeInstanceOf(Uint8Array)
-    expect(signature.byteLength).toBe(64)
-    expect(challengeData.get(1)).toBe(true)
+    const silentStatus = await mainHub().systemStatus(silentSrv.system.id)
+    expect(silentStatus.connected).toBe(true)
+    expect(silentStatus.verified).toBe(false)
+    expect(silentStatus.nextAlarmAt).toBeTruthy()
+    const handshakeDelta = new Date(silentStatus.nextAlarmAt!).getTime() - Date.now()
+    expect(handshakeDelta).toBeGreaterThan(0)
+    expect(handshakeDelta).toBeLessThanOrEqual(HANDSHAKE_TIMEOUT_MS + 1000)
 
-    // 2. Verify Ed25519 signature using the hub's OpenSSH public key
-    const hubKey = await database(env).agentsGetHubKey()
-    expect(hubKey).toBeTruthy()
-    expect(await verifyEd25519(hubKey!.publicKeySsh, token, signature)).toBe(true)
-    expect(await verifyEd25519(hubKey!.publicKeySsh, 'other-token', signature)).toBe(false)
+    const silentClosed = waitForClose(silentWs)
+    let verifiedPolledEarly = false
+    verified.ws.addEventListener('message', () => { verifiedPolledEarly = true })
 
-    // 3. Respond with FingerprintResponse
-    const fpResp = encodeCbor(new Map<number, unknown>([
-      [0, challengeId],
-      [2, new Map<number, unknown>([
-        [0, 'fp-test-abc123'],
-        [1, 'test-host'],
-        [2, '45876'],
-        [3, 'Spike Host'],
-      ])],
-    ]))
-    const nextDataPromise = nextBinaryMessage(ws!)
-    ws!.send(fpResp)
+    // Simulate 31 seconds elapsed for the silent socket only.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const sock = state.getWebSockets(serverTag(silentSrv.system.id))[0]!
+      const att = sock.deserializeAttachment() as { ca: number }
+      sock.serializeAttachment({ ...att, ca: Date.now() - (HANDSHAKE_TIMEOUT_MS + 1000) })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
 
-    // 4. Hub sends initial GetData request right after verifying fingerprint
-    const dataReqRaw = await nextDataPromise
-    const dataReq = decodeCbor(dataReqRaw) as Map<unknown, unknown>
-    expect(dataReq.get(0)).toBe(ACTION.GetData)
-    const dataReqOptions = dataReq.get(1) as Map<unknown, unknown>
-    expect(dataReqOptions.get(0)).toBe(60_000)
-    expect(dataReqOptions.get(1)).toBe(true)
-    const dataReqId = dataReq.get(2) as number
+    expect(await silentClosed).toBe(CLOSE.handshakeTimeout)
+    expect((await mainHub().systemStatus(silentSrv.system.id)).connected).toBe(false)
+    expect((await mainHub().systemStatus(verifiedSrv.system.id)).connected).toBe(true)
+    await new Promise(r => setTimeout(r, 30))
+    expect(verifiedPolledEarly).toBe(false)
 
-    // 5. Respond with CombinedData
-    const reportBytes = buildCombinedDataResponse(dataReqId)
-    ws!.send(reportBytes)
+    // Verified agent stays pending; database row for silent host stays pending.
+    expect((await database(env).agentsFindSystemById(silentSrv.system.id))?.status).toBe('pending')
 
-    // Wait briefly for DO webSocketMessage to finish processing
-    const relay = env.AGENT_RELAY.getByName(tokenHash)
-    let status = await relay.status()
-    for (let i = 0; i < 20 && status.reportCount < 1; i++) {
-      await new Promise(r => setTimeout(r, 25))
-      status = await relay.status()
-    }
+    verified.ws.close(1000, 'done')
+  })
+})
 
+describe('TC-05: valid agent activation, system facts, fingerprint pinning, and replacement', () => {
+  it('marks a valid agent as up with system facts, refuses changed fingerprint until reset, and replaces old socket', async () => {
+    const srv = await createTestServer('Prod 1', 'tok-tc05-001')
+
+    const first = await connectAndVerifyAgent(srv.token, 'fp-original-001', {
+      hostname: 'prod-1.internal',
+      osName: 'Debian 12',
+      arch: 'arm64',
+      cores: 4,
+      threads: 4,
+      memoryTotal: 8_589_934_592,
+      agentVersion: '0.22.0',
+    })
+    const status = await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
     expect(status.connected).toBe(true)
     expect(status.verified).toBe(true)
-    expect(status.fingerprint).toBe('fp-test-abc123')
-    expect(status.reportCount).toBe(1)
-    expect(status.lastPayloadBytes).toBe(reportBytes.byteLength)
-    expect(status.attachmentBytes).toBeLessThan(1800)
-    expect(status.summary?.hostname).toBe('test-host')
-    expect(status.summary?.osName).toBe('Ubuntu 24.04 LTS')
-    expect(status.summary?.cores).toBe(4)
-    expect(status.summary?.threads).toBe(8)
-    expect(status.latestReport?.stats.cpuCoresUsage).toEqual([10, 15, 8, 20, 5, 12, 18, 12])
-    expect(status.latestReport?.containers).toHaveLength(1)
-    expect(status.latestReport?.containers[0]?.name).toBe('web-app')
-    expect(status.nextAlarmAt).toBeTruthy()
-    const alarmDelta = new Date(status.nextAlarmAt!).getTime() - Date.now()
-    expect(alarmDelta).toBeGreaterThan(POLL_INTERVAL_MS - 10_000)
+    expect(status.factsSynced).toBe(true)
+    expect(status.fingerprint).toBe('fp-original-001')
 
-    // 6. Trigger DO alarm and verify it sends another GetData
-    const alarmPollPromise = nextBinaryMessage(ws!)
-    await runInDurableObject(relay, instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
-    const alarmPoll = decodeCbor(await alarmPollPromise) as Map<unknown, unknown>
-    expect(alarmPoll.get(0)).toBe(ACTION.GetData)
-    expect((await relay.status()).alarmCount).toBe(1)
+    const row = await database(env).agentsFindSystemById(srv.system.id)
+    expect(row).toMatchObject({
+      status: 'up',
+      fingerprint: 'fp-original-001',
+      hostname: 'prod-1.internal',
+      os_name: 'Debian 12',
+      arch: 'arm64',
+      cores: 4,
+      threads: 4,
+      memory_total: 8_589_934_592,
+      agent_version: '0.22.0',
+      down_since: null,
+    })
+    expect(row?.last_seen_at).toBeTruthy()
 
-    ws!.close(1000, 'done')
+    // Second connection with the same token replaces the first socket.
+    const firstClosed = waitForClose(first.ws)
+    const second = await connectAndVerifyAgent(srv.token, 'fp-original-001', {
+      hostname: 'prod-1.internal',
+      includeDetails: false,
+    })
+    expect(await firstClosed).toBe(CLOSE.replaced)
+    await waitForReportCount(srv.system.id, 1)
+
+    // Impostor with a different fingerprint is refused (4003) and pinned fingerprint stays intact.
+    const secondClosed = waitForClose(second.ws)
+    const impostorRes = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
+      headers: { Upgrade: 'websocket', 'X-Token': srv.token, 'X-Beszel': '0.22.0' },
+    })
+    expect(impostorRes.status).toBe(101)
+    const impostorWs = impostorRes.webSocket!
+    impostorWs.accept()
+    const impostorClosed = waitForClose(impostorWs)
+    const impostorChallenge = decodeCbor(await nextBinaryMessage(impostorWs)) as Map<unknown, unknown>
+    impostorWs.send(encodeCbor(new Map<number, unknown>([
+      [0, impostorChallenge.get(2) as number],
+      [2, new Map<number, unknown>([[0, 'fp-impostor-999']])],
+    ])))
+    expect(await secondClosed).toBe(CLOSE.replaced)
+    expect(await impostorClosed).toBe(CLOSE.fingerprintMismatch)
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.fingerprint).toBe('fp-original-001')
+
+    // After resetting the fingerprint, the new fingerprint is accepted and pinned.
+    expect(await database(env).agentsResetFingerprint(srv.system.id)).toEqual({ ok: true })
+    const moved = await connectAndVerifyAgent(srv.token, 'fp-new-server-002', {
+      hostname: 'prod-1-new.internal',
+      osName: 'Ubuntu 24.04 LTS',
+      arch: 'amd64',
+      cores: 8,
+      threads: 16,
+      memoryTotal: 34_359_738_368,
+    })
+    await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
+    const movedRow = await database(env).agentsFindSystemById(srv.system.id)
+    expect(movedRow?.fingerprint).toBe('fp-new-server-002')
+    expect(movedRow?.hostname).toBe('prod-1-new.internal')
+    expect(movedRow?.cores).toBe(8)
+    expect(movedRow?.status).toBe('up')
+
+    moved.ws.close(1000, 'done')
+  })
+})
+
+describe('TC-06: single alarm polls multiple agents with zero Db writes per poll', () => {
+  it('polls all connected agents from one alarm, isolates each summary, and writes nothing to Db', async () => {
+    const servers = [
+      { ...(await createTestServer('Node A', 'tok-tc06-a')), fp: 'fp-a', host: 'node-a', cpu: 11.1, mem: 22.2, tx: 100, rx: 200 },
+      { ...(await createTestServer('Node B', 'tok-tc06-b')), fp: 'fp-b', host: 'node-b', cpu: 33.3, mem: 44.4, tx: 300, rx: 400 },
+      { ...(await createTestServer('Node C', 'tok-tc06-c')), fp: 'fp-c', host: 'node-c', cpu: 55.5, mem: 66.6, tx: 500, rx: 600 },
+    ]
+
+    const conns = await Promise.all(servers.map(s =>
+      connectAndVerifyAgent(s.token, s.fp, {
+        hostname: s.host,
+        cpu: s.cpu,
+        memPct: s.mem,
+        tx: s.tx,
+        rx: s.rx,
+      }),
+    ))
+
+    for (const s of servers) {
+      const st = await waitForStatus(s.system.id, st => st.reportCount >= 1 && st.factsSynced)
+      expect(st.factsSynced).toBe(true)
+    }
+
+    const beforeRows = await database(env).agentsListSystems()
+
+    // Install triggers that fail loudly if any poll triggers a write to Db tables.
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(`
+        CREATE TRIGGER fail_systems_update BEFORE UPDATE ON agents_systems
+        BEGIN SELECT RAISE(ABORT, 'Db write during poll: agents_systems UPDATE'); END;
+        CREATE TRIGGER fail_systems_insert BEFORE INSERT ON agents_systems
+        BEGIN SELECT RAISE(ABORT, 'Db write during poll: agents_systems INSERT'); END;
+        CREATE TRIGGER fail_keys_update BEFORE UPDATE ON agents_hub_keys
+        BEGIN SELECT RAISE(ABORT, 'Db write during poll: agents_hub_keys UPDATE'); END;
+      `)
+    })
+
+    // Register message listeners before triggering the single alarm.
+    const pollPromises = conns.map(c => nextBinaryMessage(c.ws))
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+
+    const pollFrames = await Promise.all(pollPromises)
+    pollFrames.forEach((raw, idx) => {
+      const req = decodeCbor(raw) as Map<unknown, unknown>
+      expect(req.get(0)).toBe(ACTION.GetData)
+      const id = req.get(2) as number
+      const s = servers[idx]!
+      conns[idx]!.ws.send(buildCombinedDataResponse(id, {
+        hostname: s.host,
+        cpu: s.cpu + 10,
+        memPct: s.mem + 5,
+        tx: s.tx + 50,
+        rx: s.rx + 50,
+        includeDetails: false,
+      }))
+    })
+
+    // Verify each server received its own isolated update.
+    for (const s of servers) {
+      const st = await waitForReportCount(s.system.id, 2)
+      expect(st.reportCount).toBe(2)
+      expect(st.summary?.hostname).toBe(s.host)
+      expect(st.summary?.cpu).toBeCloseTo(s.cpu + 10, 2)
+      expect(st.summary?.mem).toBeCloseTo(s.mem + 5, 2)
+      expect(st.summary?.bw).toEqual([s.tx + 50, s.rx + 50])
+      expect(st.bucket?.n).toBe(2)
+      expect(st.bucket?.cpu).toBeCloseTo(s.cpu * 2 + 10, 2)
+    }
+
+    // Db tables remained completely untouched.
+    const afterRows = await database(env).agentsListSystems()
+    expect(afterRows).toEqual(beforeRows)
+
+    const statuses = await mainHub().listStatuses()
+    expect(statuses).toHaveLength(3)
+    for (const c of conns) c.ws.close(1000, 'done')
+  })
+})
+
+describe('TC-08: summary and running 10-minute bucket sums survive hibernation in socket attachment', () => {
+  it('stores compact summary + bucket sums inside the attachment (< 2 KiB) with zero instance state', async () => {
+    const srv = await createTestServer('Hibernation Host', 'tok-tc08-001')
+    const conn = await connectAndVerifyAgent(srv.token, 'fp-hib-001', {
+      hostname: 'very-long-hostname-for-attachment-size-check.internal.example.com',
+      osName: 'Ubuntu 24.04.2 LTS (Noble Numbat) x86_64',
+      arch: 'amd64',
+      cpu: 10.25,
+      memPct: 30.5,
+      diskPct: 50.0,
+      tx: 1200,
+      rx: 2400,
+      loadAvg: [0.5, 0.4, 0.3],
+    })
+    const first = await waitForReportCount(srv.system.id, 1)
+    expect(first.attachmentBytes).toBeLessThan(MAX_ATTACHMENT_BYTES)
+    expect(first.attachmentBytes).toBeLessThan(2048)
+
+    // Send a second sample via hub alarm.
+    const pollPromise = nextBinaryMessage(conn.ws)
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+    const req = decodeCbor(await pollPromise) as Map<unknown, unknown>
+    conn.ws.send(buildCombinedDataResponse(req.get(2) as number, {
+      hostname: 'very-long-hostname-for-attachment-size-check.internal.example.com',
+      osName: 'Ubuntu 24.04.2 LTS (Noble Numbat) x86_64',
+      cpu: 20.75,
+      memPct: 40.25,
+      diskPct: 52.0,
+      tx: 800,
+      rx: 1600,
+      loadAvg: [1.5, 0.8, 0.6],
+    }))
+
+    const second = await waitForReportCount(srv.system.id, 2)
+    expect(second.attachmentBytes).toBeLessThan(MAX_ATTACHMENT_BYTES)
+    expect(second.summary?.cpu).toBe(20.75)
+    expect(second.summary?.mem).toBe(40.25)
+    expect(second.summary?.bw).toEqual([800, 1600])
+    expect(second.bucket).toMatchObject({
+      n: 2,
+      cpu: 31,
+      mem: 70.75,
+      dsk: 102,
+      tx: 2000,
+      rx: 4000,
+      ld: 2,
+    })
+
+    // Confirm socket tags and attachment hold everything (no instance fields on AgentHub).
+    const inspected = await runInDurableObject(mainHub(), (instance, state) => {
+      const sockets = state.getWebSockets(AGENT_TAG)
+      const tags = state.getTags(sockets[0]!)
+      const att = sockets[0]!.deserializeAttachment() as Record<string, unknown>
+      const keys = Object.keys(instance as unknown as Record<string, unknown>).filter(k => k !== 'ctx' && k !== 'env')
+      return { socketCount: sockets.length, tags, att, ownDataKeys: keys }
+    })
+    expect(inspected.socketCount).toBe(1)
+    expect(inspected.tags).toEqual([AGENT_TAG, serverTag(srv.system.id)])
+    expect(inspected.ownDataKeys).toEqual([])
+    expect(inspected.att.sum).toEqual(second.summary)
+    expect(inspected.att.bkt).toEqual(second.bucket)
+
+    conn.ws.close(1000, 'done')
   })
 
-  it('rejects a second agent connecting with the same token but a different fingerprint', async () => {
-    const token = 'spike-fp-mismatch-token'
-    const tokenHash = await sha256Hex(token)
-    await database(env).agentsRegisterToken(tokenHash, 'Pinned Host')
-    await database(env).agentsRecordFingerprint(tokenHash, { fingerprint: 'original-fp', agentVersion: '0.22.0' })
+  it('starts a new bucket when crossing a 10-minute boundary', () => {
+    const t0 = Date.UTC(2027, 0, 1, 10, 5, 0)
+    const t1 = t0 + 60_000
+    const tNext = t0 + BUCKET_SECONDS * 1000
+    const sample: DecodedCombinedData = {
+      stats: {
+        cpu: 15, memGb: 8, memUsedGb: 2, memPct: 25, memBuffCacheGb: 1,
+        diskTotalGb: 100, diskUsedGb: 40, diskPct: 40, bandwidth: [100, 200], loadAvg: [0.5, 0.4, 0.3],
+        extraFsCount: 0, gpuCount: 0, networkInterfacesCount: 0,
+      },
+      info: { uptime: 100, cpu: 15, memPct: 25, diskPct: 40, agentVersion: '0.22.0', bandwidthBytes: 300, loadAvg: [0.5, 0.4, 0.3] },
+      containers: [],
+      systemdServices: [],
+      monitorsCount: 0,
+      proxmoxCount: 0,
+    }
 
-    const res = await SELF.fetch('https://pantaw.local/api/beszel/agent-connect', {
-      headers: { Upgrade: 'websocket', 'X-Token': token, 'X-Beszel': '0.22.0' },
-    })
-    expect(res.status).toBe(101)
-    const ws = res.webSocket!
-    ws.accept()
-
-    const closed = new Promise<number>(resolve => {
-      ws.addEventListener('close', event => resolve(event.code))
-    })
-
-    const challenge = decodeCbor(await nextBinaryMessage(ws)) as Map<unknown, unknown>
-    const challengeId = challenge.get(2) as number
-    ws.send(encodeCbor(new Map<number, unknown>([
-      [0, challengeId],
-      [2, new Map<number, unknown>([[0, 'impostor-fp']])],
-    ])))
-
-    const code = await closed
-    expect(code).toBe(4003)
+    const b1 = addSampleToBucket(null, sample, t0)
+    expect(b1).toEqual({ b: bucketStart(t0), n: 1, cpu: 15, mem: 25, dsk: 40, tx: 100, rx: 200, ld: 0.5 })
+    const b2 = addSampleToBucket(b1, sample, t1)
+    expect(b2).toEqual({ b: bucketStart(t0), n: 2, cpu: 30, mem: 50, dsk: 80, tx: 200, rx: 400, ld: 1 })
+    const b3 = addSampleToBucket(b2, sample, tNext)
+    expect(b3).toEqual({ b: bucketStart(tNext), n: 1, cpu: 15, mem: 25, dsk: 40, tx: 100, rx: 200, ld: 0.5 })
   })
 })

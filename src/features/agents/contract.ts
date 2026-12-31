@@ -13,6 +13,12 @@ export const ACTION = {
   CheckFingerprint: 1,
 } as const
 
+export const HUB_NAME = 'main'
+export const HUB_KEY_AAD = 'agents.hub_private_key'
+export const HUB_KEY_MISSING_ERROR = 'SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan.'
+export const MAX_SYSTEMS = 100
+export const BUCKET_SECONDS = 600
+
 export const POLL_INTERVAL_MS = 60_000
 /** Matches Beszel's `defaultDataCacheTimeMs` (agent/agent.go): required to receive Details, systemd services, and bandwidth deltas. */
 export const DEFAULT_DATA_CACHE_TIME_MS = 60_000
@@ -20,7 +26,12 @@ export const HANDSHAKE_TIMEOUT_MS = 30_000
 export const AGENT_TAG = 'beszel-agent'
 export const MAX_ATTACHMENT_BYTES = 1800
 
-export const RELAY_HEADERS = {
+export function serverTag(systemId: number): string {
+  return `sys:${systemId}`
+}
+
+export const HUB_HEADERS = {
+  systemId: 'X-Pantaw-System-Id',
   tokenHash: 'X-Pantaw-Token-Hash',
   agentVersion: 'X-Pantaw-Agent-Version',
   signature: 'X-Pantaw-Signature',
@@ -181,22 +192,44 @@ export type DecodedAgentResponse = {
   hasGenericData: boolean
 }
 
-export type ReportSummary = {
-  receivedAt: string
-  payloadBytes: number
+export type BucketSums = {
+  /** Epoch seconds, start of the 10-minute bucket. */
+  b: number
+  /** Sample count in this bucket. */
+  n: number
+  /** Sum of CPU %. */
+  cpu: number
+  /** Sum of memory %. */
+  mem: number
+  /** Sum of disk %. */
+  dsk: number
+  /** Sum of bytes sent per second. */
+  tx: number
+  /** Sum of bytes received per second. */
+  rx: number
+  /** Sum of 1-minute load average. */
+  ld: number
+}
+
+export type HubSummary = {
+  at: string
+  bytes: number
   hostname: string
-  osName?: string
+  os?: string
   arch?: string
-  agentVersion: string
+  ver: string
   cores?: number
   threads?: number
+  memTotal?: JsonNumber
   uptime: JsonNumber
   cpu: number
-  memPct: number
-  diskPct: number
-  loadAvg: number[]
-  containersCount: number
-  systemdCount: number
+  mem: number
+  swapGb?: number
+  swapUsedGb?: number
+  dsk: number
+  bw?: [number, number]
+  ld: number[]
+  c?: number
 }
 
 function asMap(value: unknown): Map<unknown, unknown> | null {
@@ -435,21 +468,75 @@ export function decodeAgentResponse(buf: ArrayBuffer | Uint8Array): DecodedAgent
   }
 }
 
-export function summarizeReport(data: DecodedCombinedData, payloadBytes: number, receivedAt: string): ReportSummary {
+function round2(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+function toFiniteNumber(value: JsonNumber | undefined): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const n = Number(value)
+    return Number.isFinite(n) ? n : 0
+  }
+  return 0
+}
+
+export function bucketStart(epochMs: number): number {
+  return Math.floor(epochMs / (BUCKET_SECONDS * 1000)) * BUCKET_SECONDS
+}
+
+export function addSampleToBucket(current: BucketSums | null, data: DecodedCombinedData, epochMs: number): BucketSums {
+  const b = bucketStart(epochMs)
+  const tx = toFiniteNumber(data.stats.bandwidth?.[0])
+  const rx = toFiniteNumber(data.stats.bandwidth?.[1])
+  const ld = Number.isFinite(data.info.loadAvg[0]) ? data.info.loadAvg[0]! : 0
+  const cpu = Number.isFinite(data.info.cpu) ? data.info.cpu : 0
+  const mem = Number.isFinite(data.info.memPct) ? data.info.memPct : 0
+  const dsk = Number.isFinite(data.info.diskPct) ? data.info.diskPct : 0
+  if (!current || current.b !== b) {
+    return {
+      b,
+      n: 1,
+      cpu: round2(cpu),
+      mem: round2(mem),
+      dsk: round2(dsk),
+      tx: Math.round(tx),
+      rx: Math.round(rx),
+      ld: round2(ld),
+    }
+  }
   return {
-    receivedAt,
-    payloadBytes,
-    hostname: (data.details?.hostname || data.info.hostname || '').slice(0, 80),
-    ...(data.details?.osName ? { osName: data.details.osName.slice(0, 60) } : {}),
-    ...(data.details?.arch ? { arch: data.details.arch.slice(0, 20) } : {}),
-    agentVersion: data.info.agentVersion.slice(0, 24),
-    ...(data.details ? { cores: data.details.cores, threads: data.details.threads } : {}),
+    b,
+    n: current.n + 1,
+    cpu: round2(current.cpu + cpu),
+    mem: round2(current.mem + mem),
+    dsk: round2(current.dsk + dsk),
+    tx: Math.round(current.tx + tx),
+    rx: Math.round(current.rx + rx),
+    ld: round2(current.ld + ld),
+  }
+}
+
+export function summarizeReport(data: DecodedCombinedData, payloadBytes: number, receivedAt: string): HubSummary {
+  const bw = data.stats.bandwidth && data.stats.bandwidth.length >= 2
+    ? [Math.round(toFiniteNumber(data.stats.bandwidth[0])), Math.round(toFiniteNumber(data.stats.bandwidth[1]))] as [number, number]
+    : undefined
+  return {
+    at: receivedAt,
+    bytes: payloadBytes,
+    hostname: (data.details?.hostname || data.info.hostname || '').slice(0, 60),
+    ...(data.details?.osName ? { os: data.details.osName.slice(0, 40) } : {}),
+    ...(data.details?.arch ? { arch: data.details.arch.slice(0, 16) } : {}),
+    ver: data.info.agentVersion.slice(0, 20),
+    ...(data.details ? { cores: data.details.cores, threads: data.details.threads, memTotal: data.details.memoryTotal } : {}),
     uptime: data.info.uptime,
-    cpu: data.info.cpu,
-    memPct: data.info.memPct,
-    diskPct: data.info.diskPct,
-    loadAvg: data.info.loadAvg.slice(0, 3),
-    containersCount: data.containers.length,
-    systemdCount: data.systemdServices.length,
+    cpu: round2(data.info.cpu),
+    mem: round2(data.info.memPct),
+    ...(data.stats.swapGb !== undefined ? { swapGb: round2(data.stats.swapGb) } : {}),
+    ...(data.stats.swapUsedGb !== undefined ? { swapUsedGb: round2(data.stats.swapUsedGb) } : {}),
+    dsk: round2(data.info.diskPct),
+    ...(bw ? { bw } : {}),
+    ld: data.info.loadAvg.slice(0, 3).map(round2),
+    ...(data.containers.length > 0 ? { c: data.containers.length } : {}),
   }
 }

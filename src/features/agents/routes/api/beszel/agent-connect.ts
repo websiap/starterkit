@@ -1,18 +1,11 @@
 // Beszel agent WebSocket endpoint (matched by serverApi prefix `/api/beszel`).
-// Validates X-Token and X-Beszel headers, signs the token with the hub's Ed25519
-// key, and forwards the WebSocket upgrade to the AgentRelay Durable Object.
+// Validates X-Token and X-Beszel headers, signs the token inside Db using the
+// encrypted hub key, and forwards the WebSocket upgrade to the single AgentHub DO.
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { bytesToBase64, generateHubEd25519Keypair, sha256Hex, signEd25519 } from '@/features/agents/crypto'
-import { isValidSemver, isValidToken, RELAY_HEADERS } from '@/features/agents/contract'
-
-async function ensureHubKey(env: Cloudflare.Env) {
-  const existing = await database(env).agentsGetHubKey()
-  if (existing) return existing
-  const generated = await generateHubEd25519Keypair()
-  return database(env).agentsSaveHubKeyIfMissing(generated.privateKeyPkcs8, generated.publicKeySsh)
-}
+import { sha256Hex } from '@/features/agents/crypto'
+import { HUB_HEADERS, HUB_KEY_MISSING_ERROR, HUB_NAME, isValidSemver, isValidToken } from '@/features/agents/contract'
 
 export const GET: Handler<Env> = async c => {
   const token = c.req.header('X-Token')
@@ -36,15 +29,19 @@ export const GET: Handler<Env> = async c => {
     return c.text('Expected WebSocket upgrade', 426)
   }
 
-  const hubKey = await ensureHubKey(c.env)
-  const signature = await signEd25519(hubKey.privateKeyPkcs8, token)
+  const signed = await database(c.env).agentsSignToken(token)
+  if (!signed.ok) {
+    const message = signed.error === 'key_missing' ? HUB_KEY_MISSING_ERROR : 'Hub key unavailable'
+    return c.text(message, 503)
+  }
 
-  return c.env.AGENT_RELAY.getByName(tokenHash).fetch(new Request(c.req.url, {
+  return c.env.AGENT_HUB.getByName(HUB_NAME).fetch(new Request(c.req.url, {
     headers: {
       Upgrade: 'websocket',
-      [RELAY_HEADERS.tokenHash]: tokenHash,
-      [RELAY_HEADERS.agentVersion]: agentVersion,
-      [RELAY_HEADERS.signature]: bytesToBase64(signature),
+      [HUB_HEADERS.systemId]: String(system.id),
+      [HUB_HEADERS.tokenHash]: tokenHash,
+      [HUB_HEADERS.agentVersion]: agentVersion,
+      [HUB_HEADERS.signature]: signed.signature,
     },
   }))
 }

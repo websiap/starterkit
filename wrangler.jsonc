@@ -7,11 +7,11 @@
   "durable_objects": {
     "bindings": [
       { "name": "DB", "class_name": "PantawDb" },
-      { "name": "AGENT_RELAY", "class_name": "AgentRelay" }
+      { "name": "AGENT_HUB", "class_name": "AgentHub" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PantawDb"] },
-    { "tag": "v2", "new_sqlite_classes": ["AgentRelay"] }
+    { "tag": "v2", "new_sqlite_classes": ["AgentHub"] }
   ]
 }

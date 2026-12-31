@@ -1,7 +1,7 @@
 // Project bindings (wrangler.jsonc), added to Cloudflare.Env.
 declare namespace Cloudflare {
   interface Env {
-    /** One Durable Object per Beszel agent: holds its WebSocket and polls GetData every 60 s. */
-    AGENT_RELAY: DurableObjectNamespace<import('@/features/agents/relay').AgentRelay>
+    /** Single Durable Object holding all Beszel agent WebSockets (hibernation API) and one 60 s alarm. */
+    AGENT_HUB: DurableObjectNamespace<import('@/features/agents/hub').AgentHub>
   }
 }

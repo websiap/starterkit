@@ -1,0 +1,466 @@
+// Single Durable Object holding ALL Beszel agent WebSockets (Hibernation API) with ONE alarm.
+// No mutable instance state: every piece of routing, summary, and running 10-minute bucket state
+// lives in each socket's attachment (kept under 2 KiB) and tags (`beszel-agent`, `sys:<id>`).
+
+import { DurableObject } from 'cloudflare:workers'
+import { database } from '@/server/db'
+import { base64ToBytes } from './crypto'
+import {
+  addSampleToBucket,
+  AGENT_TAG,
+  CLOSE,
+  decodeAgentResponse,
+  DEFAULT_DATA_CACHE_TIME_MS,
+  encodeCheckFingerprintRequest,
+  encodeGetDataRequest,
+  HANDSHAKE_TIMEOUT_MS,
+  HUB_HEADERS,
+  MAX_ATTACHMENT_BYTES,
+  POLL_INTERVAL_MS,
+  serverTag,
+  summarizeReport,
+  type BucketSums,
+  type DecodedFingerprint,
+  type HubSummary,
+} from './contract'
+
+type AgentAttachment = {
+  /** System id in agents_systems. */
+  s: number
+  /** Token SHA-256 hex digest. */
+  t: string
+  /** Agent semver from X-Beszel. */
+  v: string
+  /** True after CheckFingerprint succeeded and Db matched/pinned the fingerprint. */
+  ok: boolean
+  /** True after initial Details system facts have been synced to Db on this socket. */
+  fs: boolean
+  /** Connected timestamp in epoch ms. */
+  ca: number
+  /** Next CBOR request id. */
+  nid: number
+  /** Pending CheckFingerprint request id. */
+  cid: number | null
+  /** Pending GetData request id. */
+  did: number | null
+  /** Pinned fingerprint once verified. */
+  fp: string | null
+  /** GetData polls sent on this socket. */
+  pc: number
+  /** GetData reports received on this socket. */
+  rc: number
+  /** Last report received timestamp in epoch ms. */
+  lr: number | null
+  /** Short last error message. */
+  err?: string
+  /** Compact summary of the newest report. */
+  sum: HubSummary | null
+  /** Running sums for the current 10-minute bucket. */
+  bkt: BucketSums | null
+  /** True once this socket is replaced, closed, or rejected. */
+  end?: true
+}
+
+export type HubSystemStatus = {
+  systemId: number
+  connected: boolean
+  verified: boolean
+  factsSynced: boolean
+  agentVersion: string | null
+  connectedAt: string | null
+  fingerprint: string | null
+  pollCount: number
+  reportCount: number
+  lastReportAt: string | null
+  lastError: string | null
+  attachmentBytes: number
+  summary: HubSummary | null
+  bucket: BucketSums | null
+  nextAlarmAt: string | null
+}
+
+const NEXT_POLL_KEY = 'nextPollAt'
+const textEncoder = new TextEncoder()
+
+function nextTickAt(now: number): number {
+  return (Math.floor(now / POLL_INTERVAL_MS) + 1) * POLL_INTERVAL_MS
+}
+
+function byteLength(att: AgentAttachment): number {
+  return textEncoder.encode(JSON.stringify(att)).byteLength
+}
+
+function attachmentOf(socket: WebSocket): AgentAttachment | null {
+  try {
+    return (socket.deserializeAttachment() as AgentAttachment | null) ?? null
+  } catch {
+    return null
+  }
+}
+
+function shortError(message: string): string {
+  return message.slice(0, 120)
+}
+
+function saveAttachment(socket: WebSocket, attachment: AgentAttachment): number {
+  let candidate: AgentAttachment = attachment.err
+    ? { ...attachment, err: shortError(attachment.err) }
+    : attachment
+  let bytes = byteLength(candidate)
+  if (bytes > MAX_ATTACHMENT_BYTES && candidate.err) {
+    const { err: _dropped, ...rest } = candidate
+    candidate = rest
+    bytes = byteLength(candidate)
+  }
+  if (bytes > MAX_ATTACHMENT_BYTES && candidate.sum) {
+    candidate = {
+      ...candidate,
+      sum: {
+        ...candidate.sum,
+        hostname: candidate.sum.hostname.slice(0, 24),
+        ...(candidate.sum.os ? { os: candidate.sum.os.slice(0, 20) } : {}),
+      },
+    }
+    bytes = byteLength(candidate)
+  }
+  if (bytes > MAX_ATTACHMENT_BYTES && candidate.sum) {
+    // Keep routing fields and running bucket sums even under extreme payload pressure.
+    candidate = { ...candidate, sum: null }
+    bytes = byteLength(candidate)
+  }
+  socket.serializeAttachment(candidate)
+  return bytes
+}
+
+function toStatus(att: AgentAttachment | null, systemId: number, nextAlarm: number | null): HubSystemStatus {
+  return {
+    systemId,
+    connected: att !== null && !att.end,
+    verified: att?.ok ?? false,
+    factsSynced: att?.fs ?? false,
+    agentVersion: att?.v ?? null,
+    connectedAt: att ? new Date(att.ca).toISOString() : null,
+    fingerprint: att?.fp ?? null,
+    pollCount: att?.pc ?? 0,
+    reportCount: att?.rc ?? 0,
+    lastReportAt: att?.lr !== null && att?.lr !== undefined ? new Date(att.lr).toISOString() : null,
+    lastError: att?.err ?? null,
+    attachmentBytes: att ? byteLength(att) : 0,
+    summary: att?.sum ?? null,
+    bucket: att?.bkt ?? null,
+    nextAlarmAt: nextAlarm !== null ? new Date(nextAlarm).toISOString() : null,
+  }
+}
+
+export class AgentHub extends DurableObject<Cloudflare.Env> {
+  private activeSockets(tag = AGENT_TAG): Array<{ socket: WebSocket; att: AgentAttachment }> {
+    const out: Array<{ socket: WebSocket; att: AgentAttachment }> = []
+    for (const socket of this.ctx.getWebSockets(tag)) {
+      const att = attachmentOf(socket)
+      if (att && !att.end) out.push({ socket, att })
+    }
+    return out
+  }
+
+  private activeSocketFor(systemId: number): { socket: WebSocket; att: AgentAttachment } | null {
+    return this.activeSockets(serverTag(systemId))[0] ?? null
+  }
+
+  private closeSocketsFor(systemId: number, code: number, reason: string): void {
+    for (const socket of this.ctx.getWebSockets(serverTag(systemId))) {
+      const att = attachmentOf(socket)
+      if (att && !att.end) saveAttachment(socket, { ...att, end: true })
+      try { socket.close(code, reason) } catch { /* already closed */ }
+    }
+  }
+
+  private sendBinary(socket: WebSocket, frame: Uint8Array): boolean {
+    try {
+      socket.send(frame)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async scheduleNextAlarm(now = Date.now()): Promise<void> {
+    const active = this.activeSockets()
+    if (active.length === 0) {
+      await this.ctx.storage.delete(NEXT_POLL_KEY)
+      await this.ctx.storage.deleteAlarm()
+      return
+    }
+
+    let hasVerified = false
+    let earliest = Infinity
+    for (const { att } of active) {
+      if (att.ok) {
+        hasVerified = true
+      } else {
+        earliest = Math.min(earliest, att.ca + HANDSHAKE_TIMEOUT_MS)
+      }
+    }
+
+    if (hasVerified) {
+      const stored = await this.ctx.storage.get<number>(NEXT_POLL_KEY)
+      const nextPoll = stored !== undefined && stored > now ? stored : nextTickAt(now)
+      if (stored !== nextPoll) await this.ctx.storage.put(NEXT_POLL_KEY, nextPoll)
+      earliest = Math.min(earliest, nextPoll)
+    } else {
+      await this.ctx.storage.delete(NEXT_POLL_KEY)
+    }
+
+    await this.ctx.storage.setAlarm(Math.max(now + 100, earliest))
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('Expected WebSocket upgrade', { status: 426 })
+    }
+    const systemIdRaw = request.headers.get(HUB_HEADERS.systemId)
+    const tokenHash = request.headers.get(HUB_HEADERS.tokenHash)
+    const agentVersion = request.headers.get(HUB_HEADERS.agentVersion)
+    const signatureB64 = request.headers.get(HUB_HEADERS.signature)
+    const systemId = systemIdRaw ? Number(systemIdRaw) : NaN
+    if (!Number.isSafeInteger(systemId) || systemId <= 0 || !tokenHash || !agentVersion || !signatureB64) {
+      return new Response('Missing hub handshake headers', { status: 400 })
+    }
+
+    const signature = base64ToBytes(signatureB64)
+    this.closeSocketsFor(systemId, CLOSE.replaced, 'Replaced by new connection')
+
+    const now = Date.now()
+    const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
+    const checkId = 1
+    const attachment: AgentAttachment = {
+      s: systemId,
+      t: tokenHash,
+      v: agentVersion,
+      ok: false,
+      fs: false,
+      ca: now,
+      nid: 2,
+      cid: checkId,
+      did: null,
+      fp: null,
+      pc: 0,
+      rc: 0,
+      lr: null,
+      sum: null,
+      bkt: null,
+    }
+    saveAttachment(server, attachment)
+    this.ctx.acceptWebSocket(server, [AGENT_TAG, serverTag(systemId)])
+
+    this.sendBinary(server, encodeCheckFingerprintRequest(signature, true, checkId))
+    await this.scheduleNextAlarm(now)
+
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async systemStatus(systemId: number): Promise<HubSystemStatus> {
+    const nextAlarm = await this.ctx.storage.getAlarm()
+    const active = this.activeSocketFor(systemId)
+    return toStatus(active?.att ?? null, systemId, nextAlarm)
+  }
+
+  async listStatuses(): Promise<HubSystemStatus[]> {
+    const nextAlarm = await this.ctx.storage.getAlarm()
+    return this.activeSockets().map(({ att }) => toStatus(att, att.s, nextAlarm))
+  }
+
+  async pollSystem(systemId: number): Promise<{ sent: boolean; id?: number }> {
+    const active = this.activeSocketFor(systemId)
+    if (!active || !active.att.ok) return { sent: false }
+    const { socket, att } = active
+    const id = att.nid
+    const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: true }, id))
+    if (sent) {
+      saveAttachment(socket, { ...att, nid: id + 1, did: id, pc: att.pc + 1 })
+    }
+    return sent ? { sent: true, id } : { sent: false }
+  }
+
+  async disconnectSystem(systemId: number, reason = 'Disconnected by admin'): Promise<void> {
+    this.closeSocketsFor(systemId, CLOSE.disconnected, reason)
+    await this.scheduleNextAlarm(Date.now())
+  }
+
+  override async alarm(): Promise<void> {
+    const now = Date.now()
+    const active = this.activeSockets()
+    if (active.length === 0) {
+      await this.ctx.storage.delete(NEXT_POLL_KEY)
+      await this.ctx.storage.deleteAlarm()
+      return
+    }
+
+    const verified: Array<{ socket: WebSocket; att: AgentAttachment }> = []
+    const expiredUnverified: Array<{ socket: WebSocket; att: AgentAttachment }> = []
+    let futureUnverifiedCount = 0
+
+    for (const entry of active) {
+      if (entry.att.ok) {
+        verified.push(entry)
+      } else if (now >= entry.att.ca + HANDSHAKE_TIMEOUT_MS) {
+        expiredUnverified.push(entry)
+      } else {
+        futureUnverifiedCount += 1
+      }
+    }
+
+    for (const { socket, att } of expiredUnverified) {
+      saveAttachment(socket, { ...att, end: true, err: 'CheckFingerprint handshake timeout' })
+      try { socket.close(CLOSE.handshakeTimeout, 'Handshake timeout') } catch { /* already closed */ }
+    }
+
+    const storedNextPoll = await this.ctx.storage.get<number>(NEXT_POLL_KEY)
+    const pollDue = verified.length > 0 && (
+      storedNextPoll === undefined
+      || now >= storedNextPoll
+      || (expiredUnverified.length === 0 && futureUnverifiedCount === 0)
+    )
+
+    if (pollDue) {
+      for (const { socket, att } of verified) {
+        const id = att.nid
+        const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: true }, id))
+        saveAttachment(socket, {
+          ...att,
+          nid: id + 1,
+          did: sent ? id : att.did,
+          pc: sent ? att.pc + 1 : att.pc,
+          err: sent ? att.err : 'Failed to send GetData on alarm',
+        })
+      }
+      await this.ctx.storage.put(NEXT_POLL_KEY, nextTickAt(now))
+    }
+
+    await this.scheduleNextAlarm(now)
+  }
+
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const att = attachmentOf(socket)
+    if (!att || att.end) return
+    if (typeof message === 'string') return
+
+    let decoded
+    try {
+      decoded = decodeAgentResponse(message)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      saveAttachment(socket, { ...att, err: `CBOR decode error: ${msg}` })
+      return
+    }
+
+    if (decoded.error) {
+      saveAttachment(socket, { ...att, err: `Agent error: ${decoded.error}` })
+      return
+    }
+
+    const payloadBytes = message.byteLength
+    const now = Date.now()
+    const nowIso = new Date(now).toISOString()
+
+    // CheckFingerprint response
+    if (!att.ok && (decoded.id === att.cid || decoded.fingerprint)) {
+      if (!decoded.fingerprint) {
+        saveAttachment(socket, { ...att, err: 'Missing fingerprint in CheckFingerprint response' })
+        return
+      }
+      await this.handleFingerprint(socket, att, decoded.fingerprint, now)
+      return
+    }
+
+    // GetData response: update attachment only (zero Db writes per steady-state poll).
+    if (att.ok && decoded.systemData) {
+      const summary = summarizeReport(decoded.systemData, payloadBytes, nowIso)
+      const bkt = addSampleToBucket(att.bkt, decoded.systemData, now)
+      const { err: _cleared, ...withoutErr } = att
+      saveAttachment(socket, {
+        ...withoutErr,
+        rc: att.rc + 1,
+        lr: now,
+        did: decoded.id === att.did ? null : att.did,
+        sum: summary,
+        bkt,
+      })
+
+      // Sync Details system facts once per connection (server.ts skips UPDATE when unchanged).
+      if (!att.fs && decoded.systemData.details) {
+        const details = decoded.systemData.details
+        const synced = await database(this.env).agentsUpdateSystemFacts(att.s, {
+          hostname: details.hostname || decoded.systemData.info.hostname,
+          osName: details.osName,
+          arch: details.arch,
+          cores: details.cores,
+          threads: details.threads,
+          memoryTotal: details.memoryTotal,
+          agentVersion: decoded.systemData.info.agentVersion || att.v,
+        })
+        if (synced.ok) {
+          const latest = attachmentOf(socket)
+          if (latest && !latest.end) {
+            saveAttachment(socket, { ...latest, fs: true })
+          }
+        }
+      }
+    }
+  }
+
+  private async handleFingerprint(
+    socket: WebSocket,
+    att: AgentAttachment,
+    fp: DecodedFingerprint,
+    now: number,
+  ): Promise<void> {
+    const recorded = await database(this.env).agentsRecordHandshake(att.t, {
+      fingerprint: fp.fingerprint,
+      hostname: fp.hostname,
+      agentVersion: att.v,
+    })
+    if (!recorded.ok) {
+      const closeCode = recorded.error === 'fingerprint_mismatch' ? CLOSE.fingerprintMismatch : CLOSE.disconnected
+      saveAttachment(socket, { ...att, end: true, err: recorded.error })
+      try { socket.close(closeCode, recorded.error) } catch { /* already closed */ }
+      await this.scheduleNextAlarm(now)
+      return
+    }
+
+    const latest = attachmentOf(socket)
+    if (!latest || latest.end) return
+
+    const dataId = latest.nid
+    const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: true }, dataId))
+    const { err: _cleared, ...withoutErr } = latest
+    saveAttachment(socket, {
+      ...withoutErr,
+      ok: true,
+      cid: null,
+      did: sent ? dataId : null,
+      nid: dataId + 1,
+      pc: sent ? latest.pc + 1 : latest.pc,
+      fp: fp.fingerprint,
+      ...(sent ? {} : { err: 'Failed to send initial GetData' }),
+    })
+    await this.scheduleNextAlarm(now)
+  }
+
+  override async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+    const att = attachmentOf(socket)
+    if (att && !att.end) {
+      saveAttachment(socket, { ...att, end: true })
+    }
+    try { socket.close(code === 1005 || code === 1006 ? 1000 : code, reason) } catch { /* already closed */ }
+    await this.scheduleNextAlarm(Date.now())
+  }
+
+  override async webSocketError(socket: WebSocket, error: unknown): Promise<void> {
+    const att = attachmentOf(socket)
+    const msg = error instanceof Error ? error.message : String(error)
+    if (att && !att.end) {
+      saveAttachment(socket, { ...att, end: true, err: msg })
+    }
+    await this.scheduleNextAlarm(Date.now())
+  }
+}

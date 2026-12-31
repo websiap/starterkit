@@ -3,4 +3,5 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'Pantaw',
+  disabled: ['notes'],
 } satisfies ProjectConfig
