@@ -1,0 +1,175 @@
+// Calculations on the school's data for the guided page and the server. Pure, like rules.ts.
+import { LIMITS, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
+import type { BellEntry, Mark } from './rules'
+
+const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
+export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const byId = <T extends { id: number }>(list: T[], id: number | null) => list.find(item => item.id === id)
+
+// Lessons and hours.
+
+export const hoursOf = ({ blocks }: { blocks: number[] }) => sum(blocks)
+export const lessonsOf = (lessons: FullLesson[], subject: number, classId: number) => lessons.filter(lesson => lesson.subject === subject && lesson.classes.includes(classId))
+export const classHours = (state: State, id: number) => sum(state.lessons.filter(lesson => lesson.classes.includes(id)).map(hoursOf))
+export const teacherHours = (state: State, id: number) => sum(state.lessons.filter(lesson => lesson.teachers.includes(id)).map(hoursOf))
+export const periodsOf = (bell: FullBell, day: number): BellEntry[] => (bell.days[day] ?? []).filter(({ kind }) => kind === 'lesson')
+export const DAYS = [1, 2, 3, 4, 5, 6, 7]
+export const weekOf = (bell: FullBell) => sum(DAYS.map(day => periodsOf(bell, day).length))
+export const teachingOf = (state: State, lesson: FullLesson) => byId(state.subjects, lesson.subject)?.teaching ?? 'teacher'
+/** Lessons that need a teacher and have none. */
+export const missing = (state: State) => state.lessons.filter(lesson => !lesson.teachers.length && teachingOf(state, lesson) !== 'none')
+/** Periods a week that need a teacher. Classes together count once, two teachers twice. */
+export const taught = (state: State, subject?: number) =>
+  sum(state.lessons.filter(lesson => teachingOf(state, lesson) !== 'none' && (!subject || lesson.subject === subject)).map(lesson => hoursOf(lesson) * Math.max(1, lesson.teachers.length)))
+export const levelsOf = (classes: FullClass[]) => [...new Set(classes.map(({ level }) => level))]
+
+/** The blocks of a subject for these classes as "2+2+1", '' for none, or null when the classes differ. */
+export function splitOf(lessons: FullLesson[], subject: number, classes: number[]): string | null {
+  const found = new Set(classes.map(id => lessonsOf(lessons, subject, id).map(({ blocks }) => blocks.join('+')).join(' ')))
+  return found.size > 1 ? null : [...found][0] ?? ''
+}
+/** "2+2+1" as blocks. Throws with a message for the person who typed it. */
+export function parseSplit(text: string): number[] {
+  const clean = text.replace(/\s+/g, '')
+  if (!/^\d+(\+\d+)*$/.test(clean)) throw new Error('Blok harus ditulis seperti 2+2+1.')
+  const blocks = clean.split('+').map(Number)
+  if (blocks.length > LIMITS.blocks) throw new Error(`Paling banyak ${LIMITS.blocks} pertemuan seminggu.`)
+  if (blocks.some(length => length < 1 || length > LIMITS.blockLength)) throw new Error(`Satu pertemuan 1 sampai ${LIMITS.blockLength} jam.`)
+  return blocks
+}
+const NUMBERS = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh']
+export function splitWords(blocks: number[]): string {
+  const list = [...blocks], last = list.pop()
+  const hours = !list.length ? `${last}` : blocks.every(length => length === last) ? `masing-masing ${last}` : `${list.join(', ')}${list.length > 1 ? ',' : ''} dan ${last}`
+  return `${NUMBERS[blocks.length]} pertemuan: ${hours} jam`
+}
+/** Usual ways to divide a number of hours, the best first; none when no division fits the limits. */
+export function splitOptions(hours: number): number[][] {
+  if (!Number.isInteger(hours) || hours < 1 || hours > LIMITS.blocks * LIMITS.blockLength) return []
+  const packed = (size: number) => [...Array<number>(Math.floor(hours / size)).fill(size), ...(hours % size ? [hours % size] : [])]
+  const even = (count: number) => Array.from({ length: count }, (_, i) => Math.floor(hours / count) + (i < hours % count ? 1 : 0))
+  const found = new Map<string, number[]>()
+  for (const blocks of [packed(2), even(Math.ceil(hours / 3)), packed(3), packed(4), packed(5), packed(6), even(Math.ceil(hours / 6)), packed(1)]) {
+    if (blocks.length <= LIMITS.blocks) found.set(blocks.join('+'), blocks)
+  }
+  return [...found.values()]
+}
+
+// Teachers.
+
+export const loadOf = (state: State, teacher: FullTeacher) => teacher.load ?? state.about.load
+const meets = (mark: Mark, day: number, { start, end }: BellEntry) => mark.day === day && mark.start < end && start < mark.end
+export const marksOf = (state: State, kind: State['times'][number]['kind'], id: number) => state.times.find(item => item.kind === kind && item.id === id)?.marks ?? []
+/** Periods a week of this pattern that a teacher is not marked "no". */
+export function freeIn(state: State, teacher: number, bell: FullBell) {
+  const no = marksOf(state, 'teacher', teacher).filter(({ mark }) => mark === 'no')
+  return sum(DAYS.map(day => periodsOf(bell, day).filter(period => !no.some(mark => meets(mark, day, period))).length))
+}
+const bellOf = (state: State, lesson: { classes: number[] }) => byId(state.bells, byId(state.classes, lesson.classes[0])!.bell)!
+/** Periods a week a teacher can teach, in the pattern where most of the teacher's lessons are. */
+export function teacherFree(state: State, teacher: number) {
+  const own = state.lessons.filter(lesson => lesson.teachers.includes(teacher)).map(lesson => bellOf(state, lesson).id)
+  const bell = [...state.bells].sort((a, b) => own.filter(id => id === b.id).length - own.filter(id => id === a.id).length)[0]
+  return bell ? freeIn(state, teacher, bell) : 0
+}
+
+/**
+ * A teacher for every lesson that has none and needs one: nobody above their load or free time (Bagikan otomatis).
+ * When nobody has room, lessons given in this run move to other teachers to make it. Returns the lessons with a teacher.
+ */
+export function share(state: State): Map<number, number> {
+  const given = new Map<number, number>()
+  const load = new Map(state.teachers.map(({ id }) => [id, teacherHours(state, id)]))
+  // Hours and free periods per teacher and bell pattern.
+  const used = new Map<string, number>(), free = new Map<string, number>()
+  const key = (teacher: number, bell: number) => `${teacher} ${bell}`
+  for (const lesson of state.lessons) for (const id of lesson.teachers) { const k = key(id, bellOf(state, lesson).id); used.set(k, (used.get(k) ?? 0) + hoursOf(lesson)) }
+  for (const { id } of state.teachers) for (const bell of state.bells) free.set(key(id, bell.id), freeIn(state, id, bell))
+  const levelOf = (lesson: FullLesson) => byId(state.classes, lesson.classes[0])!.level
+  /** Subject and level pairs a teacher already has, so a level keeps its teacher. */
+  const knows = new Map<string, number>()
+  const note = (lesson: FullLesson, teacher: number, by: 1 | -1) => {
+    const hours = hoursOf(lesson) * by, k = key(teacher, bellOf(state, lesson).id), known = `${teacher} ${lesson.subject} ${levelOf(lesson)}`
+    load.set(teacher, load.get(teacher)! + hours); used.set(k, (used.get(k) ?? 0) + hours); knows.set(known, (knows.get(known) ?? 0) + by)
+    if (by > 0) given.set(lesson.id, teacher); else given.delete(lesson.id)
+  }
+  for (const lesson of state.lessons) for (const id of lesson.teachers) { const known = `${id} ${lesson.subject} ${levelOf(lesson)}`; knows.set(known, (knows.get(known) ?? 0) + 1) }
+
+  const canTake = (teacher: number, lesson: FullLesson) => {
+    const hours = hoursOf(lesson), k = key(teacher, bellOf(state, lesson).id)
+    return load.get(teacher)! + hours <= loadOf(state, byId(state.teachers, teacher)!) && (used.get(k) ?? 0) + hours <= free.get(k)!
+  }
+  const able = (lesson: FullLesson): number[] => {
+    if (teachingOf(state, lesson) === 'class_teacher') { const own = byId(state.classes, lesson.classes[0])!.teacher; return own ? [own] : [] }
+    const known = (id: number) => (knows.get(`${id} ${lesson.subject} ${levelOf(lesson)}`) ? 1 : 0)
+    return state.teachers.filter(({ subjects }) => subjects.includes(lesson.subject)).map(({ id }) => id).sort((a, b) => known(b) - known(a) || load.get(a)! - load.get(b)!)
+  }
+  // `depth` is how many lessons may move for this one; the steps bound the search in a school that has too few teachers.
+  let steps = 50_000
+  const place = (lesson: FullLesson, depth: number, moving: number[]): boolean => {
+    const teachers = able(lesson), ready = teachers.find(id => canTake(id, lesson))
+    if (ready !== undefined) { note(lesson, ready, 1); return true }
+    if (!depth) return false
+    for (const teacher of teachers) for (const other of state.lessons.filter(({ id }) => given.get(id) === teacher && !moving.includes(id))) {
+      if (--steps < 0) return false
+      note(other, teacher, -1)
+      if (canTake(teacher, lesson)) {
+        note(lesson, teacher, 1)
+        if (place(other, depth - 1, [...moving, other.id])) return true
+        note(lesson, teacher, -1)
+      }
+      note(other, teacher, 1)
+    }
+    return false
+  }
+  // Lessons with the least choice first, then the longest.
+  const todo = missing(state).map(lesson => ({ lesson, choice: able(lesson).length })).sort((a, b) => a.choice - b.choice || hoursOf(b.lesson) - hoursOf(a.lesson))
+  for (const { lesson } of todo) [0, 1, 2, 3].some(depth => place(lesson, depth, [lesson.id]))
+  return given
+}
+
+/** Pasted lines of teachers: a name, and after a tab or " - " the subjects, separated with commas. */
+export function readTeachers(text: string, state: Pick<State, 'teachers' | 'subjects'>) {
+  const rows: { name: string; subjects: number[]; unknown: string[]; exists: boolean }[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const parts = /^\s*(.*?)(?:\s*\t\s*|\s+-\s+)(.*)$/.exec(line), rest = parts?.[2] ?? ''
+    const name = (parts?.[1] ?? line).replace(/\s+/g, ' ').trim()
+    if (!name || rows.some(row => same(row.name, name))) continue
+    const subjects = new Set<number>(), unknown: string[] = []
+    for (const word of rest.split(/[,\t;]/).map(item => item.trim()).filter(Boolean)) {
+      const subject = state.subjects.find(item => same(item.name, word) || same(item.code, word))
+      if (subject) subjects.add(subject.id); else unknown.push(word)
+    }
+    rows.push({ name, subjects: [...subjects], unknown, exists: state.teachers.some(teacher => same(teacher.name, name)) })
+  }
+  return rows
+}
+
+// Names.
+
+/** Names for small cells: the first name with its title, and only as much more as tells teachers apart. */
+export function shortNames(teachers: Pick<FullTeacher, 'id' | 'name' | 'code'>[]): Map<number, string> {
+  const forms = teachers.map(({ name, code }) => {
+    const words = name.trim().split(/\s+/)
+    const n = words.length > 1 && /^(pak|bu|ibu|bapak|ustadz|ustadzah|(ust|ustz|kh|dr|drs|ir|hj|h)\.?)$/i.test(words[0]) ? 2 : 1
+    const first = words.slice(0, n).join(' '), next = words[n]
+    return [first, ...(next ? [`${first} ${next[0]}.`, `${first} ${next}`] : []), `${first} ${code}`]
+  })
+  return new Map(teachers.map(({ id }, i) => {
+    const rivals = forms.filter((other, j) => j !== i && same(other[0], forms[i][0]))
+    return [id, forms[i].find((form, n) => (rivals.length ? n > 0 && !rivals.some(other => other.includes(form)) : true)) ?? forms[i][forms[i].length - 1]]
+  }))
+}
+
+/** A code that is not taken, from a name: "Fauzan Hakim" gives FAH. Codes are compared without case. */
+export function codeFor(name: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map(code => code.toUpperCase()))
+  const words = name.toUpperCase().normalize('NFKD').replace(/[^A-Z0-9 -]/g, '').split(/[ -]+/).filter(Boolean)
+  const flat = words.join('') || 'X'
+  const short = words.every(word => /\d/.test(word) || word.length <= 4) && name.trim().length <= 6 ? name.trim().toUpperCase().replace(/\s+/g, '') : ''
+  const initial = words[0]?.length === 1 && words[1] ? words[0] + words[1].slice(0, 3) : ''
+  const tries = [short, initial, words.length > 2 ? words.slice(0, 3).map(word => word[0]).join('') : '', flat.slice(0, 2) + (words[1]?.[0] ?? flat[2] ?? ''), flat.slice(0, 3), flat.slice(0, 4)]
+  const free = tries.find(code => code.length > 1 && !used.has(code))
+  if (free) return free
+  for (let n = 1; ; n++) if (!used.has(flat.slice(0, 2) + n)) return flat.slice(0, 2) + n
+}

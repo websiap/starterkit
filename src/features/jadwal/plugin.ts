@@ -1,8 +1,20 @@
-import { definePlugin } from '@/server/plugin'
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { Change, Input } from './contract'
 import { migrations } from './schema'
+import { change } from './server'
+import { readState } from './store'
 
-export default definePlugin({
+const plugin = definePlugin({
   name: 'jadwal',
   after: ['auth', 'settings'],
   migrations,
+  rpc: {
+    jadwalState: read(({ sql }: RpcContext, term: number | null) => readState(sql, term)),
+    jadwalChange: write(({ storage }: RpcContext, actor: number, term: number | null, name: Change, input: Input<Change>) => change(storage, actor, term, name, input)),
+  },
 })
+export default plugin
+
+declare module '@/server/db' {
+  interface Db extends RpcOf<typeof plugin> {}
+}
