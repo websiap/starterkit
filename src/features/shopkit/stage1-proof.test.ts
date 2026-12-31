@@ -14,6 +14,7 @@ import { createOrder, reportPayment } from './orders'
 import { SHIPPABLE_PAYMENT_SQL } from './order'
 import { pointSettings, pointsDue, runPointsAlarm, savePointSettings } from './points'
 import plugin from './plugin'
+import { dayIn } from './report'
 import { homeFigures } from './reports'
 import { actRedemption, cancelRedemption, listRedemptions, pointsExpiringDue, pointsSummary, redeemReward, saveReward, sendPointsExpiringNotices, storeRewards } from './rewards'
 import { settleOrder } from './settle'
@@ -463,7 +464,7 @@ describe('16e part 2: TC-65 row costs & EXPLAIN QUERY PLAN (500 customers, 5,000
       const orderRow = sql.exec<{ id: number; total: number }>('SELECT id, total FROM shopkit_orders WHERE number = ?', number).one()
       const amount = orderRow.total
 
-      const todayStr = new Date(Date.now()).toISOString().slice(0, 10)
+      const todayStr = dayIn(Date.now(), 'Asia/Jakarta')
       const proof = measure(sql, () => reportPayment(storage, number, secret, {
         transferDate: todayStr, accountId: 1, fromBank: 'BCA', fromName: 'Budi Uji', amount,
       }, 'media/proof-1.png', 'ip:203.0.113.10', null))

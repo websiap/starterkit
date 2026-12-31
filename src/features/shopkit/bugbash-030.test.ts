@@ -11,6 +11,7 @@ import { deleteResellerGroup, listResellerGroups } from './customers'
 import { signedRupiah } from './format'
 import { redeemReward, saveReward, saveRewardWindow, storeRewards } from './rewards'
 import { settleOrder } from './settle'
+import { dayIn } from './report'
 
 const jakarta = (year: number, month: number, day: number, hour = 0, minute = 0) =>
   Date.UTC(year, month - 1, day, hour - 7, minute, 0)
@@ -148,7 +149,8 @@ describe('0.3.0 bug-bash regressions', () => {
     const tok = 'e'.repeat(64)
     const hash = (await sessionHash(tok))!
     const view = await inMain((sql, storage) => {
-      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: new Date(now).toISOString().slice(0, 10), per: 10_000, when: 'paid', yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
+      const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: today, per: 10_000, when: 'paid', yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
       sql.exec("INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at, staff_id) VALUES (?, ?, ?, ?, NULL)", hash, budiId, now, now + 86_400_000)
       sql.exec("INSERT INTO shopkit_point_periods (id, first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (1, '2026-01-01', NULL, NULL, 10000, NULL)")
       post(sql, 'shopkit_point_entries', { customerId: budiId, periodId: 1, delta: -1, kind: 'order', reason: 'Ref', actorId: null, at: now })
@@ -192,7 +194,8 @@ describe('0.3.0 bug-bash regressions', () => {
     const tok = 'f'.repeat(64)
     const hash = (await sessionHash(tok))!
     const res = await inMain((sql, storage) => {
-      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: new Date(now).toISOString().slice(0, 10), per: 10_000, when: 'paid', yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
+      const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: today, per: 10_000, when: 'paid', yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
       sql.exec("INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at, staff_id) VALUES (?, ?, ?, ?, NULL)", hash, budiId, now, now + 86_400_000)
       sql.exec("INSERT INTO shopkit_point_periods (id, first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (1, '2026-01-01', NULL, NULL, 10000, NULL)")
       post(sql, 'shopkit_point_entries', { customerId: budiId, periodId: 1, delta: 20, kind: 'staff', reason: 'Seed', actorId: 1, at: now })
@@ -218,7 +221,8 @@ describe('0.3.0 bug-bash regressions', () => {
     const now = Date.now()
     const res = await inMain((sql, storage) => {
       const grpId = s.gold
-      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: new Date(now).toISOString().slice(0, 10), for: [grpId], per: 10_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
+      const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+      savePointSettings(storage, 1, { ...pointSettings(sql, now), enabled: true, from: today, for: [grpId], per: 10_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7 }, now, 'https://toko.example')
       const before = listResellerGroups(sql).find((g) => g.id === grpId)!
       deleteResellerGroup(sql, grpId)
       const rawPointsFor = getSetting(sql, 'shopkit.pointsFor')

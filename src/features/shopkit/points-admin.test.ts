@@ -564,6 +564,7 @@ describe('16d part 1 review fixes (M1-M3, O1, V1, N1, F1, J1)', () => {
       sql.exec('DELETE FROM shopkit_point_entries')
       sql.exec('DELETE FROM shopkit_turnover')
       sql.exec('DELETE FROM shopkit_point_periods')
+      putSetting(sql, 'shopkit.pointsFrom', '2026-01-01', 1)
       const p26 = sql.exec<{ id: number }>("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2026-01-01', '2026-12-31', '2027-01-31', 10000, NULL) RETURNING id").one().id
       const p27 = sql.exec<{ id: number }>("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2027-01-01', '2027-12-31', '2028-01-31', 10000, NULL) RETURNING id").one().id
       const o26 = makeOrder(sql, 'N-26', id, 200_000, 0, 0, jakarta(2026, 12, 20, 10))
