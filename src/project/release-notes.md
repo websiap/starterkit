@@ -1,12 +1,12 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
 ## 0.1.4
-Perbaikan untuk langkah AI yang memakai layanan dengan awalan nama model.
-- Nama model berawalan dari OpenRouter, LiteLLM, atau server AI sendiri (seperti openai/gpt-6-luna atau cx/gpt-6.2-sol) kini dikenali dengan benar dan tetap dikirim persis seperti yang Anda tulis.
-- Untuk model GPT-6 selain luna dan sol, batas Max Tokens otomatis dinaikkan minimal ke 1024 agar jawaban tidak kosong karena dipakai berpikir.
-- Keterangan di bawah kolom Model kini menjelaskan agar nama model ditulis persis seperti di layanan yang Anda pakai.
-- Halaman dengan isi lebar kini tidak lagi membuat seluruh layar ikut bergeser ke samping.
-- Di menu Pengaturan, bagian Akses MCP, penjelasan izin tulis kini tidak lagi menyebut catatan karena fitur itu tidak dipakai di Flowkit.
+Perbaikan untuk langkah AI yang memakai OpenRouter atau server AI sendiri.
+- Nama model dengan awalan, misalnya openai/gpt-6-sol atau cx/gpt-6-luna, kini dikenali. Sebelumnya permintaannya bisa ditolak atau jawabannya kosong. Nama tetap dikirim persis seperti yang Anda tulis.
+- Untuk model GPT-6 selain luna dan sol, Max Tokens di bawah 1024 otomatis dinaikkan menjadi 1024, karena model itu memakai sebagian jatahnya untuk berpikir.
+- Keterangan di bawah kolom Model kini menjelaskan cara menulis nama model.
+- Halaman dengan isi lebar tidak lagi membuat layar ikut bergeser ke samping.
+- Di Pengaturan, bagian Akses MCP, penjelasan izin tulis tidak lagi menyebut catatan, karena fitur itu tidak ada di Flowkit.
 
 ## 0.1.3
 OpenAI menghentikan model gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini pada 14 Januari 2027. Perbarui aplikasi sebelum tanggal itu supaya langkah AI Anda tetap jalan.
