@@ -17,92 +17,74 @@
 <body class="bg-muted/40">
 <div class="mx-auto flex max-w-6xl gap-8 px-5 py-10">
   <aside class="sticky top-6 hidden h-fit w-52 shrink-0 space-y-4 lg:block">
-    <div><div class="font-semibold">Pantaw</div><div class="text-xs text-muted-foreground">Spesifikasi · 2026-12-31</div></div>
+    <div><div class="font-semibold">Pantaw</div><div class="text-xs text-muted-foreground">Spesifikasi · 2027-01-01</div></div>
     <nav class="flex flex-col gap-0.5 text-sm" id="toc"></nav>
   </aside>
 
   <main class="min-w-0 flex-1 space-y-10">
     <header class="space-y-3">
       <h1 class="text-3xl font-semibold tracking-tight">Pantaw</h1>
-      <p class="max-w-3xl text-muted-foreground">Ringkasan interaktif dari <a class="text-primary underline" href="SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="PLAN.md">PLAN.md</a>. Bila berbeda, yang berlaku adalah kedua dokumen itu.</p>
+      <p class="max-w-3xl text-muted-foreground">Ringkasan interaktif dari <a class="text-primary underline" href="SPEC.md">SPEC.md</a>. Bila berbeda, yang berlaku adalah dokumen itu.</p>
     </header>
 
     <section id="ikhtisar" class="section" data-title="Ikhtisar">
       <h2 class="section-title">Ikhtisar</h2>
-      <p class="max-w-3xl">Masalah yang diselesaikan, untuk siapa, dan hasil yang diharapkan, dalam dua atau tiga kalimat.</p>
+      <p class="max-w-3xl">Monitor server ringan di Cloudflare Workers: server mana yang hidup, seberapa penuh, dan kabar lewat Telegram bila ada masalah. Memakai agent Beszel resmi tanpa diubah.</p>
       <div class="grid gap-4 sm:grid-cols-3">
-        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna utama</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Di luar cakupan</div><div class="font-medium">…</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna utama</div><div class="font-medium">Admin pemilik server</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">Status, grafik, container, peringatan</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Di luar cakupan</div><div class="font-medium">SMART, ZFS, Proxmox, monitor jaringan</div></div>
       </div>
     </section>
 
     <section id="fitur" class="section" data-title="Peta fitur">
       <h2 class="section-title">Peta fitur</h2>
-      <p class="text-muted-foreground">Fitur per plugin; plugin bawaan starter yang dipakai ulang ditandai.</p>
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="puzzle" class="size-4 text-primary"></i><span class="font-medium">&lt;plugin&gt;</span><span class="badge badge-secondary">baru</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Kemampuan pertama</li><li>Kemampuan kedua</li></ul></div>
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="users" class="size-4 text-primary"></i><span class="font-medium">users</span><span class="badge badge-outline">starter</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Akun, peran, dan sesi dari starter</li></ul></div>
+        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><span class="font-medium">agents</span><span class="badge badge-outline">baru</span></div>
+          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Daftar dan detail server</li><li>Koneksi agent lewat satu AgentHub</li><li>Riwayat per 10 menit, 30 hari</li><li>Container Docker saat halaman dibuka</li></ul></div>
+        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><span class="font-medium">alerts</span><span class="badge badge-outline">dari server-manager</span></div>
+          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Server mati dan pulih</li><li>Ambang CPU, RAM, disk</li><li>Log 200 peringatan</li></ul></div>
+        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><span class="font-medium">starter</span><span class="badge badge-outline">starter</span></div>
+          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Akun dan area admin</li><li>Pengaturan rahasia dan backup</li></ul></div>
       </div>
     </section>
 
     <section id="peran" class="section" data-title="Peran & akses">
       <h2 class="section-title">Peran &amp; akses</h2>
-      <div class="card overflow-x-auto p-4"><table class="tbl">
-        <thead><tr><th>Aksi</th><th class="text-center">Admin</th><th class="text-center">Pengguna</th><th class="text-center">Publik</th></tr></thead>
-        <tbody>
-          <tr><td>Melihat data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-          <tr><td>Mengubah data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-        </tbody></table></div>
+      <div class="card overflow-x-auto p-4"><table class="tbl"><thead><tr><th>Aksi</th><th>Admin</th><th>Member</th><th>Publik</th></tr></thead><tbody><tr><td>Melihat server, riwayat, container</td><td>✓</td><td>—</td><td>—</td></tr><tr><td>Mengelola server dan peringatan</td><td>✓</td><td>—</td><td>—</td></tr></tbody></table></div>
+      <p class="text-sm text-muted-foreground">Satu-satunya rute di luar area admin adalah koneksi agent, yang diperiksa lewat token.</p>
     </section>
 
     <section id="arsitektur" class="section" data-title="Arsitektur">
       <h2 class="section-title">Arsitektur</h2>
-      <p class="max-w-3xl text-muted-foreground">Satu Worker dan satu Durable Object <code>Db</code> (SQLite). Rute plugin tipis, aturan di <code>server.ts</code>, setiap penulisan lewat <code>write(...)</code>. Tulis di sini hanya yang khusus proyek: binding tambahan, layanan luar, pekerjaan terjadwal.</p>
+      <p class="max-w-3xl text-muted-foreground">Agent → Worker → <code>AgentHub</code> (satu Durable Object, satu alarm 60 detik) → <code>Db</code> lewat RPC. Poll tidak menulis ke <code>Db</code>; tiap 10 menit semua server dikirim dalam satu panggilan.</p>
     </section>
 
     <section id="data" class="section" data-title="Model data">
       <h2 class="section-title">Model data</h2>
-      <details class="card p-4" open><summary class="cursor-pointer font-medium">&lt;tabel&gt;</summary>
-        <table class="tbl mt-3"><thead><tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr></thead>
-          <tbody><tr><td>id</td><td>TEXT</td><td>kunci utama</td></tr><tr><td>name</td><td>TEXT</td><td>unik per pemilik</td></tr></tbody></table></details>
+      <div class="card overflow-x-auto p-4"><table class="tbl"><thead><tr><th>Tabel</th><th>Isi</th></tr></thead><tbody><tr><td>agents_hub_keys</td><td>Kunci hub; kunci privat terenkripsi</td></tr><tr><td>agents_systems</td><td>Server, hash token, sidik jari, status</td></tr><tr><td>agents_history</td><td>Rata-rata per 10 menit, 30 hari, tidak ikut backup</td></tr><tr><td>agents_alert_state</td><td>Peringatan yang sedang aktif</td></tr><tr><td>alerts_log</td><td>200 peringatan terakhir</td></tr></tbody></table></div>
     </section>
 
     <section id="aturan" class="section" data-title="Simulator aturan">
       <h2 class="section-title">Simulator aturan</h2>
-      <p class="text-muted-foreground">Coba satu aturan bisnis dengan masukan sendiri. Ganti <code>rule()</code> dengan aturan proyek; server tetap yang menegakkannya.</p>
+      <p class="text-muted-foreground">Peringatan ambang: mulai saat rata-rata 10 menit mencapai ambang, selesai saat 5 poin di bawahnya.</p>
       <div class="card grid gap-4 p-5 sm:grid-cols-2">
-        <label class="space-y-2"><span class="label">Jumlah</span><input class="input" id="sim-amount" type="number" value="100000"></label>
-        <label class="space-y-2"><span class="label">Batas</span><input class="input" id="sim-limit" type="number" value="250000"></label>
+        <label class="space-y-2"><span class="label">Ambang (%, 0 = mati)</span><input class="input" id="sim-limit" type="number" min="0" max="100" value="90"></label>
+        <label class="space-y-2"><span class="label">Rata-rata berurutan (%)</span><input class="input" id="sim-values" value="80, 92, 88, 84, 91"></label>
         <div class="sm:col-span-2" id="sim-result"></div>
       </div>
     </section>
 
     <section id="status" class="section" data-title="Status & alur">
       <h2 class="section-title">Status &amp; alur</h2>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="badge badge-secondary">draf</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-default">aktif</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-outline">selesai</span>
-      </div>
-      <p class="text-sm text-muted-foreground">Siapa memindahkan status, dan apa yang tidak boleh lagi berubah setelahnya.</p>
-    </section>
-
-    <section id="prototipe" class="section" data-title="Prototipe">
-      <h2 class="section-title">Prototipe</h2>
-      <div class="card overflow-hidden"><iframe class="h-[36rem] w-full" src="prototypes/index.html" title="Prototipe"></iframe></div>
-    </section>
-
-    <section id="rencana" class="section" data-title="Rencana">
-      <h2 class="section-title">Rencana</h2>
-      <div class="card space-y-3 p-5" id="phases"></div>
+      <div class="flex flex-wrap items-center gap-2 text-sm"><span class="badge badge-secondary">Menunggu agent</span> → <span class="badge badge-default">Aktif</span> ⇄ <span class="badge badge-outline">Mati</span></div>
+      <p class="text-sm text-muted-foreground">Mati: tidak ada laporan selama 3 menit. Server yang belum pernah tersambung tidak memicu peringatan.</p>
     </section>
 
     <section id="keputusan" class="section" data-title="Keputusan">
-      <h2 class="section-title">Keputusan &amp; pertanyaan terbuka</h2>
-      <ul class="list-disc space-y-1 pl-5 text-sm"><li><b>Diputuskan:</b> …</li><li><b>Terbuka:</b> …</li></ul>
+      <h2 class="section-title">Keputusan</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm"><li>Hub kompatibel dengan agent Beszel; nama Pantaw, branch <code>usecase/pantaw</code>.</li><li>Satu Durable Object untuk semua agent; riwayat per 10 menit.</li><li>Hanya admin; satu token per server, ditampilkan sekali.</li><li>Ambang berlaku untuk semua server, default mati.</li><li>Riwayat 30 hari, tidak ikut backup.</li></ul>
+      <p class="text-sm text-muted-foreground">Perkiraan biaya 100 server belum diukur.</p>
     </section>
   </main>
 </div>
@@ -111,22 +93,21 @@
 document.getElementById('toc').innerHTML = [...document.querySelectorAll('section[data-title]')]
   .map((s) => `<a class="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground" href="#${s.id}">${s.dataset.title}</a>`).join('')
 
-// Rule simulator: replace with one rule from SPEC.md. Returns [allowed, message].
-function rule(amount, limit) {
-  return amount <= limit ? [true, `Diterima: ${P.rp(amount)} tidak melebihi batas ${P.rp(limit)}.`] : [false, `Ditolak: melebihi batas ${P.rp(limit)}.`]
-}
+// Threshold alert (SPEC section 7).
 function simulate() {
-  const [ok, message] = rule(Number(document.getElementById('sim-amount').value), Number(document.getElementById('sim-limit').value))
-  document.getElementById('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm ${ok ? 'border-success/40 bg-success/10' : 'border-destructive/40 bg-destructive/10'}">${message}</div>`
+  const limit = Number(document.getElementById('sim-limit').value)
+  const values = document.getElementById('sim-values').value.split(',').filter((v) => v.trim()).map(Number)
+  let active = false
+  const lines = limit < 0 || limit > 100 ? ['Isi angka 0 sampai 100.'] : values.map((v) => {
+    let event = ''
+    if (limit > 0 && !active && v >= limit) { active = true; event = ': kirim peringatan' }
+    else if (active && v <= limit - 5) { active = false; event = ': kirim kabar pulih' }
+    return `${Number(v)}%${event}`
+  })
+  document.getElementById('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm">${lines.join('<br>')}</div>`
 }
 document.querySelectorAll('#aturan input').forEach((el) => el.addEventListener('input', simulate))
 simulate()
-
-// Plan phases: keep in step with PLAN.md. [phase, title, done steps, total steps].
-const PHASES = [['F0', 'Contoh fase', 0, 3]]
-document.getElementById('phases').innerHTML = PHASES.map(([id, title, done, total]) => `<div class="space-y-1">
-  <div class="flex justify-between text-sm"><span><b>${id}</b> ${title}</span><span class="text-muted-foreground">${done}/${total}</span></div>
-  <div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${(100 * done) / total}%"></div></div></div>`).join('')
 </script>
 </body>
 </html>

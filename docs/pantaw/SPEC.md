@@ -1,55 +1,160 @@
 # Pantaw: requirements and design
 
-Status: draft (2026-12-31). <!-- "approved by the user on <date>"; approval covers this document, not the build. -->
+Status: approved by the user on 2027-01-01.
 
-<!-- One paragraph: who the app is for, the problem it solves, and the reference product if any (behaviour only, never its code, text, or images). -->
+Pantaw is a light server monitor for someone who runs their own servers: it shows which servers are up, how full they are, and sends a Telegram message when something is wrong. It is a hub for the **unmodified** [Beszel](https://github.com/henrygd/beszel) agent (MIT), hosted on Cloudflare Workers. Only behaviour and the agent protocol are taken from Beszel: its code, text, logo, and name are not. The protocol facts and measurements are in [`SPIKE.md`](SPIKE.md).
 
-Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator) and [`prototypes/`](prototypes/index.html) (screens). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
+This file wins over the prototypes and `spec-interactive.html`. Build order: [`PLAN.md`](PLAN.md).
 
 ## 1. Scope
 
-<!-- In scope, as bullets. -->
+UI language: Indonesian.
+
+- Add, rename, and delete servers; connect the official Beszel agent to each (tested with 0.22.0).
+- Online/offline status, live CPU, memory, disk, network, load, and uptime.
+- History charts for CPU, memory, disk, and network, up to 30 days.
+- The server's current Docker containers.
+- Telegram alerts: server down and recovered, and resource thresholds.
+- Up to 100 servers on the Free Plan.
 
 Out of scope unless the user asks:
 
-- <!-- what a reader might expect but is not built -->
+- SMART, ZFS, Proxmox, network monitors, GPU and temperature views, systemd services, container logs and history, package updates.
+- Beszel's universal tokens (auto-registration), SSH connections from the hub, sharing servers between users, quiet hours, webhooks and other alert channels, a public status page.
+- An own agent, or changes to the Beszel agent.
 
 ### Where we deliberately differ from the reference
 
-<!-- Delete when there is no reference product. -->
+- WebSocket only: the hub never connects to a server.
+- One history resolution (10 minutes) instead of Beszel's five tiers.
+- Alert thresholds are global, not per server.
 
 ## 2. Roles and access
 
-<!-- Each role, what it sees and changes, and how access is decided (in the Durable Object). A record the user may not see answers 404. -->
-
 | Role | Sees | Changes |
 |---|---|---|
-| Admin | | |
+| Admin | Every server, its history, containers, and the alert log | Servers, alert settings |
+| Member | Nothing of Pantaw | Nothing |
+
+Every page and API of Pantaw is under the admin area. The agent endpoint `GET /api/beszel/agent-connect` is the only other route; it authenticates the agent by its token.
 
 ## 3. Data model
 
-<!-- One subsection per table: columns, keys, and the rules the server enforces. Money as integer rupiah, dates as ISO strings. -->
+Tables live in `Db`. Times are ISO strings unless said otherwise.
 
-## 4. Features
+### `agents_hub_keys` (one row)
 
-<!-- One numbered section per feature (4, 5, ...): screens, actions, rules with their Indonesian error messages, edge cases. -->
+The hub's Ed25519 key pair, created when first needed. `public_key_ssh` is what agents get as `KEY`. The private key is stored **encrypted with `SETTINGS_KEY`**, never sent to the browser, never logged.
 
-## N. Decisions (user, 2026-12-31)
+### `agents_systems` (a server)
 
-<!-- Numbered and in bold, one per decision. When one changes, keep it and add "Changed on <date> from ...". -->
+`id`, `name` (1–100 characters, unique ignoring case), `token_hash` (SHA-256; the token itself is not stored), `fingerprint` (pinned at the first connection), `hostname`, `os_name`, `arch`, `cores`, `threads`, `memory_total`, `agent_version`, `status` (`pending`, `up`, `down`), `last_seen_at`, `down_since`, `created_at`.
 
-1. **<!-- decision -->**
+### `agents_history`
 
-## Open questions
+One row per server per 10 minutes: `system_id`, `bucket` (epoch seconds, start of the 10 minutes), average CPU %, memory %, disk %, bytes sent and received per second, load (1 min), and the number of samples. Primary key `(system_id, bucket)`, `WITHOUT ROWID`. Rows older than 30 days are deleted daily. Left out of backups.
 
-<!-- What the user has not answered yet, each with the decision it blocks. Remove a question once it is answered and recorded above. Delete the section when it is empty. -->
+### `agents_alert_state`
 
-## N. Acceptance
+Per server and alert kind: whether the alert is active and since when, so each problem is announced once.
 
-Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a browser check.
+### `alerts_log`
+
+The last 200 alerts: time, kind, server name, status (`sent`, `failed`, `off`), error.
+
+## 4. Connection and collection
+
+- One Durable Object, `AgentHub`, holds the sockets of **all** agents (hibernation API) with **one** alarm. It reads and writes `Db` only through RPC methods.
+- A connection needs a valid `X-Token` of an existing server, a semver `X-Beszel`, and a WebSocket upgrade. The hub signs the token; the agent verifies it with `KEY` and answers with its fingerprint. No answer in 30 seconds closes the socket.
+- A different fingerprint than the pinned one is refused (close 4003). The admin can clear it with **Setel ulang sidik jari** after moving a server.
+- A second connection with the same token replaces the first.
+- Every 60 seconds the alarm asks each connected agent for data (`GetData`, `CacheTimeMs` 60000).
+- The newest summary of a server is kept in its socket attachment (under 2 KiB, survives hibernation), with the running sums of the current 10 minutes. Nothing is written to `Db` per poll.
+- At each 10-minute boundary the hub sends all finished buckets in **one** RPC call. A bucket without samples has no row. A restart or deploy may lose the running bucket.
+- A deploy drops every socket; agents reconnect by themselves within seconds.
+- Changing the app's address means changing `HUB_URL` on every server.
+
+## 5. Servers
+
+Page **Server** (`/admin/servers`): one card or row per server with name, status (**Menunggu agent**, **Aktif**, **Mati**), CPU, memory, disk bars, network speed, uptime, and agent version. Values refresh every 30 seconds while the page is visible. A server that is down shows its last seen time instead of values.
+
+- **Tambah server** (name) shows, once, the token and ready-to-copy install instructions for the official agent: the install script command and a `docker compose` file, both with `KEY`, `TOKEN`, and the app's address filled in.
+  - Empty name: "Nama server wajib diisi."
+  - Used name: "Nama server sudah dipakai."
+  - 101st server: "Batas 100 server sudah tercapai."
+- **Ubah nama**: same name rules.
+- **Buat token baru**: the old token stops working, the agent is disconnected, the fingerprint is cleared, and the instructions are shown again.
+- **Hapus server** asks for confirmation; it disconnects the agent and removes the server, its history, and its alert state. Alert log entries stay.
+- A missing server answers 404: "Server tidak ditemukan."
+- Without a usable `SETTINGS_KEY` adding a server is refused: "SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan."
+
+## 6. Server page
+
+`/admin/servers/:id`:
+
+- System facts: hostname, OS, architecture, cores and threads, memory size, agent version, uptime, last seen.
+- Current values: CPU, memory, swap, disk, network, load (1, 5, 15 min).
+- Charts of CPU, memory, disk, and network with ranges **24 jam** (10-minute points), **7 hari** (hourly), **30 hari** (4-hourly). Gaps stay gaps. An empty range says "Belum ada data."
+- **Container**: name, image, status, health, CPU, memory. Fetched from the agent when the page opens and on **Muat ulang**; not stored. When the server is not connected: "Server sedang tidak tersambung." When the agent does not answer in 10 seconds: "Agent tidak menjawab. Coba lagi."
+
+## 7. Alerts
+
+Page **Peringatan** (`/admin/alerts`): settings live in the starter's settings form (section "Peringatan Telegram"); the page sends a test message (also while alerts are off) and shows the log. Bot token is a `secret` setting; chat id and switches are plain settings.
+
+- **Server mati**: sent once when a server that was up has given no report for 3 minutes. **Server pulih** is sent once when it reports again. A server that never connected raises no alert.
+- **Thresholds** for CPU, memory, and disk, in percent (1–100, 0 turns one off; default 0). An alert starts when a 10-minute average is at or above the threshold and ends when it is 5 points below it; both are announced once.
+  - Out of range: "Isi angka 0 sampai 100."
+- With alerts off or not configured, entries are logged as `off`. A failed send is logged with its error and not retried. A slow or failing Telegram never delays collection.
+
+## 8. Cost on the Free Plan
+
+Estimate for 100 servers, not yet measured; recheck in the build.
+
+| Per day | Estimate | Limit |
+|---|---:|---:|
+| Durable Object requests (alarm, agent messages at 20:1, history RPC, a few hours of dashboard) | about 10,000–12,000 | 100,000 |
+| SQLite rows written (history, deletions, alarm, status changes) | about 31,000 | 100,000 |
+| Stored history (30 days) | about 432,000 rows, under 100 MB | 5 GB |
+
+A 30-day chart reads at most 4,320 rows. Duration of `AgentHub` (GB-seconds per day) is not estimated yet: measure it before stating the server limit as proven.
+
+## 9. Reuse
+
+- Starter: accounts, admin area, settings and secret settings, backup.
+- Spike (`src/features/agents/`): CBOR codec, signing, protocol decoding. The one-object-per-server relay and the spike route are replaced; the spike tables are dropped by a new migration, and the hub key is made anew.
+- `usecase/server-manager`: the `alerts` plugin (Telegram), down detection, list cards and usage bars.
+- New: line chart in SVG, without a new dependency.
+
+## 10. Decisions (2027-01-01)
+
+1. **The hub serves the unmodified Beszel agent** (user).
+2. **The app is named Pantaw and lives on `usecase/pantaw`** (user).
+3. **One Durable Object for all agents, history per 10 minutes** (user).
+4. **v1 is: server list, status, CPU/memory/disk/network charts, Docker containers, Telegram alerts** (user). SMART, ZFS, Proxmox, and network monitors come later.
+5. **Only admins use Pantaw** (user).
+6. **One token per server, shown once** (user).
+7. **Global CPU, memory, and disk thresholds in v1, off by default** (user).
+8. **History is kept 30 days and left out of backups; servers and the hub key are in backups** (user). A restored backup needs the same `SETTINGS_KEY`, or a new key and a new `KEY` on every server.
+
+## 11. Acceptance
+
+Each check is a Vitest test through `call()` or `Db` / hub RPC, unless marked as a browser check.
 
 | Id | Check |
 |---|---|
-| TC-01 | <!-- observable behaviour --> |
+| TC-01 | A member and an anonymous caller get no Pantaw page or API. |
+| TC-02 | Adding a server returns the token once; only its hash is stored; the name rules and the 100-server limit answer with their messages. |
+| TC-03 | The stored hub private key is not readable without `SETTINGS_KEY`; no response contains it; without the key, adding a server is refused. |
+| TC-04 | A missing or unknown token, a bad version, and a non-upgrade request are refused; a silent agent is closed after 30 seconds. |
+| TC-05 | A valid agent becomes **Aktif** with its system facts; a changed fingerprint is refused until it is reset. |
+| TC-06 | Several agents are all polled by the one alarm; a poll writes nothing to `Db`. |
+| TC-07 | At a bucket boundary, one call writes one row per reporting server with the averages; rows older than 30 days are deleted. |
+| TC-08 | The newest values and running sums survive hibernation. |
+| TC-09 | A new token disconnects the old agent and refuses the old token; deleting a server removes its history and alert state. |
+| TC-10 | Down is announced once after 3 minutes without a report and recovery once; a never-connected server raises none. |
+| TC-11 | A threshold alert starts and ends at its two levels, once each; 0 turns it off; a failed send is logged and collection goes on. |
+| TC-12 | Containers come from the agent on request; disconnected and silent agents answer with their messages. |
+| TC-13 | A backup holds servers and the hub key, and no history rows. |
+| TC-14 | Browser check: the official agent, installed with the shown instructions, appears, survives a deploy, and its charts fill. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

@@ -2,17 +2,15 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-31)
+## Where the work stands (2027-01-01)
 
-- Repository and branch: `usecase/pantaw` (not pushed; local spike commit only)
-- Current goal: Technical spike proving an unmodified official `beszel-agent` v0.22.0 (`linux_amd64`) can connect to our local Worker over WebSocket, pass Ed25519 `CheckFingerprint` auth, deliver decoded CBOR `GetData` reports, survive >5 minutes on 60 s Durable Object alarms, and reconnect after a Worker restart. **Completed and proven.**
-- Uncommitted or half-done: None after committing this spike.
-- Checks: `bun run check`, `bun run init-project --check`, and `bun run test` passed (84 test files, 835 passed, 1 skipped).
+- Branch `usecase/pantaw`, not pushed. Committed: project skeleton and the spike (`baeb9f522`).
+- Uncommitted: `docs/pantaw/SPEC.md` (approved 2027-01-01), `spec-interactive.html`, domain terms in `AGENTS.project.md`, this file.
+- Checks: the spike commit passed `bun run check` and `bun run test`; the spec work changed documents only.
 
 ## Next
 
-1. Review `docs/pantaw/SPIKE.md` (especially the Free Plan estimate and the 10 open decisions for the SPEC).
-2. Decide those items with the user, then start `docs/pantaw/SPEC.md` (`websiap-spec`). No UI, history, or alerts have been built yet.
+1. Write `docs/pantaw/PLAN.md` from the approved SPEC (`websiap-plan`). No prototypes were built.
 
 ## What exists
 

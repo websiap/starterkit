@@ -11,7 +11,7 @@ Rules for agents working on `pantaw`, on top of `AGENTS.md` (which comes from th
 
 ## Reference product
 
-<!-- The product or process this app follows, if any, and what may be taken from it (behaviour only: never its code, text, or images). Delete this section when there is none. -->
+Beszel (MIT). Pantaw speaks its agent protocol and follows its behaviour; never copy its code, text, logo, or name. Protocol facts: `docs/pantaw/SPIKE.md`.
 
 ## Domain terms
 
@@ -19,7 +19,11 @@ One name per concept, in code and in the UI.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
-| `item` | Item | <!-- example row: replace --> |
+| `system` | Server | A monitored machine running a Beszel agent. |
+| `agent` | Agent | The unmodified `beszel-agent` program on a server. |
+| `hub` | (not shown) | The side the agents connect to; `AgentHub` holds their sockets. |
+| `bucket` | (not shown) | The 10-minute window of one history row. |
+| `alert` | Peringatan | A Telegram message about a problem or its end. |
 
 ## Project rules
 
