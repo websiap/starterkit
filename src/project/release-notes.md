@@ -1,5 +1,17 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.1
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.0.
+
+Sebelumnya, halaman server menyarankan Perintah pemasangan baru untuk memperbarui agent lama. Jika dijalankan di terminal aplikasi, agent lama berhenti di tengah proses dan server terputus.
+
+- Kini tersedia perintah pembaruan tanpa token: curl -fsSL alamat-aplikasi/install.sh | sudo sh -s update.
+- Perintah itu hanya mengganti berkas agent; kredensial dan akses tetap sama. Boleh dijalankan lewat terminal aplikasi atau SSH, dan aman diulang.
+- Perintah bertoken kini menolak berjalan di dalam terminal aplikasi sebelum mengubah apa pun atau memakai token.
+- Saat memasang ulang lewat SSH atau konsol VPS, kredensial lama tetap aktif sampai agent baru tersambung. Jika berhenti di tengah proses, server tidak ikut terputus.
+- Halaman server memisahkan Perbarui agent dari Pasang ulang agent dengan peringatan jelas.
+- Untuk memulihkan server yang terputus, masuk lewat SSH atau konsol VPS, buat perintah dari menu Pasang ulang agent, lalu jalankan di sana. Akses dan riwayat sesi tetap ada.
+
 ## 0.4.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.2.
 
