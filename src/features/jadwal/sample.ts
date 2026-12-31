@@ -4,7 +4,7 @@ import type { Mark } from './rules'
 import type { Data } from './store'
 
 const pause = (after: number): Break => ({ after, minutes: 20, label: 'Istirahat' })
-const BELLS = [{ name: 'SMP', minutes: 40, breaks: [pause(3), pause(6)] }, { name: 'SMA', minutes: 45, breaks: [pause(4), pause(6)] }]
+const BELLS = [{ name: 'SMP', minutes: 40, breaks: [pause(4)] }, { name: 'SMA', minutes: 45, breaks: [pause(4), pause(6)] }]
 /** Name and the pattern above. */
 const CLASSES: [string, number][] = [['VII-A', 0], ['VII-B', 0], ['VIII-A', 0], ['VIII-B', 0], ['X-A', 1], ['X-B', 1]]
 const ROOMS: [string, number][] = [['Lab IPA', 1], ['Lab Komputer', 1], ['Lapangan', 2]]

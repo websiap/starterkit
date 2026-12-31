@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { NEW_BELL, daysOf, planOf } from './bells'
-import type { Answer, Change, Input, State } from './contract'
-import { classHours, loadOf, missing, teacherFree, teacherHours, weekOf } from './data'
-import { compile } from './rules'
-import { createSolver } from './solver'
+import { checkData, statusOf } from './check'
+import type { Answer, Change, Draft, Input, State } from './contract'
+import { classHours, loadOf, missing, teacherFree, teacherHours, weekOf, weightsOf } from './data'
+import { WEIGHTS, compile, open as openTimetable, placementsOf, type Placement } from './rules'
+import { createSolver, keep } from './solver'
 
 /** A school after the first run, and how to change and read it. */
 async function open(sample = false) {
@@ -53,7 +54,7 @@ test('input that no page sends is a 400, and a stale term or record a message', 
 test('the first run gives an empty school, once', async () => {
   const { post, state } = await open()
   const { bells, terms, about, lessons } = await state()
-  expect({ bells: bells.map(bell => [bell.name, weekOf(bell)]), terms: terms.map(({ name, active }) => [name, active]), about, lessons }).toEqual({ bells: [['Umum', 45]], terms: [['2026/2027 Ganjil', true]], about: { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, load: 24, sample: false }, lessons: [] })
+  expect({ bells: bells.map(bell => [bell.name, weekOf(bell)]), terms: terms.map(({ name, active }) => [name, active]), about, lessons }).toEqual({ bells: [['Umum', 45]], terms: [['2026/2027 Ganjil', true]], about: { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important' } }, lessons: [] })
   expect((await post('start', { school: 'Lain', city: '', firstDay: 1, term: 'Lain', sample: true })).status).toBe(409)
 })
 
@@ -63,9 +64,9 @@ test('the sample is a school that fits, and can be taken out', async () => {
   for (const item of school.classes) expect(classHours(school, item.id), item.name).toBeLessThanOrEqual(weekOf(school.bells.find(({ id }) => id === item.bell)!))
   for (const teacher of school.teachers) expect(teacherHours(school, teacher.id), teacher.name).toBeLessThanOrEqual(Math.min(loadOf(school, teacher), teacherFree(school, teacher.id) * 0.89))
   const solver = createSolver(compile(school), { seed: 1 })
-  solver.run(20_000)
-  const { placed, total } = solver.progress()
-  expect(placed).toBe(total)
+  for (let steps = 0; steps < 100_000 && solver.progress().classGaps; steps += 1000) solver.run(1000)
+  const { placed, total, classGaps } = solver.progress()
+  expect([placed, classGaps]).toEqual([total, 0])
   const { state: after } = await change('emptySchool', {})
   expect([after.classes, after.teachers, after.subjects, after.rooms, after.lessons, after.times, after.about!.sample, after.bells!.length, after.terms!.length]).toEqual([[], [], [], [], [], [], false, 1, 1])
 })
@@ -246,3 +247,56 @@ test('at most 1,500 lessons in a term', async () => {
   const { subjects, lessons } = await state()
   expect([subjects.length, lessons.length]).toEqual([15, 1500])
 }, 30_000)
+
+test('TC-10 the sample has nothing to report', async () => {
+  const { state } = await open(true)
+  expect(checkData(await state())).toEqual({ errors: [], warnings: [] })
+})
+
+test('TC-16 a generated timetable is a new draft, and the others stay as they were', async () => {
+  const { state, change, cookie, post } = await open(true), school = await state(), model = compile(school)
+  const read = async (id: number) => (await call(`/api/admin/jadwal/draft?id=${id}`, { cookie })).json<Draft>()
+  const make = async (seed: number, base: Placement[] = [], classes: number[] | null = null) => {
+    const solver = createSolver(model, { seed, weights: weightsOf(school), ...keep(model, base, classes) })
+    solver.run(20_000)
+    return change('addDraft', { placements: placementsOf(solver.result()) })
+  }
+  const first = await make(1), before = await read(first.result.id)
+  expect(first).toMatchObject({ result: { left: 0 }, state: { drafts: [{ name: 'Draf 1', status: 'draft', revision: 1 }] } })
+  expect(statusOf(school, openTimetable(model, before.placements))).toMatchObject({ clashes: 0, text: 'Jadwal lengkap' })
+
+  // Only the first class again: the other classes and the first draft keep their places.
+  const own = school.classes[0]!.id, second = await make(2, before.placements, [own]), after = await read(second.result.id)
+  const others = ({ placements }: Draft) => placements.filter(({ lesson }) => !school.lessons.find(({ id }) => id === lesson)!.classes.every(id => id === own))
+  expect(others(after)).toEqual(others(before))
+  expect(after.placements).not.toEqual(before.placements)
+  expect(await read(first.result.id)).toEqual(before)
+  expect((await state()).drafts.map(({ name }) => name)).toEqual(['Draf 2', 'Draf 1'])
+
+  // A lesson that is gone meanwhile is left out; what no page sends is refused.
+  await change('deleteLesson', { id: before.placements[0]!.lesson })
+  expect((await change('addDraft', { placements: before.placements })).result.left).toBeGreaterThan(0)
+  expect((await post('addDraft', { placements: [{ ...before.placements[0], day: 9 }] })).status).toBe(400)
+})
+
+test('drafts are renamed, copied, and deleted; at most 30 in a term', async () => {
+  const { state, change, post, cookie } = await open()
+  const { result: { id } } = await change('addDraft', { placements: [] })
+  await change('renameDraft', { id, name: 'Utama' })
+  await change('copyDraft', { id })
+  expect((await state()).drafts.map(({ name }) => name)).toEqual(['Salinan Utama', 'Utama'])
+  expect(await (await post('renameDraft', { id, name: ' ' })).json()).toEqual({ error: 'Nama wajib diisi.' })
+  await change('deleteDraft', { id })
+  expect((await call(`/api/admin/jadwal/draft?id=${id}`, { cookie })).status).toBe(404)
+  expect((await post('copyDraft', { id })).status).toBe(409)
+  for (let n = 1; n < 30; n++) await change('addDraft', { placements: [] })
+  expect(await (await post('addDraft', { placements: [] })).json()).toEqual({ error: 'Paling banyak 30 draf per semester. Hapus yang tidak dipakai.' })
+  expect((await change('emptySchool', {})).state.drafts).toEqual([])
+})
+
+test('the priorities of the soft rules are settings', async () => {
+  const { state, change } = await open()
+  expect(weightsOf(await state())).toEqual(WEIGHTS)
+  await change('setPriority', { rule: 'teacherGaps', value: 'ignore' })
+  expect(weightsOf(await state())).toEqual({ ...WEIGHTS, teacherGaps: 0 })
+})

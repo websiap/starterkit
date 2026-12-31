@@ -1,8 +1,8 @@
 // What the server and the pages share: the school's data as one object, and the changes to it. No React, Hono, or
 // database imports.
-import type { Bell, BellEntry, Class, FixedTime, Lesson, Mark, OwnerKind, Room, School, Subject, Teacher } from './rules'
+import type { Bell, BellEntry, Class, FixedTime, Lesson, Mark, OwnerKind, Placement, Priority, Room, School, Subject, Teacher, Weights } from './rules'
 
-export const LIMITS = { terms: 20, bells: 20, sites: 10, teachers: 200, subjects: 100, rooms: 100, classes: 100, lessons: 1500, entries: 24, blocks: 10, blockLength: 6, load: 60, importRows: 1500 }
+export const LIMITS = { terms: 20, bells: 20, sites: 10, teachers: 200, subjects: 100, rooms: 100, classes: 100, lessons: 1500, entries: 24, blocks: 10, blockLength: 6, load: 60, importRows: 1500, drafts: 30 }
 
 export type Teaching = 'teacher' | 'class_teacher' | 'none'
 export type FullBell = Bell & { name: string }
@@ -12,12 +12,18 @@ export type FullRoom = Room & { code: string }
 export type FullClass = Class & { code: string; level: string; teacher: number | null }
 export type FullLesson = Lesson & { note: string }
 export type Term = { id: number; name: string; active: boolean }
+/** The soft rules whose weight a school chooses (SPEC 9). */
+export type Preference = Exclude<keyof Weights, 'avoid'>
+/** A draft without its placements: those are read one draft at a time. */
+export type DraftInfo = { id: number; name: string; status: 'draft' | 'published' | 'archived'; revision: number; createdAt: string }
+export type Draft = { id: number; revision: number; placements: Placement[] }
 
 /** Everything the pages show of one term. It is also a `School`, so the rules and the solver take it as it is. */
 export type State = Omit<School, 'bells' | 'teachers' | 'subjects' | 'rooms' | 'classes' | 'lessons'> & {
   term: number | null; terms: Term[]
   bells: FullBell[]; teachers: FullTeacher[]; subjects: FullSubject[]; rooms: FullRoom[]; classes: FullClass[]; lessons: FullLesson[]
-  about: { school: string; city: string; firstDay: number; load: number; sample: boolean }
+  drafts: DraftInfo[]
+  about: { school: string; city: string; firstDay: number; load: number; sample: boolean; priorities: Record<Preference, Priority> }
 }
 export type Part = Exclude<keyof State, 'term'>
 
@@ -48,6 +54,7 @@ const entry: Reader<BellEntry> = object({ start: int(0, 1440), end: int(0, 1440)
 const day: Reader<BellEntry[]> = value => (value === undefined ? [] : list(entry, LIMITS.entries)(value))
 const days: Reader<Record<number, BellEntry[]>> = object({ 1: day, 2: day, 3: day, 4: day, 5: day, 6: day, 7: day })
 const ownerKind: Reader<OwnerKind> = one('teacher', 'class', 'subject', 'room')
+const placement: Reader<Placement> = object({ lesson: id, block: int(0, LIMITS.blocks - 1), length: int(1, LIMITS.blockLength), day: int(1, 7), period: int(1, LIMITS.entries), room: maybe(id), locked: bool })
 const mark: Reader<Mark> = object({ day: int(1, 7), start: int(0, 1440), end: int(0, 1440), mark: one('no', 'avoid') })
 
 export type ImportKind = 'teachers' | 'classes' | 'subjects' | 'rooms' | 'lessons'
@@ -97,6 +104,11 @@ export const CHANGES = {
   share: object({}),
 
   setTimes: object({ kind: ownerKind, id, marks: list(mark, 7 * LIMITS.entries) }),
+  setPriority: object({ rule: one<Preference>('classGaps', 'teacherGaps', 'spread'), value: one<Priority>('ignore', 'important', 'veryImportant') }),
+  addDraft: object({ placements: list(placement, LIMITS.lessons * LIMITS.blocks) }),
+  renameDraft: object({ id, name: shortName }),
+  copyDraft: object({ id }),
+  deleteDraft: object({ id }),
   importRows: object({ kind: one<ImportKind>('teachers', 'classes', 'subjects', 'rooms', 'lessons'), commit: bool, rows: list(list(text(200), 6), LIMITS.importRows) }),
 }
 export type Change = keyof typeof CHANGES
@@ -105,7 +117,7 @@ export type Input<C extends Change> = ReturnType<(typeof CHANGES)[C]>
 /** One row of an import: what saving it does, or what is wrong and in which column. */
 export type ImportedRow = { state: 'new' | 'changed' | 'same' } | { state: 'wrong'; column: number; message: string }
 /** What a change answers besides the parts of the state it touched. */
-export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number } }
+export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number }; addDraft: { id: number; left: number } }
 export type Answer<C extends Change> = { state: Partial<State>; result: C extends keyof Results ? Results[C] : null }
 
 /** Reads a request for a change. Throws BadInput for an unknown one or for wrong input. */

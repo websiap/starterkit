@@ -38,6 +38,7 @@ export type Rule = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6' | 'H7' | 'H8' | 'H9'
 /** Why a block cannot be somewhere. `owner` is an index in `Model.owners`, `by` in `Model.blocks`; -1 is none. */
 export type Refusal = { rule: Rule; owner: number; by: number }
 export type Weights = { classGaps: number; teacherGaps: number; spread: number; avoid: number }
+export type Priority = keyof typeof PRIORITY
 export const PRIORITY = { ignore: 0, important: 2, veryImportant: 10 }
 export const WEIGHTS: Weights = { classGaps: PRIORITY.veryImportant, teacherGaps: PRIORITY.important, spread: PRIORITY.important, avoid: 5 }
 
@@ -61,6 +62,8 @@ export type Block = {
 type LessonInfo = { id: number; first: number; count: number; oncePerDay: boolean; leastAdjacent: number; choosesRoom: boolean }
 export type Model = {
   school: School; owners: Owner[]; sites: Int32Array; blocks: Block[]; lessons: LessonInfo[]; atoms: number; bells: number
+  /** The index in `lessons` by id. */
+  lessonAt: Map<number, number>
   /** Periods marked "no" and "avoid", as bits, by owner, bell pattern, and day. */
   no: Int32Array; avoid: Int32Array
   /** Per teacher: minutes before each atom in which one of the teacher's bell patterns has a lesson period. */
@@ -177,7 +180,7 @@ export function compile(school: School): Model {
   })
   const lengths = school.bells.flatMap(bell => Object.values(bell.days).flat().filter(entry => entry.kind === 'lesson').map(({ start, end }) => end - start)).sort((a, b) => a - b)
 
-  return { school, owners, sites, blocks, lessons, atoms, bells: school.bells.length, no, avoid, live, usualPeriod: lengths[lengths.length >> 1] ?? 45 }
+  return { school, owners, sites, blocks, lessons, lessonAt: new Map(lessons.map(({ id }, l) => [id, l])), atoms, bells: school.bells.length, no, avoid, live, usualPeriod: lengths[lengths.length >> 1] ?? 45 }
 }
 
 /** Blocks on the week. It accepts any placement, also one that breaks a rule: a draft can have conflicts after its data changed. */
@@ -446,7 +449,7 @@ export class Timetable {
 
 /** The spot and room of a stored placement, or null when it counts as not placed: its lesson, block, or period is gone. */
 export function locate(model: Model, { lesson, block, length, day, period, room }: Placement): { b: number; s: number; room: number } | null {
-  const info = model.lessons.find(({ id }) => id === lesson)
+  const info = model.lessons[model.lessonAt.get(lesson) ?? -1]
   if (!info || block < 0 || block >= info.count) return null
   const b = info.first + block
   const { spots, rooms, length: wanted } = model.blocks[b]
@@ -575,7 +578,7 @@ export function whyText(model: Model, block: number, { places, free, reasons }: 
       case 'H2': return `${name} sudah mengajar`
       case 'H3': return `ruang ${name} sudah dipakai`
       case 'H4': return kind === 'room' ? `ruang ${name} tidak bisa` : `${name} tidak bisa`
-      case 'H6': return `${name} sudah penuh pada hari itu`
+      case 'H6': { const { maxPerDay } = model.owners[owner]; return length > maxPerDay ? `${name} paling banyak ${maxPerDay} jam sehari` : `${name} sudah penuh pada hari itu` }
       case 'H8': return 'waktunya sudah ditetapkan'
       case 'H9': return `${name} perlu waktu pindah lokasi`
       default: return `${name} sudah ada pada hari itu`
@@ -584,4 +587,12 @@ export function whyText(model: Model, block: number, { places, free, reasons }: 
   const parts = reasons.map(reason => `${reason.places} karena ${text(reason)}`)
   if (free) parts.unshift(`${free} masih kosong`)
   return `${about}dari ${places} tempat, ${parts.join(', ')}.`
+}
+
+/** "Bisa di Senin jam 3 kalau Fisika 8B dipindah.", or '' when no single other lesson is all that is in the way. */
+export function moveText(model: Model, block: number, { moves }: Why): string {
+  const move = moves.find(({ by }) => model.blocks[by].lesson !== model.blocks[block].lesson)
+  if (!move) return ''
+  const { day, period } = model.blocks[block].spots[move.spot]
+  return `Bisa di ${DAY_NAMES[day]} jam ${period} kalau ${subjectName(model, move.by)} ${className(model, move.by)} dipindah.`
 }

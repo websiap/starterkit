@@ -13,12 +13,13 @@ import { Bells } from './Bells'
 import { Calculator } from './Calculator'
 import { Classes } from './Classes'
 import { Duties } from './Duties'
+import { Make } from './Make'
 import { Subjects } from './Subjects'
 import { Teachers } from './Teachers'
 import { Terms } from './Terms'
 import { useStep } from './steps'
 
-const VIEWS: Record<StepId, () => React.ReactNode> = { jam: Bells, kelas: Classes, mapel: Subjects, guru: Teachers, tugas: Duties }
+const VIEWS: Record<StepId, () => React.ReactNode> = { jam: Bells, kelas: Classes, mapel: Subjects, guru: Teachers, tugas: Duties, buat: Make }
 const PREPARE = [['Jam belajar', 'Jam masuk, lama satu jam pelajaran, dan waktu istirahat.'], ['Daftar kelas', 'Tingkat dan jumlah kelas di tiap tingkat.'], ['Mapel dan jamnya', 'Berapa jam seminggu untuk tiap tingkat.'], ['Daftar guru', 'Nama, mapel yang diajar, dan hari yang tidak bisa.']]
 
 export function Guide() {
@@ -31,7 +32,7 @@ export function Guide() {
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="text-2xl font-semibold tracking-tight">Susun jadwal</h1>
       <span role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">{saving ? <><Loader2 className="size-3.5 animate-spin" />Menyimpan…</> : <><Check className="size-3.5" />Tersimpan</>}</span><div className="ml-auto min-w-0"><Terms /></div></header>
     {state.about.sample && <Sample />}
-    <nav aria-label="Langkah" className={`${CARD} grid grid-cols-5 overflow-hidden`}>{steps.map(({ id, label, note, state }, i) => <button key={id} type="button" aria-current={id === step ? 'step' : undefined} aria-label={`Langkah ${i + 1}: ${label}, ${note}`} onClick={() => go(id)}
+    <nav aria-label="Langkah" className={`${CARD} grid grid-cols-6 overflow-hidden`}>{steps.map(({ id, label, note, state }, i) => <button key={id} type="button" aria-current={id === step ? 'step' : undefined} aria-label={`Langkah ${i + 1}: ${label}, ${note}`} onClick={() => go(id)}
       className={cn('flex min-w-0 flex-col items-center gap-1.5 border-b-2 border-b-transparent p-2 text-center hover:bg-accent/60 aria-[current=step]:border-b-primary aria-[current=step]:bg-accent sm:p-3 lg:flex-row lg:gap-3 lg:text-left', i > 0 && 'border-l border-l-border')}>
       <span className={cn('grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold', state === 'done' ? 'bg-primary text-primary-foreground' : state === 'bad' ? 'bg-destructive text-white' : 'border-2 border-input text-muted-foreground')}>{state === 'done' ? <Check className="size-3.5" /> : state === 'bad' ? '!' : i + 1}</span>
       <span className="hidden min-w-0 sm:block"><span className="block text-xs font-medium lg:text-sm">{label}</span><span className={cn('hidden truncate text-xs lg:block', state === 'bad' ? 'text-destructive' : 'text-muted-foreground')}>{note}</span></span></button>)}</nav>

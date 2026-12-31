@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 3 done, phase 4 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 4 done, phase 5 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -81,10 +81,10 @@ Exit: a school's data can be entered from nothing, or loaded as the sample. Test
 
 ### 4. Generate
 
-- [ ] Cek data, with links to where each problem is fixed.
-- [ ] The solver in a Web Worker (pattern from `usecase/silsilah`), progress, Berhenti, Coba lagi.
-- [ ] Step 6 of the guided page; until then the page has five steps.
-- [ ] The result as a new draft; the list of drafts; reasons for blocks not placed.
+- [x] Cek data, with links to where each problem is fixed.
+- [x] The solver in a Web Worker (pattern from `usecase/silsilah`), progress, Berhenti, Coba lagi.
+- [x] Step 6 of the guided page.
+- [x] The result as a new draft; the list of drafts; reasons for blocks not placed.
 
 Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-16, TC-23, TC-33, TC-34.
 
@@ -146,3 +146,5 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: SPEC extended with the findings, and the prototypes changed to follow it (three workers, then a review that fixed what the tests had missed: saving a subject no longer changes its fixed times or a lesson's own rooms, single periods of a day off can be opened, short teacher names are never the same). Checked in a browser at 1366 and 360 px: an empty school from the first step to the board, fixed times, class teachers, electives, replacing a teacher, comparing drafts.
 - 2026-12-31: time to change site added as an option (user), in SPEC and the prototypes.
 - 2026-12-31: prototypes approved (user). Phase 3 done: a second migration, one route that reads a term's whole state and one that runs a change, the guided page's steps 1 to 5, import, first run, sample, terms. TC-01 (admin data), TC-02 to TC-05, TC-06 for H8 and H9, TC-27 to TC-32, TC-35 have tests; the listing of new clashes in TC-29 waits for the board. Checked in a browser at 1366 and 360 px, from an empty school to a division of tasks, with an `.xlsx` import and a term copied and deleted.
+- 2026-12-31: phase 4 done: `check.ts` (Cek data and what a timetable misses), drafts on the server, the three priorities as settings, the solver in a Web Worker, step 6 with the list of drafts. TC-10, TC-16, TC-33 have tests. Checked in a browser: TC-34 from an empty school to a draft at 1366 and 360 px; TC-23 with 40 classes and 960 blocks: all placed within a second, the page never stood still longer than 17 ms, Berhenti saved the best in 0.25 s; leaving during a run asks; a failed save can be repeated. The production build has the worker in its own file.
+- 2026-12-31: the solver changed after a school that cannot fit was tried: blocks without any place kept others out (36 of 960 left over after 15 s, now 7, all of them impossible). Measured again: 90% with full teachers complete in 10 of 10. The sample's junior classes got one break instead of two: with sections of three periods and few single ones, empty periods could not be avoided.

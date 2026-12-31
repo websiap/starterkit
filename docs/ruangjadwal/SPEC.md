@@ -201,11 +201,12 @@ A lesson is held at the site of its rooms, or without rooms at the site of its (
 
 **Cek data** runs before generating and lists what can never work, each with a link to where it is fixed. An error does not stop generating; the button then says "Tetap buat jadwal".
 
-- A class has more periods than its week: "{kelas}: {n} jam pelajaran, hanya ada {m} jam."
-- A teacher has more periods than their free time: "{guru}: {n} jam mengajar, hanya ada {m} jam kosong."
-- A block fits nowhere, even in an empty timetable.
-- The lessons that need one room are more than it can hold.
-- Locked or fixed lessons that clash.
+- A class has more periods than its week, without the times it is away: "{kelas}: {n} jam pelajaran, hanya ada {m} jam."
+- A teacher has more periods than their free time: "{guru}: {n} jam mengajar, hanya ada {m} jam kosong.", or than their maximum a day allows: "hanya bisa {m} jam dengan paling banyak {k} jam sehari." With lessons in several patterns, as many periods count as fit one after another.
+- A block fits nowhere, even in an empty timetable; the text is that of "Not placed" in section 9.
+- A lesson has more blocks than days on which it can be: "{pelajaran}: {n} pertemuan seminggu, tetapi hanya ada {m} hari yang bisa."
+- The lessons that can only be in one room are more than it can hold: "Ruang {ruang}: {n} jam pelajaran, hanya cukup untuk {m} jam."
+- Fixed times that clash or do not exist, and lessons that stay in the draft to start from and clash there.
 - Warnings: lessons without a teacher whose subject needs one: "{n} pelajaran belum punya guru. Tempatnya tetap dicarikan, tanpa melihat jadwal guru."; a class without lessons; a teacher whose hours fill 90% or more of their free time.
 
 ## 9. Generating
@@ -214,11 +215,12 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 
 - Lessons with a fixed time are placed first and never move. Locked lessons, and lessons of classes that were not chosen, stay where they are.
 - It first places every block, hardest first, then improves: it takes out a block that is in the way and places it again elsewhere, and keeps the best result so far.
-- The page shows real numbers (blocks placed of total, score, time) and **Berhenti**, which keeps the best result. It ends by itself when everything is placed and the score stopped improving, or at the chosen limit: Cepat 15 seconds, Normal 60, Teliti 300.
+- The page shows real numbers (blocks placed of total, score, time) and **Berhenti**, which keeps the best result. The other steps can be opened meanwhile. It ends by itself when everything is placed and the score stopped improving, or at the chosen limit: Cepat 15 seconds, Normal 60, Teliti 300.
 - The result says two things apart: how many lessons have a place, and what is still missing ("3 pelajaran belum punya guru", with a link). Only when nothing is missing does it say "Jadwal lengkap". The board uses the same words.
-- The result is a **new draft**; generating never changes an existing one.
+- The result is a **new draft** ("Draf 4"); generating never changes an existing one. When it cannot be saved it stays on the page with **Simpan lagi**. The list of drafts stands below, with what each one misses and its empty periods.
 - The same data and seed give the same result for the same number of steps. "Coba lagi" uses another seed.
 - Leaving the page while it runs asks first: "Pembuatan jadwal masih berjalan."
+- When something cannot be placed, the rest still is: a block that fits nowhere never costs others their place for long.
 
 **Soft rules**, in order of weight. An unplaced block always weighs more than all of them together.
 
@@ -251,7 +253,7 @@ Screen **Papan**, for one draft: days and periods across, classes down. Other vi
 
 Screen **Jadwal**: the published timetable and the drafts of the term, each with blocks not placed, lessons without a teacher, conflicts, and empty periods of classes and teachers side by side, so the better one can be chosen. Rename, copy, delete, compare two (lessons that differ).
 
-- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pelajaran belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher. Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
+- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pertemuan belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher (a block is a "pertemuan" in the UI, a lesson a "pelajaran"). Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
 - A published timetable cannot be changed: it is copied to a new draft and published again.
 - **Jadikan draf** also works for an archived one. Lessons that no longer exist are left out, and the app says how many.
 - The published timetable cannot be deleted: "Jadwal yang terbit tidak bisa dihapus."

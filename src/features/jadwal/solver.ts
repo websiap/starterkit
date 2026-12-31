@@ -17,8 +17,8 @@ export type SolverOptions = {
   /** Blocks to leave alone: not placed and not reported. */
   skip?: number[]
 }
-export type Progress = { steps: number; placed: number; total: number; cost: number; settled: boolean }
-type Saved = { at: Int16Array; room: Int16Array; missing: number; cost: number }
+export type Progress = { steps: number; placed: number; total: number; cost: number; classGaps: number; teacherGaps: number; settled: boolean }
+type Saved = { at: Int16Array; room: Int16Array; missing: number; cost: number; classGaps: number; teacherGaps: number }
 
 /** An unplaced block costs more than all soft rules together can. */
 const UNPLACED = 1_000_000
@@ -71,7 +71,7 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
   const effort = new Float64Array(blocks.length).fill(1)
   const total = () => missing.length * UNPLACED + timetable.cost(weights)
 
-  function save(): Saved { return { at: timetable.at.slice(), room: timetable.room.slice(), missing: missing.length, cost: total() } }
+  function save(): Saved { return { at: timetable.at.slice(), room: timetable.room.slice(), missing: missing.length, cost: total(), classGaps: timetable.classGaps, teacherGaps: timetable.teacherGaps } }
   function restore({ at, room }: Saved) {
     for (const b of able) if (timetable.at[b] >= 0) timetable.remove(b)
     missing.length = 0
@@ -172,9 +172,14 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
   // `insert` runs until all is placed or it stopped helping; then `polish` cools down once, from the best so far,
   // each time twice as slowly.
   let phase: 'insert' | 'polish' = 'insert'
-  let patience = 200 * able.length + 2000
+  let patience = 60 * able.length + 2000
   let phaseStep = 0, phaseBest = best.missing
-  let cooling = 400 * able.length + 4000
+  // A block that fits nowhere pushes others out without end. After `longest` steps without a better result, `insert`
+  // goes back to the best and begins with the missing block it tried least. One short round over all that is missing
+  // soon leaves only the blocks that cannot be placed; a school that just fits needs the long ones after it.
+  let chain = 0, short = best.missing, long = 4 * able.length + 500, longest = 300
+  // When not all can be placed the first round is short, so a search that is stopped early is tidy too.
+  let cooling = (best.missing ? 60 : 400) * able.length + 4000
   let costBefore = Infinity
 
   function step() {
@@ -183,7 +188,13 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
     if (phase === 'insert') {
       if (missing.length) insert()
       keepBest()
-      if (best.missing < phaseBest) { phaseBest = best.missing; phaseStep = 0 }
+      if (best.missing < phaseBest) { phaseBest = best.missing; phaseStep = 0; chain = 0 }
+      if (missing.length && ++chain > longest) {
+        chain = 0
+        longest = --short > 0 ? 300 : long *= 1.1
+        restore(best)
+        missing.sort((a, b) => effort[b] - effort[a])
+      }
       if (missing.length && phaseStep < patience) return
       patience *= 2
       phase = 'polish'
@@ -210,7 +221,7 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
     /** Works for up to `count` steps; less when it is settled: everything placed, and polishing no longer helps. */
     run(count: number) { for (let i = 0; i < count && !settled; i++) step() },
     progress(): Progress {
-      return { steps, placed: timed.length + able.length - best.missing, total: mine.length, cost: best.cost - best.missing * UNPLACED, settled }
+      return { steps, placed: timed.length + able.length - best.missing, total: mine.length, cost: best.cost - best.missing * UNPLACED, classGaps: best.classGaps, teacherGaps: best.teacherGaps, settled }
     },
     /** The best timetable so far, with the fixed blocks. */
     result(): Timetable {

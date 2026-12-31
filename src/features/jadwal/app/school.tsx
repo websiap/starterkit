@@ -8,6 +8,7 @@ import { RequestError, queryClient, send } from '@/ui/shared'
 import type { Answer, Change, Input, State } from '../contract'
 
 const API = '/api/admin/jadwal'
+export const draftKey = ({ id, revision }: { id: number; revision: number }) => [`${API}/draft?id=${id}`, revision]
 export const stateKey = (term: number | null) => [term ? `${API}?term=${term}` : API]
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Gagal. Coba lagi.')
 
@@ -26,6 +27,8 @@ export type School = {
   /** The same, with the error as a toast; then it answers undefined. */
   save: <C extends Change>(name: C, input: Wanted<C>, done?: string) => Promise<Answer<C> | undefined>
   saving: boolean
+  /** Reads everything again. */
+  refresh: () => Promise<unknown>
 }
 const Context = createContext<School | null>(null)
 export const useSchool = () => useContext(Context)!
@@ -43,7 +46,7 @@ export function SchoolProvider({ term, state, children }: { term: number | null;
       const answer = await post(name, now.term, typeof input === 'function' ? input(now) : input)
       queryClient.setQueryData<State>(key, old => (old ? { ...old, ...answer.state } : old))
       // Teachers, classes, and patterns belong to every term, so what is kept of other terms is out of date.
-      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith(API) && queryKey[0] !== key[0], refetchType: 'none' })
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => (queryKey[0] === API || String(queryKey[0]).startsWith(`${API}?`)) && queryKey[0] !== key[0], refetchType: 'none' })
       await new Promise(resolve => setTimeout(resolve)) // the page has the new state before the caller goes on
       return answer
     }).finally(() => setWaiting(n => n - 1))
@@ -59,5 +62,5 @@ export function SchoolProvider({ term, state, children }: { term: number | null;
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [waiting])
-  return <Context value={{ state, change, save, saving: waiting > 0 }}>{children}</Context>
+  return <Context value={{ state, change, save, saving: waiting > 0, refresh: () => queryClient.invalidateQueries({ queryKey: key }) }}>{children}</Context>
 }

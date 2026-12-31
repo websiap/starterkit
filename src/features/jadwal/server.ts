@@ -4,7 +4,7 @@ import { NEW_BELL, daysOf } from './bells'
 import { LIMITS, type Answer, type Change, type Input, type Results } from './contract'
 import { lessonsOf, missing, same, share } from './data'
 import { importRows } from './import'
-import { DAY_NAMES, type BellEntry } from './rules'
+import { DAY_NAMES, compile, open, placementsOf, type BellEntry } from './rules'
 import { fillSample } from './sample'
 import { Data, Refusal, TABLES, activeTerm, readState, refuse, termExists, type Kind } from './store'
 
@@ -256,6 +256,29 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     if (marks.length) data.run('INSERT INTO jadwal_times VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET marks = excluded.marks', data.term, kind, id, JSON.stringify(marks))
     else data.run('DELETE FROM jadwal_times WHERE term_id = ? AND owner_kind = ? AND owner_id = ?', data.term, kind, id)
     data.touch('times')
+  },
+  setPriority: (data, { rule, value }) => data.setting(`jadwal.${rule}`, value),
+
+  addDraft(data, { placements }) {
+    // The data can have changed since the page read it: a place that is gone counts as not placed.
+    const state = readState(data.sql, data.term)!, kept = placementsOf(open(compile(state), placements))
+    const numbers = state.drafts.map(({ name }) => Number(/^Draf (\d+)$/.exec(name)?.[1] ?? 0))
+    return { id: data.addDraft(`Draf ${Math.max(0, ...numbers) + 1}`, kept), left: placements.length - kept.length }
+  },
+  renameDraft(data, { id, name }) {
+    data.draft(id)
+    if (!name) refuse('Nama wajib diisi.')
+    data.run('UPDATE jadwal_drafts SET name = ? WHERE id = ?', name, id)
+    data.touch('drafts')
+  },
+  copyDraft(data, { id }) {
+    const { name, placements } = data.draft(id)
+    data.addDraft(`Salinan ${name}`.slice(0, 60), placements)
+  },
+  deleteDraft(data, { id }) {
+    if (data.draft(id).status === 'published') refuse('Jadwal yang terbit tidak bisa dihapus.')
+    data.run('DELETE FROM jadwal_drafts WHERE id = ?', id)
+    data.touch('drafts')
   },
   importRows: (data, input) => ({ rows: importRows(data, input) }),
 }

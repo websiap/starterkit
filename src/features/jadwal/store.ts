@@ -1,9 +1,9 @@
 // Reading and writing the school's data with SQL. Runs only in the Durable Object. The changes themselves are in server.ts.
 import { getSetting } from '@/features/settings/read'
 import { putSetting } from '@/features/settings/server'
-import { LIMITS, type FullClass, type FullLesson, type Part, type State } from './contract'
-import { codeFor, lessonsOf } from './data'
-import type { FixedTime, OwnerKind } from './rules'
+import { LIMITS, type Draft, type DraftInfo, type FullClass, type FullLesson, type Part, type State } from './contract'
+import { TOO_MANY_DRAFTS, codeFor, lessonsOf } from './data'
+import type { FixedTime, OwnerKind, Placement, Priority } from './rules'
 
 /** A change that the rules refuse, with the message for the person. */
 export class Refusal extends Error {}
@@ -26,7 +26,7 @@ const grouped = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]) =
 
 const parts: { [P in Part]: (sql: SqlStorage, term: number | null) => State[P] } = {
   terms: sql => sql.exec<{ id: number; name: string; active: number }>('SELECT id, name, active FROM jadwal_terms ORDER BY id').toArray().map(row => ({ ...row, active: row.active === 1 })),
-  about: sql => ({ school: getSetting(sql, 'jadwal.school'), city: getSetting(sql, 'jadwal.city'), firstDay: Number(getSetting(sql, 'jadwal.firstDay')), load: getSetting(sql, 'jadwal.load'), sample: getSetting(sql, 'jadwal.sample') }),
+  about: sql => ({ school: getSetting(sql, 'jadwal.school'), city: getSetting(sql, 'jadwal.city'), firstDay: Number(getSetting(sql, 'jadwal.firstDay')), load: getSetting(sql, 'jadwal.load'), sample: getSetting(sql, 'jadwal.sample'), priorities: { classGaps: getSetting(sql, 'jadwal.classGaps') as Priority, teacherGaps: getSetting(sql, 'jadwal.teacherGaps') as Priority, spread: getSetting(sql, 'jadwal.spread') as Priority } }),
   travel: sql => getSetting(sql, 'jadwal.travel'),
   sites: sql => sql.exec<{ id: number; name: string }>('SELECT id, name FROM jadwal_sites ORDER BY id').toArray(),
   bells: sql => sql.exec<{ id: number; name: string; days: string }>('SELECT id, name, days FROM jadwal_bells ORDER BY id').toArray().map(({ id, name, days }) => ({ id, name, days: JSON.parse(days) })),
@@ -38,6 +38,7 @@ const parts: { [P in Part]: (sql: SqlStorage, term: number | null) => State[P] }
   rooms: (sql, term) => sql.exec<State['rooms'][number]>(`SELECT id, name, code, capacity, site_id AS site FROM jadwal_rooms WHERE ${visible('room')} ORDER BY id`, term).toArray(),
   classes: (sql, term) => sql.exec<State['classes'][number]>(`SELECT id, name, code, level, bell_id AS bell, room_id AS room, site_id AS site, teacher_id AS teacher FROM jadwal_classes WHERE ${visible('class')} ORDER BY id`, term).toArray(),
   times: (sql, term) => sql.exec<{ kind: OwnerKind; id: number; marks: string }>('SELECT owner_kind AS kind, owner_id AS id, marks FROM jadwal_times WHERE term_id = ?', term).toArray().map(row => ({ ...row, marks: JSON.parse(row.marks) })),
+  drafts: (sql, term) => sql.exec<State['drafts'][number]>('SELECT id, name, status, revision, created_at AS createdAt FROM jadwal_drafts WHERE term_id = ? ORDER BY id DESC', term).toArray(),
   lessons: (sql, term) => {
     const link = (kind: string) => grouped(sql, `SELECT lesson_id AS a, ${kind}_id AS b FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`} JOIN jadwal_lessons ON jadwal_lessons.id = lesson_id WHERE term_id = ?`, term)
     const teachers = link('teacher'), classes = link('class'), rooms = link('room')
@@ -56,6 +57,11 @@ export function readState(sql: SqlStorage, wanted: number | null): State | null 
   if (wanted !== null && !termExists(sql, wanted)) return null
   const term = wanted ?? activeTerm(sql)
   return { term, ...pick(sql, term, PARTS) } as State
+}
+
+export function readDraft(sql: SqlStorage, id: number): Draft | null {
+  const row = sql.exec<{ id: number; revision: number; placements: string }>('SELECT id, revision, placements FROM jadwal_drafts WHERE id = ?', id).toArray()[0]
+  return row ? { ...row, placements: JSON.parse(row.placements) } : null
 }
 
 // Writing.
@@ -250,6 +256,15 @@ export class Data {
     const changed = new Set(classes.map(({ id }) => id))
     for (const lesson of this.lessons) if (lesson.classes.some(id => changed.has(id))) this.oneBell(lesson.classes)
     this.touch('classes')
+  }
+
+  // Drafts.
+
+  draft(id: number) { return this.rows<{ name: string; status: DraftInfo['status']; placements: string }>('SELECT name, status, placements FROM jadwal_drafts WHERE id = ? AND term_id = ?', id, this.term)[0] ?? refuse('Draf ini sudah dihapus. Muat ulang halaman.') }
+  addDraft(name: string, placements: Placement[] | string): number {
+    if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM jadwal_drafts WHERE term_id = ? AND status = 'draft'", this.term)[0]!.n >= LIMITS.drafts) refuse(TOO_MANY_DRAFTS)
+    this.touch('drafts')
+    return this.rows<{ id: number }>('INSERT INTO jadwal_drafts (term_id, name, placements) VALUES (?, ?, ?) RETURNING id', this.term, name, typeof placements === 'string' ? placements : JSON.stringify(placements))[0]!.id
   }
 
   setting(key: string, value: unknown) { putSetting(this.sql, key, value, this.actor); this.touch(key === 'jadwal.travel' ? 'travel' : 'about') }

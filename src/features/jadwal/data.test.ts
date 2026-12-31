@@ -1,17 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { NEW_BELL, daysOf, planOf, type Plan } from './bells'
-import type { FullLesson, FullTeacher, State } from './contract'
+import type { State } from './contract'
 import { codeFor, hoursOf, parseSplit, readTeachers, share, shortNames, splitOptions, splitWords, stepsOf, teacherHours, teachersNeeded } from './data'
-
-const bell = { id: 1, name: 'Umum', days: daysOf(NEW_BELL) }
-const teacher = (id: number, more: Partial<FullTeacher> = {}): FullTeacher => ({ id, name: `Guru ${id}`, code: `G${id}`, load: null, maxPerDay: null, subjects: [1], ...more })
-const lesson = (id: number, blocks: number[], more: Partial<FullLesson> = {}): FullLesson => ({ id, subject: 1, classes: [1], teachers: [], rooms: [], blocks, acrossBreak: false, allRooms: false, fixed: [], note: '', ...more })
-const school = (more: Partial<State>): State => ({
-  term: 1, terms: [], sites: [], travel: 15, bells: [bell], rooms: [], times: [], teachers: [], lessons: [],
-  subjects: [1, 2].map(id => ({ id, name: ['Matematika', 'IPA'][id - 1]!, code: ['MTK', 'IPA'][id - 1]!, color: 0, teaching: 'teacher', rooms: [] })),
-  classes: [1, 2, 3].map(id => ({ id, name: `VII-${id}`, code: `VII${id}`, level: 'VII', bell: 1, room: null, site: null, teacher: null })),
-  about: { school: '', city: '', firstDay: 1, load: 24, sample: false }, ...more,
-})
+import { bell, lesson, school, teacher } from './testing/state'
 
 describe('the few numbers of a bell pattern', () => {
   const plans: Record<string, Plan> = {
@@ -99,11 +90,11 @@ test('a code from a name', () => {
 
 test('each step says what it has and what is missing', () => {
   const notes = (state: State) => stepsOf(state).map(({ note, state }) => `${state}: ${note}`)
-  expect(notes(school({ classes: [] }))).toEqual(['todo: 45 jam seminggu', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada'])
+  expect(notes(school({ classes: [] }))).toEqual(['todo: 45 jam seminggu', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada'])
   const lessons = [1, 2, 3].map(id => lesson(id, [2], { classes: [id] }))
-  expect(notes(school({ lessons, teachers: [teacher(1, { subjects: [2] })] })).slice(2)).toEqual(['done: 2 mapel', 'todo: 1 mapel tanpa guru', 'todo: 3 belum dibagi'])
+  expect(notes(school({ lessons, teachers: [teacher(1, { subjects: [2] })] })).slice(2)).toEqual(['done: 2 mapel', 'todo: 1 mapel tanpa guru', 'todo: 3 belum dibagi', 'todo: Belum ada'])
   const heavy = school({ lessons: Array.from({ length: 8 }, (_, i) => lesson(i + 1, [6], { teachers: [1] })), teachers: [teacher(1)] })
-  expect(notes(heavy).slice(2)).toEqual(['bad: VII kelebihan jam', 'done: 1 guru', 'bad: 1 guru kelebihan jam'])
+  expect(notes(heavy).slice(2)).toEqual(['bad: VII kelebihan jam', 'done: 1 guru', 'bad: 1 guru kelebihan jam', 'todo: Belum ada'])
 })
 
 test('teachers needed: by load, but never fewer than the lessons at the same time', () => {

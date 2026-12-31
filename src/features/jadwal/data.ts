@@ -1,6 +1,6 @@
 // Calculations on the school's data for the guided page and the server. Pure, like rules.ts.
 import { LIMITS, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
-import type { BellEntry, Mark } from './rules'
+import { PRIORITY, WEIGHTS, type BellEntry, type Mark, type Weights } from './rules'
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -60,17 +60,23 @@ export function splitOptions(hours: number): number[][] {
 export const loadOf = (state: State, teacher: FullTeacher) => teacher.load ?? state.about.load
 const meets = (mark: Mark, day: number, { start, end }: BellEntry) => mark.day === day && mark.start < end && start < mark.end
 export const marksOf = (state: State, kind: State['times'][number]['kind'], id: number) => state.times.find(item => item.kind === kind && item.id === id)?.marks ?? []
-/** Periods a week of this pattern that a teacher is not marked "no". */
-export function freeIn(state: State, teacher: number, bell: FullBell) {
-  const no = marksOf(state, 'teacher', teacher).filter(({ mark }) => mark === 'no')
-  return sum(DAYS.map(day => periodsOf(bell, day).filter(period => !no.some(mark => meets(mark, day, period))).length))
+/**
+ * The most periods a week that fit in the time a teacher, class, or room is not marked "no". Periods of different
+ * patterns can overlap; then as many count as fit one after another.
+ */
+export function freeIn(state: State, kind: 'teacher' | 'class' | 'room', id: number, bells: FullBell[], perDay = Infinity) {
+  const no = marksOf(state, kind, id).filter(({ mark }) => mark === 'no')
+  return sum(DAYS.map(day => {
+    let count = 0, last = 0
+    for (const period of bells.flatMap(bell => periodsOf(bell, day)).sort((a, b) => a.end - b.end)) if (period.start >= last && !no.some(mark => meets(mark, day, period))) { count++; last = period.end }
+    return Math.min(count, perDay)
+  }))
 }
-const bellOf = (state: State, lesson: { classes: number[] }) => byId(state.bells, byId(state.classes, lesson.classes[0])!.bell)!
-/** Periods a week a teacher can teach, in the pattern where most of the teacher's lessons are. */
-export function teacherFree(state: State, teacher: number) {
-  const own = state.lessons.filter(lesson => lesson.teachers.includes(teacher)).map(lesson => bellOf(state, lesson).id)
-  const bell = [...state.bells].sort((a, b) => own.filter(id => id === b.id).length - own.filter(id => id === a.id).length)[0]
-  return bell ? freeIn(state, teacher, bell) : 0
+export const bellOf = (state: State, lesson: { classes: number[] }) => byId(state.bells, byId(state.classes, lesson.classes[0])!.bell)!
+/** Periods a week a teacher can teach, in the patterns of their lessons; without `perDay` it leaves out the teacher's maximum a day. */
+export function teacherFree(state: State, teacher: number, perDay = byId(state.teachers, teacher)?.maxPerDay ?? Infinity) {
+  const own = new Set(state.lessons.filter(lesson => lesson.teachers.includes(teacher)).map(lesson => bellOf(state, lesson)))
+  return freeIn(state, 'teacher', teacher, own.size ? [...own] : state.bells.slice(0, 1), perDay)
 }
 
 /**
@@ -84,7 +90,7 @@ export function share(state: State): Map<number, number> {
   const used = new Map<string, number>(), free = new Map<string, number>()
   const key = (teacher: number, bell: number) => `${teacher} ${bell}`
   for (const lesson of state.lessons) for (const id of lesson.teachers) { const k = key(id, bellOf(state, lesson).id); used.set(k, (used.get(k) ?? 0) + hoursOf(lesson)) }
-  for (const { id } of state.teachers) for (const bell of state.bells) free.set(key(id, bell.id), freeIn(state, id, bell))
+  for (const { id, maxPerDay } of state.teachers) for (const bell of state.bells) free.set(key(id, bell.id), freeIn(state, 'teacher', id, [bell], maxPerDay ?? Infinity))
   const levelOf = (lesson: FullLesson) => byId(state.classes, lesson.classes[0])!.level
   /** Subject and level pairs a teacher already has, so a level keeps its teacher. */
   const knows = new Map<string, number>()
@@ -176,13 +182,18 @@ export function codeFor(name: string, taken: Iterable<string>): string {
 
 // The guided page.
 
-export type StepId = 'jam' | 'kelas' | 'mapel' | 'guru' | 'tugas'
+export const TOO_MANY_DRAFTS = `Paling banyak ${LIMITS.drafts} draf per semester. Hapus yang tidak dipakai.`
+/** The drafts that count for the limit; a published or archived timetable does not. */
+export const draftsOf = (state: State) => state.drafts.filter(({ status }) => status === 'draft')
+
+export type StepId = 'jam' | 'kelas' | 'mapel' | 'guru' | 'tugas' | 'buat'
 export type Step = { id: StepId; label: string; note: string; state: 'done' | 'todo' | 'bad' }
 export const orderOf = (state: State) => DAYS.map((_, i) => (state.about.firstDay - 1 + i) % 7 + 1)
 /** The days that some pattern uses, from the first day of the school's week. */
 export const openDays = (state: State) => orderOf(state).filter(day => state.bells.some(bell => periodsOf(bell, day).length))
 export const bellOfClass = (state: State, item: FullClass) => byId(state.bells, item.bell)!
-export const overfull = (state: State) => state.classes.filter(item => classHours(state, item.id) > weekOf(bellOfClass(state, item)))
+export const classFree = (state: State, item: FullClass) => freeIn(state, 'class', item.id, [bellOfClass(state, item)])
+export const overfull = (state: State) => state.classes.filter(item => classHours(state, item.id) > classFree(state, item))
 export const overloaded = (state: State) => state.teachers.filter(({ id }) => teacherHours(state, id) > teacherFree(state, id))
 /** Subjects with hours that nobody can teach yet. */
 export const uncovered = (state: State) => state.subjects.filter(({ id, teaching }) => teaching !== 'none' && taught(state, id) > 0 && (teaching === 'class_teacher'
@@ -191,7 +202,7 @@ export const uncovered = (state: State) => state.subjects.filter(({ id, teaching
 
 /** What each step has, and what it still needs. */
 export function stepsOf(state: State): Step[] {
-  const { classes, lessons, subjects, teachers } = state
+  const { classes, lessons, subjects, teachers, drafts } = state
   const over = levelsOf(overfull(state)), none = uncovered(state).length, left = missing(state).length, heavy = overloaded(state).length
   const weeks = [...new Set(state.bells.map(weekOf))]
   return [
@@ -200,6 +211,7 @@ export function stepsOf(state: State): Step[] {
     { id: 'mapel', label: 'Mapel', note: over.length ? `${over.join(', ')} kelebihan jam` : lessons.length ? `${subjects.length} mapel` : 'Belum ada', state: over.length ? 'bad' : lessons.length && classes.every(({ id }) => classHours(state, id)) ? 'done' : 'todo' },
     { id: 'guru', label: 'Guru', note: !teachers.length ? 'Belum ada' : none ? `${none} mapel tanpa guru` : `${teachers.length} guru`, state: teachers.length && !none ? 'done' : 'todo' },
     { id: 'tugas', label: 'Pembagian tugas', note: heavy ? `${heavy} guru kelebihan jam` : left ? `${left} belum dibagi` : lessons.length ? 'Semua sudah dibagi' : 'Belum ada', state: heavy ? 'bad' : left || !lessons.length ? 'todo' : 'done' },
+    { id: 'buat', label: 'Buat jadwal', note: drafts.length ? `${drafts.length} draf` : 'Belum ada', state: drafts.length ? 'done' : 'todo' },
   ]
 }
 
@@ -218,3 +230,6 @@ export function reasonsLeft(state: State): string {
     return `${name} (${n}, ${without ? teaching === 'class_teacher' ? 'guru kelas belum dipilih' : 'belum ada guru mapel' : 'beban atau jam kosong guru penuh'})`
   }).join('; ')
 }
+
+/** What the solver counts for each soft rule, from the school's choices. */
+export const weightsOf = ({ about: { priorities } }: State): Weights => ({ ...WEIGHTS, classGaps: PRIORITY[priorities.classGaps], teacherGaps: PRIORITY[priorities.teacherGaps], spread: PRIORITY[priorities.spread] })

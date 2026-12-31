@@ -196,6 +196,14 @@ test('a block that can never be placed does not stop the others, and polishing e
   expect(placements).toHaveLength(rest)
 }, 60_000)
 
+test('blocks of a teacher who is hardly there do not keep the rest of a large school from being placed', () => {
+  const { school } = makeSchool({ ...usual, fill: 0.75, teachers: 70, seed: 1 }), away = [1, 2, 3, 4, 5].map(day => ({ day, start: 0, end: 1440, mark: 'no' as const }))
+  school.times = [...school.times.filter(({ id }) => id !== 1), { kind: 'teacher', id: 1, marks: away }]
+  const own = school.lessons.filter(({ teachers }) => teachers.includes(1)).flatMap(({ blocks }) => blocks).length, { placements, progress } = solve(school, 1, 20_000)
+  expect(broken(school, placements)).toEqual([])
+  expect(progress.total - progress.placed).toBeLessThan(own)
+}, 30_000)
+
 test('polishing lowers the cost and keeps every block', () => {
   const { school, solution } = makeSchool({ seed: 4, classes: 8, fill: 0.8 })
   const first = solve(school, 1, 60_000, { untilPlaced: true })
