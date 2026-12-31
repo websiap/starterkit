@@ -1,12 +1,13 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
 ## 0.1.9
-Perbaikan teks izin dan panduan aplikasi AI serta tampilan halaman. Izin asisten AI itu sendiri tidak berubah.
-
-- Teks di halaman izin aplikasi AI sebelumnya salah menyebut bahwa asisten bisa menghapus ruang dan dokumen, dan belum menyebut Daftar Tolak atau penggantian memori lama. Sekarang dijelaskan dengan benar: izin baca mencakup membaca dan mencari memori, ruang, dokumen, graf & relasi, serta jumlah Daftar Tolak; izin tulis mencakup menyimpan, mengubah, menautkan (bisa menggantikan memori lama), dan menghapus permanen memori, menambah atau menghapus Daftar Tolak, membuat ruang, serta membuat atau mengganti seluruh isi dokumen. Asisten tidak bisa mengubah atau menghapus ruang, menghapus dokumen, atau menghapus relasi.
-- Panduan menghubungkan Claude, ChatGPT, dan Claude Code di kartu awal halaman Memori diperbarui sesuai menu terbaru, dengan petunjuk ke halaman Koneksi MCP dan tombol "Buat token".
-- Panduan di Pengaturan, bagian Akses MCP, tidak lagi menyebut fitur catatan yang tidak dipakai di aplikasi ini.
-- Halaman yang lebar tidak lagi bisa digeser ke samping.
+Perbaikan teks izin untuk asisten AI. Izinnya sendiri tidak berubah.
+- Halaman izin sebelumnya salah menyebut bahwa asisten AI bisa menghapus ruang dan dokumen. Yang benar, asisten tidak bisa menghapus keduanya.
+- Kalau Anda memberi izin tulis, asisten bisa menyimpan, mengubah, dan menghapus permanen memori, membuat ruang, serta membuat dokumen atau mengganti seluruh isinya.
+- Halaman izin kini juga menyebut Daftar Tolak. Asisten dengan izin tulis bisa menambah dan menghapus isinya.
+- Panduan menghubungkan Claude, ChatGPT, dan Claude Code di halaman Memori kini mengikuti nama menu yang terbaru.
+- Halaman dengan isi lebar tidak lagi membuat layar ikut bergeser ke samping.
+- Di Pengaturan, bagian Akses MCP, penjelasan izin tulis tidak lagi menyebut fitur catatan bawaan yang tidak dipakai di Memokit.
 
 ## 0.1.8
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.7.
