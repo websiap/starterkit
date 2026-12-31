@@ -127,6 +127,11 @@ export type EnrollTicket = { server: Server; command: string; expires_at: string
 export const SERVER_NAME_MAX = 100
 /** How long an enrollment token works. */
 export const ENROLL_TOKEN_MS = 15 * 60 * 1000
+/**
+ * How long a pending agent credential created by reinstall stays valid while waiting for the new agent to connect.
+ * Long enough for a slow download/restart, short enough that an abandoned reinstall cannot linger forever.
+ */
+export const PENDING_SECRET_MS = 60 * 60 * 1000
 
 /** The server's name from untrusted input, trimmed; null when missing or too long. */
 export function parseServerName(value: unknown): string | null {
@@ -163,8 +168,11 @@ export function parseHelloSessions(value: unknown): number[] | null {
   return Array.isArray(sessions) ? sessions.filter((id): id is number => Number.isSafeInteger(id) && id > 0).slice(0, 100) : null
 }
 
-/** The one-line install command an admin runs on the server. */
+/** The one-line install command an admin runs on the server (first install or reinstall). */
 export const installCommand = (origin: string, token: string) => `curl -fsSL ${origin}/install.sh | sudo sh -s ${token}`
+
+/** The one-line update command without a token (replaces only the binary, keeps credential and config). */
+export const updateCommand = (origin: string) => `curl -fsSL ${origin}/install.sh | sudo sh -s update`
 
 /** How a terminal session ended. */
 export type SessionEnd = 'exit' | 'closed' | 'idle' | 'max' | 'forced' | 'agent_lost'
