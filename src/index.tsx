@@ -15,7 +15,7 @@ import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 import { adminRefusal } from '@/server/admin-access'
-import { PROJECT } from '@/app.config'
+import { PROJECT, roleLabel } from '@/app.config'
 import { mcpHttp } from '@/features/mcp/http'
 import { mcpEndpoint } from '@/features/mcp/transport'
 import { t } from '@/locale'
@@ -74,7 +74,7 @@ app.use('/api/*', async (c, next) => {
   const { user } = await sessionStatus(c)
   if (!user) return c.json({ error: t('Silakan login.') }, 401)
   if (user.must_change_password) return c.json({ error: t('Ganti kata sandi terlebih dahulu.') }, 403)
-  if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: t('Hanya admin.') }, 403)
+  if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: t('Hanya {admin}.', { admin: roleLabel('admin') }) }, 403)
   if (under(c.req.path, '/api/admin')) {
     const refusal = await adminRefusal(c.env, user, { method: c.req.method, path: c.req.path })
     if (refusal) return c.json({ error: refusal }, 403)
