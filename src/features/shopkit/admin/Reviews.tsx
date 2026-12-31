@@ -17,6 +17,7 @@ import { request, RequestError } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { Field, Select } from './fields'
 import { PRODUCT_LINKS, SectionNav } from './SectionNav'
 
@@ -85,8 +86,8 @@ function Row({ review: r, onHide, onShow, onReply }: { review: AdminReview; onHi
         {r.hidden && <Badge variant="outline">Disembunyikan</Badge>}
       </div>
       <p className="text-xs text-muted-foreground">
-        {allowed('product.view') ? <Link to={`/admin/product/detail/${r.product}`} className="hover:text-foreground hover:underline">{r.productName}</Link> : r.productName}
-        {' · '}{allowed('order.view') ? <Link to={`/admin/order/detail/${encodeURIComponent(r.order)}`} className="hover:text-foreground hover:underline">#{r.order}</Link> : `#${r.order}`}
+        <AdminLink to={`/admin/product/detail/${r.product}`} className="hover:text-foreground hover:underline">{r.productName}</AdminLink>
+        {' · '}<AdminLink to={`/admin/order/detail/${encodeURIComponent(r.order)}`} className="hover:text-foreground hover:underline">#{r.order}</AdminLink>
         {' · '}{date.format(r.at)}
       </p>
     </div>

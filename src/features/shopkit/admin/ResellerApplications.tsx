@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AdminLink } from './RequireAccess'
 import { Check, ExternalLink, MessageCircle, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ResellerGroup } from '@/features/shopkit/customer'
@@ -44,7 +45,7 @@ export default function ResellerApplications() {
       return <li key={app.id} className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            {app.customer ? <Link to={`/admin/customer/${app.customer.code}/detail`} className="font-medium hover:underline">{app.customer.name}</Link> : <p className="font-medium text-muted-foreground">Pelanggan dihapus</p>}
+            {app.customer ? <AdminLink to={`/admin/customer/${app.customer.code}/detail`} className="font-medium hover:underline">{app.customer.name}</AdminLink> : <p className="font-medium text-muted-foreground">Pelanggan dihapus</p>}
             <p className="text-sm text-muted-foreground">{[app.customer?.email, app.phone, app.regionLabel].filter(Boolean).join(' · ')}</p>
             <p className="text-xs text-muted-foreground">Mendaftar {time.format(app.createdAt)}</p>
           </div>

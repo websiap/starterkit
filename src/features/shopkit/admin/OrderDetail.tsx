@@ -3,6 +3,7 @@
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
 import { PAYMENT_METHOD_LABELS } from '../payment'
 import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -178,7 +179,7 @@ function Items({ order }: { order: AdminOrder }) {
           {item.image ? <img src={`/media/${item.image}`} alt="" className="size-12 shrink-0 rounded-md border object-cover" />
             : <span className="grid size-12 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
           <div className="min-w-0 flex-1">
-            {item.productCode ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</Link> : <span className="font-medium">{item.name}</span>}
+            {item.productCode ? <AdminLink className="font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${item.productCode}`}>{item.name}</AdminLink> : <span className="font-medium">{item.name}</span>}
             <p className="text-xs text-muted-foreground">{[item.bundle && `Paket ${item.bundle}`, item.variant, item.sku && `SKU ${item.sku}`, `${formatNumber(item.grams)} g`].filter(Boolean).join(' · ')}</p>
             {item.preorder && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Pre Order · {preorderLabel(item.preorder)}</p>}
             <p className="text-sm text-muted-foreground">{item.qty} × {rupiah(item.price)}{item.shipped > 0 && item.shipped < item.qty && ` · ${item.shipped} terkirim`}</p>
@@ -261,7 +262,7 @@ function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }
       </div>
     </Row>
     <Row label="Pelanggan">
-      {order.customer ? <Link className="font-medium hover:text-primary hover:underline" to={`/admin/customer/${order.customer.code}/detail`}>{order.buyer.name}</Link>
+      {order.customer ? <AdminLink className="font-medium hover:text-primary hover:underline" to={`/admin/customer/${order.customer.code}/detail`}>{order.buyer.name}</AdminLink>
         : <p className="font-medium">{order.buyer.name}</p>}
       <p className="break-all">{order.buyer.email}</p>
       <p>{wa ? <a className="hover:underline" href={wa} target="_blank" rel="noopener">{order.buyer.phone}</a> : order.buyer.phone}</p>

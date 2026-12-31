@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Link } from 'react-router-dom'
+import { AdminLink } from './RequireAccess'
 import { STOCK_REASONS, type StockHistoryRow } from '@/features/shopkit/contract'
 import { formatNumber } from '@/features/shopkit/format'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
@@ -19,7 +19,7 @@ export default function StockHistory() {
     { id: 'at', header: 'Waktu', cell: (row) => <span className="whitespace-nowrap text-muted-foreground">{time.format(new Date(row.at))}</span> },
     { id: 'product', header: 'Produk', className: 'max-w-72', cell: (row) => <div className="min-w-0">
       {row.product_code
-        ? <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</Link>
+        ? <AdminLink className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</AdminLink>
         : <span className="block truncate font-medium">{row.product_name} <span className="font-normal text-muted-foreground">(dihapus)</span></span>}
       {(variationsOn || row.rule !== '*') && <p className="truncate text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
     </div> },

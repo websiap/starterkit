@@ -4,6 +4,8 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { ChevronDown, ChevronRight, Loader2, Printer } from 'lucide-react'
 import { dateLabel, formatNumber, rupiah } from '@/features/shopkit/format'
 import { poShare, type PoFigures, type PoProfit, type PoReport, type PoReportPartner } from '@/features/shopkit/po-report'
@@ -118,7 +120,7 @@ function PartnerRow({ partner: p }: { partner: PoReportPartner }) {
     {open && <tr className="bg-muted/30"><td colSpan={5}><ul className="space-y-2 pl-5.5">{p.history.map((h) => <li key={h.code} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
       <Link className="hover:text-primary hover:underline" to={`/admin/po/report/${h.code}`}>{h.name}</Link>
       <span className="text-muted-foreground tabular-nums">{formatNumber(h.paid)} dari {formatNumber(h.qty)} dibayar · {rupiah(h.revenue)} · {h.onTime ? 'tepat waktu' : h.paid >= h.qty ? 'terlambat' : 'tidak lunas tepat waktu'}</span></li>)}
-      {p.customer && <li><Link className="text-sm text-primary hover:underline" to={`/admin/customer/${p.customer}/detail`}>Lihat pelanggan</Link></li>}</ul></td></tr>}
+      {p.customer && allowed('customer.view') && <li><AdminLink className="text-sm text-primary hover:underline" to={`/admin/customer/${p.customer}/detail`}>Lihat pelanggan</AdminLink></li>}</ul></td></tr>}
   </>
 }
 

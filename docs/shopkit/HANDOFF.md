@@ -19,10 +19,11 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 - **Part 2 (`d9320dc962`, accepted) + follow-up (`16763f342d`)**: unified `redemptionContext()` in `rewards.ts` so January `/akun/poin` schedule
   and reward availability match `redeemReward` verbatim across all 72 combinations (`january-points.test.ts`); added `nextRedeemDay` on `/akun/poin`
   when the yearly limit is reached (refusal text unchanged).
-- **Part 3 (`0b32b4be71` + fix `650fb1bb2c`)**: `point.edit` requires `customer.view` + `point.view` in `withViews` (existing staff DB rows stay
+- **Part 3 (`0b32b4be71` + fix `650fb1bb2c` + cross-group `AdminLink` follow-up)**: `point.edit` requires `customer.view` + `point.view` in `withViews` (existing staff DB rows stay
   untouched on read via `withSameGroupViews`); `StaffAccess` initializes `picked` with `withViews(member.permissions)` and disables locked prerequisites
   with `"Diperlukan oleh <label>."`; shared `RequireAccess`/`withAccess` wraps all 59 non-redirect shopkit admin routes (`product/edit/*`,
   `discount/edit/*`, `po/edit/*` use their group's `view` permission so view-only `'Lihat'` and `product.create` save/duplicate navigation work).
+  Shared `AdminLink` (`RequireAccess.tsx`) guards cross-group `<Link>` targets across 14 admin components (enforced by a source test in `staff.test.ts`).
   Verified in Chromium on throwaway port 5198 for `product.view`, `discount.view`, `po.view`, and `product.create`.
 - **Part 4 (look only, no change)**: `shopkit.allowBackorder` (`settings.ts:75`, default `true`) is saved on Pengaturan > General but never read
   anywhere (`product-form.ts:31` hardcodes `false`, migration defaults to `0`). Reported 3 options to the user via `t7`.

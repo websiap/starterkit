@@ -3,6 +3,7 @@
 // kind (STAF, Pembeli, Tes), the order it is about, and the whole message in a side sheet.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { AdminLink } from './RequireAccess'
 import { Link } from 'react-router-dom'
 import { Eye, Loader2 } from 'lucide-react'
 import type { EmailLogDetail, EmailLogRow } from '@/features/shopkit/email-templates'
@@ -66,7 +67,7 @@ function Detail({ id }: { id: number }) {
         <dt className="text-muted-foreground">Dibuat</dt><dd>{date.format(data.createdAt)}</dd>
         {data.sentAt && <><dt className="text-muted-foreground">Terkirim</dt><dd>{date.format(data.sentAt)}</dd></>}
         <dt className="text-muted-foreground">Percobaan</dt><dd>{data.attempts}</dd>
-        {data.order && <><dt className="text-muted-foreground">Order</dt><dd><Link className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(data.order)}`}>#{data.order}</Link></dd></>}
+        {data.order && <><dt className="text-muted-foreground">Order</dt><dd><AdminLink className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(data.order)}`}>#{data.order}</AdminLink></dd></>}
         {data.lastError && <><dt className="text-muted-foreground">Galat terakhir</dt><dd className="break-words text-destructive">{data.lastError}</dd></>}
       </dl>
       <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-sans text-sm">{data.text}</pre>

@@ -2,6 +2,7 @@
 // Order > Tertinggal (`/admin/order/abandoned`): checkouts with an email or phone that did not become orders. Staff can
 // follow up on WhatsApp or send the recovery link; one reminder email goes out by itself after the chosen delay.
 import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -34,14 +35,14 @@ export default function AbandonedList() {
     {data && allowed('order.settings') && <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
       <span className="font-medium">Email pengingat</span>
       <div className="w-48"><Select id="reminder" value={data.reminder} options={ABANDONED_REMINDER} onChange={(v) => void setReminder(v)} /></div>
-      <span className="text-muted-foreground">setelah perubahan terakhir, sekali saja. Atur isinya di <Link to="/admin/store/email" className="underline">Template Email</Link> (Checkout Tertinggal).</span>
+      <span className="text-muted-foreground">setelah perubahan terakhir, sekali saja. Atur isinya di <AdminLink to="/admin/store/email" className="underline">Template Email</AdminLink> (Checkout Tertinggal).</span>
     </div>}
     {data && !data.items.length && <EmptyState icon={ShoppingCart} title="Tidak ada checkout tertinggal" description="Checkout tercatat setelah pembeli mengisi data dan menekan Lanjut." />}
     {data && data.items.length > 0 && <ul className="divide-y rounded-xl border bg-card">{data.items.map((a) => {
       const wa = whatsappLink(a.phone, `Halo${a.name ? ` ${a.name}` : ''}, pesananmu belum selesai. Lanjutkan checkout di sini: ${link(a)}`)
       return <li key={a.id} className="flex flex-wrap items-start gap-4 px-4 py-3">
         <div className="min-w-48 flex-1 space-y-0.5">
-          <p className="font-medium">{a.customer ? <Link to={`/admin/customer/${a.customer.code}/detail`} className="hover:underline">{a.name || a.customer.name}</Link> : a.name || 'Tanpa nama'}</p>
+          <p className="font-medium">{a.customer ? <AdminLink to={`/admin/customer/${a.customer.code}/detail`} className="hover:underline">{a.name || a.customer.name}</AdminLink> : a.name || 'Tanpa nama'}</p>
           <p className="text-sm text-muted-foreground">{[a.email, a.phone].filter(Boolean).join(' · ')}</p>
           <p className="text-xs text-muted-foreground">{time.format(a.updatedAt)} · {a.remindedAt ? `Pengingat terkirim ${time.format(a.remindedAt)}` : a.email ? 'Pengingat belum dikirim' : 'Tanpa email: tidak ada pengingat'}</p>
         </div>

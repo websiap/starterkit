@@ -24,6 +24,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
 import { usePublicSettings } from '@/ui/site'
 import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { Chooser, fromLocal, Section, toLocal } from './DiscountForm'
 import { Field, Select, SendEmailTick, Side } from './fields'
 import { NumberInput } from './NumberInput'
@@ -145,7 +146,7 @@ function PoForm({ period }: { period?: PoPeriod }) {
           {groups?.map((g) => <label key={g.id} className="flex items-center gap-2 text-sm">
             <Checkbox checked={form.groupIds.includes(g.id)} disabled={closed || (opened && saved?.groupIds.includes(g.id))}
               onCheckedChange={(v) => set('groupIds', v === true ? [...form.groupIds, g.id] : form.groupIds.filter((id) => id !== g.id))} />{g.name}</label>)}
-          {groups?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada grup reseller. <Link className="underline" to="/admin/reseller/list">Buat grup</Link></p>}
+          {groups?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada grup reseller.<AdminLink hide className="ml-1 underline" to="/admin/reseller/list">Buat grup</AdminLink></p>}
           {errors.groupIds && <p className="text-xs text-destructive" role="alert">{errors.groupIds}</p>}
         </Side>
         <Side title="Tampil untuk">

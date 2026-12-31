@@ -2,7 +2,7 @@
 // Pengaturan > General, laid out as in Berdu: the store on the left, product and order rules in the right column.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { AdminLink } from './RequireAccess'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -98,7 +98,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
             <Field id="storeDistrict" label="Kecamatan" error={errors.storeDistrict}
               hint={form.storeDistrict || (regions && regions.counts.districts === 0) ? undefined : 'Ketik paling sedikit 3 huruf.'}>
               {regions && regions.counts.districts === 0
-                ? <p className="text-sm text-muted-foreground">Data wilayah belum ada. <Link className="text-primary underline" to="/admin/store/shipping">Sinkronkan di Pengiriman</Link>.</p>
+                ? <p className="text-sm text-muted-foreground">Data wilayah belum ada. <AdminLink className="text-primary underline" to="/admin/store/shipping">Sinkronkan di Pengiriman</AdminLink>.</p>
                 : <DistrictPicker id="storeDistrict" value={form.storeDistrict} invalid={!!errors.storeDistrict}
                   onChange={(district) => {
                     setPostalCodes(district?.postalCodes ?? [])

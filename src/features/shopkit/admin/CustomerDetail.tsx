@@ -2,6 +2,7 @@
 // Pelanggan > detail (`/admin/customer/:code/detail`): Ringkasan (contact, type, Total Belanja, tags, notes,
 // addresses), orders, and (when points are on and allowed) Poin card with Ubah Poin.
 import { allowed, pointsOn, usePointsState } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -81,7 +82,7 @@ export default function CustomerDetail() {
           <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
           {c.orders.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada order.</p> : <ul className="divide-y">
             {c.orders.map((o) => <li key={o.number} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <div><Link className="font-medium hover:text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(o.number)}`}>#{o.number}</Link>
+              <div><AdminLink className="font-medium hover:text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(o.number)}`}>#{o.number}</AdminLink>
                 <p className="text-xs text-muted-foreground">{time.format(new Date(o.created_at))}</p></div>
               <div className="flex flex-wrap items-center gap-2"><PaymentBadge status={o.payment_status as PaymentStatus} /><ShippingBadge status={o.shipping_status as ShippingStatus} />
                 <span className="w-28 text-right tabular-nums">{o.total === null ? 'Menunggu ongkir' : rupiah(o.total)}</span></div>
@@ -205,7 +206,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">
                         {POINT_ENTRY_KIND_LABELS[h.kind]}
-                        {h.orderNumber && <> · <Link className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</Link></>}
+                        {h.orderNumber && <> · <AdminLink className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</AdminLink></>}
                         {h.actor && <span className="font-normal text-muted-foreground"> · {h.actor}</span>}
                       </p>
                       {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}

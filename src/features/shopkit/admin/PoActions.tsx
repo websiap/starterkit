@@ -2,7 +2,7 @@
 // What staff do to a whole PO List period from its recap: open payment or move its deadline, cancel one product or the
 // period, and finish it. A refusal names the orders in the way, with links.
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { AdminLink } from './RequireAccess'
 import { formatNumber } from '@/features/shopkit/format'
 import { PO_LIMITS, type PoPeriod, type PoRecap } from '@/features/shopkit/po'
 import { Input } from '@/ui/components/input'
@@ -33,7 +33,7 @@ export function useFailures() {
 
 const Blockers = ({ orders }: { orders: string[] }) => orders.length > 0 && <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm" role="alert">
   <p className="font-medium">Selesaikan {formatNumber(orders.length)} order ini dulu:</p>
-  <ul className="mt-1 flex max-h-32 flex-wrap gap-x-3 gap-y-1 overflow-y-auto">{orders.map((n) => <li key={n}><Link className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(n)}`} target="_blank">#{n}</Link></li>)}</ul>
+  <ul className="mt-1 flex max-h-32 flex-wrap gap-x-3 gap-y-1 overflow-y-auto">{orders.map((n) => <li key={n}><AdminLink className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(n)}`} target="_blank">#{n}</AdminLink></li>)}</ul>
 </div>
 
 export function PoActionDialog({ dialog, recap, onClose, onDone }: { dialog: PoDialog; recap: PoRecap; onClose: () => void; onDone: (message: string) => Promise<void> }) {

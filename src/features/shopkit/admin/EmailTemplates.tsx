@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AdminLink } from './RequireAccess'
 import { AlertTriangle, Loader2, Mail, RotateCcw, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { CART_VARIABLES, CUSTOMER_VARIABLES, EMAIL_LIMITS, orderVariableNames, PO_VARIABLES, POINTS_VARIABLES, type EmailGroup, type EmailTemplateView } from '@/features/shopkit/email-templates'
@@ -34,7 +35,7 @@ export default function EmailTemplates() {
     <SectionNav links={SETTINGS_LINKS} label="Pengaturan" />
     {!data || !current ? <div className="grid place-items-center py-20 text-muted-foreground"><Loader2 className="animate-spin" /></div> : <>
     {!data.mailEnabled && <Alert><AlertTriangle /><AlertDescription>
-      <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <Link className="font-medium underline" to="/admin/settings">Integrasi &amp; Sistem</Link>.</p></AlertDescription></Alert>}
+      <p>Email belum aktif, jadi belum ada yang dikirim. Atur SMTP di <AdminLink className="font-medium underline" to="/admin/settings">Integrasi &amp; Sistem</AdminLink>.</p></AlertDescription></Alert>}
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <nav aria-label="Daftar template" className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         {GROUPS.filter((group) => data.templates.some((t) => t.group === group)).map((group) => <div key={group}>

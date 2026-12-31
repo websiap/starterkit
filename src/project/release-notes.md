@@ -7,7 +7,7 @@ Perbaikan kecepatan, poin di bulan Januari, dan hak akses staf.
 - Kalau batas penukaran tahun ini sudah habis, /akun/poin memberi tahu tanggal kamu bisa menukar lagi jika ada jadwal berikutnya.
 - Di Hak Akses, mencentang "Ubah poin pelanggan" otomatis ikut mencentang "Lihat pelanggan", dan izin yang masih dipakai oleh izin lain tidak bisa dilepas sebelum izin pemakainya dimatikan.
 - Halaman admin yang tidak boleh dibuka staf kini langsung menampilkan pesan tidak punya akses tanpa memunculkan tabel kosong atau filter.
-- Staf dengan izin lihat produk, diskon, atau PO List tetap bisa menekan "Lihat" untuk membaca detailnya tanpa tombol simpan. Staf dengan izin tambah produk juga langsung melihat salinan produk setelah menambah atau menduplikat.
+- Tautan ke halaman lain di admin hanya muncul kalau staf tersebut memang boleh membukanya.
 
 ## 0.3.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.0.

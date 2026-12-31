@@ -17,6 +17,7 @@ const adminRoutes = (() => {
 })()
 
 const adminPageFiles = import.meta.glob('./routes/admin/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const adminSourceFiles = import.meta.glob('./admin/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 describe('permissions', () => {
   it('has a rule for every admin route of shopkit, and none for the starter\'s', () => {
@@ -111,6 +112,75 @@ describe('permissions', () => {
       }
     }
     expect(broken).toEqual([])
+  })
+
+  it('guards every cross-group <Link> to /admin/* in admin components with AdminLink or allowed()', () => {
+    // Source file -> its own admin group prefix(es) (links within the same group stay plain <Link>).
+    const ownGroups: Record<string, string[]> = {
+      'AbandonedList.tsx': ['/admin/order/'],
+      'BundleList.tsx': ['/admin/product/'],
+      'CatalogForm.tsx': ['/admin/product/'],
+      'CatalogList.tsx': ['/admin/product/'],
+      'CustomerDetail.tsx': ['/admin/customer/'],
+      'CustomerList.tsx': ['/admin/customer/'],
+      'DeliveryNotice.tsx': [],
+      'DiscountList.tsx': ['/admin/discount/'],
+      'DraftList.tsx': ['/admin/order/'],
+      'EmailLog.tsx': ['/admin/report/email'],
+      'EmailTemplates.tsx': ['/admin/store/email'],
+      'General.tsx': ['/admin/store/general'],
+      'GoogleMerchant.tsx': ['/admin/app/'],
+      'Home.tsx': ['/admin'],
+      'Inventory.tsx': ['/admin/product/'],
+      'OrderDetail.tsx': ['/admin/order/'],
+      'OrderShipping.tsx': ['/admin/order/'],
+      'OrderWhatsapp.tsx': ['/admin/order/'],
+      'PageList.tsx': ['/admin/design/'],
+      'Payment.tsx': ['/admin/store/payment'],
+      'PoActions.tsx': ['/admin/po/'],
+      'PoDetail.tsx': ['/admin/po/'],
+      'PoForm.tsx': ['/admin/po/'],
+      'PoList.tsx': ['/admin/po/'],
+      'PoPartners.tsx': ['/admin/po/'],
+      'PoPeriodReport.tsx': ['/admin/po/'],
+      'PoReport.tsx': ['/admin/po/'],
+      'ProductForm.tsx': ['/admin/product/list', '/admin/product/edit/', '/admin/product/new'],
+      'ProductList.tsx': ['/admin/product/'],
+      'RedemptionList.tsx': ['/admin/customer/redemption'],
+      'ResellerApplications.tsx': ['/admin/reseller/'],
+      'Reviews.tsx': ['/admin/product/review'],
+      'SalesReport.tsx': ['/admin/report/sales'],
+      'StaffList.tsx': ['/admin/staff', '/admin/users'], // Full-access only page.
+      'StockHistory.tsx': ['/admin/report/stock'],
+    }
+    // Exceptions already guarded above the line by a variable (not a literal allowed() call on the same line).
+    const guardedAbove = new Set([
+      'Home.tsx:52', // seesSales
+      'Home.tsx:63', // waitingRedemptions !== null (checks seesPoints)
+      'Home.tsx:73', // seesProducts
+      'Home.tsx:77', // seesProducts
+      'Home.tsx:89', // currentAccess().full (setup checklist)
+      'Payment.tsx:146', // currentAccess().full
+      'RedemptionList.tsx:184', // allowed('customer.view') on line above
+      'PoPeriodReport.tsx:79', // local link helper; callers are within /admin/po/
+    ])
+    const unguarded: string[] = []
+    for (const [file, src] of Object.entries(adminSourceFiles)) {
+      const name = file.replace('./admin/', '')
+      const own = ownGroups[name] ?? []
+      src.split('\n').forEach((line, i) => {
+        if (!line.includes('<Link')) return
+        const match = /to=(?:"(\/admin[^"]*)"|\{`(\/admin[^`]*)`\})/.exec(line)
+        if (!match) return
+        const target = (match[1] ?? match[2]!).split(/[?#]/)[0]!
+        if (own.some((prefix) => target === prefix || target.startsWith(prefix))) return
+        const ref = `${name}:${i + 1}`
+        if (guardedAbove.has(ref)) return
+        if (line.includes('allowed(')) return
+        unguarded.push(`${ref} -> ${target}`)
+      })
+    }
+    expect(unguarded).toEqual([])
   })
 
   it('adds the view an action needs, refuses unknown keys, and picks a menu\'s first open page', () => {

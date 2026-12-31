@@ -2,6 +2,7 @@
 // Tambah / Edit Produk, with Berdu's tabs: General, Variasi, Harga, Stok, Berat. The combination panel on the right
 // shows what every variation resolves to while the staff edits the rules.
 import { allowed } from '../access-client'
+import { AdminLink } from './RequireAccess'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -120,7 +121,7 @@ function ProductForm({ product }: { product?: Product }) {
   const tabError = (value: string) => TABS.find((t) => t.value === value)!.fields.some((f) => errors[f])
   const generalPrice = (patch: Partial<typeof price>) => set('priceRules', [{ ...price, ...patch }, ...draft.priceRules.slice(1)])
 
-  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code} · <Link className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</Link>{saved.visibility !== 'hidden' && !saved.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${saved.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</> : variationsOn ? 'Isi detail produk, lalu atur variasi bila ada.' : 'Isi detail produk.'}
+  return <FormPage title={saved ? saved.name || 'Edit Produk' : 'Tambah Produk'} description={saved ? <>{saved.code}{allowed('report.sales') && <> · <AdminLink className="text-primary hover:underline" to={`/admin/product/detail/${saved.code}`}>Laporan produk</AdminLink></>}{saved.visibility !== 'hidden' && !saved.archivedAt && <> · <a className="inline-flex items-center gap-1 text-primary hover:underline" href={`/produk/${saved.slug}`} target="_blank" rel="noopener noreferrer">Lihat di toko<ExternalLink className="size-3.5" /></a></>}</> : variationsOn ? 'Isi detail produk, lalu atur variasi bila ada.' : 'Isi detail produk.'}
     back={{ to: '/admin/product/list', label: 'Produk' }} dirty={dirty} busy={busy}
     status={saved && <Badge variant={saved.visibility === 'public' ? 'default' : 'secondary'}>{VISIBILITY_LABELS[saved.visibility]}</Badge>}
     actions={!allowed(saved ? 'product.edit' : 'product.create') ? [] : [{ id: 'save', label: 'Simpan', primary: true }, ...(allowed('product.create') ? [{ id: 'new', label: 'Simpan & tambah baru' }] : [])]} onAction={(id, leave) => void save(id, leave)}>
@@ -232,7 +233,7 @@ function ProductForm({ product }: { product?: Product }) {
             <Select id="categoryId" value={draft.categoryId === null ? '' : String(draft.categoryId)} onChange={(v) => set('categoryId', v ? Number(v) : null)}
               options={[{ value: '', label: 'Tanpa kategori' }, ...categories.map((c) => ({ value: String(c.id), label: c.name }))]} />
           </Field>
-          <Field id="specTableId" label="Spesifikasi" error={errors.specTableId} hint={<Link className="hover:underline" to="/admin/product/specs">Kelola tabel spesifikasi</Link>}>
+          <Field id="specTableId" label="Spesifikasi" error={errors.specTableId} hint={<AdminLink hide className="hover:underline" to="/admin/product/specs">Kelola tabel spesifikasi</AdminLink>}>
             <Select id="specTableId" value={draft.specTableId ? String(draft.specTableId) : ''} onChange={(v) => set('specTableId', v ? Number(v) : null)}
               options={[{ value: '', label: 'Tanpa spesifikasi' }, ...specTables.map((t) => ({ value: String(t.id), label: t.name }))]} />
           </Field>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { allowed } from '../access-client'
 import { toast } from 'sonner'
 import type { DeliverySetup } from '../shipping'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
@@ -47,7 +48,7 @@ export function DeliveryNotice({ setup }: { setup: DeliverySetup }) {
       </div>}
       {!setup.courier && <div className="space-y-2">
         <p>Belum ada kurir, jadi pembeli tidak bisa memilih pengiriman.</p>
-        <Button size="sm" asChild><Link to="/admin/store/shipping?courier=new">Tambah kurir</Link></Button>
+        {allowed('settings.shipping') && <Button size="sm" asChild><Link to="/admin/store/shipping?courier=new">Tambah kurir</Link></Button>}
       </div>}
     </AlertDescription>
   </Alert>
