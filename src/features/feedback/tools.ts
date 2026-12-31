@@ -63,7 +63,7 @@ const slugOf = (args: unknown) => { const { product } = record(args); return typ
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 
 export const consent: ToolConsent = {
-  read: 'Membaca produk, papan, masukan, komentar, catatan internal tim, artikel bantuan (draf juga), dan catatan rilis.',
+  read: 'Membaca produk, papan, masukan, komentar, catatan internal tim, artikel bantuan (draf juga), catatan rilis, dan percakapan di Inbox, termasuk nama dan email pengunjung.',
   write: 'Membuat dan mengubah masukan, menggabungkannya, menulis komentar sebagai tim, membuat papan, menulis artikel bantuan, dan menyusun serta menerbitkan catatan rilis.',
 }
 

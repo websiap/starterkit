@@ -14,10 +14,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - Added `src/features/feedback/upgrade.test.ts` (rewinds to `feedback/v0.6.3`, seeds starter data tables, `mcp_grants`,
   and all 24 `fb_*` data tables, upgrades, verifies every row stays intact and visitor sign-in, portal, widget, staff
   username hiding, and MCP connection listing still work).
+- Updated `consent.read` in `src/features/feedback/tools.ts` to name Inbox conversations, including visitor name and
+  email, with a test in `src/features/feedback/tools.test.ts`.
 - Added the `## 0.6.4` section at the top of `src/project/release-notes.md`.
-- Note for a future starter/project check: `src/features/feedback/tools.ts` `consent.read` does not yet mention that
-  MCP read access also covers support conversations (`feedback.list_conversations` and `feedback.get_conversation`,
-  which include visitor names, emails, messages, and internal notes).
 - `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` pass (see release commit).
 
 ## Next
@@ -27,8 +26,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
    sign-in name and "AI hidup": both are fixed in 0.6.3.
 3. Still open: the fixes of the agent in 0.5.1 were seen working in the 0.6.0 production pass only; no email
    notifications, images, or AI changelog draft (the other phase 5 options).
-4. Consider updating `consent.read` in `src/features/feedback/tools.ts` to mention support conversations (visitor
-   details, messages, and internal notes).
 
 ## What exists
 

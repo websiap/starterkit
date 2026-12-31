@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthUser } from '@/features/auth/contract'
 import type { Article, Board, ChangelogEntry, Comment, HelpHit, PostDetail, PostPage, Product } from '@/features/feedback/contract'
 import { database } from '@/server/db'
-import { callTool, tools, type ToolCaller } from '@/server/tools'
+import { callTool, consentLines, tools, type ToolCaller } from '@/server/tools'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 async function callerOf(cookie: string): Promise<ToolCaller> {
@@ -90,5 +90,11 @@ describe('feedback tools', () => {
     expect(thread.messages[0]).toMatchObject({ role: 'visitor', body: 'Printer tidak terdeteksi' })
     expect(await run(member, 'feedback.get_conversation', { product: 'tumpiru', id: started.conversation.id })).toMatchObject({ ok: false, code: 'not_found' })
     expect(await run(member, 'feedback.list_conversations', { product: 'kasir-belugro', filter: 'semua' })).toMatchObject({ ok: false })
+  })
+
+  it('names Inbox conversations and visitor name and email in the read consent text', () => {
+    const readText = consentLines(tools, ['mcp:read'], 'member').map(line => line.text).join('\n')
+    expect(readText).toContain('percakapan di Inbox')
+    expect(readText).toContain('nama dan email pengunjung')
   })
 })
