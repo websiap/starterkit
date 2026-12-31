@@ -1,7 +1,7 @@
 // Servers: enrollment of agents, who may reach which server, and the status the relay reports
 // (docs/server-manager/SPEC.md). Terminal bytes never come here: they go through the ServerRelay object (relay.ts).
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AgentHello, SessionEnd } from './contract'
+import type { AgentHello, HistoryDeleteRange, SessionEnd } from './contract'
 import * as servers from './server'
 import * as sessions from './sessions'
 import * as access from './access'
@@ -138,6 +138,33 @@ const plugin = definePlugin({
       name: 'servers_0007_pending_secret',
       sql: 'ALTER TABLE srv_servers ADD COLUMN pending_secret_hash TEXT;',
     },
+    {
+      // Admin deletions of session history: immutable audit log (kept in backups, never deletable in app)
+      // and durable R2 deletion queue drained by the existing alarm (recordings.ts).
+      name: 'servers_0008_session_deletion',
+      sql: `CREATE TABLE srv_history_deletions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER REFERENCES srv_servers(id) ON DELETE SET NULL,
+    server_name TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('single', 'bulk')),
+    range_days INTEGER CHECK(range_days IS NULL OR range_days IN (7, 30, 90)),
+    deleted_count INTEGER NOT NULL CHECK(deleted_count >= 1),
+    target_user_name TEXT,
+    target_started_at TEXT
+  );
+  CREATE INDEX srv_history_deletions_server ON srv_history_deletions(server_id, id);
+  CREATE TABLE srv_recording_deletes (
+    session_id INTEGER PRIMARY KEY,
+    queued_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL,
+    clean_after INTEGER,
+    last_error TEXT
+  );
+  CREATE INDEX srv_recording_deletes_next ON srv_recording_deletes(next_at, session_id);`,
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
@@ -187,6 +214,12 @@ const plugin = definePlugin({
     serversHistory: read(({ sql }: RpcContext, viewer: Viewer, serverId: number) => recordings.sessionHistory(sql, viewer, serverId)),
     serversDeletedHistory: read(({ sql }: RpcContext) => recordings.deletedHistory(sql)),
     serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number | null, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),
+    serversHistoryDeletions: read(({ sql }: RpcContext, serverId: number | null) => recordings.historyDeletions(sql, serverId)),
+    serversPreviewDeleteHistory: read(({ sql }: RpcContext, serverId: number | null, range: HistoryDeleteRange) => recordings.previewDeleteHistory(sql, serverId, range)),
+    serversDeleteSession: write((ctx: RpcContext, token: string | null, actorId: number, serverId: number | null, sessionId: number) =>
+      recordings.deleteOneSession(ctx, token, actorId, serverId, sessionId)),
+    serversDeleteHistory: write((ctx: RpcContext, token: string | null, actorId: number, serverId: number | null, range: HistoryDeleteRange) =>
+      recordings.deleteHistoryBulk(ctx, token, actorId, serverId, range)),
     serversEndSessions: write(({ sql }: RpcContext, ids: number[], reason: SessionEnd) => sessions.endSessions(sql, ids, reason)),
   },
 })

@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
-import { agentSupportsLinuxUser, agentSupportsSelfUpdate, ENROLL_TOKEN_MS, installCommand, type EnrollTicket, type Server, type ServerView } from './contract'
+import { agentSupportsLinuxUser, agentSupportsSelfUpdate, DELETED_SERVERS, ENROLL_TOKEN_MS, installCommand, parseId, type EnrollTicket, type Server, type ServerView } from './contract'
 import { randomSecret, sha256 } from './secrets'
 
 // Worker-side helpers shared by the servers routes.
@@ -33,6 +33,13 @@ export async function enrollToken(c: Context<Env>) {
     expiresAt,
     ticket: (server: Server): EnrollTicket => ({ server, command: installCommand(new URL(c.req.url).origin, token), expires_at: new Date(expiresAt).toISOString() }),
   }
+}
+
+/** Parses a server route param as a numeric id, or `null` for `deleted` (admin routes). */
+export function parseServerScope(raw: string | undefined): { ok: true; serverId: number | null } | { ok: false } {
+  if (raw === DELETED_SERVERS) return { ok: true, serverId: null }
+  const id = parseId(raw)
+  return id === null ? { ok: false } : { ok: true, serverId: id }
 }
 
 export const notFound = (c: Context<Env>) => c.json({ error: 'Server tidak ditemukan.' }, 404)

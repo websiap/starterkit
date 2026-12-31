@@ -24,7 +24,7 @@ export const GET: Handler<Env> = async c => {
     keys.push(...page.objects.map(object => object.key))
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
-  if (!keys.length) return c.json({ error: 'Sesi ini tidak punya rekaman.' }, 404)
+  if (!keys.length) return c.json({ error: 'File rekaman tidak ada di penyimpanan. Rekaman mungkin sudah dihapus, atau baris ini kembali dari backup yang tidak menyimpan file rekaman.' }, 404)
   keys.sort()
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
   void (async () => {

@@ -294,6 +294,53 @@ export type ServerAccess = { grants: Grant[]; log: AccessLogEntry[] }
 /** A session in the history, with whether its recording is still kept. */
 export type SessionHistoryEntry = TerminalSession & { recording: boolean }
 
+/** Choices when deleting session history in bulk: all finished sessions, or older than 7, 30, or 90 days (from end). */
+export const HISTORY_DELETE_RANGES = ['all', 7, 30, 90] as const
+export type HistoryDeleteRange = (typeof HISTORY_DELETE_RANGES)[number]
+
+/** Parses a bulk history delete range from untrusted query/body input. */
+export function parseHistoryDeleteRange(value: unknown): HistoryDeleteRange | null {
+  if (value === 'all') return 'all'
+  if (value === 7 || value === '7') return 7
+  if (value === 30 || value === '30') return 30
+  if (value === 90 || value === '90') return 90
+  return null
+}
+
+/** Label for a bulk delete range, for logs and dialogs. */
+export const historyDeleteRangeLabel = (range: HistoryDeleteRange | null): string =>
+  range === null || range === 'all' ? 'semua sesi selesai' : `lebih dari ${range} hari`
+
+/** Exact server-side preview count before bulk deletion. */
+export type HistoryDeletePreview = {
+  range: HistoryDeleteRange
+  /** Finished sessions that will be deleted. */
+  count: number
+  /** Active sessions (running, resumable, or unexpired pending) that will not be deleted. */
+  skipped: number
+}
+
+/** Result of deleting one or many history entries. */
+export type HistoryDeleteResult = {
+  deleted: number
+  skipped: number
+  range?: HistoryDeleteRange
+}
+
+/** One immutable audit entry of a session history deletion (shown to admins below the history list). */
+export type HistoryDeletionEntry = {
+  id: number
+  server_id: number | null
+  server_name: string
+  actor_name: string
+  at: string
+  kind: 'single' | 'bulk'
+  range_days: 7 | 30 | 90 | null
+  deleted_count: number
+  target_user_name: string | null
+  target_started_at: string | null
+}
+
 /** Takes the place of a server's id where an admin asks for the sessions of deleted servers. */
 export const DELETED_SERVERS = 'deleted'
 /** The most sessions of deleted servers an admin sees, newest first. */

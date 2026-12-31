@@ -41,7 +41,7 @@ export async function confirmPassword(storage: DurableObjectStorage, pepper: str
   })
 }
 
-function reauthUntil(sql: SqlStorage, hash: string | null): number | null {
+export function reauthUntil(sql: SqlStorage, hash: string | null): number | null {
   if (!hash) return null
   const until = sql.exec<{ until: number }>('SELECT until FROM srv_reauth WHERE session_hash = ?', hash).toArray()[0]?.until
   return until && until > Date.now() ? until : null
