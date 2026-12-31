@@ -1,16 +1,18 @@
 # Wilayah handoff
 
-## Where the work stands (2026-12-27)
+## Where the work stands (2026-12-31)
 
-Branch `usecase/wilayah`, in its own worktree `../websiap-starterkit-wilayah`. The latest tag is `wilayah/v0.5.0`
-(2026-12-13). **0.5.1 is prepared on this branch, committed locally, not pushed and not tagged**: the `/app` fix with a
-test, true wording on `/admin` and `/perubahan`, the catalog description with area and population, and the notes in
-`src/project/release-notes.md`. Nothing is half-done. `bun run check`, `bun run test`, and `init-project --check` pass.
+Branch `usecase/wilayah`, in its own worktree `../websiap-starterkit-wilayah`. The latest tag is `wilayah/v0.5.1`.
+The branch includes the newest starter (`main` `38c03d5139`). **0.5.2 is prepared on this branch, committed locally,
+not pushed and not tagged**: `src/features/wilayah/upgrade.test.ts` (upgrade test from `wilayah/v0.5.1` to 0.5.2
+covering `mcp_0004_token_names` and every data-keeping table), and the `## 0.5.2` notes in
+`src/project/release-notes.md`. Nothing is half-done. `bun run check`, `bun run init-project --check`, and
+`bun run test --maxWorkers=2` pass.
 
 ## Next
 
-1. The user reviews the release notes, then push and tag `wilayah/v0.5.1` (skill `websiap-release`), only when asked.
-   It adds three starter migrations, so an install cannot go back to 0.5.0.
+1. Review the release notes, then push and tag `wilayah/v0.5.2` (skill `websiap-release`), only when asked.
+   It adds the starter migration `mcp_0004_token_names` (`mcp_grants.name`), so an install cannot go back to 0.5.1.
 2. The installer's page draft (`docs/installer/content/wilayah.md` on `usecase/installer`) is updated by somebody else.
 3. After an upgrade of https://wilayah.websiap.my.id/ (last known at 0.4.0): check `/api/v1/stats.json`,
    `/api/v1/regions/35.78`, `/perubahan` ("552 provinsi dan kabupaten/kota kini punya data luas dan penduduk"), `/atribusi` (BIG).
