@@ -11,7 +11,7 @@ import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { onlineReady } from './duitku'
 import { ORDER_BALANCE_BLOCK_MSG, reclaimOrderBalance, returnOrderBalance } from './balance'
-import { applyUniqueCode, dueOf, effectivePaymentMethod, ORDER_METHOD_SQL, PAYMENT_METHOD_LABELS, type PaymentMethod, type UniqueCodeMode } from './payment'
+import { applyUniqueCode, dueOf, effectivePaymentMethod, ORDER_METHOD_SQL, PAYMENT_METHOD_LABELS, refundableTotalOf, type PaymentMethod, type UniqueCodeMode } from './payment'
 import { canSendPayment, PAID_ACTIVE_SQL, SHIPPABLE_PAYMENT_SQL, STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
@@ -506,11 +506,12 @@ const WAITING: PaymentStatus[] = ['unpaid', 'confirmable', 'awaiting_shipping_co
 const NOT_SENT = ['unshipped', 'packed']
 
 /** Shared refund amount computation for both `paymentAction` ('refund') and `refundPreview`. */
-function resolveOrderRefund(sql: SqlStorage, row: Pick<Row, 'id' | 'shipping_cost' | 'total'>, mode: 'total' | 'minus_shipping' | 'custom', requested?: number | null) {
+function resolveOrderRefund(sql: SqlStorage, row: Pick<Row, 'id' | 'shipping_cost' | 'total' | 'balance_used' | 'balance_state'>, mode: 'total' | 'minus_shipping' | 'custom', requested?: number | null) {
   const shippingOff = sql.exec<{ off: number }>('SELECT coalesce(sum(amount), 0) AS off FROM shopkit_order_discounts WHERE order_id = ? AND shipping = 1', row.id).one().off
   const shippingPaid = Math.max(0, (row.shipping_cost ?? 0) - shippingOff)
   const itemsRefunded = itemRefunds(sql, row.id)
-  const most = Math.max(0, (row.total ?? 0) - itemsRefunded)
+  const cap = refundableTotalOf(row.total, row.balance_used, row.balance_state) ?? 0
+  const most = Math.max(0, cap - itemsRefunded)
   const amount = mode === 'total' ? most : mode === 'minus_shipping' ? Math.max(0, most - shippingPaid) : (requested ?? 0)
   return { amount, most, itemsRefunded }
 }
@@ -531,7 +532,8 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
     if (!item) return null
     if (item.po_entry_id === null) return { status: 409, error: 'Refund per produk hanya untuk order PO List.' }
     if (item.refund_amount !== null) return { status: 409, error: 'Produk ini sudah direfund.' }
-    const most = Math.min(item.price * item.qty, row.total - itemRefunds(sql, row.id))
+    const cap = refundableTotalOf(row.total, row.balance_used, row.balance_state) ?? 0
+    const most = Math.max(0, Math.min(item.price * item.qty, cap - itemRefunds(sql, row.id)))
     if (input.amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
     extraRefund = input.amount
   } else {
@@ -566,7 +568,7 @@ export function refundPreview(sql: SqlStorage, number: string, input: RefundPrev
     shippingCost: row.shipping_cost ?? 0,
     shippingDiscount: discounts.shipping_discount,
     uniqueCode: row.unique_code,
-    total: row.total,
+    total: refundableTotalOf(row.total, row.balance_used, row.balance_state) ?? 0,
     refunds: (row.refund_amount ?? 0) + itemRefunds(sql, row.id) + extraRefund,
   })
   const sums = sql.exec<{ ready_net: number; all_net: number }>(
@@ -742,7 +744,8 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         const shipped = shippedByPosition(listShipments(sql, row.id))
         if (shipped.get(item.position)) return conflict('Produk ini sudah dikirim. Pakai Retur Barang.')
         if (!items.some((i) => i !== item && i.po_entry_id !== null && i.refund_amount === null)) return conflict('Ini produk terakhir di order ini. Pakai Refund Order.')
-        const most = Math.min(item.price * item.qty, row.total - itemRefunds(sql, row.id))
+        const cap = refundableTotalOf(row.total, row.balance_used, row.balance_state) ?? 0
+        const most = Math.max(0, Math.min(item.price * item.qty, cap - itemRefunds(sql, row.id)))
         if (input.amount > most) return { errors: { amount: `Nilai refund maksimal ${rupiah(most)}.` } }
         sql.exec('UPDATE shopkit_order_items SET refund_amount = ?, refund_note = ? WHERE order_id = ? AND position = ?', input.amount, input.reason, row.id, item.position)
         sql.exec('UPDATE shopkit_orders SET updated_at = ? WHERE id = ?', now, row.id)

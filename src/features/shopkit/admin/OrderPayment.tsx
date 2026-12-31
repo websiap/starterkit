@@ -2,7 +2,7 @@
 // Payment actions on an order (Berdu's): Tandai Terbayar, Konfirmasi Pembayaran / Belum Dibayar for a buyer's report,
 // Tolak Order, Tandai Expired, Ubah Metode, Ubah Total, and the rate of a Menunggu Ongkir order. The server decides
 // what each state allows; `paymentChoices` only hides what it would refuse.
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, refundableTotalOf, type PaymentMethod } from '../payment'
 import { paymentPermission } from '../permissions'
 import { allowed } from '../access-client'
 import { useState } from 'react'
@@ -127,7 +127,8 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
     </ConfirmDialog>
     case 'refund': {
       const shippingPaid = facts.shipping_paid ?? facts.shipping_cost ?? 0
-      const value = total === null ? null : mode === 'total' ? total : mode === 'minus_shipping' ? Math.max(0, total - shippingPaid) : amount
+      const maxRefund = refundableTotalOf(total, facts.balance_used ?? 0, facts.balance_state ?? 'none')
+      const value = maxRefund === null ? null : mode === 'total' ? maxRefund : mode === 'minus_shipping' ? Math.max(0, maxRefund - shippingPaid) : amount
       return <ConfirmDialog open={open} onOpenChange={close} confirmLabel="Refund Order" destructive
         title="Refund order ini?" description="Status menjadi Telah direfund. Stok tidak dikembalikan; pakai Retur Barang bila barangnya kembali."
         onConfirm={async () => {
@@ -138,10 +139,11 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
         <fieldset className="space-y-1.5"><legend className="text-sm font-medium">Nilai</legend>
           {(Object.keys(REFUND_MODE_LABELS) as RefundMode[]).map((m) => <label key={m} className="flex items-center gap-2 text-sm">
             <input type="radio" name="refund-mode" className="accent-primary" checked={mode === m} onChange={() => setMode(m)} />{REFUND_MODE_LABELS[m]}
-            {m !== 'custom' && total !== null && <span className="text-muted-foreground">({rupiah(m === 'total' ? total : Math.max(0, total - shippingPaid))})</span>}
+            {m !== 'custom' && maxRefund !== null && <span className="text-muted-foreground">({rupiah(m === 'total' ? maxRefund : Math.max(0, maxRefund - shippingPaid))})</span>}
           </label>)}
         </fieldset>
-        {mode === 'custom' && <div className="space-y-1.5"><Label htmlFor="refund-amount">Nilai refund</Label><NumberInput id="refund-amount" value={amount} onChange={setAmount} /></div>}
+        {mode === 'custom' && <div className="space-y-1.5"><Label htmlFor="refund-amount">Nilai refund</Label><NumberInput id="refund-amount" value={amount} onChange={setAmount} />
+          {maxRefund !== null && facts.balance_state === 'returned' && (facts.balance_used ?? 0) > 0 && <p className="text-xs text-muted-foreground">Maksimal {rupiah(maxRefund)} (uang yang diterima; saldo sudah dikembalikan).</p>}</div>}
         <div className="space-y-1.5"><Label htmlFor="refund-reason">Alasan</Label>
           <Textarea id="refund-reason" className="field-sizing-fixed" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         {value !== null && <p className="text-sm">Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>}

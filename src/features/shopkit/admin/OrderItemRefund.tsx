@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { rupiah } from '@/features/shopkit/format'
 import { itemPaid, REJECT_REASON_MAX, type AdminOrder, type AdminOrderItem, type PaymentAction } from '@/features/shopkit/order'
+import { refundableTotalOf } from '@/features/shopkit/payment'
 import { Button } from '@/ui/components/button'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
@@ -28,11 +29,16 @@ export function OrderItemRefund({ order, item }: { order: AdminOrder; item: Admi
       onConfirm={async () => { await send({ action: 'cancel_refund_item', position: item.position }); toast.success('Refund produk dibatalkan.') }} />
   </div>
   if (!act || !others || item.shipped > 0) return null
+  const paidForItem = itemPaid(order, item)
+  const itemsRefunded = order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
+  const cap = refundableTotalOf(order.total, order.balanceUsed ?? 0, order.balanceState ?? 'none')
+  const suggested = cap === null ? paidForItem : Math.min(paidForItem, Math.max(0, cap - itemsRefunded))
+  const cappedByBalance = order.balanceState === 'returned' && suggested < paidForItem
   return <><Button size="sm" variant="ghost" className="-ml-3 h-7" onClick={() => setOpen(true)}>Refund produk ini</Button>
-    {open && <RefundDialog orderNumber={order.number} suggested={itemPaid(order, item)} item={item} onClose={() => setOpen(false)} onSave={(amount, reason) => send({ action: 'refund_item', position: item.position, amount, reason })} />}</>
+    {open && <RefundDialog orderNumber={order.number} suggested={suggested} cappedByBalance={cappedByBalance} item={item} onClose={() => setOpen(false)} onSave={(amount, reason) => send({ action: 'refund_item', position: item.position, amount, reason })} />}</>
 }
 
-function RefundDialog({ orderNumber, item, suggested, onClose, onSave }: { orderNumber: string; item: AdminOrderItem; suggested: number; onClose: () => void; onSave: (amount: number, reason: string) => Promise<unknown> }) {
+function RefundDialog({ orderNumber, item, suggested, cappedByBalance, onClose, onSave }: { orderNumber: string; item: AdminOrderItem; suggested: number; cappedByBalance: boolean; onClose: () => void; onSave: (amount: number, reason: string) => Promise<unknown> }) {
   const [amount, setAmount] = useState<number | null>(suggested)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -48,7 +54,7 @@ function RefundDialog({ orderNumber, item, suggested, onClose, onSave }: { order
       }
     }}>
     <div className="space-y-4">
-      <Field id="item-refund" label="Nilai refund" error={errors.amount} hint={`Yang dibayar untuk produk ini setelah diskon: ${rupiah(suggested)}. Ongkir tidak termasuk.`}><NumberInput id="item-refund" value={amount} aria-invalid={!!errors.amount} onChange={setAmount} /></Field>
+      <Field id="item-refund" label="Nilai refund" error={errors.amount} hint={cappedByBalance ? `Maksimal ${rupiah(suggested)} (uang yang diterima; saldo sudah dikembalikan).` : `Yang dibayar untuk produk ini setelah diskon: ${rupiah(suggested)}. Ongkir tidak termasuk.`}><NumberInput id="item-refund" value={amount} aria-invalid={!!errors.amount} onChange={setAmount} /></Field>
       <Field id="item-reason" label="Alasan" error={errors.reason}><Textarea id="item-reason" className="field-sizing-fixed" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <RefundPointsWarning orderNumber={orderNumber} input={amount !== null && amount >= 0 ? { position: item.position, amount } : null} />
     </div>

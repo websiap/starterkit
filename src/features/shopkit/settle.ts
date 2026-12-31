@@ -3,6 +3,7 @@
 // own transaction and never awaits.
 import { getSetting } from '@/features/settings/server'
 import type { PaymentStatus, ShippingStatus } from './order'
+import { refundableTotalOf } from './payment'
 import { closeCustomerPeriod, findOrCreatePeriod, isPeriodPastClosing, periodOf, settlePoints, shouldEarnPoints } from './points'
 import { dayIn, dayStart } from './report'
 import { arrivedDay, netOf, readyAt } from './turnover'
@@ -17,6 +18,8 @@ type OrderRow = {
   shipping_cost: number | null
   unique_code: number
   total: number | null
+  balance_used: number
+  balance_state: 'none' | 'held' | 'returned'
   refund_amount: number | null
 }
 
@@ -43,7 +46,7 @@ export type SettleOptions = {
  */
 export function settleOrder(sql: SqlStorage, orderId: number, now = Date.now(), options: SettleOptions = {}): boolean {
   const order = sql.exec<OrderRow>(
-    `SELECT id, customer_id, paid_at, payment_status, shipping_status, subtotal, shipping_cost, unique_code, total, refund_amount
+    `SELECT id, customer_id, paid_at, payment_status, shipping_status, subtotal, shipping_cost, unique_code, total, balance_used, balance_state, refund_amount
      FROM shopkit_orders WHERE id = ?`,
     orderId,
   ).toArray()[0]
@@ -95,7 +98,7 @@ export function settleOrder(sql: SqlStorage, orderId: number, now = Date.now(), 
     shippingCost: order.shipping_cost ?? 0,
     shippingDiscount: discounts.shipping_discount,
     uniqueCode: order.unique_code,
-    total: order.total ?? 0,
+    total: refundableTotalOf(order.total, order.balance_used, order.balance_state) ?? 0,
     refunds: (order.refund_amount ?? 0) + itemRefunds,
   })
 

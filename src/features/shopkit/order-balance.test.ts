@@ -11,12 +11,13 @@ import { adjustBalance, balanceOverview, balanceSettings, reconcileBalances, run
 import { expireDue } from './expiry'
 import { balanceOf, postBalance } from './ledger'
 import { applyTransaction, startOnline } from './online'
-import { listOrders, getAdminOrder, paymentAction, editOrder, shippingAction } from './order-admin'
+import { listOrders, getAdminOrder, paymentAction, editOrder, refundPreview, shippingAction } from './order-admin'
 import { BUYER, productInput, readyStore } from './order.sample'
 import { cancelOrder, checkoutPreview, createOrder, storeInvoice } from './orders'
 import { dueOf, effectivePaymentMethod, ORDER_DUE_SQL, ORDER_METHOD_SQL } from './payment'
 import { inMain, poShop } from './po.sample'
 import { dayIn } from './report'
+import { savePointSettings } from './points'
 import { deleteCustomer } from './customers'
 
 const ORIGIN = 'https://toko.example'
@@ -524,5 +525,236 @@ describe('Paket B 16g: Paying with customer balance', () => {
       onUnused: { read: onUnused.read, written: onUnused.written },
       onUsed: { read: onUsed.read, written: onUsed.written },
     }))
+  })
+
+  it('G1: late online payment after balance returned caps refund, refundPreview, refund_item, turnover, and points at money received', async () => {
+    const s = await setupBalanceShop(20)
+    await inMain((_sql, storage) => {
+      // Enable points (Rp10.000 per point, paid immediately) so we verify points too.
+      const today = dayIn(Date.now(), 'Asia/Jakarta')
+      const res = savePointSettings(storage, 1, {
+        enabled: true, for: 'all',
+        per: 10_000, when: 'paid', arrivalDays: 7, waitDays: 0,
+        yearly: false, until: '01-31', from: today,
+      }, Date.now(), ORIGIN)
+      expect(res).toEqual({ ok: true })
+    })
+
+    const placePartialOnline = async (email: string, hash: string, ip: string, bal: number, extra: { lines?: { code: string; combo: number[]; qty: number }[]; expectedTotal?: number; po?: string } = {}) => {
+      const res = await inMain((sql, storage) => {
+        const cId = sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE email = ?', email).one().id
+        const cur = balanceOf(sql, cId)
+        if (cur !== bal) postBalance(sql, { customerId: cId, delta: bal - cur, kind: 'staff', reason: 'Set G1', at: Date.now() })
+        return createOrder(storage, {
+          ...BUYER, email, lines: extra.lines ?? [{ code: s.product.code, combo: [], qty: 1 }],
+          shipping: `courier:${s.courier.id}`, payment: 'online', expectedTotal: extra.expectedTotal ?? 60_000, coupon: '',
+          useBalance: true, seenBalance: bal, ...(extra.po ? { po: extra.po } : {}),
+        }, ip, hash)
+      })
+      expect('created' in res).toBe(true)
+      if (!('created' in res)) throw new Error('expected created')
+      return res.created
+    }
+
+    const lateOnlinePay = async (number: string, amount: number, mo: string) => inMain((sql, storage) => {
+      const oid = sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', number).one().id
+      const pid = sql.exec<{ id: number }>(
+        "INSERT INTO shopkit_online_payments (order_id, merchant_order_id, amount, expires_at, created_at) VALUES (?, ?, ?, 9999999999999, 1) RETURNING id",
+        oid, mo, amount,
+      ).one().id
+      applyTransaction(storage, pid, { ok: true, state: 'paid', amount, reference: `REF-${mo}` })
+    })
+
+    // Way 1: cancelled (total 60k = 20k balance + 40k online, goods 50k + shipping 10k)
+    const oCancel = await placePartialOnline(s.budi.email, s.budiSess.hash, 'ip-g1-1', 20_000)
+    await inMain((_sql, storage) => { expect(cancelOrder(storage, oCancel.number, oCancel.secret, 'ip-g1-1')).toEqual({ ok: true }) })
+    await lateOnlinePay(oCancel.number, 40_000, 'MO-G1-CANCEL')
+
+    // Way 2: rejected
+    const oReject = await placePartialOnline(s.budi.email, s.budiSess.hash, 'ip-g1-2', 20_000)
+    await inMain((_sql, storage) => { expect(paymentAction(storage, 1, oReject.number, { action: 'reject', reason: 'Batal uji' })).toEqual({ ok: true }) })
+    await lateOnlinePay(oReject.number, 40_000, 'MO-G1-REJECT')
+
+    // Way 3: expired and returned balance spent
+    const oExpSpent = await placePartialOnline(s.budi.email, s.budiSess.hash, 'ip-g1-3', 20_000)
+    await inMain((sql, storage) => {
+      expect(paymentAction(storage, 1, oExpSpent.number, { action: 'expire' })).toEqual({ ok: true })
+      const cur = balanceOf(sql, s.budiId)
+      postBalance(sql, { customerId: s.budiId, delta: -cur, kind: 'staff', reason: 'Terpakai', at: Date.now() })
+    })
+    await lateOnlinePay(oExpSpent.number, 40_000, 'MO-G1-EXPSPENT')
+
+    // Way 4: expired PO without room (another order takes the partner's committed qty)
+    const p = await s.period()
+    await p.fill(s.budi, [1, 1])
+    await p.open(10)
+    const oPoNoRoom = await placePartialOnline(s.budi.email, s.budiSess.hash, 'ip-g1-4', 20_000, {
+      lines: [{ code: s.a.code, combo: [], qty: 1 }, { code: s.b.code, combo: [], qty: 1 }],
+      expectedTotal: 70_000, po: p.code,
+    })
+    await inMain((_sql, storage) => {
+      expect(paymentAction(storage, 1, oPoNoRoom.number, { action: 'expire' })).toEqual({ ok: true })
+    })
+    // Take the PO commitment with a replacement order so poHasRoom is false on the expired one.
+    await s.pay(p, s.budi, [1, 1])
+    await lateOnlinePay(oPoNoRoom.number, 50_000, 'MO-G1-PONOROOM')
+
+    // Check refund limits & preview across all four ways in.
+    for (const [label, ord, maxRefund, minusShip] of [
+      ['cancelled', oCancel, 40_000, 30_000],
+      ['rejected', oReject, 40_000, 30_000],
+      ['expired+spent', oExpSpent, 40_000, 30_000],
+      ['expired PO no room', oPoNoRoom, 50_000, 40_000],
+    ] as const) {
+      await inMain((sql, storage) => {
+        expect(getAdminOrder(sql, ord.number)?.paymentStatus, label).toBe('refund_requested')
+        expect(getAdminOrder(sql, ord.number)?.balanceState, label).toBe('returned')
+        // custom above money received is refused
+        expect(paymentAction(storage, 1, ord.number, { action: 'refund', mode: 'custom', amount: maxRefund + 1, reason: 'Lebih' }), label)
+          .toEqual({ errors: { amount: `Nilai refund maksimal Rp${(maxRefund / 1000).toFixed(3)}.` } })
+        expect(refundPreview(sql, ord.number, { mode: 'custom', amount: maxRefund + 1 }), label)
+          .toEqual({ errors: { amount: `Nilai refund maksimal Rp${(maxRefund / 1000).toFixed(3)}.` } })
+      })
+      // Verify 'total' refunds at most maxRefund (not full order total), and 'minus_shipping' refunds maxRefund - shipping.
+      if (label === 'cancelled') {
+        await inMain((sql, storage) => {
+          expect(paymentAction(storage, 1, ord.number, { action: 'refund', mode: 'total', amount: null, reason: 'Refund total' })).toEqual({ ok: true })
+          const refunded = sql.exec<{ refund_amount: number }>('SELECT refund_amount FROM shopkit_orders WHERE number = ?', ord.number).one().refund_amount
+          expect(refunded).toBe(maxRefund)
+          const t = sql.exec<{ net: number }>('SELECT t.net FROM shopkit_turnover t JOIN shopkit_orders o ON o.id = t.order_id WHERE o.number = ?', ord.number).one()
+          expect(t.net).toBe(0)
+        })
+      } else if (label === 'rejected') {
+        await inMain((sql, storage) => {
+          expect(paymentAction(storage, 1, ord.number, { action: 'refund', mode: 'minus_shipping', amount: null, reason: 'Minus ongkir' })).toEqual({ ok: true })
+          const refunded = sql.exec<{ refund_amount: number }>('SELECT refund_amount FROM shopkit_orders WHERE number = ?', ord.number).one().refund_amount
+          expect(refunded).toBe(minusShip)
+        })
+      } else {
+        // reject_refund on expired+spent and expired PO no room: turnover & points must count only money received minus shipping.
+        await inMain((sql, storage) => {
+          expect(paymentAction(storage, 1, ord.number, { action: 'reject_refund', reason: 'Tetap proses' })).toEqual({ ok: true })
+          const t = sql.exec<{ net: number }>('SELECT t.net FROM shopkit_turnover t JOIN shopkit_orders o ON o.id = t.order_id WHERE o.number = ?', ord.number).one()
+          expect(t.net, label).toBe(minusShip)
+          // Full refund preview on that order must also cap at minusShip points lost (3 pts or 4 pts, not 5 or 6).
+          const prev = refundPreview(sql, ord.number, { mode: 'total' })
+          expect(prev && !('error' in prev) && !('errors' in prev) ? prev.pointsLost : -1, label).toBe(minusShip / 10_000)
+        })
+      }
+    }
+
+    // Also verify refund_item cap on a PO order with balance_state = 'returned' (expired + spent, poHasRoom = true).
+    const p2 = await s.period()
+    await p2.fill(s.siti, [1, 1])
+    await p2.open(10)
+    // Subtotal 60k (item 0 = 40k, item 1 = 20k) + shipping 10k = 70k; balance 40k + online 30k.
+    const oPoItem = await placePartialOnline(s.siti.email, s.sitiSess.hash, 'ip-g1-item', 40_000, {
+      lines: [{ code: s.a.code, combo: [], qty: 1 }, { code: s.b.code, combo: [], qty: 1 }],
+      expectedTotal: 70_000, po: p2.code,
+    })
+    await inMain((sql, storage) => {
+      expect(paymentAction(storage, 1, oPoItem.number, { action: 'expire' })).toEqual({ ok: true })
+      const cur = balanceOf(sql, s.sitiId)
+      postBalance(sql, { customerId: s.sitiId, delta: -cur, kind: 'staff', reason: 'Terpakai Siti', at: Date.now() })
+    })
+    await lateOnlinePay(oPoItem.number, 30_000, 'MO-G1-POITEM')
+    await inMain((sql, storage) => {
+      // Item 0 costs 40k, but only 30k online cash was received!
+      expect(paymentAction(storage, 1, oPoItem.number, { action: 'refund_item', position: 0, amount: 30_001, reason: 'Lebih' }))
+        .toEqual({ errors: { amount: 'Nilai refund maksimal Rp30.000.' } })
+      expect(refundPreview(sql, oPoItem.number, { position: 0, amount: 30_001 }))
+        .toEqual({ errors: { amount: 'Nilai refund maksimal Rp30.000.' } })
+      expect(paymentAction(storage, 1, oPoItem.number, { action: 'refund_item', position: 0, amount: 30_000, reason: 'Pas uang diterima' }))
+        .toEqual({ ok: true })
+    })
+  })
+
+  it('G2: full balance payment matches transfer markPaid for every reduceStockOn setting', async () => {
+    const s = await setupBalanceShop(50)
+    await inMain((_sql, storage) => {
+      adjustBalance(storage, 1, s.budi.code, { direction: 'add', amount: 500_000, reason: 'Saldo G2', seen: 0 }, ORIGIN)
+    })
+    for (const mode of ['checkout', 'buyer_confirm', 'paid', 'shipment'] as const) {
+      const startStock = await inMain((sql) => {
+        putSetting(sql, 'shopkit.reduceStockOn', mode, null)
+        return sql.exec<{ stock: number }>(
+          'SELECT r.stock FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.code = ? LIMIT 1', s.product.code,
+        ).one().stock
+      })
+
+      // Transfer order marked paid by staff.
+      const tr = await inMain((_sql, storage) => createOrder(storage, {
+        ...BUYER, email: s.siti.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+        shipping: `courier:${s.courier.id}`, payment: 'transfer', expectedTotal: 60_000, coupon: '',
+      }, `ip-g2-tr-${mode}`, s.sitiSess.hash))
+      expect('created' in tr).toBe(true)
+      if (!('created' in tr)) return
+      await inMain((_sql, storage) => { expect(paymentAction(storage, 1, tr.created.number, { action: 'paid' })).toEqual({ ok: true }) })
+      const stockAfterTransfer = await inMain((sql) => sql.exec<{ stock: number }>(
+        'SELECT r.stock FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.code = ? LIMIT 1', s.product.code,
+      ).one().stock)
+      const trStatus = await inMain((sql) => getAdminOrder(sql, tr.created.number)!.stockStatus)
+
+      // Full balance order.
+      const budiBal = await inMain((sql) => balanceOf(sql, s.budiId))
+      const bal = await inMain((_sql, storage) => createOrder(storage, {
+        ...BUYER, email: s.budi.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+        shipping: `courier:${s.courier.id}`, payment: 'balance', expectedTotal: 60_000, coupon: '', seenBalance: budiBal,
+      }, `ip-g2-bal-${mode}`, s.budiSess.hash))
+      expect('created' in bal).toBe(true)
+      if (!('created' in bal)) return
+      const balStatus = await inMain((sql) => getAdminOrder(sql, bal.created.number)!.stockStatus)
+      const stockAfterBalance = await inMain((sql) => sql.exec<{ stock: number }>(
+        'SELECT r.stock FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.code = ? LIMIT 1', s.product.code,
+      ).one().stock)
+
+      expect(balStatus, mode).toBe(trStatus)
+      if (mode === 'shipment') {
+        expect(balStatus, mode).toBe('not_reduced')
+        expect(stockAfterTransfer, mode).toBe(startStock)
+        expect(stockAfterBalance, mode).toBe(startStock)
+        // Ship once: stock decreases by exactly 1.
+        await inMain((_sql, storage) => {
+          expect(shippingAction(storage, 1, bal.created.number, { action: 'ship', courier: 'JNE', resi: 'G2-RESI', items: null })).toEqual({ ok: true })
+        })
+        const stockAfterShip = await inMain((sql) => sql.exec<{ stock: number }>(
+          'SELECT r.stock FROM shopkit_stock_rules r JOIN shopkit_products p ON p.id = r.product_id WHERE p.code = ? LIMIT 1', s.product.code,
+        ).one().stock)
+        expect(stockAfterShip, mode).toBe(startStock - 1)
+      } else {
+        expect(balStatus, mode).toBe('reduced')
+        expect(stockAfterTransfer, mode).toBe(startStock - 1)
+        expect(stockAfterBalance, mode).toBe(startStock - 2)
+      }
+    }
+  })
+
+  it('G3: full balance payment queues both order_paid (buyer) and staff_new_order (staff) mentioning Saldo without asking to pay', async () => {
+    const s = await setupBalanceShop(10)
+    await inMain((sql, storage) => {
+      for (const [key, value] of Object.entries({ 'mail.enabled': true, 'mail.host': 'smtp.toko.id', 'mail.fromAddress': 'noreply@toko.id', 'mail.password': 'x' })) putSetting(sql, key, value, null)
+      sql.exec("UPDATE users SET profile_email = 'staf@toko.example' WHERE id = 1")
+      adjustBalance(storage, 1, s.budi.code, { direction: 'add', amount: 100_000, reason: 'Saldo G3', seen: 0 }, ORIGIN)
+    })
+
+    const res = await call('/api/shopkit/checkout', { method: 'POST', ip: '203.0.113.88', cookie: s.budiSess.cookie, body: {
+      ...BUYER, email: s.budi.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+      shipping: `courier:${s.courier.id}`, payment: 'balance', expectedTotal: 60_000, seenBalance: 100_000,
+    } })
+    expect(res.status).toBe(201)
+    const created = await res.json<{ number: string }>()
+
+    const mails = await inMain((sql) => sql.exec<{ to_address: string; ref: string; subject: string; text_body: string }>(
+      'SELECT to_address, ref, subject, text_body FROM mail_outbox WHERE ref LIKE ? ORDER BY id',
+      `shopkit:order:${created.number}:%`,
+    ).toArray())
+    expect(mails.map((m) => [m.to_address, m.ref])).toEqual([
+      [s.budi.email, `shopkit:order:${created.number}:order_paid`],
+      ['staf@toko.example', `shopkit:order:${created.number}:staff_new_order`],
+    ])
+    const buyerMail = mails[0]!
+    const staffMail = mails[1]!
+    expect(buyerMail.text_body).not.toMatch(/belum dibayar|bayar atau konfirmasi|menunggu pembayaran/i)
+    expect(staffMail.text_body).toContain('Pembayaran: Saldo')
   })
 })

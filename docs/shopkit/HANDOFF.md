@@ -18,11 +18,12 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 - `ec32ff96b9` — 16f docs/log + initial 16g audit
 - `264db4112b` — 16f repairs F1–F3 + read-only `/admin/app/balance` for `balance.view`
 - `b5558472ee` — test-only new-year date fixes (`bugbash-030.test.ts`, `points-admin.test.ts`, `stage1-proof.test.ts`)
-- Plus this commit: **16g** (`shopkit_0052_order_balance` `ADD COLUMN` only, `dueOf`/`ORDER_DUE_SQL`, `effectivePaymentMethod`/`ORDER_METHOD_SQL`, idempotent `holdOrderBalance`/`returnOrderBalance`/`reclaimOrderBalance`, checkout balance UI + `seenBalance` + `checkoutKey` + `allowPartial`, invoice `Sisa bayar`, Duitku & staff late payment reclaim, 16i guards, `order-balance.test.ts`, updated `PLAN.md`, `phases/F16-paket-b.md`, `HANDOFF.md`).
+- `8a7fd57176` — **16g** (`shopkit_0052_order_balance` `ADD COLUMN` only, `dueOf`/`ORDER_DUE_SQL`, `effectivePaymentMethod`/`ORDER_METHOD_SQL`, idempotent `holdOrderBalance`/`returnOrderBalance`/`reclaimOrderBalance`, checkout balance UI + `seenBalance` + `checkoutKey` + `allowPartial`, invoice `Sisa bayar`, Duitku & staff late payment reclaim, 16i guards, `order-balance.test.ts`, updated `PLAN.md`, `phases/F16-paket-b.md`, `HANDOFF.md`)
+- Plus this commit: **16g review fixes G1–G3** (`refundableTotalOf` single rule for late-Duitku `balance_state = 'returned'` refunds/turnover/points/dialogs, `reduceStockOn = 'shipment'` respected on full balance, `staff_new_order` queued on full balance, red-first tests in `order-balance.test.ts`).
 
 No 16h full screen sweep (emails/WhatsApp/reports/export/print), 16i mixed-order edits/refunds, 16j points-to-balance, or Stage 3 affiliate code exists yet.
 
-Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite on `2027-01-01` (157 files: shard 1 79 files, shard 2 78 files; 8 skipped) passed every test except the 3 `bugbash-030` + 1 `points-admin` date bugs (fixed in `b5558472ee`, re-run 34/34 green) and `order-list.test.ts` reference query missing the 3 new `balance_*` columns (updated & re-run green).
+Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite **157 files, 1,344 passed, 8 skipped, 0 failed** (shard 1: 79 files / 663 passed / 7 skipped; shard 2: 78 files / 681 passed / 1 skipped).
 16g measured costs (see `phases/F16-paket-b.md`): migration `ADD COLUMN` only = **370 read / 2–4 written** at 5k & 50k orders (recreating `payment_method` would write **100,378** at 50k); checkout off = **72/24**, on unused = **75/22**, on used = **92/31**; order lifecycle off = **111/67** (points off) / **168/78** (points on).
 16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
 `storeBalance` = **15 read**, `adjustBalance` = **16 read / 14 written**, `reconcileBalances` = **60,004 read** (`ok: true`, 50,001 entries), order lifecycle off = **110/67** (unchanged);
@@ -101,7 +102,7 @@ full region names so code changes cannot break them.
   `nextBalanceValidUntil`, `formatBalanceDate`), `balance.ts` (`balanceSettings`, `saveBalanceSettings`, `balanceOverview`, `reconcileBalances`,
   `customerBalance`, `adjustBalance`, `balanceSummary`, `storeBalance`, `effectiveBalanceOf`, `expireCustomerBalanceIfNeeded`, `balanceDue`,
   `runBalanceAlarm`, `holdOrderBalance`, `returnOrderBalance`, `reclaimOrderBalance`), `payment.ts` (`dueOf`/`ORDER_DUE_SQL`,
-  `effectivePaymentMethod`/`ORDER_METHOD_SQL`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer, refuses expired debits, stores `month`),
+  `effectivePaymentMethod`/`ORDER_METHOD_SQL`, `refundableTotalOf`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer, refuses expired debits, stores `month`),
   `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`, `site/BalancePage.tsx`, `site/CheckoutPage.tsx` (balance tick + `Saldo` method + `seenBalance` + `checkoutKey`),
   `routes/admin/app/balance.tsx` (read-only for `balance.view`), `routes/public/akun/saldo.tsx`, `routes/public/invoice/[number].tsx` (`Sisa bayar`),
   `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `shopkit_0050_balance`–`shopkit_0052_order_balance` (local only).

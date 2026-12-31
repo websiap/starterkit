@@ -22,6 +22,13 @@ export const dueOf = (total: number | null, balanceUsed = 0): number | null =>
 /** SQL twin of `dueOf` (expects table alias `o`). */
 export const ORDER_DUE_SQL = 'CASE WHEN o.total IS NULL THEN NULL ELSE MAX(0, o.total - o.balance_used) END'
 
+/**
+ * Most rupiah refundable or countable as paid value for an order. When held balance already returned to the customer
+ * (`balanceState === 'returned'`), only cash/online money received (`total - balanceUsed`) may be refunded or counted.
+ */
+export const refundableTotalOf = (total: number | null, balanceUsed = 0, balanceState: 'none' | 'held' | 'returned' = 'none'): number | null =>
+  balanceState === 'returned' ? dueOf(total, balanceUsed) : total
+
 /** The least Duitku takes, in rupiah. */
 export const ONLINE_MIN = 10_000
 

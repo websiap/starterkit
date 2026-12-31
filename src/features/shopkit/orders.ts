@@ -268,7 +268,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const gifts = giftLines(shop, po ? [] : input.lines, discounts!.free, group)
     const expireAfter = getSetting(sql, 'shopkit.expireAfter')
     const expiresAt = !balanceFull && status !== 'cod' && expireAfter !== 'never' ? now + Number(expireAfter) * 60_000 : null
-    const reduce = balanceFull || getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
+    const reduce = balanceFull ? getSetting(sql, 'shopkit.reduceStockOn') !== 'shipment' : getSetting(sql, 'shopkit.reduceStockOn') === 'checkout'
     const region = digitalOnly ? '' : sql.exec<{ label: string }>('SELECT label FROM shopkit_regions WHERE code = ?', input.district).one().label
 
     const orderId = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, email, name, phone, district, region_label, address, postal_code,
@@ -307,6 +307,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     if (balanceFull) {
       sql.exec("INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'paid', 'Dibayar penuh dengan saldo', NULL, ?)", orderId, now)
       queueOrderMail(sql, 'order_paid', number, notify)
+      queueOrderMail(sql, 'staff_new_order', number, notify)
       const orderRow = sql.exec<OrderRow>('SELECT * FROM shopkit_orders WHERE id = ?', orderId).one()
       deliverDigital(sql, orderRow, notify, null)
     } else {
