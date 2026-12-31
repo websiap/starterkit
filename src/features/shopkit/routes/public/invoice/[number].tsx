@@ -4,7 +4,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
-import { dueOf, isBalanceClosed } from '@/features/shopkit/payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived } from '@/features/shopkit/payment'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import type { InvoiceIsland } from '@/features/shopkit/site/InvoiceActions'
 
@@ -175,10 +175,19 @@ export const GET: Handler<Env> = async (c) => {
         <div class="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd class="tabular-nums">{invoice.total === null ? 'Menunggu ongkir' : rupiah(invoice.total)}</dd></div>
         {usedBalance > 0 && (isBalanceClosed(invoice.paymentStatus, invoice.balanceState)
           ? <div class="flex justify-between text-muted-foreground"><dt>Saldo dikembalikan</dt><dd class="tabular-nums">{rupiah(usedBalance)}</dd></div>
-          : <>
-            <div class="flex justify-between text-primary"><dt>Saldo dipakai{invoice.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd class="tabular-nums">−{rupiah(usedBalance)}</dd></div>
-            <div class="flex justify-between font-semibold"><dt>Sisa bayar</dt><dd class="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
-          </>)}
+          : isMoneyReceived(invoice.paymentStatus)
+            ? invoice.balanceFull
+              ? <div class="flex justify-between text-primary"><dt>Dibayar penuh dengan saldo</dt><dd class="tabular-nums">{rupiah(usedBalance)}</dd></div>
+              : <>
+                <div class="flex justify-between text-primary"><dt>Saldo dipakai{invoice.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd class="tabular-nums">{rupiah(usedBalance)}</dd></div>
+                {due !== null && <div class="flex justify-between"><dt>Dibayar lewat {DISPLAY_PAYMENT_METHOD_LABELS[invoice.paymentMethod]}</dt><dd class="tabular-nums">{rupiah(due)}</dd></div>}
+              </>
+            : isAwaitingPayment(invoice.paymentStatus)
+              ? <>
+                <div class="flex justify-between text-primary"><dt>Saldo dipakai{invoice.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd class="tabular-nums">−{rupiah(usedBalance)}</dd></div>
+                <div class="flex justify-between font-semibold"><dt>Sisa bayar</dt><dd class="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
+              </>
+              : <div class="flex justify-between text-muted-foreground"><dt>Saldo dipakai</dt><dd class="tabular-nums">{rupiah(usedBalance)}</dd></div>)}
       </dl>
     </section>
 

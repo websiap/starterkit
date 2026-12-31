@@ -88,7 +88,7 @@ describe('orderVariables', () => {
     const optIn = 'Bayar {{ amount_due }} saja.'
     expect(renderOrderTemplate(optIn, vars, partial, 'order_unpaid')).toBe('Bayar Rp40.000 saja.')
 
-    // Shop-edited template with {{ order_price }} only gets Saldo dipakai + Sisa bayar
-    expect(renderOrderTemplate('Transfer {{ order_price }} ya.', vars, partial, 'order_unpaid')).toBe('Transfer Rp60.000 ya.\n\nSaldo dipakai: Rp20.000\nSisa bayar: Rp40.000')
+    // Shop-edited template with {{ order_price }} only rewrites outside Total: line while waiting
+    expect(renderOrderTemplate('Transfer {{ order_price }} ya.', vars, partial, 'order_unpaid')).toBe('Transfer Rp40.000 (total Rp60.000, saldo dipakai Rp20.000) ya.')
   })
 })

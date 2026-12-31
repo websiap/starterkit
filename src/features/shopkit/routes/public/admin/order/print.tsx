@@ -1,4 +1,4 @@
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isBalanceClosed } from '@/features/shopkit/payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived } from '@/features/shopkit/payment'
 import type { Handler } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Env } from '@/server/types'
@@ -81,6 +81,8 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const unpaid = o.paymentMethod === 'transfer' && ['unpaid', 'confirmable'].includes(o.paymentStatus)
   const usedBalance = o.balanceUsed ?? 0
   const due = dueOf(o.total, usedBalance)
+  const awaiting = isAwaitingPayment(o.paymentStatus)
+  const moneyIn = isMoneyReceived(o.paymentStatus)
   const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState)
   return <section class="doc">
     <div class="head">
@@ -99,10 +101,19 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
       <div class="grand"><span>Total</span><span>{o.total === null ? 'Menunggu ongkir' : rupiah(o.total)}</span></div>
       {usedBalance > 0 && (closedBalance
         ? <div><span class="muted">Saldo dikembalikan</span><span>{rupiah(usedBalance)}</span></div>
-        : <>
-          <div><span class="muted">Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>−{rupiah(usedBalance)}</span></div>
-          <div><strong>Sisa bayar</strong><strong>{due === null ? '–' : rupiah(due)}</strong></div>
-        </>)}
+        : moneyIn
+          ? o.balanceFull
+            ? <div><span>Dibayar penuh dengan saldo</span><span>{rupiah(usedBalance)}</span></div>
+            : <>
+              <div><span class="muted">Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>{rupiah(usedBalance)}</span></div>
+              {due !== null && <div><span>Dibayar lewat {DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]}</span><span>{rupiah(due)}</span></div>}
+            </>
+          : awaiting
+            ? <>
+              <div><span class="muted">Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>−{rupiah(usedBalance)}</span></div>
+              <div><strong>Sisa bayar</strong><strong>{due === null ? '–' : rupiah(due)}</strong></div>
+            </>
+            : <div><span class="muted">Saldo dipakai</span><span>{rupiah(usedBalance)}</span></div>)}
       {refundOf(o) > 0 && <div><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     </div>
     <div class="cols" style="margin-top:20px">
@@ -119,11 +130,9 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
 function Slip({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const courier = o.shipments.length ? [...new Set(o.shipments.map((s) => s.courier))].join(', ') : o.shipping.pickup ? 'Ambil di Toko' : o.shipping.name
   const resi = o.shipments.map((s) => s.resi).filter(Boolean)
-  const codDue = o.paymentStatus === 'cod' ? dueOf(o.total, o.balanceUsed ?? 0) : null
   return <section class="doc slip">
     <div class="row"><p class="mono"><strong>#{o.number}</strong></p><p>{courier}{resi.length > 0 && <> · <span class="mono">{resi.join(', ')}</span></>}</p></div>
     <div class="to"><p class="label">Kepada</p><p><strong>{o.buyer.name}</strong></p><p>{o.buyer.phone}</p><Address o={o} /></div>
-    {codDue !== null && <p style="margin:8px 0"><strong>COD — Tagih: {rupiah(codDue)}</strong></p>}
     <p class="label">Dari</p>
     {o.dropshipper ? <p>{o.dropshipper.name} · {o.dropshipper.phone}</p> : <><p><strong>{data.store.name}</strong></p><div class="small"><StoreLines store={data.store} /></div></>}
     <table><thead><tr><th class="n">Qty</th><th>Barang</th></tr></thead>
@@ -136,6 +145,8 @@ function Slip({ order: o, data }: { order: AdminOrder; data: PrintData }) {
 function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const usedBalance = o.balanceUsed ?? 0
   const due = dueOf(o.total, usedBalance)
+  const awaiting = isAwaitingPayment(o.paymentStatus)
+  const moneyIn = isMoneyReceived(o.paymentStatus)
   const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState)
   return <section class="doc thermal">
     <p class="c"><strong>{data.store.name}</strong></p>
@@ -147,10 +158,19 @@ function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     <div class="row"><strong>Total</strong><strong>{o.total === null ? '-' : rupiah(o.total)}</strong></div>
     {usedBalance > 0 && (closedBalance
       ? <div class="row"><span>Saldo dikembalikan</span><span>{rupiah(usedBalance)}</span></div>
-      : <>
-        <div class="row"><span>Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>−{rupiah(usedBalance)}</span></div>
-        <div class="row"><strong>Sisa bayar</strong><strong>{due === null ? '-' : rupiah(due)}</strong></div>
-      </>)}
+      : moneyIn
+        ? o.balanceFull
+          ? <div class="row"><span>Dibayar penuh saldo</span><span>{rupiah(usedBalance)}</span></div>
+          : <>
+            <div class="row"><span>Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>{rupiah(usedBalance)}</span></div>
+            {due !== null && <div class="row"><span>Dibayar lewat {DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]}</span><span>{rupiah(due)}</span></div>}
+          </>
+        : awaiting
+          ? <>
+            <div class="row"><span>Saldo dipakai{o.balanceState === 'returned' ? ' (dikembalikan)' : ''}</span><span>−{rupiah(usedBalance)}</span></div>
+            <div class="row"><strong>Sisa bayar</strong><strong>{due === null ? '-' : rupiah(due)}</strong></div>
+          </>
+          : <div class="row"><span>Saldo dipakai</span><span>{rupiah(usedBalance)}</span></div>)}
     {refundOf(o) > 0 && <div class="row"><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     <hr /><p>{DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]} · {ADMIN_PAYMENT_LABELS[o.paymentStatus]}</p>
     {o.paymentStatus === 'cod' && usedBalance > 0 && due !== null && <p><strong>Tagih COD: {rupiah(due)}</strong></p>}

@@ -6,9 +6,9 @@ import { database } from '@/server/db'
 /** What the signed-in staff account may do and whether Paket B points/redemptions/balance are open; the admin hides the rest. */
 export const GET: Handler<Env> = async (c) => {
   const db = database(c.env)
-  const [access, on, open, balOn, balHeld] = await Promise.all([
+  const [access, on, open, balOn, balHeld, balUsed] = await Promise.all([
     accessOf(c), db.shopkitPointsEnabled(), db.shopkitHasOpenRedemption(),
-    db.shopkitBalanceEnabled(), db.shopkitHasPositiveBalance(),
+    db.shopkitBalanceEnabled(), db.shopkitHasPositiveBalance(), db.shopkitHasBalanceEverUsed(),
   ])
-  return c.json({ ...access, pointsOn: on, pointsOpen: on || open, balanceOn: balOn, hasBalance: balHeld })
+  return c.json({ ...access, pointsOn: on, pointsOpen: on || open, balanceOn: balOn, hasBalance: balHeld, balanceUsed: balUsed })
 }

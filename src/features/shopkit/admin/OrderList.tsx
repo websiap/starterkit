@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { dueOf, isBalanceClosed, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
-import { allowed } from '../access-client'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../payment'
+import { allowed, balanceOn, balanceUsed, useBalanceState } from '../access-client'
 import { useState } from 'react'
 import { Calendar, ChevronDown, CircleCheck, Clock, ExternalLink, Eye, PackageCheck, Truck, XCircle } from 'lucide-react'
 import { rupiah } from '@/features/shopkit/format'
@@ -39,6 +39,14 @@ const FACET_OPTIONS: Facet[] = [
 
 /** Order > Daftar Order (`/admin/order/list?tab=`), with Berdu's tabs and quick-view sheet. */
 export default function OrderList() {
+  useBalanceState()
+  const showBalanceMethod = balanceOn() || balanceUsed()
+  const facetOptions: Facet[] = [
+    FACET_OPTIONS[0]!,
+    showBalanceMethod
+      ? { id: 'method', title: 'Metode', options: [...PAYMENT_METHODS, 'balance' as const].map((value) => ({ value, label: DISPLAY_PAYMENT_METHOD_LABELS[value] })) }
+      : FACET_OPTIONS[1]!,
+  ]
   const table = useDataTable<OrderSummary>({ endpoint: '/api/admin/shopkit/orders', facets: FACETS, defaultSort: '-created_at', extra: EXTRA })
   const preorderOn = usePublicSettings()['shopkit.preorder'] === true
   const tab = table.extra.tab ?? ''
@@ -68,8 +76,10 @@ export default function OrderList() {
       const note = used <= 0 ? null
         : isBalanceClosed(order.payment_status, order.balance_state) ? `Saldo ${rupiah(used)} dikembalikan`
         : order.balance_full ? 'Dibayar saldo'
-        : order.balance_state === 'returned' ? `Saldo ${rupiah(used)} dikembalikan`
-        : due !== null ? `Sisa ${rupiah(due)}` : `Saldo ${rupiah(used)}`
+        : isMoneyReceived(order.payment_status)
+          ? order.balance_state === 'returned' ? `Saldo ${rupiah(used)} dikembalikan` : `Saldo ${rupiah(used)}`
+        : isAwaitingPayment(order.payment_status) && due !== null ? `Sisa ${rupiah(due)}`
+        : `Saldo ${rupiah(used)}`
       return <div className="whitespace-nowrap tabular-nums">
         <span>{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</span>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
@@ -133,7 +143,7 @@ export default function OrderList() {
       {allowed('order.shipping') && <Button size="sm" variant="outline" disabled={!packable.length} onClick={() => void packSelected()}>Telah Dipacking{packable.length ? ` (${packable.length})` : ''}</Button>}
       <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Hapus pilihan</Button>
     </div>}
-    <DataTable table={table} columns={columns} facets={FACET_OPTIONS} rowKey={(order) => order.id}
+    <DataTable table={table} columns={columns} facets={facetOptions} rowKey={(order) => order.id}
       toolbar={<>
         <DateRangeFilter from={table.extra.from ?? ''} to={table.extra.to ?? ''} onChange={(patch) => table.setExtra(patch)} />
         <LabelFilter className="h-9" value={table.extra.label ?? ''} onChange={(label) => table.setExtra({ label })} />

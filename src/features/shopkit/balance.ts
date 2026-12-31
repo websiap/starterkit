@@ -165,6 +165,11 @@ export function hasPositiveBalance(sql: SqlStorage): boolean {
   return (row?.customer_count ?? 0) > 0
 }
 
+/** O(1) check whether any order ever used customer balance (for showing `Saldo` in list/report method filters). */
+export function hasBalanceEverUsed(sql: SqlStorage): boolean {
+  return sql.exec("SELECT 1 FROM shopkit_balance_monthly WHERE kind = 'order_pay' LIMIT 1").toArray().length > 0
+}
+
 /** Exact deletion refusal reason when a customer holds an active positive balance or an order holding a balance, else null. */
 export function balanceDeleteBlockReason(sql: SqlStorage, customerId: number, now = Date.now()): string | null {
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))

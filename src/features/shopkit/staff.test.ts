@@ -227,7 +227,7 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     const { number } = await order()
     expect(await status('/api/admin/users')).toBe(200)
     await limit(['order.payment', 'product.edit'])
-    expect(await (await call(`${API}/access`, { cookie: staff })).json()).toEqual({ full: false, permissions: ['order.view', 'order.payment', 'product.view', 'product.edit'], pointsOn: false, pointsOpen: false, balanceOn: false, hasBalance: false })
+    expect(await (await call(`${API}/access`, { cookie: staff })).json()).toEqual({ full: false, permissions: ['order.view', 'order.payment', 'product.view', 'product.edit'], pointsOn: false, pointsOpen: false, balanceOn: false, hasBalance: false, balanceUsed: false })
 
     for (const path of ['/api/admin/users', '/api/admin/settings', '/api/admin/backup', 'staff', 'customers', 'discounts', 'reports/sales', 'export/orders', 'unknown']) expect([path, await status(path)]).toEqual([path, 403])
     expect(await status(`staff/${staffId}`, 'PUT', { full: true, permissions: [] })).toBe(403)

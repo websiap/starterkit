@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isBalanceClosed } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived } from '../payment'
 import { allowed } from '../access-client'
 import { AdminLink } from './RequireAccess'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -164,6 +164,8 @@ function Items({ order }: { order: AdminOrder }) {
   const refunds = order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
   const usedBalance = order.balanceUsed ?? 0
   const due = dueOf(order.total, usedBalance)
+  const awaiting = isAwaitingPayment(order.paymentStatus)
+  const moneyIn = isMoneyReceived(order.paymentStatus)
   const closedBalance = isBalanceClosed(order.paymentStatus, order.balanceState)
   const lines: [string, ReactNode][] = [
     ['Subtotal', rupiah(order.subtotal)],
@@ -198,10 +200,19 @@ function Items({ order }: { order: AdminOrder }) {
         <div className="flex justify-between gap-4 border-t pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</dd></div>
         {usedBalance > 0 && (closedBalance
           ? <div className="flex justify-between gap-4 text-muted-foreground"><dt>Saldo dikembalikan</dt><dd className="tabular-nums">{rupiah(usedBalance)}</dd></div>
-          : <>
-            <div className="flex justify-between gap-4 text-primary"><dt>Saldo dipakai{order.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd className="tabular-nums">−{rupiah(usedBalance)}</dd></div>
-            <div className="flex justify-between gap-4 font-semibold"><dt>Sisa bayar</dt><dd className="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
-          </>)}
+          : moneyIn
+            ? order.balanceFull
+              ? <div className="flex justify-between gap-4 text-primary"><dt>Dibayar penuh dengan saldo</dt><dd className="tabular-nums">{rupiah(usedBalance)}</dd></div>
+              : <>
+                <div className="flex justify-between gap-4 text-primary"><dt>Saldo dipakai{order.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd className="tabular-nums">{rupiah(usedBalance)}</dd></div>
+                {due !== null && <div className="flex justify-between gap-4"><dt>Dibayar lewat {DISPLAY_PAYMENT_METHOD_LABELS[order.paymentMethod]}</dt><dd className="tabular-nums">{rupiah(due)}</dd></div>}
+              </>
+            : awaiting
+              ? <>
+                <div className="flex justify-between gap-4 text-primary"><dt>Saldo dipakai{order.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd className="tabular-nums">−{rupiah(usedBalance)}</dd></div>
+                <div className="flex justify-between gap-4 font-semibold"><dt>Sisa bayar</dt><dd className="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
+              </>
+              : <div className="flex justify-between gap-4 text-muted-foreground"><dt>Saldo dipakai</dt><dd className="tabular-nums">{rupiah(usedBalance)}</dd></div>)}
         {refunds > 0 && <div className="flex justify-between gap-4 text-destructive"><dt>Refund produk</dt><dd className="tabular-nums">−{rupiah(refunds)}</dd></div>}
       </dl>
     </TabsContent>

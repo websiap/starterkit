@@ -4,7 +4,7 @@ import { getSetting } from '@/features/settings/server'
 import type { Product } from './contract'
 import { dayStart } from './report'
 import { ADMIN_PAYMENT_LABELS, SHIPPING_STATUS_LABELS, type PaymentStatus } from './order'
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, effectivePaymentMethod, isBalanceClosed, type PaymentMethod } from './payment'
+import { amountToPayOf, DISPLAY_PAYMENT_METHOD_LABELS, dueOf, effectivePaymentMethod, isBalanceClosed, type PaymentMethod } from './payment'
 import { hasLabelSql, orderLabelsSql } from './labels'
 import { hasPreorderSql, readyOf } from './preorder'
 import { orderReadyLabel } from './format'
@@ -182,6 +182,6 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
       DISPLAY_PAYMENT_METHOD_LABELS[effectivePaymentMethod(o.payment_method, o.balance_full)], o.name, o.email, o.phone, o.pickup ? '' : o.address, o.pickup ? 'Ambil di Toko' : o.region_label, o.pickup ? '' : o.postal_code,
       o.shipping_name, o.resi ?? '', o.items ?? '', o.qty ?? 0, preorderCell(readyOf(o.preorder_days, o.preorder_date, o.paid_at, timeZone)), o.subtotal, o.discount, o.shipping_cost, o.unique_code, o.total, o.refund_amount === null && o.items_refund === null ? null : (o.refund_amount ?? 0) + (o.items_refund ?? 0), o.dropship_name ?? '',
       o.note, o.staff_note, o.customer ?? '', o.labels ?? '',
-      ...(includeBalance ? [o.balance_used, isBalanceClosed(o.payment_status, o.balance_state) ? null : dueOf(o.total, o.balance_used)] : [])]),
+      ...(includeBalance ? [o.balance_used, amountToPayOf(o.payment_status, o.total, o.balance_used, o.balance_state)] : [])]),
   }
 }

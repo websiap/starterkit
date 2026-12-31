@@ -264,7 +264,9 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
       expect(printInv, m.label).toContain(rupiahText(due))
       expect(printThermal, m.label).toContain(rupiahText(due))
       if (m.payment === 'cod') {
-        expect(printSlip, m.label).toContain(`COD — Tagih: ${rupiahText(due)}`)
+        expect(printSlip, m.label).not.toContain('COD — Tagih')
+        expect(printSlip, m.label).not.toContain(rupiahText(due))
+        expect(printSlip, m.label).not.toContain(rupiahText(inv.total!))
       } else {
         expect(printSlip, m.label).not.toContain(rupiahText(inv.total!))
       }
@@ -282,7 +284,7 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
       expect(vars.balance_used, m.label).toBe(rupiahText(20_000))
       expect(vars.amount_due, m.label).toBe(rupiahText(due))
       const editedUnpaid = renderOrderTemplate('Hai {{ customer_name }}, tolong transfer {{ order_price }} ya.', vars, adm, 'order_unpaid')
-      expect(editedUnpaid, m.label).toContain(`Sisa bayar: ${rupiahText(due)}`)
+      expect(editedUnpaid, m.label).toBe(`Hai ${adm.buyer.name}, tolong transfer ${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)}) ya.`)
 
       // Queue real order_expiring, order_unpaid (shop-edited), and staff_payment_report emails
       await inMain((sql) => {
@@ -293,9 +295,9 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
         const expiringMail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox WHERE ref = ?', `shopkit:order:${number}:order_expiring`).one().text_body
         const unpaidMail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox WHERE ref = ?', `shopkit:order:${number}:order_unpaid`).one().text_body
         const staffReportMail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox WHERE ref = ?', `shopkit:order:${number}:staff_payment_report`).one().text_body
-        expect(expiringMail, m.label).toContain(`sebesar ${rupiahText(due)}`)
-        expect(unpaidMail, m.label).toContain(`Sisa bayar: ${rupiahText(due)}`)
-        expect(staffReportMail, m.label).toContain(`(${rupiahText(due)}, total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
+        expect(expiringMail, m.label).toContain(`${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
+        expect(unpaidMail, m.label).toContain(`${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
+        expect(staffReportMail, m.label).toContain(`${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
       })
 
       // Duitku request payload carries exact Sisa bayar (40.000), never full total (60.000)
@@ -322,8 +324,8 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
       const infoPay = wa.messages.find((x) => x.name === 'Info Pembayaran')!.text
       const customWa = wa.messages.find((x) => x.name === 'Custom WA')!.text
       const optInWa = wa.messages.find((x) => x.name === 'Custom Opt-In')!.text
-      expect(infoPay, m.label).toContain(`sebesar ${rupiahText(due)}`)
-      expect(customWa, m.label).toContain(`Sisa bayar: ${rupiahText(due)}`)
+      expect(infoPay, m.label).toContain(`sebesar ${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
+      expect(customWa, m.label).toContain(`total pesanan ${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo dipakai ${rupiahText(20_000)})`)
       expect(optInWa, m.label).toBe(`Bayar ${rupiahText(due)} (total ${rupiahText(adm.total!)}, saldo ${rupiahText(20_000)})`)
     }
   })
@@ -474,5 +476,160 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
       home: { read: costs.home.read },
       list: { read: costs.list.read },
     }))
+  })
+
+  it('H1: paid/refund_requested/refund_rejected never show Sisa bayar across invoice, email, WA, print, export, and all statuses x balance cases', async () => {
+    const s = await setupShop(30)
+    await inMain((_sql, storage) => {
+      adjustBalance(storage, 1, s.budi.code, { direction: 'add', amount: 20_000, reason: 'H1', seen: 0 }, ORIGIN)
+    })
+    // Part-balance transfer order marked PAID
+    const placed = await inMain((_sql, storage) => createOrder(storage, {
+      ...BUYER, email: s.budi.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+      shipping: `courier:${s.courier.id}`, payment: 'transfer', expectedTotal: 60_000, coupon: '', useBalance: true, seenBalance: 20_000,
+    }, 'ip-h1-1', s.budiSess.hash, { origin: ORIGIN, actorId: null, email: true }))
+    expect('created' in placed).toBe(true)
+    if (!('created' in placed)) return
+    const { number, secret } = placed.created
+    const total = await inMain((sql) => sql.exec<{ total: number }>('SELECT total FROM shopkit_orders WHERE number = ?', number).one().total)
+    const cashPaid = total - 20_000
+
+    await inMain((_sql, storage) => {
+      expect(paymentAction(storage, 1, number, { action: 'paid' }, { origin: ORIGIN, actorId: 1, email: true })).toEqual({ ok: true })
+    })
+
+    // order_paid email must NOT say "Sisa bayar", must show split
+    const paidMail = await inMain((sql) => sql.exec<{ text_body: string }>(
+      'SELECT text_body FROM mail_outbox WHERE ref = ?', `shopkit:order:${number}:order_paid`,
+    ).one().text_body)
+    expect(paidMail).not.toContain('Sisa bayar')
+    expect(paidMail).toContain(`Saldo dipakai: ${rupiahText(20_000)}`)
+    expect(paidMail).toContain(`Dibayar lewat Transfer Bank: ${rupiahText(cashPaid)}`)
+
+    // Invoice HTML, printed invoice, thermal: NO "Sisa bayar", shows payment split
+    const invHtml = await (await call(`/invoice/${number}?s=${secret}`)).text()
+    expect(invHtml).not.toContain('Sisa bayar')
+    expect(invHtml).toContain('Saldo dipakai')
+    expect(invHtml).toContain('Dibayar lewat Transfer Bank')
+    expect(invHtml).toContain(rupiahText(cashPaid))
+
+    const printInv = await (await call(`/admin/order/print?type=invoice&n=${number}`, { cookie: s.admin })).text()
+    expect(printInv).not.toContain('Sisa bayar')
+    expect(printInv).toContain('Dibayar lewat Transfer Bank')
+    expect(printInv).toContain(rupiahText(cashPaid))
+
+    const printThermal = await (await call(`/admin/order/print?type=thermal&n=${number}`, { cookie: s.admin })).text()
+    expect(printThermal).not.toContain('Sisa bayar')
+    expect(printThermal).toContain('Dibayar lewat Transfer Bank')
+    expect(printThermal).toContain(rupiahText(cashPaid))
+
+    // CSV export: Sisa Bayar is 0 once paid
+    const tbl = await inMain((sql) => exportTable(sql, 'orders', ORIGIN, { tab: '', from: '', to: '', label: null }))
+    const row = tbl.rows.find((r) => r[0] === number)!
+    expect(row.at(-2)).toBe(20_000)
+    expect(row.at(-1)).toBe(0)
+
+    // Exhaustive matrix: every payment_status x (part, full, returned) on template vars + email + invoice HTML
+    const statuses = [
+      'unpaid', 'confirmable', 'awaiting_shipping_cost', 'processing', 'cod',
+      'paid', 'refund_requested', 'refund_rejected',
+      'cancelled', 'rejected', 'expired', 'failed', 'refunded',
+    ] as const
+    const waiting = new Set(['unpaid', 'confirmable', 'awaiting_shipping_cost', 'processing', 'cod'])
+    const moneyIn = new Set(['paid', 'refund_requested', 'refund_rejected'])
+
+    for (const status of statuses) {
+      for (const kind of ['part', 'full', 'returned'] as const) {
+        const balanceUsed = kind === 'full' ? 60_000 : 20_000
+        const balanceFull = kind === 'full'
+        const balanceState = kind === 'returned' ? 'returned' : 'held'
+        const ordTotal = status === 'awaiting_shipping_cost' ? null : 60_000
+        const mockOrder: AdminOrder = {
+          ...(await inMain((sql) => getAdminOrder(sql, number)!)),
+          paymentStatus: status,
+          paymentMethod: balanceFull ? 'balance' : 'online',
+          total: ordTotal,
+          balanceUsed,
+          balanceFull,
+          balanceState,
+        }
+        const vars = orderVariables(mockOrder, { origin: ORIGIN, timeZone: 'Asia/Jakarta', staffName: 'Staf' })
+        const label = `${status}/${kind}`
+        if (waiting.has(status)) {
+          if (ordTotal === null) expect(vars.amount_due, label).toBe('Menunggu ongkir')
+          else expect(vars.amount_due, label).toBe(rupiahText(balanceFull ? 0 : 40_000))
+        } else if (moneyIn.has(status)) {
+          expect(vars.amount_due, label).toBe('Rp0')
+          const rendered = renderOrderTemplate('Halo {{ customer_name }}, pembayaran {{ order_price }} diterima.', vars, mockOrder, 'order_paid')
+          expect(rendered, label).not.toContain('Sisa bayar')
+        } else {
+          const rendered = renderOrderTemplate('Total: {{ order_price }}', vars, mockOrder, 'order_invoice')
+          expect(rendered, label).not.toContain('Sisa bayar')
+        }
+      }
+    }
+
+    // Late Duitku payment with balance_state = 'returned' and status = 'refund_requested': must NOT ask for money
+    await inMain((sql) => {
+      sql.exec("UPDATE shopkit_orders SET payment_status = 'refund_requested', balance_state = 'returned' WHERE number = ?", number)
+    })
+    const lateInv = await (await call(`/invoice/${number}?s=${secret}`)).text()
+    expect(lateInv).not.toContain('Sisa bayar')
+    expect(lateInv).toContain('Saldo dipakai (dikembalikan)')
+    expect(lateInv).toContain('Dibayar lewat Transfer Bank')
+  })
+
+  it('H2: shop-edited templates rewrite every {{ order_price }} outside Total: lines (body and subject) while waiting', () => {
+    const base: AdminOrder = {
+      po: null,
+      number: 'TB-H2', invoiceUrl: '/invoice/TB-H2?s=x', createdAt: 1, expiresAt: null, paidAt: null,
+      paymentStatus: 'unpaid', shippingStatus: 'unshipped', stockStatus: 'not_reduced', paymentMethod: 'transfer',
+      balanceUsed: 20_000, balanceState: 'held', balanceFull: false, amountDue: 40_027,
+      buyer: { name: 'Budi', email: 'b@example.com', phone: '0812', newsletter: false }, customer: null, dropshipper: null,
+      address: null, shipping: { name: 'JNE', estimate: '', cost: 10_000, grams: 100, pickup: false },
+      note: '', staffNote: '', refundReason: null, refund: null,
+      items: [], subtotal: 50_000, discount: 0, discounts: [], uniqueCode: 27, total: 60_027,
+      profit: { total: 0, missingCost: 0 }, payments: [], shipments: [], return: null, labels: [],
+      digital: null, preorder: null, events: [], printed: { invoice: false, slip: false, thermal: false },
+    }
+    const vars = orderVariables(base, { origin: ORIGIN, timeZone: 'Asia/Jakarta', staffName: 'Staf' })
+    const first = 'Rp40.027 (total Rp60.027, saldo dipakai Rp20.000)'
+
+    // 1. Plain custom WA/email without "sebesar"
+    expect(renderOrderTemplate('Halo kak, silakan transfer {{ order_price }} ke BCA 123.', vars, base))
+      .toBe(`Halo kak, silakan transfer ${first} ke BCA 123.`)
+    // 2. Total: line stays and gets the two lines below it; later {{ order_price }} becomes Sisa bayar
+    expect(renderOrderTemplate('Total: {{ order_price }}\nMohon transfer {{ order_price }} hari ini.', vars, base))
+      .toBe('Total: Rp60.027\nSaldo dipakai: Rp20.000\nSisa bayar: Rp40.027\nMohon transfer Rp40.027 (total Rp60.027, saldo dipakai Rp20.000) hari ini.')
+    // 3. Wrapped in markdown asterisks
+    expect(renderOrderTemplate('Bayar sebesar *{{ order_price }}* ya kak', vars, base))
+      .toBe(`Bayar sebesar *${first}* ya kak`)
+    // 4. Multiple occurrences: first expanded, second short
+    expect(renderOrderTemplate('Bayar sebesar {{ order_price }}. Ingat ya, {{ order_price }}!', vars, base))
+      .toBe(`Bayar sebesar ${first}. Ingat ya, Rp40.027!`)
+    // 5. Subject uses the exact same rule
+    expect(renderOrderTemplate('Tagihan #{{ order_id }}: {{ order_price }} (cek {{ order_price }})', vars, base, 'order_unpaid', { isSubject: true }))
+      .toBe(`Tagihan #TB-H2: ${first} (cek Rp40.027)`)
+  })
+
+  it('H4: /api/admin/shopkit/access exposes balanceUsed once any order ever used balance (even when off and balance is 0)', async () => {
+    const s = await setupShop(10)
+    await inMain((sql) => saveBalanceSettings(sql, 1, false))
+    const before = await (await call('/api/admin/shopkit/access', { cookie: s.admin })).json<{ balanceOn: boolean; hasBalance: boolean; balanceUsed: boolean }>()
+    expect(before).toMatchObject({ balanceOn: false, hasBalance: false, balanceUsed: false })
+
+    // Use balance on one order, then turn feature off
+    await inMain((sql, storage) => {
+      saveBalanceSettings(sql, 1, true)
+      adjustBalance(storage, 1, s.budi.code, { direction: 'add', amount: 20_000, reason: 'H4', seen: 0 }, ORIGIN)
+      const placed = createOrder(storage, {
+        ...BUYER, email: s.budi.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+        shipping: `courier:${s.courier.id}`, payment: 'transfer', expectedTotal: 60_000, coupon: '', useBalance: true, seenBalance: 20_000,
+      }, 'ip-h4', s.budiSess.hash)
+      expect('created' in placed).toBe(true)
+      saveBalanceSettings(sql, 1, false)
+    })
+    const after = await (await call('/api/admin/shopkit/access', { cookie: s.admin })).json<{ balanceOn: boolean; hasBalance: boolean; balanceUsed: boolean }>()
+    expect(after).toMatchObject({ balanceOn: false, hasBalance: false, balanceUsed: true })
   })
 })

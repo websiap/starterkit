@@ -291,6 +291,7 @@ const plugin = definePlugin({
     shopkitBalanceSettings: read(({ sql }: RpcContext) => balance.balanceSettings(sql)),
     shopkitSaveBalanceSettings: write((ctx: RpcContext, actorId: number, enabled: boolean, months?: number, origin = '', allowPartial?: boolean) => expiry.rescheduled(ctx, balance.saveBalanceSettings(ctx.storage.sql, actorId, enabled, months, origin, Date.now(), allowPartial))),
     shopkitHasPositiveBalance: read(({ sql }: RpcContext) => balance.hasPositiveBalance(sql)),
+    shopkitHasBalanceEverUsed: read(({ sql }: RpcContext) => balance.hasBalanceEverUsed(sql)),
     shopkitBalanceOverview: read(({ sql }: RpcContext, opts?: { page?: number; size?: number }) => balance.balanceOverview(sql, opts)),
     shopkitReconcileBalances: read(({ sql }: RpcContext) => balance.reconcileBalances(sql)),
     shopkitCustomerBalance: read(({ sql }: RpcContext, code: string, page = 1) => balance.customerBalance(sql, code, page)),

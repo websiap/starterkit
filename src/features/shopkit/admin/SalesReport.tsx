@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Laporan > Penjualan (`/admin/report/sales`) and a product's report (`/admin/product/detail/:code`): period, Data,
 // filters, the chart, and breakdowns by product, variation, customer, and province.
-import { allowed } from '../access-client'
+import { allowed, balanceOn, balanceUsed, useBalanceState } from '../access-client'
 import { AdminLink } from './RequireAccess'
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -62,6 +62,11 @@ export function ProductReportPage() {
 }
 
 function Report({ product }: { product: string | null }) {
+  useBalanceState()
+  const showBalanceMethod = balanceOn() || balanceUsed()
+  const methodLabels = showBalanceMethod
+    ? REPORT_METHOD_LABELS
+    : (Object.fromEntries(Object.entries(REPORT_METHOD_LABELS).filter(([k]) => k !== 'balance')) as typeof REPORT_METHOD_LABELS)
   const today = localToday()
   const [[from, to], setRange] = useState<[string, string]>(() => PRESETS[1]!.range(today))
   const [data, setData] = useState<ReportData>('products')
@@ -90,7 +95,7 @@ function Report({ product }: { product: string | null }) {
         <Select id="data" label="Data" value={data} labels={allowed('product.cost') ? REPORT_DATA_LABELS : dataWithoutProfit} onChange={setData} />
         <Select id="payment" label="Status Pembayaran" value={payment} labels={REPORT_PAYMENT_LABELS} onChange={setPayment} />
         <Select id="shipping" label="Status Pengiriman" value={shipping} labels={REPORT_SHIPPING_LABELS} onChange={setShipping} />
-        <Select id="method" label="Metode" value={method} labels={REPORT_METHOD_LABELS} onChange={setMethod} />
+        <Select id="method" label="Metode" value={method} labels={methodLabels} onChange={setMethod} />
       </div>
       <LabelFilter value={label} onChange={setLabel} className="h-9 w-full sm:w-64" />
     </section>

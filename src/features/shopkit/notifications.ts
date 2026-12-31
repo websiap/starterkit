@@ -76,7 +76,7 @@ function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: Templ
     body = body.replace(LEGACY_EXPIRING_PHRASE, note ? `${note} Lihat di:` : 'Lihat poinmu di:')
     if (!note) body = body.replace(/^[ \t]*\{\{\s*redeem_note\s*\}\}[ \t]*\n?/gm, '')
   }
-  const subject = (subjectPrefix + renderTemplate(tpl.subject, vars).replace(/\s+/g, ' ').trim()).slice(0, 300)
+  const subject = (subjectPrefix + (order ? renderOrderTemplate(tpl.subject, vars, order, tpl.key, { isSubject: true }) : renderTemplate(tpl.subject, vars)).replace(/\s+/g, ' ').trim()).slice(0, 300)
   const text = order ? renderOrderTemplate(body, vars, order, tpl.key) : renderTemplate(body, vars)
   for (const address of recipients) enqueueMail(sql, { to: address, subject, text, ref })
 }
