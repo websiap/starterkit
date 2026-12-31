@@ -10,10 +10,6 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. Phase 6 on a deploy, on the user's word.
-
-## Next
-
 Phase 6 remaining steps in `docs/pantaw/PLAN.md`:
 1. Wait for the user's go-ahead to deploy, then run the official `beszel-agent` through the shown instructions locally and on the deploy (`TC-14`).
 2. Measure real requests, SQLite rows written, and `AgentHub` GB-s/day duration for 24 hours; replace the estimates in `SPEC.md` section 8.
