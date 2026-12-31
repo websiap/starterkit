@@ -1,5 +1,21 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.4
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.3.
+
+Acara, pesanan, tiket, kode QR, pembayaran, dan pengaturan Anda tidak berubah. Tiket yang sudah diterbitkan tetap berlaku untuk check-in.
+
+- Menambah Pengelola, menjadikan Petugas sebagai Pengelola, dan mengganti kata sandi Pengelola di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun Pengelola. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di halaman Pesanan, Peserta, dan Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
+
+Kalau Anda menghubungkan aplikasi AI:
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan Pengelola.
+- Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
+- Tombol "Buat token" muncul setelah Pengelola mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri di halaman izin dan daftar koneksi.
+- Aplikasi AI yang terhubung hanya bisa membaca profil akun Anda. Data acara, pesanan, dan pembeli belum bisa dibaca atau diubah dari sana.
+
 ## 0.4.3
 - Petugas yang membuka tiket kini hanya melihat isinya. Dulu ada tombol "Simpan" yang selalu ditolak. Di "Pengaturan acara", Petugas juga tidak bisa lagi membuka pilihan kategori, zona waktu, dan lokasi. Dulu bisa dibuka, tetapi tidak pernah tersimpan.
 - Isian yang belum disimpan tidak lagi hilang diam-diam. Di semua halaman acara, "Lokasi", dan "Pajak & biaya", aplikasi bertanya dulu kalau Anda menutup isian, menekan tombol kembali, membuka halaman lain, atau menutup tab.

@@ -3,24 +3,29 @@
 GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../websiap-starterkit-event`. Read with
 `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and `docs/event/PLAN.md` (progress, phase by phase).
 
-## Where the work stands (2026-12-28)
+## Where the work stands (2026-12-31)
 
-The latest release is **0.4.2** (tag `event/v0.4.2`, commit `e9df634452`). Migrations up to `event_0015` are frozen.
+The latest release is **0.4.3** (tag `event/v0.4.3`, commit `71d28872d`). GelarEvent migrations up to `event_0015` are frozen.
 
-**Not released: 0.4.3.** Committed locally on `usecase/event`, not pushed (PLAN phase 15). A small fix release, no migration.
+**Not released: 0.4.4.** Prepared locally on `usecase/event`, not pushed or tagged yet. Contains the starter update up to `main` `38c03d5139` (no changes under `src/features/event/` app code):
+
+- New starter migration `mcp_0004_token_names` adds `name` (`TEXT NOT NULL DEFAULT ''`) to `mcp_grants`. Covered by `src/features/event/upgrade.test.ts` (rewinds to `event/v0.4.3`, seeds accounts, settings, starter tables including `mcp_grants`, and all 27 GelarEvent data tables, applies the migration twice, verifies every row stays intact).
+- Starter changes affecting users: acting admin's own password confirmation for admin account changes (`auth.confirmAdminChanges`, default on), rate limiting wrong current passwords in profile password change, DataTable pending URL state fix (`Pesanan`, `Peserta`, `Pengguna`), and MCP connection improvements (per-app install guide, named/expiring manual tokens, Claude Code and Codex display names).
+- Note: GelarEvent has no `tools.ts` in `src/features/event/` and `notes` is disabled, so connected AI assistants only get `auth.me` (the caller's own profile).
+- Release notes for `0.4.4` are at the top of `src/project/release-notes.md`.
+
+Earlier work (0.4.3):
 
 - Petugas read a ticket and Pengaturan acara without anything to change; before, the ticket had a "Simpan" the server refused.
 - No form drops input without asking: Batal, X, Esc, a click outside, Back, a link, closing the tab. `app/Unsaved.tsx` has the
   one guard of a page (`UnsavedGuard`; the router takes one blocker), `useUnsavedForm`, and `FormDialog` for small forms.
 - Saving one section of Pengaturan acara keeps the input of the others, and never writes older settings over newer ones.
 
-Typecheck, all tests, and `init-project --check` pass. Pressed in a browser on built copies, at 1280 and 390: every control as
-Petugas, and every way out of 35 forms as Pengelola. Not tried: a real phone, Safari or Firefox, a real SMTP server, a real
-Duitku payment, a login with a real Google account.
+Not tried in a real browser/device: a real phone, Safari or Firefox, a real SMTP server, a real Duitku payment, a login with a real Google account.
 
 ## Next
 
-1. The user reviews, then push and release 0.4.3, each only when asked. The notes are in `src/project/release-notes.md`.
+1. The user reviews 0.4.4, then pushes and tags `event/v0.4.4` (each only when asked).
 2. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
