@@ -16,6 +16,7 @@ import { OwnPasswordField } from '@/features/auth/admin/OwnPassword'
 import { NewGoogleMembers } from '@/features/auth/admin/NewGoogleMembers'
 import McpGuide from '@/features/mcp/admin/McpGuide'
 import MailTest from '@/features/mail/admin/MailTest'
+import { roleLabel } from '@/app.config'
 import { t } from '@/locale'
 
 const ENDPOINT = '/api/admin/settings'
@@ -106,7 +107,7 @@ function SectionCard({ section, settings, onStatus }: {
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
-    {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>{t('Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.')}</AlertDescription></Alert></CardContent>}
+    {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>{t('Dalam mode Google saja, {member} yang hanya memiliki kata sandi kehilangan akses login dan semua sesi {member} berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk {admin}.', { member: roleLabel('member'), admin: roleLabel('admin') })}</AlertDescription></Alert></CardContent>}
     {section.id === 'auth-google' && !off && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription><p>{t('Hanya orang yang sudah punya akun yang bisa masuk dengan Google.')}</p><NewGoogleMembers /></AlertDescription></Alert>}</CardContent>}
     {section.id === 'mcp' && <CardContent className="empty:hidden"><McpGuide settings={settings} off={off} baseUrlEdit={edits['mcp.baseUrl']}
       onUseBaseUrl={(url) => { const state = settings['mcp.baseUrl']; setEdit('mcp.baseUrl', state && !isSecret(state) && same(url, state.value) ? undefined : url) }} /></CardContent>}
