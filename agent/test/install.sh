@@ -201,23 +201,34 @@ if [ -f "$work/websiap-agent-0.2.0" ]; then
 fi
 pass "(c) docker exec (SSH): unused token from (b) succeeded, stale update files removed, old credential 401, update works"
 
-# 8. (d) Enroll that stops before restart leaves the old agent working, also after a service restart.
+# 8. (d) Enroll that stops before restart leaves the old agent working (also after service restart); then writing
+# the pending credential and restarting promotes it and rejects the old credential with 401.
+before_half_cred=$(in_server 'cat /etc/websiap-agent/config.json' | jq -r .credential)
 half_ticket=$(api POST "/api/admin/servers/$server_id/token" '{}')
 half_token=$(jq -r .command <<<"$half_ticket" | awk '{print $NF}')
 half_resp=$(api POST /api/agent/enroll "$(jq -nc --arg t "$half_token" '{token: $t}')")
 half_cred=$(jq -r '.credential // empty' <<<"$half_resp")
 [ -n "$half_cred" ] || fail "half-done enroll failed: $half_resp"
+[ "$before_half_cred" != "$half_cred" ] || fail "half-done enroll returned the same credential"
 [ "$(online)" = true ] || fail "old agent dropped after enroll before restart"
 in_server 'systemctl restart websiap-agent'
 wait_online false >/dev/null 2>&1 || true
 wait_version "$shipped_ver"
-pass "(d) enroll stopped before restart: old agent stayed online, and still works after service restart"
+# Now simulate the saved config.json finally being read on a later restart: new credential promotes, old gets 401.
+in_server "sed 's|\"$before_half_cred\"|\"$half_cred\"|' /etc/websiap-agent/config.json > /etc/websiap-agent/config.json.tmp && mv /etc/websiap-agent/config.json.tmp /etc/websiap-agent/config.json && chmod 0600 /etc/websiap-agent/config.json && systemctl restart websiap-agent"
+wait_online false >/dev/null 2>&1 || true
+wait_version "$shipped_ver"
+old_after_promo=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/api/agent/connect" -H 'Upgrade: websocket' -H "Authorization: Bearer $before_half_cred")
+[ "$old_after_promo" = 401 ] || fail "old credential answered $old_after_promo after promotion, expected 401"
+pass "(d) enroll stopped before restart: old agent stayed online across restart; pending credential promoted later, old got 401"
 
 # 9. (e) Wrong checksum and non-runnable binary leave old agent binary and service untouched.
 # Also verify origin mismatch fails cleanly.
 orig_hash=$(in_server 'sha256sum /usr/local/bin/websiap-agent' | awk '{print $1}')
 mismatch_out=$(in_server "curl -fsSL $APP_URL/install.sh | sed \"s|origin='$APP_URL'|origin='http://localhost:1'|\" | sh -s update" 2>&1 || true)
-grep -q 'bukan http://localhost:1' <<<"$mismatch_out" || fail "origin mismatch not rejected: $mismatch_out"
+grep -q "terhubung ke $APP_URL, bukan http://localhost:1" <<<"$mismatch_out" || fail "origin mismatch missing addresses: $mismatch_out"
+grep -q "buka aplikasi lewat $APP_URL" <<<"$mismatch_out" || fail "origin mismatch missing helpful hint: $mismatch_out"
+grep -q "Agent tidak diubah" <<<"$mismatch_out" || fail "origin mismatch missing unchanged notice: $mismatch_out"
 
 bun -e '
   import { readFileSync } from "node:fs"

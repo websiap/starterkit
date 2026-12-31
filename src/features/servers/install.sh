@@ -68,7 +68,7 @@ run_update() {
   cfg_url=$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$config" | head -n 1)
   [ -n "$cfg_url" ] || fail "konfigurasi agent ($config) tidak terbaca atau tidak lengkap. Gunakan perintah \"Pasang ulang agent\" lewat SSH atau konsol provider VPS."
   grep -q '"credential"[[:space:]]*:[[:space:]]*"[^"][^"]*"' "$config" || fail "kredensial di $config tidak ditemukan atau kosong. Gunakan perintah \"Pasang ulang agent\" lewat SSH atau konsol provider VPS."
-  [ "${cfg_url%/}" = "${origin%/}" ] || fail "konfigurasi agent di server ini terhubung ke $cfg_url, bukan $origin. Perintah ini tidak cocok untuk server ini."
+  [ "${cfg_url%/}" = "${origin%/}" ] || fail "konfigurasi agent di server ini terhubung ke $cfg_url, bukan $origin. Jika $cfg_url juga alamat aplikasi ini, buka aplikasi lewat $cfg_url lalu salin perintah pembaruan dari sana. Agent tidak diubah."
   [ -f "$unit" ] || fail "layanan systemd websiap-agent ($unit) tidak ditemukan. Gunakan perintah \"Pasang ulang agent\" lewat SSH atau konsol provider VPS."
 
   bin_dir=$(dirname "$bin")
