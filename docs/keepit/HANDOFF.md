@@ -4,20 +4,24 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- **2026-12-30**, branch `usecase/keepit`, worktree `../websiap-starterkit-keepit`. Worker `keepit`, class `KeepitDb`. Never
+- **2026-12-31**, branch `usecase/keepit`, worktree `../websiap-starterkit-keepit`. Worker `keepit`, class `KeepitDb`. Never
   change the class name or an applied migration.
 - **0.3.1 is released** (2026-12-26): tag `keepit/v0.3.1` at `518abd2f0a`; the Release workflow built the installer package.
   It closes public signup for good (`src/project/settings.overrides.ts`, test `closed-signup.test.ts`):
   an admin adds people on `/admin/users`. The login page says how to get an account (`authScreens` in
   `src/project/config.ts`), because the Karakeep app's "Sign up" ends there. It has new migrations (`auth_0006`,
   `auth_0007`), so there is no way back to v0.3.0.
-- **Since 0.3.1, not released**: the starter up to `b49ae42b7d` (pull request #42) is merged. Making an admin, or a new
-  password for an admin account, now asks for the acting admin's own password (`current_password`, setting
-  `auth.confirmAdminChanges`, on by default). Only `addAccount` in `src/project/testing.ts` had to follow: Keepit uses the
-  starter's users page, and its own code never makes or changes an admin account. The merge and this fix are commits that
-  still have to be pushed (`git status -sb` tells). Nothing is half-done. The next release needs a section in
-  `src/project/release-notes.md` that names this check.
-- **Checks** on 2026-12-30: `bun run check`, all tests (937 passed, 82 skipped), and `bun run init-project --check` pass.
+- **0.3.2 is prepared locally, not tagged or pushed**: starter up to `38c03d5139` (pull requests #40–#45) is merged.
+  - Changes for users: confirming admin changes with the acting admin's own password (`auth.confirmAdminChanges`, on by default),
+    rate-limiting wrong current passwords when changing one's own password, MCP connection setup guides and named/expiring manual
+    tokens (`mcp_0004_token_names`), Claude Code and Codex shown by name on consent and connections, and the `Pengguna` table
+    search/filter race fix.
+  - Release notes for `## 0.3.2` are in `src/project/release-notes.md`.
+  - Migration added since `keepit/v0.3.1`: `mcp_0004_token_names` (so there is no way back to 0.3.1). Upgrade check:
+    `src/features/keepit/upgrade.test.ts`.
+  - Note: Keepit disables `notes`, so the only active MCP tool is `auth.me` (read-only profile). `src/features/mcp/admin/McpGuide.tsx`
+    still mentions creating/editing/deleting notes under write scope, and `ManualToken.tsx` still offers read-write tokens.
+- **Checks** on 2026-12-31: `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` (947 passed, 82 skipped).
   The page that the app's "Sign up" opens was looked at in a browser, not from the app itself.
 - 0.1.0 and 0.2.1 are installed through the web installer and tried by the user: normal, about 7 neurons a call.
   iPhone not tried. **Phase 4b (new in 0.3.0: pictures, PDFs, semantic search) is not tried yet**: tests pass with
@@ -27,11 +31,12 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Next
 
-1. The user updates the installed Worker to `keepit/v0.3.1`, and looks through the accounts if public signup was ever on. An update from before 0.3.0 makes the Vectorize index, so the
+1. Review, push, and tag `keepit/v0.3.2` when ready (after updating `PLAN.md` progress log with the tag).
+2. The user updates the installed Worker (to `keepit/v0.3.1` or `keepit/v0.3.2`), and looks through the accounts if public signup was ever on. An update from before 0.3.0 makes the Vectorize index, so the
    installer's Cloudflare access needs the Vectorize permission.
-2. The manual pass in PLAN "Phase 4b". The page "AI" shows the last error. If the model refuses a picture as a data URI, fix
+3. The manual pass in PLAN "Phase 4b". The page "AI" shows the last error. If the model refuses a picture as a data URI, fix
    `ask` in `model.ts`; if searches by meaning find too much or too little, change `SCORE_MIN` in `vectors.ts`.
-3. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
+4. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
 
 ## Good to know
 
