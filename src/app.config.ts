@@ -53,6 +53,9 @@ export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role
 /** `roleLabel` standing alone (a badge, an option): "Admin", or the project's name as written. */
 export const roleTitle = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? (role === 'admin' ? t('Admin') : t('Member'))
 
+/** A sidebar entry's name as shown in the menu: the project's `nav.rename` for `path`, else `fallback`. */
+export const navLabel = (path: string, fallback: string) => PROJECT.nav?.rename?.[path] ?? fallback
+
 /** Where the installed app opens (ProjectConfig `startUrl`). */
 export const START_URL = PROJECT.startUrl ?? '/app'
 
