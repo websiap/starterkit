@@ -1064,6 +1064,26 @@ follow).
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 
+#### Admin order list (`listOrders`, 0.3.1 Part 1, measured by `order-list.test.ts`)
+
+`listOrders` pages directly on `shopkit_orders` (enriches only the ~20 returned rows without re-reading `shopkit_orders`), caches `count(*)` per filter in DO memory (`WeakMap<SqlStorage, Map<string, number>>`, cleared synchronously by `invalidateOrderListCache` on order/label/timezone writes and inside `invalidateStorefrontCache`), and uses `shopkit_0049_orders_list_indexes` (`(payment_status, id)`, `(shipping_status, id)`, and partial `(shipping_status, id) WHERE payment_status IN ('paid', 'refund_rejected')`) plus `UNION ALL` branch merging for `tab=done` and `tab=succeeded`. `OrderList.tsx` also fetches `GET /api/admin/shopkit/order-labels` once per minute (`staleTime: 60_000`) and reads `shopkit.preorder` from cached public settings (no per-tab count query). Search (`?q=`) still uses `haystack` with resi: 5,041 read at 5k, 50,041 read at 50k.
+
+| Tab | 5k p1 before → cold / warm | 5k p5 before → cold / warm | 50k p1 before → cold / warm | 50k p5 before → cold / warm |
+|---|---|---|---|---|
+| `(all)` | 5,040 → 5,041 / **41** | 5,120 → 5,121 / **121** | 50,040 → 50,041 / **41** | 50,120 → 50,121 / **121** |
+| `active` | 10,104 → 10,105 / **105** | 10,406 → 10,407 / **407** | 100,094 → 100,095 / **95** | 100,398 → 100,399 / **399** |
+| `unshipped` | 283 → 695 / **77** | 566 → 1,061 / **443** | 1,553 → 6,408 / **117** | 1,988 → 6,721 / **430** |
+| `packed` | 5,137 → 673 / **41** | 5,568 → 753 / **121** | 50,187 → 6,279 / **41** | 50,749 → 6,359 / **121** |
+| `shipped` | 5,093 → 1,990 / **114** | 5,296 → 2,294 / **418** | 50,070 → 18,952 / **112** | 50,250 → 19,232 / **392** |
+| `unpaid` | 3,743 → 1,243 / **114** | 3,877 → 1,517 / **388** | 38,533 → 11,661 / **114** | 38,625 → 11,981 / **434** |
+| `paid` | 1,494 → 415 / **41** | 1,494 → 495 / **121** | 15,430 → 3,899 / **41** | 15,430 → 3,979 / **121** |
+| `refunded` | 1,598 → 441 / **41** | 1,598 → 521 / **121** | 15,382 → 3,887 / **41** | 15,382 → 3,967 / **121** |
+| `succeeded` | 1,956 → 899 / **143** | 2,034 → 1,195 / **439** | 19,744 → 7,875 / **143** | 19,806 → 8,195 / **463** |
+| `failed` | 5,026 → 1,647 / **109** | 5,162 → 1,993 / **455** | 49,759 → 15,425 / **123** | 49,910 → 15,755 / **453** |
+| `done` | 5,154 → 801 / **122** | 5,661 → 1,033 / **354** | 50,154 → 7,293 / **122** | 50,768 → 7,533 / **362** |
+
+*Note: `5k` and `50k` rows in `order-list.test.ts` have 0 items/shipments seeded (so real stores with items/shipments see even larger savings vs. the old `ORDER_ROWS` subqueries — e.g. ~20k → ~105 on `active` at 5k). `shopkit_0049_orders_list_indexes` adds 2 full indexes and 1 partial index; measured in `stage1-proof.test.ts`: full transfer lifecycle (points on) **163 read / 78 written** (+9 written/order vs. 69 before `0049`). Cold `active` at 5k/50k makes 1 pass over `shopkit_orders_pay_id` + table lookup; `tab=unshipped` in `stage1-proof.test.ts` dropped to **18 read**.*
+
 ### Decisions (2026-12-31)
 
 From the user, with the outline: three stages in this order; points apart from the balance; accumulated net; pending until some days

@@ -22,6 +22,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0046_count_pacing',
   'shopkit_0047_store_points_indexes',
   'shopkit_0048_orders_unshipped',
+  'shopkit_0049_orders_list_indexes',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -376,7 +377,7 @@ describe('upgrade 0044 -> 0045 (shopkit_point_entries rebuild + backups)', () =>
 
 describe('upgrade 0.3.0 pre-0048 -> 0048 (shopkit_orders_unshipped)', () => {
   it('adds partial index shopkit_orders_unshipped cleanly on existing orders without altering rows', async () => {
-    const migsPre48 = migrations.filter(m => m.name !== 'shopkit_0048_orders_unshipped')
+    const migsPre48 = migrations.filter(m => m.name !== 'shopkit_0048_orders_unshipped' && m.name !== 'shopkit_0049_orders_list_indexes')
     const out = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
       await storage.deleteAll()
       const sql = storage.sql

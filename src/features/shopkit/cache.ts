@@ -37,6 +37,20 @@ export type StorefrontCache = {
 }
 
 const caches = new WeakMap<SqlStorage, StorefrontCache>()
+const orderListCountCaches = new WeakMap<SqlStorage, Map<string, number>>()
+
+export function orderListCountCacheOf(sql: SqlStorage): Map<string, number> {
+  let map = orderListCountCaches.get(sql)
+  if (!map) {
+    map = new Map()
+    orderListCountCaches.set(sql, map)
+  }
+  return map
+}
+
+export function invalidateOrderListCache(sql: SqlStorage): void {
+  orderListCountCaches.delete(sql)
+}
 
 export function storefrontCacheOf(sql: SqlStorage): StorefrontCache {
   let entry = caches.get(sql)
@@ -66,6 +80,7 @@ export function refreshStars(sql: SqlStorage, slug: string, rating: ReviewTotal 
 
 export function invalidateStorefrontCache(sql: SqlStorage): void {
   caches.delete(sql)
+  orderListCountCaches.delete(sql)
 }
 
 // Writes that never affect public storefront pages (sessions, logs, staff notes, abandoned checkouts, print flags).
@@ -158,8 +173,12 @@ export function discoveryCacheOf(sql: SqlStorage): DiscoveryCache {
   return entry
 }
 
+// Writes in NON_STOREFRONT_WRITES that still affect `listOrders` filters (`?label=`).
+const ORDER_LIST_EXTRA_WRITES = new Set(['shopkitSetOrderLabel', 'shopkitSaveLabelSet', 'shopkitDeleteLabelSet'])
+
 /** After a write method: forgets what it may have changed. */
 export function invalidateAfter(sql: SqlStorage, method: string): void {
+  if (ORDER_LIST_EXTRA_WRITES.has(method)) invalidateOrderListCache(sql)
   if (!invalidatesStorefront(method)) return
   invalidateStorefrontCache(sql)
   if (!NON_DISCOVERY_WRITES.has(method)) discoveries.delete(sql)

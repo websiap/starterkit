@@ -559,7 +559,7 @@ describe('16e part 2: TC-65 row costs & EXPLAIN QUERY PLAN (500 customers, 5,000
     expect(audit.home.result.needs.unshipped).toBe(audit.expectedUnshipped)
     expect(audit.home.result.needs.confirmable).toBe(5)
     expect(audit.home.read).toBeLessThan(100)
-    expect(audit.homePlans.unshipped.join(' ')).toContain('shopkit_orders_unshipped')
+    expect(audit.homePlans.unshipped.join(' ')).toMatch(/shopkit_orders_(unshipped|ship_id)/)
   })
 
   it('homeFigures matches full-table scan across randomized payment and shipping statuses', async () => {

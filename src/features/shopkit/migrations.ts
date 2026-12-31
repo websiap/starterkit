@@ -1105,4 +1105,13 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     name: 'shopkit_0048_orders_unshipped',
     sql: `CREATE INDEX shopkit_orders_unshipped ON shopkit_orders(payment_status) WHERE shipping_status = 'unshipped';`,
   },
+  {
+    // 0.3.1 Part 1: indexes ordered by id so every admin order list tab pages in O(limit+offset) warm reads
+    // even at 50k orders (including composite `done` and `succeeded` via the partial `paid_ship_id` index).
+    name: 'shopkit_0049_orders_list_indexes',
+    sql: `CREATE INDEX shopkit_orders_pay_id ON shopkit_orders(payment_status, id);
+  CREATE INDEX shopkit_orders_ship_id ON shopkit_orders(shipping_status, id);
+  CREATE INDEX shopkit_orders_paid_ship_id ON shopkit_orders(shipping_status, id)
+    WHERE payment_status IN ('paid', 'refund_rejected');`,
+  },
 ]

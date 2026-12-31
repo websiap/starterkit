@@ -28,7 +28,8 @@ import type { RefundPreview, RefundPreviewInput } from './points-contract'
 import { dayIn } from './report'
 import { netOf } from './turnover'
 import { queueOrderMail, type Notify } from './notifications'
-import { orderLabels, orderLabelsSql } from './labels'
+import { orderListCountCacheOf, setBounded } from './cache'
+import { hasLabelSql, orderLabels, orderLabelsSql } from './labels'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
 const DONE = `(shipping_status = 'delivered' OR (payment_status IN ${PAID_ACTIVE_SQL} AND shipping_status = 'none'))`
@@ -83,24 +84,146 @@ export function dayStart(date: string, timeZone: string): number | null {
   return utc - offset
 }
 
+type OrderBaseRow = Omit<OrderSummary, 'item_count' | 'labels' | 'preorder'> & { id: number }
+
+const ORDER_BASE_COLS = 'o.id, o.number, o.name, o.email, o.phone, o.total, o.payment_status, o.shipping_status, o.payment_method, o.shipping_cost, o.created_at'
+
 /** Daftar Order: `?tab=` (ORDER_TABS), `q`, facets, and `from`/`to` days (inclusive) in the store's time zone. */
 export function listOrders(sql: SqlStorage, search: string): ListPage<OrderSummary> {
   const params = new URLSearchParams(search)
+  const state = parseListQuery(params, ORDER_LIST)
   const where: string[] = []
   const values: SqlStorageValue[] = []
   const tab = TABS[params.get('tab') ?? '']
-  if (tab) where.push(tab)
+  if (tab) where.push(`(${tab})`)
   const zone = getSetting(sql, 'shopkit.timezone')
   const from = dayStart(params.get('from') ?? '', zone)
-  if (from !== null) { where.push('created_at >= ?'); values.push(from) }
+  if (from !== null) { where.push('(created_at >= ?)'); values.push(from) }
   const to = dayStart(params.get('to') ?? '', zone)
-  if (to !== null) { where.push('created_at < ?'); values.push(to + 86_400_000) }
+  if (to !== null) { where.push('(created_at < ?)'); values.push(to + 86_400_000) }
   const label = params.get('label') ?? ''
-  if (/^[1-9]\d{0,9}$/.test(label)) { where.push('EXISTS (SELECT 1 FROM json_each(labels) WHERE value = ?)'); values.push(Number(label)) }
-  if (params.get('preorder') === '1') where.push('preorder = 1')
-  const base = where.length ? { where: where.map((w) => `(${w})`).join(' AND '), params: values } : undefined
-  const page = listPage<Omit<OrderSummary, 'labels' | 'preorder'> & { haystack?: string; labels: string; preorder: number }>(sql, ORDER_ROWS, '*', ORDER_LIST, parseListQuery(params, ORDER_LIST), base)
-  return { total: page.total, items: page.items.map(({ haystack: _, labels, preorder, ...row }) => ({ ...row, preorder: !!preorder, labels: (JSON.parse(labels) as (number | null)[]).filter((id): id is number => id !== null) })) }
+  const labelId = /^[1-9]\d{0,9}$/.test(label) ? Number(label) : null
+  const onlyPreorder = params.get('preorder') === '1'
+
+  // Search (`q`) uses haystack with resi; every other view pages directly on `shopkit_orders` and caches the count.
+  if (state.q) {
+    const qWhere = [...where]
+    const qValues = [...values]
+    if (labelId !== null) { qWhere.push('(EXISTS (SELECT 1 FROM json_each(labels) WHERE value = ?))'); qValues.push(labelId) }
+    if (onlyPreorder) qWhere.push('(preorder = 1)')
+    const base = qWhere.length ? { where: qWhere.join(' AND '), params: qValues } : undefined
+    const page = listPage<Omit<OrderSummary, 'labels' | 'preorder'> & { haystack?: string; labels: string; preorder: number }>(
+      sql, ORDER_ROWS, '*', ORDER_LIST, state, base,
+    )
+    return {
+      total: page.total,
+      items: page.items.map(({ haystack: _, labels, preorder, ...row }) => ({
+        ...row,
+        preorder: !!preorder,
+        labels: (JSON.parse(labels) as (number | null)[]).filter((id): id is number => id !== null),
+      })),
+    }
+  }
+
+  if (labelId !== null) { where.push(`(${hasLabelSql('o.id')})`); values.push(labelId) }
+  if (onlyPreorder) where.push(`(${hasPreorderSql('o.id')})`)
+
+  for (const [id, facet] of Object.entries(ORDER_LIST.facets)) {
+    const chosen = (state.filters[id] ?? []).filter((value) => Object.hasOwn(facet.values, value)).map((value) => facet.values[value]!)
+    if (chosen.length) {
+      where.push(`(${facet.column} IN (${chosen.map(() => '?').join(', ')}))`)
+      values.push(...chosen)
+    }
+  }
+  const filter = where.length ? ` WHERE ${where.join(' AND ')}` : ''
+  const cacheKey = JSON.stringify([filter, values])
+  const countCache = orderListCountCacheOf(sql)
+  let total = countCache.get(cacheKey)
+  if (total === undefined) {
+    total = sql.exec<{ total: number }>(`SELECT count(*) AS total FROM shopkit_orders o${filter}`, ...values).one().total
+    setBounded(countCache, cacheKey, total)
+  }
+
+  const key = state.sort.replace(/^-/, '')
+  const [sortKey, descending] = Object.hasOwn(ORDER_LIST.sort, key)
+    ? [key, state.sort.startsWith('-')]
+    : [ORDER_LIST.defaultSort.replace(/^-/, ''), ORDER_LIST.defaultSort.startsWith('-')]
+  const direction = descending ? 'DESC' : 'ASC'
+  const sortExpr = ORDER_LIST.sort[sortKey]!
+  const offset = (state.page - 1) * state.size
+  // Fast path for composite tabs (`done`, `succeeded`) without extra filters: merge index-ordered branches in SQL.
+  const simpleTab = where.length === 1 && sortKey === 'created_at' ? (params.get('tab') ?? '') : ''
+  const mergeIds = (branches: string[], cap: number) => {
+    const union = branches.map((cond) => {
+      const idx = cond.startsWith('INDEXED BY ') ? cond.slice(0, cond.indexOf(' ', 11)) : ''
+      const wherePart = idx ? cond.slice(idx.length + 1) : cond
+      return `SELECT id FROM (SELECT id FROM shopkit_orders ${idx} WHERE ${wherePart} ORDER BY id ${direction} LIMIT ?)`
+    }).join(' UNION ALL ')
+    const pageIds = sql.exec<{ id: number }>(
+      `SELECT id FROM (${union}) ORDER BY id ${direction} LIMIT ? OFFSET ?`,
+      ...branches.map(() => cap), state.size, offset,
+    ).toArray().map((r) => r.id)
+    if (!pageIds.length) return [] as OrderBaseRow[]
+    const ph = pageIds.map(() => '?').join(', ')
+    return sql.exec<OrderBaseRow>(
+      `SELECT ${ORDER_BASE_COLS} FROM shopkit_orders o WHERE o.id IN (${ph}) ORDER BY o.id ${direction}`,
+      ...pageIds,
+    ).toArray()
+  }
+  const rows = simpleTab === 'done'
+    ? mergeIds([
+      `shipping_status = 'delivered'`,
+      `shipping_status = 'none' AND payment_status IN ${PAID_ACTIVE_SQL}`,
+    ].map((c, i) => i === 1 ? `INDEXED BY shopkit_orders_paid_ship_id ${c}` : c), state.size + offset)
+    : simpleTab === 'succeeded'
+      ? mergeIds([
+        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'shipped' AND payment_status IN ${PAID_ACTIVE_SQL}`,
+        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'delivered' AND payment_status IN ${PAID_ACTIVE_SQL}`,
+        `INDEXED BY shopkit_orders_paid_ship_id shipping_status = 'none' AND payment_status IN ${PAID_ACTIVE_SQL}`,
+      ], state.size + offset)
+      : sql.exec<OrderBaseRow>(
+        `SELECT ${ORDER_BASE_COLS} FROM shopkit_orders o${filter} ORDER BY ${sortExpr} ${direction}, o.id ${direction} LIMIT ? OFFSET ?`,
+        ...values, state.size, offset,
+      ).toArray()
+  if (!rows.length) return { total, items: [] }
+
+  // Enrich only the rows returned on this page without re-reading `shopkit_orders`.
+  const ids = rows.map((r) => r.id)
+  const placeholders = ids.map(() => '?').join(', ')
+  const itemStats = new Map(
+    sql.exec<{ order_id: number; item_count: number; preorder: number }>(
+      `SELECT order_id, coalesce(sum(qty), 0) AS item_count,
+         max(CASE WHEN preorder_days IS NOT NULL OR preorder_date IS NOT NULL THEN 1 ELSE 0 END) AS preorder
+       FROM shopkit_order_items WHERE order_id IN (${placeholders}) GROUP BY order_id`,
+      ...ids,
+    ).toArray().map((e) => [e.order_id, e]),
+  )
+  const labelSets = sql.exec<{ id: number; default_id: number | null }>(
+    `SELECT ls.id, d.id AS default_id FROM shopkit_label_sets ls
+     LEFT JOIN shopkit_label_statuses d ON d.set_id = ls.id AND d.is_default = 1`,
+  ).toArray()
+  const labelChoices = new Map<number, Map<number, number>>()
+  if (labelSets.length) {
+    for (const link of sql.exec<{ order_id: number; set_id: number; status_id: number }>(
+      `SELECT order_id, set_id, status_id FROM shopkit_order_labels WHERE order_id IN (${placeholders})`,
+      ...ids,
+    ).toArray()) {
+      let map = labelChoices.get(link.order_id)
+      if (!map) labelChoices.set(link.order_id, map = new Map())
+      map.set(link.set_id, link.status_id)
+    }
+  }
+  return {
+    total,
+    items: rows.map((row) => {
+      const stat = itemStats.get(row.id)
+      const chosen = labelChoices.get(row.id)
+      const labels = labelSets
+        .map((ls) => chosen?.get(ls.id) ?? ls.default_id)
+        .filter((x): x is number => x !== null)
+      return { ...row, item_count: stat?.item_count ?? 0, preorder: !!stat?.preorder, labels }
+    }),
+  }
 }
 
 export type AdminRow = {
