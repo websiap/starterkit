@@ -862,8 +862,9 @@ when none), "Stok hadiah ini habis." (or "Stok tersisa <n>." when stock > 0 is b
 penukaran.", "Isi bank, nomor rekening, dan nama pemiliknya.", "Isi alasan (5 sampai 200 karakter)."
 
 **Emails** (each can be switched off): Penukaran Hadiah Baru (staff), Disetujui, Ditolak, Selesai (customer), and Poin Akan Hangus
-(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step; wording says "berlaku sampai <tanggal>. Tukarkan
-paling lambat tanggal itu" because the last day is inclusive).
+(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step; wording says "berlaku sampai <tanggal>" plus
+`{{ redeem_note }}`, which matches the page banner: "Tukarkan paling lambat <earlier of window end and Berlaku sampai>.", "Penukaran
+dibuka <first> sampai <last>.", or empty when no timely window exists or a limit is reached).
 
 ### Stage 2: Saldo Pelanggan
 
@@ -1047,10 +1048,10 @@ follow).
 
 | What | Estimated | Measured (Stage 1) | Notes |
 |---|---|---|---|
-| Public pages, also through an affiliate link | 0 more | **6 read / 0 written** (cold product off vs on); Home 5,006/0 both | Identical; nothing added to cached pages |
-| One order from payment to ready points | ~14 written, ~10 read/change | **Points delta: +57 read / +11 written** (`when: 'arrived'`, incl. ready alarm); base store full lifecycle (checkout→proof→confirm→ship→delivered): **106 read / 55 written (off)**, **163 read / 66 written (on)** | `settleOrder` alone at `when: 'paid'` is 45 read / 6 written |
+| Public pages, also through an affiliate link | 0 more | **6 read / 0 written** (cold product off vs on); Home **6/0** both (was 5,006/0 before `0048`) | Identical; nothing added to cached pages |
+| One order from payment to ready points | ~14 written, ~10 read/change | **Points delta: +57 read / +11 written** (`when: 'arrived'`, incl. ready alarm); base store full lifecycle (checkout→proof→confirm→ship→delivered): **106 read / 58 written (off)**, **163 read / 69 written (on)** | `0048` adds +3 written/order; `settleOrder` alone at `when: 'paid'` is 45 read / 6 written |
 | The same with balance and commission | ~31 written | *(Stage 2/3)* | Not built yet |
-| 1,000 orders a day (whole lifecycle) | 14,000 written (14%, points est.) | **Off: 55,000 written (55%), 106,000 read (2.1%)**; **On: 66,000 written (66%), 163,000 read (3.3%)** | Plus ~2,000 written (2%) / ~33,080 read (0.7%) for 5×200 daily ready alarms |
+| 1,000 orders a day (whole lifecycle) | 14,000 written (14%, points est.) | **Off: 58,000 written (58%), 106,000 read (2.1%)**; **On: 69,000 written (69%), 163,000 read (3.3%)** | Plus ~2,000 written (2%) / ~33,080 read (0.7%) for 5×200 daily ready alarms |
 | Checkout, signed in | 2–4 more read | *(Stage 2/3)* | Stage 1 adds 0 checkout reads |
 | `/akun` (`pointsSummary`) | — | **0/0 off, 9/0 on** | Private, `no-store` |
 | `/akun/poin` (`storeRewards`) | < 200 read | **83 read / 0 written** (176 at 200 entries/100 orders/50 reqs) | Private, `no-store`, indexed |
@@ -1059,7 +1060,7 @@ follow).
 | Switching on "sejak 1 Januari" (5,000 orders) | ~3 written/order (15,000) | **164,108 read / 30,029 written** (26 batches, ~6.0/order) | +100% vs est.: turnover row + entry + index writes; daily cap 8,000 ≈ 48,000 written (48%) |
 | `Poin Akan Hangus` (500 customers, 10 steps) | — | **26,518 read / 3,010 written**; `pointsDue` before/after: **9 read** | Once/day in last 30 days, `O(periods)` idle check |
 
-**1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Base store transfer lifecycle (checkout, proof, staff confirm, 1 shipment, delivered — excluding SMTP outbox & cache rebuilds) uses **55,000 written (55%) / 106,000 read (2.1%)**. Enabling Stage 1 points (`when: 'arrived'`) adds **11,000 written (11%) / 57,000 read (1.1%)** plus ~2,000 written (2%) for daily ready alarms (~**68,000 written (68%)** total), leaving ~32,000 writes/day for redemptions, mails, sessions, and batched jobs. *(Earlier ~14% note was the pre-build estimate for points alone, not the base store.)*
+**1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Base store transfer lifecycle (checkout, proof, staff confirm, 1 shipment, delivered — excluding SMTP outbox & cache rebuilds; includes `shopkit_0048_orders_unshipped`) uses **58,000 written (58%) / 106,000 read (2.1%)**. Enabling Stage 1 points (`when: 'arrived'`) adds **11,000 written (11%) / 57,000 read (1.1%)** plus ~2,000 written (2%) for daily ready alarms (~**71,000 written (71%)** total), leaving ~29,000 writes/day for redemptions, mails, sessions, and batched jobs. *(Earlier ~14% note was the pre-build estimate for points alone, not the base store.)*
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 

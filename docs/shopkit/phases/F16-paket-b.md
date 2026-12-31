@@ -435,6 +435,25 @@ Measured in `stage1-proof.test.ts` (transfer with proof, staff confirm, 1 resi, 
 
 - Built `RELEASE_USECASE=shopkit RELEASE_VERSION=0.3.0 bun scripts/release.ts` in throwaway scratchpad copy (`shopkit-0.3.0.zip`, `1.1M`, Worker `551 KiB` gzipped < 3 MB limit, 65 migrations ending in `shopkit_0043`–`0047`). Verified `title`, `description`, and `notes` (`1,830/2,000` chars) inside ZIP's `release.json`. No tag, no publishing.
 
+### Pre-release repairs (`shopkit_0048_orders_unshipped` + smart expiring reminder)
+
+- **Migration `shopkit_0048_orders_unshipped`** (appended after pushed `0043`–`0047`): `CREATE INDEX shopkit_orders_unshipped ON shopkit_orders(payment_status) WHERE shipping_status = 'unshipped';`.
+  - **5,000 orders (5 unshipped, 5 confirmable, 10 today):**
+    - `homeFigures`: **`5,045` → `55` read** (`98.9%` down); `TC-65` `homeOff`/`homeOn`: **`5,006` → `6` read**.
+    - `listOrders(?tab=unshipped)`: **`10,007` → `27` read** (`99.7%` down).
+    - `listOrders(?page=1)`: `5,041` read; `listOrders(?tab=active)`: `20,006` read (left as-is; reported to `t7` — subquery `ORDER_ROWS` evaluates `item_count`/`labels`/`preorder`/`haystack` per row in `listPage`).
+  - **Admin polls & other counters:** `GET /access` uses cached `pointsEnabled` + indexed `hasOpenRedemption` (`1–2` rows via `shopkit_redemptions_status`); `GET /home` `redemptionsWaiting` uses `shopkit_redemptions_status`; `GET /points` only polls every 30s while a `countJob` runs (`~14` rows/poll); order list has no tab counts.
+  - **Lifecycle write cost delta of `0048`:** **+3 written/order** (+1 checkout, +1 proof, +1 confirm; 0 on ship/deliver/ready) → **58 written (off) / 69 written (on, `when: 'arrived'`)**.
+  - **Parity & upgrades:** `stage1-proof.test.ts` checks 30 rounds × 10 random status rows (300 orders) against full-table scan; `upgrade.test.ts` verifies both `0.2.0` and `0.3.0` (pre-0048) databases gain the index without changing rows.
+- **Smart expiring reminder (`expiringRedeemNote` in `points-contract.ts`):**
+  - One pure helper reused by `/akun/poin` and `sendPointsExpiringNotices` via `rewardAvailability`:
+    - open now & limits allow → `"Tukarkan paling lambat <min(window.lastDay, usableUntil)>."`
+    - closed now & next window starts `<= usableUntil` & `rewardAvailability` passes once opened (catches `year_limit`!) → `"Penukaran dibuka <first> sampai <last>."`
+    - otherwise (no timely window, window/year limit reached, insufficient points) → `null` (no call to redeem).
+  - **Email variable `{{ redeem_note }}`** added to `POINTS_VARIABLES` and default `points_expiring` body (blank line stripped when empty). Unchanged/older saved templates containing `"Tukarkan paling lambat tanggal itu di:"` or `"Tukarkan sebelum tanggal itu di:"` are safely rewritten in `notifications.ts` `send()` to `${note} Lihat di:` (or `"Lihat poinmu di:"` when `null`); custom owner templates without those phrases or `{{ redeem_note }}` remain untouched.
+  - **`ScheduleTab`** (`admin/PointsSettings.tsx`) shows a notice when `mode === 'windows'`, windows exist, and the running yearly period has no window opening on/before its `usableUntil`.
+  - **Browser check** (`shots-16e-3/`, port 5198, throwaway copy at `2027-01-10 10:00 WIB`, 12 PNGs, all inspected, 0 errors, 0 360 px overflows): always open, open window `< usableUntil`, upcoming window `<= usableUntil`, no timely window, `ScheduleTab` warning, and year limit hit. *(Observation: in `1280-06-year-limit.png`, the banner correctly omits any call to redeem for the 2026 limit while the Jadwal card below shows `Batas tahun 2027: 0 dari 1` because `storeRewards` uses `today`'s year when no window is active right now — left untouched.)*
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

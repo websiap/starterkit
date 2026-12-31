@@ -13,7 +13,8 @@ Poin Loyalitas membantu pelanggan kembali belanja: mereka mengumpulkan poin dari
 - Staf mengurus permintaan hadiah di Pelanggan > Penukaran Hadiah.
 - Nomor rekening lengkap dan alamat hanya tampil untuk staf dengan izin Proses penukaran hadiah di Hak Akses. Staf terbatas tidak otomatis mendapat izin baru.
 - Ada 5 email poin baru: pengingat sebelum poin hangus, disetujui, ditolak, selesai, dan kabar permintaan baru untuk staf. Email baru terkirim setelah email toko diaktifkan.
-- Untuk semua toko: pesanan berstatus Refund Ditolak kini bisa dikemas, dikirim, dan masuk tab Berhasil. Untuk produk digital, file tetap bisa diunduh dan dikirim ulang.
+- Untuk semua toko: halaman Home di admin lebih ringan untuk toko dengan banyak pesanan.
+- Pesanan berstatus Refund Ditolak kini bisa dikemas, dikirim, dan masuk tab Berhasil. Untuk produk digital, file tetap bisa diunduh dan dikirim ulang.
 - Perbaikan keamanan pada tautan kembali setelah pelanggan masuk ke akunnya.
 - Belum pernah dicoba di toko sungguhan: email poin ke kotak masuk asli, pergantian tahun otomatis di server, dan tampilan di iPhone asli.
 
