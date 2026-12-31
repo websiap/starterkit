@@ -1,6 +1,7 @@
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { CLIENT_PRESETS } from './clients'
 import { canonicalBaseUrl } from './config'
+import { navLabel, roleLabel } from '@/app.config'
 import { t } from '@/locale'
 
 const declaration = defineSettings({
@@ -12,8 +13,8 @@ const declaration = defineSettings({
     },
     'mcp.access': {
       section: 'mcp', type: 'select', label: t('Yang boleh memakai MCP'), default: 'user', public: true,
-      options: [{ value: 'user', label: t('Semua pengguna') }, { value: 'admin', label: t('Hanya admin') }],
-      description: t('"Hanya admin" menjeda koneksi member tanpa mencabutnya, dan menyembunyikan menu Koneksi MCP dari member.'),
+      options: [{ value: 'user', label: t('Semua pengguna') }, { value: 'admin', label: t('Hanya {admin}', { admin: roleLabel('admin') }) }],
+      description: t('"Hanya {admin}" menjeda koneksi {member} tanpa mencabutnya, dan menyembunyikan menu {mcp} dari {member}.', { admin: roleLabel('admin'), member: roleLabel('member'), mcp: navLabel('/app/mcp', t('Koneksi MCP')) }),
     },
     'mcp.baseUrl': {
       section: 'mcp', type: 'text', label: t('URL dasar aplikasi'), default: '', maxLength: 200,
