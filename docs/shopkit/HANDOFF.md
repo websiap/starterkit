@@ -10,12 +10,21 @@ is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and relea
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B Stage 2 (16f, "Balance, base") is starting locally** — no push, tag, release, or deploy. No checkout balance use (16g) or affiliate code exists yet.
+**Paket B Stage 2 (16f, "Balance, base + expiry") is DONE locally** (4 local commits on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
+- `dd2232358f` — mark `0.3.1` released in HANDOFF
+- `0f4174f7db` — 16f Part 1: `shopkit_0050_balance`, `balance-contract.ts`, `balance.ts`, `ledger.ts` (`postBalance`), `Apps > Saldo Pelanggan`, `CustomerBalanceCard`, `/akun/saldo`, `balance_added` (default off), `balance.*` permissions, `balance.test.ts`
+- `e75ce964de` — Bank Indonesia compliance hints (texts only) in `Apps > Poin Loyalitas` (`Tidak hangus` + reward `requires === 'bank'`)
+- `bbca119abf` — 16f Part 2: rolling balance expiry (`PADG 32/2025 art. 47 (2) d`), `shopkit_0051_balance_expiry`, `shopkit.balanceMonths` (12, 1–60), `balance_expiring` (default ON), `balanceDue` (O(1), 9 rows read at 5k), `runBalanceAlarm`, `SPEC.md` Decision 23 + TC-79..TC-81, `balance-expiry.test.ts`
+- Plus this commit: `PLAN.md` (16f ticked + log), `phases/F16-paket-b.md` (16f benchmarks + full 16g `order.total` reader audit table), and `HANDOFF.md`.
 
-Last run (2026-12-31, on `650fb1bb2c`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~2m45s each):
-shard 1/2 **77 files, 640 passed, 7 skipped**, shard 2/2 **77 files, 672 passed, 1 skipped** (total **154 files, 1,312 passed, 8 skipped, 0 failed**;
-includes `order-list.test.ts`, `january-points.test.ts`, and `staff.test.ts` link-permission table test). Note: `--maxWorkers=2` per shard is ~3.5× faster
-than `--maxWorkers=3` on this machine. Earlier Stage 1 proof run: `stage1-proof.test.ts` (7 tests), `store-points.test.ts` (10 tests, including 250-state B4 parity), `rewards.test.ts` (33 tests), `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (4 tests) passed **85/85** across all 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, `2028-02-29 12:00` WIB); 64-seed extended fuzz sweep passed **64/64**. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5 (45/6 at 500c/5k orders); `redeemReward` = 23/17 (120/12 at 200 entries / 100 orders / 50 requests / 20 rewards); `pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0 (9 at 500c); `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) = 1,040/0 (540 at 500); `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`, 55/0 at 5k); Order detail = 0 extra on page load; `pointsSummary` (`/akun`) off = 0/0, on = 9/0; `storeRewards` (`/akun/poin`, 200 entries / 100 orders / 50 requests / 20 rewards) = 176/0 (83/0 at 500c/5k); `count5000` (26 batches) = 164,108/30,029; `close500` (3 steps) = 46,652/2,001; `expiring` (10 steps) = 26,518/3,010.
+No checkout balance use (16g) or affiliate code (Stage 3) exists yet.
+
+Last run (2026-12-31, on `bbca119abf`): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=2` per shard, ~3m55s each):
+shard 1/2 **78 files, 650 passed, 7 skipped**, shard 2/2 **78 files, 681 passed, 1 skipped** (total **156 files, 1,331 passed, 8 skipped, 0 failed**).
+16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
+`storeBalance` = **15 read**, `adjustBalance` = **16 read / 14 written**, `reconcileBalances` = **60,004 read** (`ok: true`, 50,001 entries), order lifecycle off = **110/67** (unchanged);
+5k balances expiring in one day: `balanceDue` = **9 read** (O(1) with `INDEXED BY`), `balanceOverview` (all 5k expiring soon) = **5,046 read**, alarm = **25 batches, 45,211 read, 30,001 written**.
+Note: `--maxWorkers=2` per shard is ~3.5× faster than `--maxWorkers=3` on this machine. Earlier Stage 1 proof run: `stage1-proof.test.ts` (7 tests), `store-points.test.ts` (10 tests, including 250-state B4 parity), `rewards.test.ts` (33 tests), `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (4 tests) passed **85/85** across all 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, `2028-02-29 12:00` WIB); 64-seed extended fuzz sweep passed **64/64**. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5 (45/6 at 500c/5k orders); `redeemReward` = 23/17 (120/12 at 200 entries / 100 orders / 50 requests / 20 rewards); `pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0 (9 at 500c); `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) = 1,040/0 (540 at 500); `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`, 55/0 at 5k); Order detail = 0 extra on page load; `pointsSummary` (`/akun`) off = 0/0, on = 9/0; `storeRewards` (`/akun/poin`, 200 entries / 100 orders / 50 requests / 20 rewards) = 176/0 (83/0 at 500c/5k); `count5000` (26 batches) = 164,108/30,029; `close500` (3 steps) = 46,652/2,001; `expiring` (10 steps) = 26,518/3,010.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
@@ -38,12 +47,14 @@ well-formed XML with Google's fields); feed CPU time on Cloudflare (numbers and 
 structured data; the "Order Dikirim" email arriving with its link; a real resi; a search engine reading the sitemap of a deployed store (all
 need a deployed store); real multi-day alarm rollover of the count job and arrival window on Cloudflare (pacing and closing covered by unit tests and throwaway clock-shifted browser flow); 409 stale-stock reload in `RewardDialog` in browser (covered by API/unit tests); PO List item-refund in the live `0.2.0` HTTP upgrade script (covered by `turnover.test.ts` TC-32).
 
+Seen in Chromium (`agent-browser`, throwaway copy on port 5198, 16f, 1280 & 360 px, 0 overflows, all screenshots inspected): `Apps > Saldo Pelanggan` off/on/`Masa berlaku saldo`/`Akan hangus (30 hari)`/`Cocokkan` (`Semua saldo cocok`), customer detail `Saldo` card (`Berlaku sampai 31 Desember 2027.`) + `Ubah Saldo` dialog (exact hint about corrections/gifts not advance payments, new date preview `31 Desember 2027`), `/akun` Saldo link card, `/akun/saldo` (`Berlaku sampai` + prolonged note + history row), and BI compliance hint under `"Tidak hangus"` in `Apps > Poin Loyalitas`. Throwaway copy deleted and port 5198 confirmed free.
+
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. **Review and push local 0.3.1 commits / tag `shopkit/v0.3.1`** — both wait for the user's explicit word (`src/project/release-notes.md` has `## 0.3.1` ready).
-2. **Paket B, PLAN.md Phase 16, step 16f** (Stage 2: balance base).
+1. **Review and push local 16f commits** (orchestrator `t7` / user approval — local only right now).
+2. **Paket B, PLAN.md Phase 16, step 16g** (paying with balance: `orders.balance_used`, `dueOf`, `balance` payment method; read-only `order.total` reader audit and held-balance expiry note are already in `phases/F16-paket-b.md`).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -82,7 +93,13 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0048`, RPC methods `shopkit*`).
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0051`, RPC methods `shopkit*`).
+- **Paket B Stage 2 (16f, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
+  `nextBalanceValidUntil`, `formatBalanceDate`), `balance.ts` (`balanceSettings`, `saveBalanceSettings`, `balanceOverview`, `reconcileBalances`,
+  `customerBalance`, `adjustBalance`, `balanceSummary`, `storeBalance`, `effectiveBalanceOf`, `expireCustomerBalanceIfNeeded`, `balanceDue`,
+  `runBalanceAlarm`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer), `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`,
+  `site/BalancePage.tsx`, `routes/admin/app/balance.tsx`, `routes/public/akun/saldo.tsx`, `balance.test.ts`, `balance-expiry.test.ts`,
+  `shopkit_0050_balance` & `shopkit_0051_balance_expiry` (local only).
 - **Paket B (16a + 16b + 16c + 16d + 16e part 1)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
   `ledger.ts` (sole writer), `points.ts` (periods, `settlePoints`, idempotent `closeCustomerPeriod`, paced `count` job 200/step 1m apart 8,000/day,
   `countPreview`, `runPointsAlarm`, `pointsDue`, settings with `today`/`timeZone`, `customerPoints`, rate-limited `adjustPoints`), `rewards.ts` (rewards/windows/redemptions,

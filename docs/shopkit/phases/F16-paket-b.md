@@ -454,6 +454,60 @@ Measured in `stage1-proof.test.ts` (transfer with proof, staff confirm, 1 resi, 
   - **`ScheduleTab`** (`admin/PointsSettings.tsx`) shows a notice when `mode === 'windows'`, windows exist, and the running yearly period has no window opening on/before its `usableUntil`.
   - **Browser check** (`shots-16e-3/`, port 5198, throwaway copy at `2027-01-10 10:00 WIB`, 12 PNGs, all inspected, 0 errors, 0 360 px overflows): always open, open window `< usableUntil`, upcoming window `<= usableUntil`, no timely window, `ScheduleTab` warning, and year limit hit. *(Observation: in `1280-06-year-limit.png`, the banner correctly omits any call to redeem for the 2026 limit while the Jadwal card below shows `Batas tahun 2027: 0 dari 1` because `storeRewards` uses `today`'s year when no window is active right now — left untouched.)*
 
+## 16f. Balance, base + expiry (PADG 32/2025 art. 47 (2) d)
+
+Built in `shopkit_0050_balance` and `shopkit_0051_balance_expiry` (`balance-contract.ts`, `balance.ts`, `ledger.ts`, `admin/BalanceSettings.tsx`,
+`admin/CustomerBalanceCard.tsx`, `site/BalancePage.tsx`, `routes/admin/app/balance.tsx`, `routes/public/akun/saldo.tsx`,
+`routes/api/admin/shopkit/balance/{index,overview,reconcile}.ts`, `routes/api/admin/shopkit/customers/[code]/balance.ts`,
+`routes/api/shopkit/balance/index.ts`).
+
+- **Row costs measured (`balance.test.ts` at 5,000 customers / 50,000 entries):**
+  - `balanceOverview` (`/admin/app/balance`, cold): **46 read** (`44` pre-0051)
+  - `customerBalance` (Customer Detail card): **36 read** (`35` pre-0051)
+  - `storeBalance` (`/akun/saldo`): **15 read** (`14` pre-0051)
+  - `adjustBalance` (`Ubah Saldo`): **16 read / 14 written** (`11 / 10` pre-0051)
+  - `reconcileBalances` (`Cocokkan`): **60,004 read**, `ok: true`, `50,001` entries checked
+  - Order lifecycle (`stage1-proof.test.ts`, balance off): unchanged (**110 read / 67 written off**, **167 / 78 on**).
+- **Expiry cost measured (`balance-expiry.test.ts`, 5,000 balances expiring on one day):**
+  - `balanceDue` (O(1) via `INDEXED BY` partial indexes `shopkit_customer_balances_expiry` & `shopkit_customer_balances_warn`): **9 read** (down from 10,008 before `INDEXED BY`)
+  - `balanceOverview` when **all 5,000** expire within 30 days: **5,046 read** (scales only with rows inside the 30-day window)
+  - Expiring all 5,000 in one day: **25 batches** (200/batch), **45,211 read** (~9.0/customer), **30,001 written** (~6.0/customer).
+
+## 16g prep (read-only): every reader of an order's `total` and held-balance expiry note
+
+> **Held-balance expiry note for 16g:** A balance held by an order (`orders.balance_used`) does **not** expire while held. When it returns
+> (cancel/reject/expire/COD return/refund), crediting via `postBalance` gives it a new `valid_until` (`max(existingIfActive, today + N months)`).
+> When re-taking it for a late payment (Duitku callback or staff Tandai Terbayar), if it has expired since it went back, `effectiveBalanceOf` is 0
+> and it follows the existing `"tidak cukup lagi"` rule.
+
+Complete read-only classification of `shopkit_orders.total` readers in `src/features/shopkit/` (excluding tests, fixtures, migrations, and unrelated `.total` fields like list pagination, PO counts, and reviews):
+
+| File:line | Usage | Classification for 16g |
+|---|---|---|
+| `src/features/shopkit/orders.ts:144` | Checkout expected total validation (`cart.subtotal - discount + cost`) | **full value** (before `balance_used` is applied) |
+| `src/features/shopkit/orders.ts:157,173` | `applyUniqueCode(...)` and `INSERT INTO shopkit_orders (..., total)` | **still to pay** for `applyUniqueCode` (no kode unik when balance pays all); **full value** stored in `orders.total` |
+| `src/features/shopkit/orders.ts:238` | `storeInvoice` returns `total` | **full value** (plus add `balanceUsed` & `amountDue = dueOf(...)`) |
+| `src/features/shopkit/routes/public/invoice/[number].tsx:31,60,62,67,70,146,172` | Invoice island seed (`invoice.total`), online amount (`:62`), bank transfer amount & copy button (`:70`), COD cash amount (`:146`), summary Grand Total (`:172`) | **still to pay** on `:31` (form default), `:62`, `:70`, `:146`; **full value** on `:172` (show Total, Saldo, Sisa bayar) |
+| `src/features/shopkit/site/InvoiceActions.tsx:87` | Transfer confirmation form default `amount` | **still to pay** (`dueOf`) |
+| `src/features/shopkit/online.ts:48,50,56,62` | Duitku eligibility check, minimum Rp10.000, reuse check, payment request amount | **still to pay** (`dueOf`) |
+| `src/features/shopkit/online.ts:105,127,128` | Duitku callback comparison & mismatch log (`order.total - order.unique_code`) | **still to pay** (`dueOf` minus `unique_code`, or callback vs `dueOf`) |
+| `src/features/shopkit/order-admin.ts:70,89,423,565` | Order list query (`ORDER_ROWS`/`ORDER_BASE_COLS`) and detail (`getAdminOrder`, `listOrderRefunds`) | **full value** (plus expose `balanceUsed` & `amountDue` for display/actions) |
+| `src/features/shopkit/order-admin.ts:509,518,530,695,721,731` | Refund caps (`resolveOrderRefund`, `refund_item`: max refundable) | **full value** (money + held balance − earlier refunds; refund balance first in 16i) |
+| `src/features/shopkit/order-admin.ts:683,689,690,691,758,1044` | `method` (kode unik), `total` edit, `shipping_cost`, `editOrder` | **still to pay** for `applyUniqueCode`; **full value** for `orders.total` (refuse `<= balance_used` in 16i) |
+| `src/features/shopkit/admin/OrderList.tsx:65` | Admin order list `Total` column | **full value** (optional note when `balanceUsed > 0` in 16h) |
+| `src/features/shopkit/admin/OrderDetail.tsx:149,150,193,222` | Unpaid waiting text (`:149`), COD door text (`:150`), totals box (`:193`), payment report mismatch highlight (`:222`) | **still to pay** on `:149`, `:150`, `:222`; **full value** on `:193` (add Saldo & Sisa bayar lines) |
+| `src/features/shopkit/admin/CustomerDetail.tsx:92` | Customer's order history row | **full value** |
+| `src/features/shopkit/site/AccountForms.tsx:156` | `/akun` customer order history row | **full value** |
+| `src/features/shopkit/customers.ts:31` | `total_spent` SQL aggregate per customer | **full value** |
+| `src/features/shopkit/reports.ts:34,77,80,100,111` | Sales report (`Harga Total`) and `homeFigures` (`today`/`week` sales) | **full value** (report adds separate `"Dibayar dengan saldo"` figure per SPEC) |
+| `src/features/shopkit/exports.ts:173,181` | Order CSV export `Total` column | **full value** (add `Saldo Dipakai` & `Sisa Bayar` columns only while balance is on) |
+| `src/features/shopkit/routes/public/admin/order/print.tsx:96,131` | Printed invoice & thermal receipt `Total` | **full value** (add Saldo & Sisa bayar lines in 16h) |
+| `src/features/shopkit/templates.ts:53` & `email-templates.ts:33,53,71,74,95,98,127` | `order_price` template variable & email bodies (`Pembayaran Terkonfirmasi`, `Order Akan Expired`, `Peringatan Belum Dibayar`, `Konfirmasi Pembayaran`, `Dibayar Online`) | **full value** for `order_price` (per SPEC: stays the total); add `{{ balance_used }}` & `{{ amount_due }}` for **still to pay** prompts |
+| `src/features/shopkit/marketing.ts:51` & `tracking.ts:71` | Purchase tracking event `value` & eligibility check | **full value** (per SPEC Table: "Purchase of Pelacakan: The full total") |
+| `src/features/shopkit/turnover.ts:25,27` & `settle.ts:98` | Net turnover for points/commission (`netOf`) | **full value** (per SPEC & existing note below: `netOf` stays as is) |
+| `src/features/shopkit/drafts.ts:50,53,60,117,123,124,136` | Staff drafts (cannot use balance per SPEC) | **full value** (`balance_used = 0`) |
+| `src/features/shopkit/customer-auth.ts:107` | Customer account order list query | **full value** |
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.
