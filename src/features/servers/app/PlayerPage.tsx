@@ -1,10 +1,14 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Pause, Play } from 'lucide-react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Pause, Play, Trash2 } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
+import { DELETED_SERVERS, type SessionHistoryEntry } from '@/features/servers/contract'
 import { Button } from '@/ui/components/button'
+import type { Workspace } from '@/ui/shared'
+import { DeleteSessionDialog } from './SessionHistory'
 
 /** One asciicast event; `at` is its time with long pauses shortened to IDLE_LIMIT. */
 type Event = { at: number; type: string; data: string }
@@ -16,6 +20,7 @@ const SPEEDS = [1, 2, 4, 8]
 
 function parseCast(text: string): Cast {
   const [first, ...rest] = text.split('\n').filter(Boolean)
+  if (!first) throw new Error('File rekaman kosong atau tidak bisa dibaca.')
   const header = JSON.parse(first) as { width: number; height: number }
   let previous = 0, at = 0
   const events = rest.map((line) => {
@@ -32,16 +37,27 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 /** Plays a session's recording (output only) in a terminal, with pause, speed, and seeking. */
 export default function PlayerPage() {
   const { id, sid } = useParams()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { user } = useOutletContext<Workspace>()
+  const admin = user.role === 'admin'
   const holder = useRef<HTMLDivElement>(null)
   const term = useRef<Terminal | null>(null)
   const cast = useRef<Cast | null>(null)
   const index = useRef(0)
   const position = useRef(0)
   const [error, setError] = useState('')
+  const [missingSession, setMissingSession] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [shown, setShown] = useState(0)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const cachedSession = id && sid
+    ? queryClient.getQueryData<SessionHistoryEntry[]>([`/api/servers/${id}/sessions`])?.find((item) => String(item.id) === sid)
+    : undefined
+  const backTo = id === DELETED_SERVERS ? '/app/servers/deleted' : `/app/servers/${id}?tab=riwayat`
 
   useEffect(() => {
     const terminal = new Terminal({ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 14, theme: { background: '#0b0b0c' }, disableStdin: true, cursorBlink: false })
@@ -49,7 +65,11 @@ export default function PlayerPage() {
     term.current = terminal
     let cancelled = false
     fetch(`/api/servers/${id}/sessions/${sid}/recording`).then(async (response) => {
-      if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Rekaman tidak bisa dimuat.')
+      if (!response.ok) {
+        const message = ((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Rekaman tidak bisa dimuat.'
+        if (response.status === 404 && message === 'Sesi tidak ditemukan.') setMissingSession(true)
+        throw new Error(message)
+      }
       const parsed = parseCast(await response.text())
       if (cancelled) return
       cast.current = parsed
@@ -97,15 +117,20 @@ export default function PlayerPage() {
   const duration = cast.current?.duration ?? 0
   return <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] text-zinc-100">
     <div className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
-      <Button variant="ghost" size="sm" className="text-zinc-100 hover:bg-zinc-800 hover:text-white" asChild>
-        <Link to={`/app/servers/${id}?tab=riwayat`}><ArrowLeft />Kembali</Link>
+      <Button variant="ghost" size="sm" className="shrink-0 text-zinc-100 hover:bg-zinc-800 hover:text-white" asChild>
+        <Link to={backTo}><ArrowLeft />Kembali</Link>
       </Button>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">Rekaman sesi #{sid} <span className="text-zinc-400">· hanya output; ketikan tidak direkam</span></span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">Rekaman sesi #{sid} <span className="hidden text-zinc-400 sm:inline">· hanya output; ketikan tidak direkam</span></span>
+      {admin && id && sid && !missingSession && (
+        <Button variant="ghost" size="sm" className="shrink-0 text-zinc-300 hover:bg-zinc-800 hover:text-red-300" onClick={() => setConfirmDelete(true)}>
+          <Trash2 /><span className="hidden sm:inline">Hapus</span>
+        </Button>
+      )}
     </div>
     <div className="relative min-h-0 flex-1 overflow-auto p-1">
       <div ref={holder} />
-      {error && <p role="alert" className="absolute inset-x-0 top-1/3 text-center text-sm">{error}</p>}
-      {!loaded && !error && <p role="status" className="absolute inset-x-0 top-1/3 text-center text-sm text-zinc-400">Memuat rekaman…</p>}
+      {error && <p role="alert" className="absolute inset-x-4 top-1/3 text-center text-sm">{error}</p>}
+      {!loaded && !error && <p role="status" className="absolute inset-x-4 top-1/3 text-center text-sm text-zinc-400">Memuat rekaman…</p>}
     </div>
     {loaded && <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800 px-3 py-2">
       <Button size="sm" variant="secondary" aria-label={playing ? 'Jeda' : 'Putar'} onClick={() => {
@@ -118,5 +143,18 @@ export default function PlayerPage() {
       <div className="flex gap-1">{SPEEDS.map((value) => <button key={value} type="button" onClick={() => setSpeed(value)}
         className={value === speed ? 'rounded bg-zinc-100 px-2 py-0.5 text-xs text-zinc-900' : 'rounded px-2 py-0.5 text-xs text-zinc-400 hover:text-zinc-100'}>{value}×</button>)}</div>
     </div>}
+    {confirmDelete && id && sid && (
+      <DeleteSessionDialog
+        serverId={id}
+        target={{
+          id: Number(sid),
+          user_name: cachedSession?.user_name,
+          started_at: cachedSession?.started_at,
+          server_name: cachedSession?.server_name,
+        }}
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => navigate(backTo)}
+      />
+    )}
   </div>
 }
