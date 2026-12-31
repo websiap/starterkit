@@ -1,5 +1,13 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.3.2
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.1.
+- Menambah admin, menjadikan akun lain admin, atau mengganti kata sandi admin lain di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin.
+- Salah memasukkan kata sandi lama saat menggantinya sekarang dibatasi.
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan. Token untuk aplikasi AI bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca. Tombol "Buat token" muncul setelah admin mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri saat meminta izin dan di daftar Koneksi MCP.
+- Pencarian dan filter di tabel Pengguna tidak lagi kacau saat diubah dengan cepat.
+
 ## 0.3.1
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup. Isinya antara lain akun, bookmark, catatan, dan daftar, tetapi bukan gambar dan PDF.
 
