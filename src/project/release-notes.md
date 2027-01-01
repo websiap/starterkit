@@ -1,5 +1,13 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.3.4
+Tampilan daftar dan formulir kini lebih nyaman di ponsel.
+- Daftar menu, pilihan tambahan, kategori, produk, stasiun, staf, outlet, shift, transaksi, refund, void, dan riwayat tampil sebagai kartu di layar kecil.
+- Tabel perbandingan per outlet tetap menahan kolom outlet saat digeser.
+- Halaman Pengguna juga tampil sebagai kartu dengan label status yang lebih jelas.
+- Rincian tabel di halaman Backup database tidak lagi memotong nama panjang di ponsel.
+- Area unggah di Logo & aplikasi lebih mudah dipakai dan tombol serta isian lebih mudah disentuh.
+
 ## 0.3.3
 Perbaikan untuk menambah staf dan tampilan nama.
 - Di tab Staf dan langkah Staf pada Siapkan outlet, Anda bisa menambahkan akun yang sudah ada memakai email atau username. Halaman Perusahaan restoran juga memakai cara yang sama untuk admin pertama. Kalau emailnya tidak ditemukan, pakai username.
