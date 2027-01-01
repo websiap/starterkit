@@ -1312,6 +1312,7 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     paid_payout_id INTEGER,
     updated_at INTEGER NOT NULL
   );
+  CREATE INDEX shopkit_commissions_aff_order ON shopkit_commissions(affiliate_id, order_id DESC);
   CREATE INDEX shopkit_commissions_aff_state ON shopkit_commissions(affiliate_id, state, order_id DESC);
   CREATE INDEX shopkit_commissions_state_order ON shopkit_commissions(state, order_id DESC);
   CREATE INDEX shopkit_commissions_pending_ready ON shopkit_commissions(ready_at) WHERE state = 'pending' AND ready_at IS NOT NULL;

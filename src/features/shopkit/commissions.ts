@@ -432,14 +432,11 @@ export function commissionDue(sql: SqlStorage, now = Date.now()): number | null 
   const job = sql.exec<{ next_at: number | null }>(
     "SELECT next_at FROM shopkit_commission_jobs WHERE kind = 'ready'",
   ).toArray()[0]
-  const readyAtMin = sql.exec<{ at: number | null }>(
+  // O1: while a paced job waits for its next slot, that timestamp alone counts (ignore past ready_at values).
+  if (job) return job.next_at !== null && job.next_at > now ? job.next_at : job.next_at ?? now
+  return sql.exec<{ at: number | null }>(
     "SELECT min(ready_at) AS at FROM shopkit_commissions WHERE state = 'pending' AND ready_at IS NOT NULL",
   ).one().at
-  const candidates: number[] = []
-  if (job?.next_at != null) candidates.push(job.next_at)
-  else if (job) candidates.push(now)
-  if (readyAtMin !== null) candidates.push(readyAtMin)
-  return candidates.length ? Math.min(...candidates) : null
 }
 
 /** Promotes pending commissions whose `ready_at <= now` in paced batches (200/step, 1 min apart, max 3,000/day). */
@@ -488,20 +485,20 @@ export function runCommissionAlarm(sql: SqlStorage, now = Date.now()): number {
   return rows.length
 }
 
-/** Blocks customer deletion while their affiliate account has waiting/unpaid commissions or a non-zero ledger balance (TC-63). */
+/** Blocks customer deletion while their affiliate account has waiting/pending commissions or a non-zero ledger balance (TC-63, O2). */
 export function affiliateDeleteBlockReason(sql: SqlStorage, customerId: number): string | null {
   const aff = sql.exec<{ id: number }>('SELECT id FROM shopkit_affiliates WHERE customer_id = ?', customerId).toArray()[0]
   if (!aff) return null
-  const open = sql.exec(
-    "SELECT 1 FROM shopkit_commissions WHERE affiliate_id = ? AND state IN ('waiting_payment', 'pending', 'ready') LIMIT 1",
+  const waiting = sql.exec(
+    "SELECT 1 FROM shopkit_commissions WHERE affiliate_id = ? AND state IN ('waiting_payment', 'pending') LIMIT 1",
     aff.id,
   ).toArray().length > 0
-  if (open) {
-    return 'Pelanggan ini masih punya komisi afiliasi yang menunggu atau belum dicairkan. Selesaikan dulu.'
+  if (waiting) {
+    return 'Pelanggan ini masih punya komisi afiliasi yang menunggu. Tunggu sampai selesai atau tolak dulu di tab Komisi.'
   }
   const bal = commissionBalanceOf(sql, aff.id)
   if (bal.total !== 0) {
-    return `Pelanggan ini masih punya saldo komisi afiliasi ${rupiah(bal.total)}. Selesaikan dulu.`
+    return `Pelanggan ini masih punya saldo komisi afiliasi ${rupiah(bal.total)}. Cairkan dulu atau Ubah Komisi ke Rp0 dengan alasan.`
   }
   return null
 }
@@ -569,7 +566,7 @@ export function listCommissions(
       : sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_commissions WHERE affiliate_id = ? AND state = ?', affId, state).one().n
     rows = state === 'all'
       ? sql.exec<typeof rows[number]>(
-        `SELECT ${selectCols} FROM shopkit_commissions mc INDEXED BY shopkit_commissions_aff_state
+        `SELECT ${selectCols} FROM shopkit_commissions mc INDEXED BY shopkit_commissions_aff_order
          JOIN shopkit_orders o ON o.id = mc.order_id
          JOIN shopkit_affiliates a ON a.id = mc.affiliate_id
          LEFT JOIN shopkit_customers c ON c.id = a.customer_id

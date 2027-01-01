@@ -194,6 +194,8 @@ export type AffiliateSettingsView = AffiliateSettingsInput & {
   termsVersion: number | null
   balanceEnabled: boolean
   memberCount: number
+  waitDays: number
+  arrivalDays: number
 }
 
 export function parseAffiliateSettings(value: unknown): { value: AffiliateSettingsInput } | FieldErrors | null {

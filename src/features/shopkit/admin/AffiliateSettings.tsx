@@ -160,6 +160,11 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
             </label>
             <Switch id="aff-reseller" checked={form.countReseller} onCheckedChange={(v) => set('countReseller', v)} />
           </div>
+          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            Masa tunggu (<span className="font-medium text-foreground">{form.waitDays} hari</span>) dan Anggap sampai setelah (<span className="font-medium text-foreground">{form.arrivalDays} hari</span>) diatur di{' '}
+            <AdminLink to="/admin/app/points" className="font-medium text-foreground underline">Apps &gt; Poin Loyalitas</AdminLink>.
+            Aturan tersebut tetap dipakai untuk komisi afiliasi walaupun Poin Loyalitas nonaktif.
+          </p>
         </CardContent>
       </Card>
 

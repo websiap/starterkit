@@ -74,7 +74,7 @@ function allocateCode(sql: SqlStorage): string {
 }
 
 /** Settings without `count(*)` for public/customer routes (M2). */
-function affiliateConfig(sql: SqlStorage): Omit<AffiliateSettingsView, 'memberCount'> {
+function affiliateConfig(sql: SqlStorage): Omit<AffiliateSettingsView, 'memberCount' | 'waitDays' | 'arrivalDays'> {
   const latest = latestTermsRow(sql)
   return {
     enabled: affiliateEnabled(sql),
@@ -97,7 +97,12 @@ function affiliateConfig(sql: SqlStorage): Omit<AffiliateSettingsView, 'memberCo
 
 export function affiliateSettings(sql: SqlStorage): AffiliateSettingsView {
   const memberCount = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_affiliates').one().n
-  return { ...affiliateConfig(sql), memberCount }
+  return {
+    ...affiliateConfig(sql),
+    memberCount,
+    waitDays: Number(getSetting(sql, 'shopkit.waitDays') ?? 7),
+    arrivalDays: Number(getSetting(sql, 'shopkit.arrivalDays') ?? 14),
+  }
 }
 
 export function saveAffiliateSettings(

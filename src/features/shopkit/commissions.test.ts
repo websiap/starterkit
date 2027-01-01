@@ -16,6 +16,7 @@ import {
   settleCommission,
   adjustCommission,
 } from './commissions'
+import { scheduleAlarm } from './expiry'
 import type { OrderCreated } from './order'
 import { BUYER, readyStore } from './order.sample'
 import { paymentAction, shippingAction } from './order-admin'
@@ -332,87 +333,216 @@ describe('16m part 1: Ubah Komisi (TC-60), permissions & privacy, deletion (TC-6
     const del2 = await adminCall(`customers/${rinaCust}`, 'DELETE')
     expect(del2.status).toBe(200)
 
-    // Negative/positive ledger balance also blocks deletion
+    // Negative/positive ledger balance also blocks deletion with actionable message
     const budi = await joinAff('Budi', 'budi@example.com', '081222222222', '2222222222')
     const budiCust = await inMain((sql) => sql.exec<{ code: string }>('SELECT c.code FROM shopkit_customers c JOIN shopkit_affiliates a ON a.customer_id = c.id WHERE a.id = ?', budi.id).one().code)
     expect((await adminCall(`affiliates/${budi.id}/commission`, 'POST', { delta: 5_000, reason: 'Saldo belum cair', seenBalance: 0 })).status).toBe(200)
-    expect((await adminCall(`customers/${budiCust}`, 'DELETE')).status).toBe(409)
+    const delBudi1 = await adminCall(`customers/${budiCust}`, 'DELETE')
+    expect(delBudi1.status).toBe(409)
+    expect((await delBudi1.json<{ error: string }>()).error).toContain('Ubah Komisi')
+
+    // O2: a READY commission settled to Rp0 via Ubah Komisi allows deleting the customer!
+    const citra = await joinAff('Citra', 'citra@example.com', '081233333333', '3333333333')
+    const citraCust = await inMain((sql) => sql.exec<{ code: string }>('SELECT c.code FROM shopkit_customers c JOIN shopkit_affiliates a ON a.customer_id = c.id WHERE a.id = ?', citra.id).one().code)
+    const citraOrd = await checkoutWithClick(citra.code, { email: 'buyer-citra@example.com', phone: '089933334444', ip: '203.0.113.30' })
+    expect((await adminCall(`orders/${citraOrd.number}/payment`, 'POST', { action: 'paid' })).status).toBe(200)
+    expect((await adminCall(`orders/${citraOrd.number}/shipping`, 'POST', { action: 'ship', courier: 'JNE', resi: 'RC', items: null })).status).toBe(200)
+    expect((await adminCall(`orders/${citraOrd.number}/shipping`, 'POST', { action: 'delivered' })).status).toBe(200)
+    await inMain((sql) => {
+      const rAt = sql.exec<{ ready_at: number }>('SELECT ready_at FROM shopkit_commissions WHERE order_id = ?', citraOrd.id).one().ready_at
+      runCommissionAlarm(sql, rAt)
+    })
+    expect(await inMain((sql) => sql.exec<{ state: string }>('SELECT state FROM shopkit_commissions WHERE order_id = ?', citraOrd.id).one().state)).toBe('ready')
+    // Non-zero balance still blocks deletion
+    expect((await adminCall(`customers/${citraCust}`, 'DELETE')).status).toBe(409)
+    // Staff settles ledger to 0 via Ubah Komisi -> customer CAN be deleted even though order is 'ready'
+    const citraBal = await inMain((sql) => commissionBalanceOf(sql, citra.id).total)
+    expect(citraBal).toBe(5_000)
+    expect((await adminCall(`affiliates/${citra.id}/commission`, 'POST', { delta: -citraBal, reason: 'Dilunasi manual luar sistem', seenBalance: citraBal })).status).toBe(200)
+    const delCitra = await adminCall(`customers/${citraCust}`, 'DELETE')
+    expect(delCitra.status).toBe(200)
+  })
+})
+
+describe('16m part 1 repairs (O1, O3)', () => {
+  it('O1: hot alarm fix — commissionDue returns job.next_at alone while waiting, never a past ready_at; all 450 complete', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage)
+      const now = Date.now()
+      const past = now - 3_600_000
+      sql.exec("INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at) VALUES (1, 'admin', 'h', 'admin', 0, 1, '2027-01-01T00:00:00Z')")
+      putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      putSetting(sql, 'shopkit.affiliate', true, 1)
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-A', 'Rina', 'A', 'r@t.com', '0812', 0, 'login', ?, ?)", past, past)
+      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, agreed_version, agreed_at, created_at, updated_at) VALUES (1, 1, 'RINA450', 'active', 'bank', 1, ?, ?, ?)", past, past, past)
+      for (let i = 1; i <= 450; i++) {
+        sql.exec(`INSERT INTO shopkit_orders (id, number, secret, customer_id, email, name, phone, district, region_label, address, postal_code, note, newsletter, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+          VALUES (?, ?, 's', 1, 'b@t.com', 'B', '089', '', '', '', '', '', 0, 1, 'P', '', 0, 0, 'transfer', 0, 50000, 0, 50000, 'paid', 'delivered', 'not_reduced', ?, ?, ?)`, i, `O-${i}`, past, past, past)
+        sql.exec("INSERT INTO shopkit_order_affiliates (order_id, affiliate_id, rate, source, coupon_code, no_commission_reason, created_at) VALUES (?, 1, 10, 'link', NULL, NULL, ?)", i, past)
+        sql.exec("INSERT INTO shopkit_commissions (order_id, affiliate_id, rate, source, net, amount, state, ready_at, updated_at) VALUES (?, 1, 10, 'link', 50000, 5000, 'pending', ?, ?)", i, past - (450 - i) * 1000, past)
+      }
+
+      let totalDone = 0
+      let clock = now
+      for (let step = 0; step < 5; step++) {
+        const done = runCommissionAlarm(sql, clock)
+        totalDone += done
+        await scheduleAlarm(storage)
+        const alarm = await storage.getAlarm()
+        const due = commissionDue(sql, clock)
+        if (totalDone < 450) {
+          expect(done).toBe(200)
+          expect(due).not.toBeNull()
+          expect(due!).toBeGreaterThan(clock)
+          expect(alarm).not.toBeNull()
+          expect(alarm!).toBeGreaterThan(clock)
+          clock = due!
+        } else {
+          expect(due).toBeNull()
+          expect(alarm).toBeNull()
+          break
+        }
+      }
+      expect(totalDone).toBe(450)
+      expect(commissionBalanceOf(sql, 1).total).toBe(450 * 5_000)
+    })
+  })
+
+  it('O3: filtering Komisi by one affiliate without a state uses (affiliate_id, order_id DESC) index', async () => {
+    const t0 = Date.parse('2027-02-10T03:00:00Z')
+    await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      applyMigrations(storage)
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-A', 'Rina', 'A', 'r@t.com', '0812', 0, 'login', ?, ?)", t0, t0)
+      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, agreed_version, agreed_at, created_at, updated_at) VALUES (1, 1, 'AFF1', 'active', 'bank', 1, ?, ?, ?)", t0, t0, t0)
+      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, agreed_version, agreed_at, created_at, updated_at) VALUES (2, NULL, 'AFF2', 'active', 'bank', 1, ?, ?, ?)", t0, t0, t0)
+      for (let i = 1; i <= 450; i++) {
+        const affId = i % 10 === 0 ? 2 : 1
+        sql.exec(`INSERT INTO shopkit_orders (id, number, secret, email, name, phone, district, region_label, address, postal_code, note, newsletter, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, created_at, updated_at) VALUES (?, ?, 's', 'b@t.com', 'B', '089', '', 'Surabaya', '', '', '', 0, 1, 'P', '', 0, 0, 'transfer', 0, 50000, 0, 50000, 'paid', 'delivered', 'not_reduced', ?, ?)`, i, `O-${i}`, t0, t0)
+        sql.exec(`INSERT INTO shopkit_commissions (order_id, affiliate_id, rate, source, net, amount, state, updated_at) VALUES (?, ?, 10, 'link', 50000, 5000, 'pending', ?)`, i, affId, t0)
+      }
+      const plan = sql.exec<{ detail: string }>(
+        `EXPLAIN QUERY PLAN SELECT mc.order_id FROM shopkit_commissions mc
+         WHERE mc.affiliate_id = ? ORDER BY mc.order_id DESC LIMIT 20 OFFSET 0`,
+        1,
+      ).toArray().map((r) => r.detail).join(' | ')
+      expect(plan).toContain('shopkit_commissions_aff_order')
+      const resAff1 = measureRows(sql, () => listCommissions(sql, { state: 'all', affiliateCode: 'AFF1', page: 1, includeBuyer: true }))
+      const resAff2 = measureRows(sql, () => listCommissions(sql, { state: 'all', affiliateCode: 'AFF2', page: 1, includeBuyer: true }))
+      console.log('O3_AFF_FILTER', JSON.stringify({ plan, aff1Read: resAff1.read, aff1Total: resAff1.result.total, aff2Read: resAff2.read, aff2Total: resAff2.result.total }))
+      expect(resAff1.result.total).toBe(405)
+      expect(resAff2.result.total).toBe(45)
+      expect(resAff2.read).toBeLessThan(180)
+    })
   })
 })
 
 describe('16m part 1: TC-31 randomized invariant & cost (Free Plan + 5,000 commissions)', () => {
-  it('TC-31: randomized order/refund/alarm/refuse/adjust sequence keeps ledger, summary, and counts exact', async () => {
-    const t0 = Date.parse('2027-02-01T03:00:00Z')
+  it('TC-31: randomized real staff actions (pay, refund, cancel_refund, total, method, ship, delivered, return, reject, refuse, adjust, alarm) keep ledger, summary, and counts exact', async () => {
+    const t0 = Date.now()
     await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
       await storage.deleteAll()
       const sql = storage.sql
       applyMigrations(storage)
       sql.exec("INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at) VALUES (1, 'admin', 'h', 'admin', 0, 1, '2027-01-01T00:00:00Z')")
       putSetting(sql, 'shopkit.timezone', 'Asia/Jakarta', 1)
+      putSetting(sql, 'shopkit.bankTransfer', true, 1)
+      putSetting(sql, 'shopkit.cod', true, 1)
+      putSetting(sql, 'shopkit.uniqueCode', 'add', 1)
+      putSetting(sql, 'shopkit.uniqueCodeMax', 999, 1)
       putSetting(sql, 'shopkit.affiliate', true, 1)
       putSetting(sql, 'shopkit.affiliateRate', 12.5, 1)
       putSetting(sql, 'shopkit.arrivalDays', 14, 1)
       putSetting(sql, 'shopkit.waitDays', 7, 1)
-      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-A', 'Rina', 'A', 'rina@test.com', '081200000001', 0, 'login', ?, ?)", t0, t0)
-      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, agreed_version, agreed_at, created_at, updated_at) VALUES (1, 1, 'RINA1', 'active', 'bank', 1, ?, ?, ?)", t0, t0, t0)
+      sql.exec("INSERT INTO shopkit_bank_accounts (id, bank, name, number, position) VALUES (1, 'BCA', 'Toko Uji', '1234567890', 0)")
+      sql.exec("INSERT INTO shopkit_regions (code, level, name, parent, label, search) VALUES ('35.78.01', 3, 'Karang Pilang', '35.78', 'Karang Pilang, Kota Surabaya, Jawa Timur', 'karang pilang kota surabaya jawa timur')")
+      sql.exec("INSERT INTO shopkit_postal_codes (district, code) VALUES ('35.78.01', '60221')")
+      sql.exec("INSERT INTO shopkit_couriers (id, name, mode, note, hidden, position, created_at) VALUES (1, 'Kurir Kota', 'checkout', '', 0, 0, ?)", t0)
+      sql.exec("INSERT INTO shopkit_courier_rates (courier_id, region, kind, price, estimate, position) VALUES (1, '', 'flat', 10000, '1-2 hari', 0)")
+      sql.exec("INSERT INTO shopkit_products (id, code, name, slug, description, visibility, price_min, price_max, stock_total, created_at, updated_at) VALUES (1, 'P-TC31', 'Kaos', 'kaos', 'Desc', 'public', 50000, 50000, 5000, ?, ?)", t0, t0)
+      sql.exec('INSERT INTO shopkit_price_rules (product_id, position, min_qty, price) VALUES (1, 0, 1, 50000)')
+      sql.exec("INSERT INTO shopkit_stock_rules (id, product_id, position, sku, stock) VALUES (1, 1, 0, 'SKU', 5000)")
+      sql.exec('INSERT INTO shopkit_weight_rules (product_id, position, grams) VALUES (1, 0, 500)')
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-AFF', 'Rina', 'A', 'rina@test.com', '081200000001', 0, 'login', ?, ?)", t0, t0)
+      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, agreed_version, agreed_at, created_at, updated_at) VALUES (1, 1, 'RINA31', 'active', 'bank', 1, ?, ?, ?)", t0, t0, t0)
 
       let seed = 424242
       const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
-      const orders: { id: number; subtotal: number; rate: number; paid: boolean; delivered: boolean; refunded: number; staffCancelled: boolean; ready: boolean }[] = []
+      const orders: { id: number; number: string; rate: number; staffCancelled: boolean; rejected: boolean }[] = []
       let staffNet = 0
       let now = t0
-      let nextOrder = 1
 
       for (let step = 0; step < 120; step++) {
         now += Math.floor(rng() * 3) * 86_400_000
         const pick = rng()
-        if (pick < 0.25 || orders.length === 0) {
-          const id = nextOrder++
-          const subtotal = (1 + Math.floor(rng() * 20)) * 10_000
+        if (pick < 0.22 || orders.length === 0) {
+          const qty = 1 + Math.floor(rng() * 4)
           const rate = Math.round((5 + rng() * 15) * 10) / 10
-          sql.exec(
-            `INSERT INTO shopkit_orders (id, number, secret, customer_id, email, name, phone, district, region_label, address, postal_code, note, newsletter, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, created_at, updated_at)
-             VALUES (?, ?, 's', 1, 'buyer@test.com', 'B', '0899', '', '', '', '', '', 0, 1, 'Pickup', '', 0, 0, 'transfer', 0, ?, 0, ?, 'unpaid', 'unshipped', 'not_reduced', ?, ?)`,
-            id, `ORD-${id}`, subtotal, subtotal, now, now,
-          )
-          sql.exec("INSERT INTO shopkit_order_affiliates (order_id, affiliate_id, rate, source, coupon_code, no_commission_reason, created_at) VALUES (?, 1, ?, 'link', NULL, NULL, ?)", id, rate, now)
-          orders.push({ id, subtotal, rate, paid: false, delivered: false, refunded: 0, staffCancelled: false, ready: false })
-          settleOrder(sql, id, now)
-        } else if (pick < 0.45) {
+          putSetting(sql, 'shopkit.affiliateRate', rate, 1)
+          const res = createOrder(storage, {
+            email: `buyer${step}@test.com`, name: 'Buyer', phone: `0899${String(step).padStart(7, '0')}`,
+            district: '35.78.01', address: 'Jl. Mawar 1', postalCode: '60221',
+            dropshipper: null, note: '', newsletter: false, coupon: '',
+            affiliateClicks: [{ code: 'RINA31', at: t0 }],
+            lines: [{ code: 'P-TC31', combo: [], qty }],
+            shipping: 'courier:1', payment: rng() < 0.2 ? 'cod' : 'transfer', expectedTotal: qty * 50_000 + 10_000,
+          }, `ip:203.0.113.${(step % 200) + 1}`, null, null, t0)
+          if (!('created' in res)) throw new Error(`createOrder failed at step ${step}: ${JSON.stringify(res)}`)
+          const id = sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', res.created.number).one().id
+          orders.push({ id, number: res.created.number, rate, staffCancelled: false, rejected: false })
+        } else if (pick < 0.34) {
           const o = orders[Math.floor(rng() * orders.length)]!
-          if (!o.paid) {
-            o.paid = true
-            sql.exec("UPDATE shopkit_orders SET payment_status = 'paid', paid_at = ? WHERE id = ?", now, o.id)
-            settleOrder(sql, o.id, now)
-          }
-        } else if (pick < 0.6) {
+          paymentAction(storage, 1, o.number, { action: 'paid' }, null)
+        } else if (pick < 0.44) {
           const o = orders[Math.floor(rng() * orders.length)]!
-          if (o.paid && !o.delivered) {
-            o.delivered = true
-            sql.exec("UPDATE shopkit_orders SET shipping_status = 'delivered' WHERE id = ?", o.id)
-            sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'delivered', ?)", o.id, now)
-            settleOrder(sql, o.id, now)
-          }
-        } else if (pick < 0.75) {
+          shippingAction(storage, 1, o.number, { action: 'ship', courier: 'JNE', resi: `R-${step}`, items: null }, null)
+        } else if (pick < 0.52) {
           const o = orders[Math.floor(rng() * orders.length)]!
-          if (o.paid && o.refunded < o.subtotal) {
-            const left = o.subtotal - o.refunded
-            const add = rng() < 0.4 ? left : Math.max(1_000, Math.floor(rng() * left))
-            o.refunded = Math.min(o.subtotal, o.refunded + add)
-            const ps = o.refunded >= o.subtotal ? 'refunded' : 'paid'
-            sql.exec('UPDATE shopkit_orders SET payment_status = ?, refund_amount = ? WHERE id = ?', ps, o.refunded, o.id)
-            if (ps === 'refunded') sql.exec("INSERT INTO shopkit_order_events (order_id, type, at) VALUES (?, 'refunded', ?)", o.id, now)
-            settleOrder(sql, o.id, now)
+          shippingAction(storage, 1, o.number, { action: 'delivered' }, null)
+        } else if (pick < 0.58) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          shippingAction(storage, 1, o.number, { action: 'return', courier: 'JNE', resi: `RET-${step}`, note: 'Retur uji', items: null }, null)
+          shippingAction(storage, 1, o.number, { action: 'return_received', restock: rng() < 0.5 }, null)
+        } else if (pick < 0.67) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          const cur = sql.exec<{ total: number; refund_amount: number | null }>('SELECT total, refund_amount FROM shopkit_orders WHERE id = ?', o.id).one()
+          const rPick = rng()
+          if (rPick < 0.3) {
+            paymentAction(storage, 1, o.number, { action: 'refund', mode: 'total', amount: null, reason: 'Refund penuh uji' }, null)
+          } else if (rPick < 0.55) {
+            paymentAction(storage, 1, o.number, { action: 'refund', mode: 'minus_shipping', amount: null, reason: 'Refund tanpa ongkir' }, null)
+          } else {
+            const left = Math.max(0, cur.total - (cur.refund_amount ?? 0))
+            const amt = Math.max(1_000, Math.floor(rng() * Math.max(1_000, left)))
+            paymentAction(storage, 1, o.number, { action: 'refund', mode: 'custom', amount: Math.min(amt, left), reason: 'Refund sebagian uji' }, null)
           }
+        } else if (pick < 0.72) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          paymentAction(storage, 1, o.number, { action: 'cancel_refund' }, null)
+        } else if (pick < 0.77) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          const cur = sql.exec<{ subtotal: number; shipping_cost: number | null }>('SELECT subtotal, shipping_cost FROM shopkit_orders WHERE id = ?', o.id).one()
+          const nextTotal = Math.max(20_000, cur.subtotal + (cur.shipping_cost ?? 0) + (rng() < 0.5 ? -10_000 : 15_000))
+          paymentAction(storage, 1, o.number, { action: 'total', total: nextTotal }, null)
+        } else if (pick < 0.81) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          paymentAction(storage, 1, o.number, { action: 'method', method: rng() < 0.5 ? 'cod' : 'transfer' }, null)
         } else if (pick < 0.85) {
           const o = orders[Math.floor(rng() * orders.length)]!
-          const cur = sql.exec<{ state: string }>('SELECT state FROM shopkit_commissions WHERE order_id = ?', o.id).toArray()[0]
+          const res = paymentAction(storage, 1, o.number, { action: 'reject', reason: 'Ditolak uji' }, null)
+          if (res && 'ok' in res) o.rejected = true
+        } else if (pick < 0.90) {
+          const o = orders[Math.floor(rng() * orders.length)]!
+          const cur = sql.exec<{ state: string }>('SELECT state FROM shopkit_commissions WHERE order_id = ?', o.id).one()
           const res = refuseCommission(sql, o.id, 1, 'Ditolak uji acak', now)
           if ('ok' in res) {
             o.staffCancelled = true
-            expect(['waiting_payment', 'pending']).toContain(cur?.state)
+            expect(['waiting_payment', 'pending']).toContain(cur.state)
           }
-        } else if (pick < 0.93) {
+        } else if (pick < 0.95) {
           const cur = commissionBalanceOf(sql, 1).total
           const delta = rng() < 0.5 ? 5_000 : -Math.min(cur, 2_000)
           if (delta !== 0) {
@@ -432,17 +562,33 @@ describe('16m part 1: TC-31 randomized invariant & cost (Free Plan + 5,000 commi
         }
         const readySum = sql.exec<{ s: number }>("SELECT coalesce(sum(amount), 0) AS s FROM shopkit_commissions WHERE state = 'ready'").one().s
         expect(expectedTotal).toBe(readySum + staffNet)
-        // Independent per-order amount check from the test's own books (not SQLite)
+
+        // Independent per-order amount check from the order row (never from shopkit_commissions)
         for (const o of orders) {
-          const row = sql.exec<{ amount: number; state: string }>('SELECT amount, state FROM shopkit_commissions WHERE order_id = ?', o.id).one()
-          const expNet = Math.max(0, o.subtotal - o.refunded)
-          const expAmt = o.staffCancelled || (o.refunded >= o.subtotal && o.paid) ? 0 : commissionAmountOf(expNet, o.rate)
-          expect(row.amount, `order ${o.id} step ${step}`).toBe(expAmt)
+          const row = sql.exec<{ amount: number; state: string; net: number }>('SELECT amount, state, net FROM shopkit_commissions WHERE order_id = ?', o.id).one()
+          const ord = sql.exec<{
+            subtotal: number; shipping_cost: number | null; unique_code: number; total: number
+            refund_amount: number | null; payment_status: string; paid_at: number | null
+          }>('SELECT subtotal, shipping_cost, unique_code, total, refund_amount, payment_status, paid_at FROM shopkit_orders WHERE id = ?', o.id).one()
+          const disc = sql.exec<{ p: number; s: number }>(
+            'SELECT coalesce(sum(CASE WHEN shipping = 0 THEN amount ELSE 0 END), 0) AS p, coalesce(sum(CASE WHEN shipping = 1 THEN amount ELSE 0 END), 0) AS s FROM shopkit_order_discounts WHERE order_id = ?',
+            o.id,
+          ).one()
+          const held = ord.total - (ord.refund_amount ?? 0)
+          const shipPaid = Math.max(0, (ord.shipping_cost ?? 0) - disc.s)
+          const goods = Math.max(0, ord.subtotal - disc.p)
+          const expNet = held <= shipPaid + Math.max(0, ord.unique_code) ? 0 : Math.max(0, Math.min(goods, ord.total - ord.unique_code - shipPaid) - (ord.refund_amount ?? 0))
+          const unpaidClosed = ord.paid_at === null && ['cancelled', 'expired', 'rejected', 'failed'].includes(ord.payment_status)
+          const expAmt = o.staffCancelled || unpaidClosed || (ord.paid_at !== null && ord.payment_status === 'refunded' && expNet <= 0)
+            ? 0
+            : commissionAmountOf(expNet, o.rate)
+          expect(row.amount, `order ${o.id} (${o.number}) step ${step}`).toBe(expAmt)
           if (o.staffCancelled) expect(row.state).toBe('cancelled')
+          if (unpaidClosed) expect(row.state).toBe('cancelled')
         }
       }
     })
-  })
+  }, 60_000)
 
   it('keeps off cost at 112/67, measures affiliate checkout-to-ready, and checks 5,000-commission tab read budget', async () => {
     const t0 = Date.parse('2027-02-10T03:00:00Z')
