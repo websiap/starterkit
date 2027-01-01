@@ -2,14 +2,16 @@
 
 Rewrite this file at the end of every session.
 
-## Where the work stands (2026-12-31)
+## Where the work stands (2027-01-01)
 
-- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has the tags `silsilah/v0.1.1`, `silsilah/v0.2.0`, and `silsilah/v0.2.1` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
-- **0.2.2 is prepared locally (not tagged or pushed yet)**, synced with starter `main` `38c03d5139` (`6d6cacd84`).
-  - Two starter migrations since `silsilah/v0.2.1`: `auth_0007_google_waiting` and `mcp_0004_token_names` (`mcp` is disabled here, so its migration still runs to keep database history). No changes inside `src/features/silsilah/` except the new `upgrade.test.ts`.
-  - Release notes for `## 0.2.2` are in `src/project/release-notes.md`. They warn to download a backup first (schema changed) and cover only changes active in Silsilah (admin password confirmation, wrong-password rate limit, Google-only member invitations by email, `DataTable` search/filter/reset fixes on Orang and Pengguna, and unchanged tree/share-link contents). Nothing about MCP.
-  - `src/features/silsilah/upgrade.test.ts` rewinds a fresh database to `silsilah/v0.2.1`, seeds accounts, settings, starter tables (including `mcp_grants`), and every persistent silsilah table, applies `auth_0007_google_waiting` and `mcp_0004_token_names`, and verifies every row stays intact.
-  - Living-person name hiding on share links (`sharedView`, `silsilah_shares.show_living`) and `silsilah.hideLivingDetails` are untouched since `silsilah/v0.2.1`.
+- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Latest tag: `silsilah/v0.2.2` (`silsilah/v0.1.0` exists only locally); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
+- **0.2.3 is prepared locally (not tagged or pushed yet)**, synced with starter `main` `14b732e3f7` (`7cdb55d14d`).
+  - No new migrations since `silsilah/v0.2.2`.
+  - `src/features/silsilah/app/PeoplePage.tsx`: enabled `mobileCards` on `DataTable` and changed the name link to `sm:truncate` so long names wrap on phones while staying truncated on desktop (`>= 640px`). All columns remain visible and `cardLabel`/`cardHidden` are not needed (headers are plain text).
+  - `src/features/silsilah/app/MembersPage.tsx`: left unchanged; its existing stacked mobile layout (`max-md:flex-col`) is readable and reachable at 360 px with no overflow.
+  - Checked all app and starter pages at 360 px: zero horizontal overflow on every page.
+  - Release notes for `## 0.2.3` are in `src/project/release-notes.md`.
+- Living-person name hiding on share links (`sharedView`, `silsilah_shares.show_living`) and `silsilah.hideLivingDetails` are untouched since `silsilah/v0.2.1`.
 
 ## Measured (the `.heritg` round trip)
 
@@ -25,8 +27,8 @@ Not proven: a real phone. A tab of 1.8 GB may be closed by a phone with little m
 
 ## Next
 
-1. Review the local 0.2.2 commits, push `usecase/silsilah`, and tag `silsilah/v0.2.2` when ready.
-2. Take the screenshots in the installer's catalog again (from v0.2.1 / 0.2.2).
+1. Review the local 0.2.3 commits, push `usecase/silsilah`, and tag `silsilah/v0.2.3` when ready.
+2. Take the screenshots in the installer's catalog again (from v0.2.1 / 0.2.3).
 3. Try the release as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
 4. The user decides the two open points below on large trees.
 5. Later: remove the empty band above the fan view (`.family-explorer` in `tree.css` starts 96 px down, 76 px on a phone): room for a toolbar of HERITG that this app does not have.
@@ -51,6 +53,6 @@ Migration `silsilah_0005_photos` is reviewed and frozen.
 - `tree.css` is outside Tailwind's layers: any rule in it beats a page's classes. `treeCss.test.ts` guards the size of the sheet.
 - The sheet must stay in a grid row: in a flex column Chromium gives `cqh` as 0 and the view menu collapses.
 - The public pages have no dark theme (the starter's stylesheet), so a share link is light in both.
-- Tests: two shards with `--maxWorkers=2` (the computer is shared).
-- Browser checks: run a copy of the worktree from the session scratchpad on port 5190, so this worktree's local data stays. Playwright: a `playwright-core` under `~/.npm/_npx/*/node_modules`, Chromium in `~/.cache/ms-playwright/chromium-1243`.
+- Tests: use `--maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` on a shared machine.
+- Browser checks: run with a separate `--persist-to` / `persistState.path` directory so `.wrangler/state` stays untouched. Playwright: a `playwright-core` under `~/.npm/_npx/*/node_modules`, Chromium in `~/.cache/ms-playwright/chromium-1243`.
 - HERITG source: `git clone --depth 1 https://github.com/Hamanto-Studio/heritg` (commit `0bf58be`).
