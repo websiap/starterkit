@@ -25,9 +25,6 @@ function Document({ brand, children }: { brand: PublicBrand; children: Child }) 
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="icon" href={brand.logoVersion === null ? brand.faviconUrl : brand.logoUrl} />
       <link rel="apple-touch-icon" href={brand.logoVersion === null ? brand.touchIconUrl : brand.logoUrl} />
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" />
       {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
       <ViteClient />
       <Link href="/src/features/infaqlink/site/infaq.css" rel="stylesheet" />
