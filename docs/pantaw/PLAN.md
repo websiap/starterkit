@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: Phase 6, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 6, step 2 (2027-01-02). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -63,8 +63,8 @@ Exit: Telegram receives down, recovery, and threshold messages. Tests: TC-09, TC
 
 ### 6. Proof on real servers
 
-- [ ] Run the official agent through the shown instructions, locally and then on a deploy (the deploy waits for the user's word).
-- [ ] Measure requests, rows written, and `AgentHub` duration for a day; correct SPEC section 8.
+- [x] Run the official agent through the shown instructions, locally and then on a deploy (the deploy waits for the user's word).
+- [ ] Measure requests, rows written, and `AgentHub` duration for a day; correct SPEC section 8. (A 5-hour, one-server sample is in SPEC section 8.)
 - [x] README: how to install and connect an agent.
 
 Exit: the measured cost fits the Free Plan. Tests: TC-14.
@@ -91,3 +91,4 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 - 2027-01-01: Phase 5 complete (`src/features/alerts/` with `alerts_log`, Telegram settings & 0–100 thresholds, `/admin/alerts`, `agents_0004_alert_state`, once-only down/recovery alerts including orphan socket loss, 5-point hysteresis on 10-min averages inside flush transaction, non-blocking `waitUntil` delivery with token redaction, TC-09/TC-10/TC-11 tests; Chromium checked at 1280 and 360 px; `e52aa925f`).
 - 2027-01-01: Phase 6 local docs complete (`README.md` Pantaw setup/agent/alerts/limits section; `SPEC.md` section 8 recounted from code including indexes, `AgentHub` storage ops, and `GB-s/day` estimate against Cloudflare's Free Plan limits). Deploy & 24 h measurement still pending user's go-ahead.
 - 2027-01-01: Released `0.1.1` (`pantaw/v0.1.1`, `cc04659cb`): grouped sidebar and agent uninstall guide.
+- 2027-01-02: `0.1.1` running at `https://pantaw.websiap-dev.workers.dev` with an agent connected (step 1); a 5-hour cost sample recorded in SPEC section 8, all figures under 3% of the Free Plan limits.

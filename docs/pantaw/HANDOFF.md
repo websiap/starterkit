@@ -2,18 +2,18 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2027-01-01)
+## Where the work stands (2027-01-02)
 
-- Branch `usecase/pantaw`, pushed. Phases 0-5 done; Phase 6 has the README only.
+- Branch `usecase/pantaw`, pushed. Phases 0-5 done; Phase 6 partly (README, deploy with a connected agent, 5-hour cost sample).
 - Released `0.1.0` (`pantaw/v0.1.0`) and `0.1.1` (`pantaw/v0.1.1` at `cc04659cb`: grouped sidebar, uninstall dialog); the installer holds both packages.
 - The uninstall commands in that dialog have not been run on a real server.
-- Not deployed. Not proven: real Telegram delivery, an agent over the internet (TC-14), measured Free Plan cost (SPEC section 8 is an estimate).
+- Deployed (`0.1.1`) at `https://pantaw.websiap-dev.workers.dev`, visible in the installer catalog. Not proven: real Telegram delivery, cost over a full day and with many servers.
 
 ## Next
 
-Phase 6 remaining steps in `docs/pantaw/PLAN.md`:
-1. Wait for the user's go-ahead to deploy, then run the official `beszel-agent` through the shown instructions locally and on the deploy (`TC-14`).
-2. Measure real requests, SQLite rows written, and `AgentHub` GB-s/day duration for 24 hours; replace the estimates in `SPEC.md` section 8.
+Phase 6 in `docs/pantaw/PLAN.md`:
+1. Measure a full day (both Durable Objects) from Cloudflare dashboard screenshots the user sends; update SPEC section 8.
+2. Real Telegram test: the user enters the bot token in Pengaturan (never in chat), sends a test from Peringatan, and stops the agent for ~5 minutes.
 
 ## What exists
 

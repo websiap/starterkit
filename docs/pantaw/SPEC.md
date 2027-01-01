@@ -129,6 +129,23 @@ A 30-day chart reads at most `4,320` rows.
 - **Late replies crossing a 10-minute boundary:** `stageBucket()` in `webSocketMessage` writes `pendingBuckets` once per late reply; if all 100 agents answered a `:09:00` poll after `:10:00`, that could add up to `14,400` writes/day (still within `100,000`, pushing total to `~61,000`). *Cheapest fix if seen:* skip updating `last_seen_at` in `agentsFlushHistory` on every 10-minute flush (or update hourly), saving `~12,000–14,400` writes/day.
 - **Purge scan:** `DELETE FROM agents_history WHERE bucket < ?` scans all `432,000` rows once/day because `agents_history` has no secondary index on `bucket` (chosen to avoid doubling write cost). *Cheapest fix if needed:* delete per `system_id` using the primary key (`WHERE system_id = ? AND bucket < ?`).
 
+### Measured on a deploy (2027-01-01)
+
+`0.1.1` on a Free Plan account, about **5 hours** of data, **about one connected server**, read from the Cloudflare dashboard. Daily figures are that sample scaled to 24 hours, not a measured day. It says nothing yet about 100 servers, so the table above stays an estimate.
+
+| Object | Measured (~5 h) | Scaled per day | Free Plan limit |
+|---|---:|---:|---:|
+| `AgentHub` duration | 1.03 GB-s | ~5 GB-s | 13,000 GB-s |
+| `AgentHub` requests | 622 | ~3,000 | 100,000 |
+| `AgentHub` rows written / read | 346 / 668 | ~1,700 / ~3,300 | 100,000 / 5,000,000 |
+| `Db` duration | 0.42 GB-s | ~2 GB-s | 13,000 GB-s |
+| `Db` rows written | 175, mostly at first setup | under 500 | 100,000 |
+| `Db` rows read | 27,000 | ~125,000 | 5,000,000 |
+
+- Both objects hibernate between polls: the worst case below (an object awake all day) does not happen here.
+- `Db` rows read come mainly from `AgentHub` waking it every minute: `reconcileUpSystems` runs once per wake-up, which is once per poll, and each cold `Db` reads its schema and migration list. Inferred from the code and the graph (~87 rows a minute), not traced. The cost does not grow with the number of servers. *Fix if needed:* reconcile at 10-minute boundaries only, at the price of a vanished server being marked down up to ~10 minutes late. Not built.
+- One `AgentHub` error in the sample, of type "Client disconnected".
+
 ## 9. Reuse
 
 - Starter: accounts, admin area, settings and secret settings, backup.
