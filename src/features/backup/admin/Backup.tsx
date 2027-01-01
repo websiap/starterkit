@@ -100,19 +100,25 @@ export default function Backup() {
         {/* The per-table list is for whoever needs to check it; collapsed so it does not push the form down as tables grow. */}
         {data && <details className="group rounded-md border">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
-            <ChevronRight aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
             <span>{t('Isi database: {tables} tabel, {rows} baris, {size}', { tables: number.format(data.tables.length), rows: number.format(data.tables.reduce((sum, table) => sum + table.rows, 0)), size: size(data.sizeBytes) })}</span>
             <span className="ml-auto text-xs text-muted-foreground group-open:hidden">{t('Lihat rincian')}</span>
           </summary>
-          <div className="border-t px-3 pb-1">
+          <div className="border-t px-2 pb-1 sm:px-3">
             <Table>
-              <TableHeader><TableRow><TableHead>{t('Tabel')}</TableHead><TableHead className="text-right">{t('Baris')}</TableHead><TableHead>{t('Di file backup')}</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>{t('Tabel')}</TableHead><TableHead className="text-right">{t('Baris')}</TableHead><TableHead className="hidden sm:table-cell">{t('Di file backup')}</TableHead></TableRow></TableHeader>
               <TableBody>
-                {data.tables.map((table) => <TableRow key={table.name}>
-                  <TableCell className="font-mono text-sm">{table.name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{number.format(table.rows)}</TableCell>
-                  <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">{t('Struktur + isi')}</Badge> : <Badge variant="secondary">{t('Struktur saja')}</Badge>}</TableCell>
-                </TableRow>)}
+                {data.tables.map((table) => {
+                  const badge = rowsIncluded(table.name) ? <Badge variant="outline">{t('Struktur + isi')}</Badge> : <Badge variant="secondary">{t('Struktur saja')}</Badge>
+                  return <TableRow key={table.name}>
+                    <TableCell className="align-top font-mono text-sm whitespace-normal [overflow-wrap:anywhere] sm:align-middle sm:whitespace-nowrap sm:[overflow-wrap:normal]">
+                      <div>{table.name}</div>
+                      <div className="mt-1 font-sans sm:hidden">{badge}</div>
+                    </TableCell>
+                    <TableCell className="align-top text-right tabular-nums sm:align-middle">{number.format(table.rows)}</TableCell>
+                    <TableCell className="hidden sm:table-cell">{badge}</TableCell>
+                  </TableRow>
+                })}
               </TableBody>
             </Table>
           </div>
