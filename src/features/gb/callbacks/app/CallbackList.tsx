@@ -25,7 +25,7 @@ function state(delivery: CallbackDelivery) {
 }
 
 const columns: Column<CallbackDelivery>[] = [
-  { id: 'event', header: 'Event', cell: (delivery) => <div className="min-w-0"><p className="font-mono text-xs font-medium">{delivery.event}</p><p className="truncate font-mono text-xs text-muted-foreground">{delivery.invoice_id ?? delivery.delivery_id}</p></div> },
+  { id: 'event', header: 'Event', cell: (delivery) => <div className="min-w-0"><p className="font-mono text-xs font-medium">{delivery.event}</p><p className="break-all font-mono text-xs text-muted-foreground sm:truncate">{delivery.invoice_id ?? delivery.delivery_id}</p></div> },
   { id: 'state', header: 'Status', cell: state },
   { id: 'attempts', header: 'Percobaan', sortable: true, cell: (delivery) => <span className="tabular-nums">{delivery.attempts}{delivery.last_status !== null && <span className="text-muted-foreground"> · HTTP {delivery.last_status || 'tanpa balasan'}</span>}</span> },
   { id: 'created_at', header: 'Dibuat', sortable: true, cell: (delivery) => <span className="text-muted-foreground">{dateTime.format(delivery.created_at)}</span> },
@@ -48,7 +48,7 @@ function CallbackList({ merchant }: { merchant: Merchant }) {
   }
   return <div className="space-y-3">
     <p className="text-sm text-muted-foreground">Gagal kirim dicoba ulang 5 kali (1 menit, 5 menit, 30 menit, 2 jam, 12 jam) dengan <code>delivery_id</code> yang sama.</p>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(delivery) => delivery.delivery_id} searchPlaceholder="Cari ID tagihan…" empty="Belum ada callback."
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(delivery) => delivery.delivery_id} searchPlaceholder="Cari ID tagihan…" empty="Belum ada callback." mobileCards
       actions={(delivery) => delivery.delivered_at === null && delivery.next_attempt_at === null
         ? <Button variant="ghost" size="sm" onClick={() => void retry(delivery)}><RotateCw />Kirim ulang</Button>
         : null} />

@@ -34,6 +34,39 @@ const INVOICE_FACET_IDS = INVOICE_FACETS.map((facet) => facet.id)
 export const invoiceRefresh = (page: { items: { status: string }[] } | undefined) =>
   isLiveConnected() ? SAFETY_MS : page?.items.some((invoice) => invoice.status === 'pending') ? LIVE_MS : IDLE_MS
 
+export function InvoiceCard({ invoice, merchant, onOpen }: { invoice: InvoiceRow; merchant?: { id: string; name: string }; onOpen: () => void }) {
+  return <div className="space-y-3 p-4">
+    <button type="button" onClick={onOpen} className="block w-full min-w-0 text-left">
+      <span className="block break-words text-sm font-medium hover:text-primary hover:underline">{invoice.label || <span className="text-muted-foreground">Tanpa label</span>}</span>
+      <span className="block break-all font-mono text-xs text-muted-foreground">{invoice.id}</span>
+    </button>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0">
+        <p className="text-base font-semibold tabular-nums">{rupiah.format(invoice.total)}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">{rupiah.format(invoice.base_amount)} + kode {invoice.unique_code}</p>
+      </div>
+      <div className="flex flex-wrap justify-end gap-1">
+        <Badge variant={INVOICE_STATUS[invoice.status].variant}>{INVOICE_STATUS[invoice.status].label}</Badge>
+        {invoice.created_via === 'dashboard' && <Badge variant="secondary">Manual</Badge>}
+      </div>
+    </div>
+    <dl className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+      {merchant && <div className="contents">
+        <dt className="min-w-0 text-xs text-muted-foreground">Merchant</dt>
+        <dd className="min-w-0 break-words"><Link className="hover:underline" to={`/admin/merchants/${merchant.id}/invoices`}>{merchant.name}</Link></dd>
+      </div>}
+      <div className="contents">
+        <dt className="min-w-0 text-xs text-muted-foreground">Dibuat</dt>
+        <dd className="min-w-0 break-words text-muted-foreground">{dateTime.format(invoice.created_at)}</dd>
+      </div>
+      <div className="contents">
+        <dt className="min-w-0 text-xs text-muted-foreground">Lunas / berlaku sampai</dt>
+        <dd className="min-w-0 break-words text-muted-foreground">{invoice.paid_at ? dateTime.format(invoice.paid_at) : invoice.status === 'pending' ? `s.d. ${dateTime.format(invoice.expires_at)}` : '—'}</dd>
+      </div>
+    </dl>
+  </div>
+}
+
 /** `/admin/merchants/:id/invoices`. Invoices come from the merchant's server (API) or are made here by hand. */
 export default function InvoiceListRoute() {
   return <MerchantFrame>{(merchant) => <InvoiceList merchant={merchant} />}</MerchantFrame>
@@ -76,7 +109,8 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
       <p className="text-xs text-muted-foreground">Aturan nominal, kode unik, dan daftar error: <a className="underline" href="/panduan#tagihan" target="_blank" rel="noreferrer">panduan lengkap</a>.</p>
     </HowTo>
 
-    <DataTable table={table} columns={columns} facets={INVOICE_FACETS} rowKey={(invoice) => invoice.id} searchPlaceholder="Cari label…" empty="Belum ada tagihan. Buat tagihan manual, atau buat lewat API." />
+    <DataTable table={table} columns={columns} facets={INVOICE_FACETS} rowKey={(invoice) => invoice.id} searchPlaceholder="Cari label…" empty="Belum ada tagihan. Buat tagihan manual, atau buat lewat API."
+      mobileCards={(invoice) => <InvoiceCard invoice={invoice} onOpen={() => setOpen(invoice.id)} />} />
     {creating && <ManualInvoice merchant={merchant} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpen(id) }} />}
     <InvoiceSheet merchantId={merchant.id} id={open} onClose={() => setOpen(null)} />
   </div>

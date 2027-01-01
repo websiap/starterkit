@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { InvoiceFeedRow } from '@/features/gb/invoices/contract'
 import type { Merchant } from '@/features/gb/merchants/contract'
 import { dateTime, rupiah } from '@/features/gb/merchants/app/format'
-import { INVOICE_FACETS, LiveBadge, invoiceRefresh } from '@/features/gb/invoices/app/InvoiceList'
+import { INVOICE_FACETS, InvoiceCard, LiveBadge, invoiceRefresh } from '@/features/gb/invoices/app/InvoiceList'
 import { INVOICE_STATUS, InvoiceSheet } from '@/features/gb/invoices/app/InvoiceSheet'
 import { Badge } from '@/ui/components/badge'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
@@ -41,7 +41,8 @@ export default function InvoiceFeed() {
       <p className="max-w-2xl text-sm text-muted-foreground">Semua tagihan dari semua merchant. Untuk membuat tagihan manual atau melihat panduan API, buka halaman tagihan merchant yang bersangkutan.</p>
       <LiveBadge />
     </div>
-    <DataTable table={table} columns={columns} facets={facets} rowKey={(invoice) => invoice.id} searchPlaceholder="Cari label atau merchant…" empty="Belum ada tagihan." />
+    <DataTable table={table} columns={columns} facets={facets} rowKey={(invoice) => invoice.id} searchPlaceholder="Cari label atau merchant…" empty="Belum ada tagihan."
+      mobileCards={(invoice) => <InvoiceCard invoice={invoice} merchant={{ id: invoice.merchant_id, name: invoice.merchant_name }} onOpen={() => setOpen(invoice)} />} />
     <InvoiceSheet merchantId={open?.merchant_id ?? null} id={open?.id ?? null} onClose={() => setOpen(null)} />
   </div>
 }
