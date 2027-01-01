@@ -90,7 +90,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 ## Phase 8: Run the site without code
 
 - [ ] **8.1 Menus and home page.**
-- [ ] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo.
+- [ ] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo. Add the time zone setting (WIB, WITA, WIT; default WIB) and use it for the publication day (`dayOf` in `templates/server.ts`); `usecase/blog` has such a setting (`src/features/blog/{contract,settings}.ts`).
 - [ ] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
 - [ ] **8.4 List pages and relation archives,** with `/kategori/:slug` for new and upgraded sites. An upgrade leaves changed templates and taken addresses alone.
 - [ ] **8.5 Redirects** for changed addresses.
@@ -133,6 +133,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 
 - 2027-01-02: review of the built product on the dev server (903 tests passed, 9 skipped). SPEC §7 and Phases 6 to 11 drafted for the non-technical site owner. No code changed.
 - 2027-01-02: steps 6.1 to 6.4 (CMS-11, CMS-12, CMS-14). Migrations `cms_0012` to `cms_0014`; 923 tests passed, 9 skipped. With 1,000 articles, uncached rows read went from 3,016 / 2,010 / 63,180 (`/`, one image, library page) to 71 / 2 / 83. CMS-13 waits for 6.5.
+- 2027-01-02: the user settled the three questions of that work: WIB now and a time zone setting in Phase 8; a root `/:slug` is refused beside `/*path` (built); 0.2.3 is skipped and 0.3.0 follows step 6.5.
 
 ## Verification per phase
 

@@ -7,26 +7,19 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction; [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-The audience is now the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). **Phase 6 steps 6.1 to 6.4 are built and committed locally, not pushed.** Step 6.5 (page titles) waits for the starter. Nothing of Phases 7 to 11 is built.
+The audience is now the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). **Phase 6 steps 6.1 to 6.4 are built, accepted, and committed locally, not pushed**, including the later rule that a root `/:slug` is refused beside `/*path`. Step 6.5 (page titles) waits for the starter. Nothing of Phases 7 to 11 is built.
 
-At the 6.4 commit: `bun run check` passed, `bun run test --maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` passed (923 passed, 9 skipped), and `bun run init-project --check` passed. The 6.1 to 6.3 commits were checked with the CMS tests only.
+At the last commit: `bun run check`, `bun run test --maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` (924 passed, 9 skipped), and `bun run init-project --check` passed.
 
-Checked in the running app on the old local data (upgraded by the new migrations): `/`, `/katalog`, `/katalog/kopi-gayo-arabika` with its image, `/tentang`, `/admin/media`, a `304` for an image, a refused `/tentang` route, and a downloaded backup that loads into `sqlite3` with the new tables and triggers.
+Checked in the running app on the old local data (upgraded by the new migrations): `/`, `/katalog`, `/katalog/kopi-gayo-arabika` with its image, `/tentang`, `/admin/media`, a `304` for an image, a refused `/tentang` route (before the root `/:slug` rule, which tests cover), and a downloaded backup that loads into `sqlite3` with the new tables and triggers.
 
 Not checked: a production build or deploy, the Cloudflare edge (caching headers and isolates behave as tested only in local workerd), MCP against the running app, and a backup restore into a Worker.
 
 ## Next
 
-PLAN step 6.5, page titles. **First on the starter's `main`:** a title slot for public pages in `src/renderer.tsx`, with the site title as the default. Then `bun run sync-upstream` here and pass `RenderInput.title`. `RenderInput.title` already exists (`templates/server.ts`).
+PLAN step 6.5, page titles. **It needs a title slot for public pages on the starter's `main`** (`src/renderer.tsx`, with the site title as default), which another worker is building. Wait for it, then `bun run sync-upstream` here and pass `RenderInput.title` (it already exists, `templates/server.ts`). Do not start Phase 7 before the user says so.
 
-Also open:
-
-1. Version `0.2.3` was prepared before Phase 6 (latest tag: `cms/v0.2.2`; nothing is deployed). Releasing the current head would include migrations `cms_0012` to `cms_0014`, which `src/project/release-notes.md` does not mention. Decide with the user: tag the older commit, or add notes first. Push, tag, and deploy only when asked.
-
-## Decisions waiting on the user
-
-- **Time zone of the publication date.** Templates get the day in WIB (UTC+7), as the starter's `notes` pages do. SPEC does not name a time zone.
-- **`/:slug` routes.** A route is refused by its first fixed segment, as SPEC §7.1 says. A root `/:slug` detail route has none, so an entry of its type with the same slug as a page still covers that page.
+Release: **0.2.3 is skipped; the next release is 0.3.0, after step 6.5** (latest tag: `cms/v0.2.2`; nothing is deployed). The `## 0.3.0` section of `src/project/release-notes.md` covers Phase 6 up to 6.4: add the page titles with 6.5. Push, tag, and deploy only when asked.
 
 ## What exists
 

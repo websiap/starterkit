@@ -260,9 +260,10 @@ Found in the review of 2027-01-02, on the dev server and by measuring `rowsRead`
 
 - **Quota.** With 1,000 published articles, one visit to `/` reads 3,016 rows, one image up to 2,010, and a 20-item page of the media library 63,180. Lists use an index on the publication date. An indexed reference table, written with each entry revision change, answers which drafts and published revisions use an image or an entry. Targets with 1,000 articles, uncached (proposed): `/` at most 200 rows, one image at most 10, a library page at most 200.
 - **Caching.** Anonymous public pages are cached for at most 60 seconds, in the browser and in Worker memory, and cleared in the same isolate by a write. Previews stay `no-store`. An image answers `304` to a matching `If-None-Match`.
-- **Publication date.** The first publish sets it. Publishing again, or after an unpublish, keeps it, so fixing a typo does not move an old article to the top. Lists sort by it, and templates can bind `entry.published_at` and `item.published_at`. Databases from before this rule start from their current `published_at`. The admin API and MCP report this date as `publishedAt`, also while the entry is unpublished; templates get its day in WIB (`YYYY-MM-DD`, like a date field).
+- **Publication date.** The first publish sets it. Publishing again, or after an unpublish, keeps it, so fixing a typo does not move an old article to the top. Lists sort by it, and templates can bind `entry.published_at` and `item.published_at`. Databases from before this rule start from their current `published_at`. The admin API and MCP report this date as `publishedAt`, also while the entry is unpublished; templates get its day in WIB (`YYYY-MM-DD`, like a date field), until the time zone setting of §7.3.
 - **Page title.** `<title>` is "entry title · site name"; the home page shows the site name. This needs a title slot in the starter's `src/renderer.tsx`.
 - **Shadowed pages.** A route is refused when its first segment is the slug of a root entry, draft or published, of a type bound to `/*path`. Adding a `/*path` route makes the same check against existing routes. Message: "Alamat ini sudah dipakai halaman “{judul}”. Pilih alamat lain."
+- **Root `/:slug`.** It answers before `/*path` for every one-segment path, so any page could share an address with it. It is refused while a type is bound to `/*path`, and adding `/*path` is refused while `/:slug` exists, also when no address collides today. A prefixed pattern such as `/produk/:slug` stays allowed. Message: "Route /:slug di akar situs bentrok dengan alamat halaman. Pakai awalan, misalnya /produk/:slug." Routes made before these two rules keep answering.
 
 ### 7.2 Writing and publishing
 
@@ -289,6 +290,7 @@ Found in the review of 2027-01-02, on the dev server and by measuring `rowsRead`
 - **Menus:** header and footer. An item points to an entry, a list page, or a URL (same URL rule as templates), with one level of sub-items. An item whose entry is not published is left out of the public site. Deleting an entry removes its menu items.
 - **Home page:** a list page or one published page of the owner's choice. Unpublishing or deleting that page is refused: "Halaman ini dipakai sebagai beranda. Pilih beranda lain dulu."
 - **Appearance:** the logo from the starter's "Logo & aplikasi", plus an accent color, a font from a fixed list, footer text, contact details, and social links. Text on the accent color always keeps readable contrast. The public "Kelola konten" link goes away.
+- **Time zone:** a setting with WIB (default), WITA, and WIT. It decides the day a publication date shows on the public site.
 - **SEO:** each entry has an optional description and share image; empty ones fall back to the entry's first public text and image. Pages have a canonical URL and share tags. `/sitemap.xml`, `/robots.txt`, and `/feed.xml` (articles) list published content only. An entry can be kept out of search engines.
 - **Lists:** pages of a list use `?halaman=2`, and an out-of-range page answers 404. A relation can have an archive page: a category's page lists its published articles. The built-in categories get `/kategori/:slug`.
 - **Changed address:** when a published address changes, the old one redirects (301) to the new one until another entry uses it.
@@ -328,6 +330,7 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 6. **The first starter sites are company profile and katalog produk** (user, 2027-01-02). The others follow later.
 7. **An editor role and a contact form wait** (user, 2027-01-02). Until then, a company profile uses the WhatsApp button and contact details.
 8. **Visitors may see a change up to 60 seconds late** (user, 2027-01-02), to save Free Plan quota.
+9. **The publication day is in WIB** (user, 2027-01-02). A time zone setting (WIB, WITA, WIT) comes in Phase 8.
 
 ### Open questions
 

@@ -1,4 +1,11 @@
-## 0.2.3
+## 0.3.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
+- Tanggal terbit sekarang tetap sejak pertama kali diterbitkan. Memperbaiki salah ketik lalu menerbitkan lagi tidak lagi memindahkan artikel lama ke atas daftar. Tanggal itu juga bisa ditampilkan di halaman lewat template.
+- Situs dan pustaka media jauh lebih ringan saat artikel dan gambar sudah banyak, sehingga lebih hemat kuota gratis Cloudflare.
+- Pengunjung bisa melihat perubahan Anda paling lambat 1 menit kemudian. Selama Anda masuk, Anda selalu melihat yang terbaru.
+- Alamat halaman sekarang terlindungi: alamat lain yang akan menutupi sebuah halaman ditolak, dengan pesan yang menyebut halamannya.
+- Pola alamat /:slug tanpa awalan tidak bisa lagi ditambahkan berdampingan dengan halaman, karena bisa bentrok. Pakai awalan, misalnya /produk/:slug.
+- Alamat yang sudah Anda pasang sebelumnya tetap berjalan seperti biasa.
 - Halaman publik sekarang memuat huruf langsung dari aplikasi, bukan dari Google. Alamat pengunjung tidak lagi dikirim ke Google saat membuka situs.
 - Panduan pemasangan MCP untuk Cursor sekarang tampil dengan nama Grok Build (dulu Cursor).
 - Halaman admin dengan konten lebar tidak lagi melebar keluar layar.

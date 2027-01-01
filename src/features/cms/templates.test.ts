@@ -206,11 +206,29 @@ describe('routes that would cover a page', () => {
     await json(await bind('/*path', 'halaman-detail'), 201)
   })
 
+  const ROOT_SLUG = { error: 'Route /:slug di akar situs bentrok dengan alamat halaman. Pakai awalan, misalnya /produk/:slug.' }
+
+  it('refuses a root /:slug beside /*path in both directions, also when no address collides', async () => {
+    // The built-in `/*path` is bound.
+    expect(await json(await bind('/:slug'), 409)).toEqual(ROOT_SLUG)
+    await json(await bind('/produk/:slug'), 201)
+
+    await unbindPages()
+    await json(await bind('/:slug'), 201)
+    expect(await json(await bind('/*path', 'halaman-detail'), 409)).toEqual(ROOT_SLUG)
+  })
+
   it('leaves a route made before this rule answering', async () => {
     await page('tentang', 'Tentang Kami')
+    await page('kontak', 'Kontak')
+    await entry({ nama: 'Kopi' }, 'kopi')
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) =>
-      state.storage.sql.exec("INSERT INTO cms_bindings (pattern, template_id, created_at) VALUES ('/tentang', 'produk-daftar', '2026-01-01T00:00:00.000Z')"))
+      state.storage.sql.exec(`INSERT INTO cms_bindings (pattern, template_id, created_at) VALUES
+        ('/tentang', 'produk-daftar', '2026-01-01T00:00:00.000Z'), ('/:slug', 'produk-detail', '2026-01-01T00:00:00.000Z')`))
     expect(await (await call('/tentang')).text()).toContain('Katalog')
+    expect(await (await call('/kopi')).text()).toContain('Kopi')
+    // A path no product has goes on to the page of that address.
+    expect(await (await call('/kontak')).text()).toContain('Isi halaman')
     await json(await bind('/katalog'), 201)
   })
 })

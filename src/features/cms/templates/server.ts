@@ -195,8 +195,15 @@ export function createBinding(sql: SqlStorage, pattern: string, templateId: stri
   if (template.view === 'list' && kind !== 0) return { error: 'Template daftar dipasang di path tetap, tanpa :slug atau *path.' }
   if (template.view === 'detail' && kind === 0) return { error: 'Template detail butuh :slug, atau *path untuk tipe berjenjang.' }
   if (kind === 2 && !activeDefinition(sql, template.type_id)!.definition.hierarchical) return { error: '*path hanya untuk tipe berjenjang.' }
-  const clash = listBindings(sql).find(binding => overlaps(binding.pattern, pattern))
+  const bindings = listBindings(sql)
+  const clash = bindings.find(binding => overlaps(binding.pattern, pattern))
   if (clash) return { error: `Bertabrakan dengan binding ${clash.pattern} → ${clash.template}.` }
+  // A root `/:slug` answers before `/*path` for every one-segment path, so any page could share an address with it:
+  // the two never go together, also when no address collides today (SPEC §7.1).
+  const rival = pattern === '/:slug' ? '/*path' : pattern === '/*path' ? '/:slug' : null
+  if (rival && bindings.some(binding => binding.pattern === rival)) {
+    return { error: 'Route /:slug di akar situs bentrok dengan alamat halaman. Pakai awalan, misalnya /produk/:slug.' }
+  }
   const page = coveredPage(sql, pattern, template.type_id)
   if (page !== null) return { error: `Alamat ini sudah dipakai halaman “${page}”. Pilih alamat lain.` }
   const { id } = sql.exec<{ id: number }>('INSERT INTO cms_bindings (pattern, template_id, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING id',
