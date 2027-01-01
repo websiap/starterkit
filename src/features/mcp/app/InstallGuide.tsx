@@ -16,7 +16,7 @@ import { CopyText } from './CopyText'
 // - Claude: https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
 // - ChatGPT: https://help.openai.com/en/articles/12584461 and https://developers.openai.com/api/docs/guides/custom-mcp-server
 // - Gemini: https://support.google.com/gemini/answer/17209137
-// - Claude Code, Codex, Cursor: see ../snippets.ts
+// - Claude Code, Codex, Grok Build (formerly Cursor): see ../snippets.ts
 
 type App = { id: string; label: string; /** Who can use it, when not everybody. */ note?: string; /** Takes a manual token instead of the consent page. */ token?: boolean; steps: ReactNode[] }
 
@@ -86,12 +86,11 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       ],
     },
     {
-      id: 'cursor', label: 'Cursor', token: true,
-      note: t('Cursor sekarang bernama Grok Build.'),
+      id: 'cursor', label: t('Grok Build (dulu Cursor)'), token: true,
       steps: [
-        step(t('Klik tombol ini, lalu setujui pemasangan di Cursor.'), <Button asChild variant="outline" size="sm"><a href={cursorInstallLink(name, url)}><ExternalLink />{t('Pasang di Cursor')}</a></Button>),
+        step(t('Klik tombol ini, lalu setujui pemasangan di Grok Build.'), <Button asChild variant="outline" size="sm"><a href={cursorInstallLink(name, url)}><ExternalLink />{t('Pasang di Grok Build')}</a></Button>),
         step(rich('Jika tombol itu tidak bekerja, tempel teks ini ke file {file}.', { file: <code>~/.cursor/mcp.json</code> }), <CopyText text={jsonConfig(name, url)} label={t('Salin konfigurasi')} />),
-        rich('Di Cursor, buka {customize} dan pastikan {name} menyala. Masuk jika diminta.', { customize: menu('Customize'), name: menu(name) }),
+        rich('Di Grok Build, buka {customize} dan pastikan {name} menyala. Masuk jika diminta.', { customize: menu('Customize'), name: menu(name) }),
         approveUnnamed(),
       ],
     },
