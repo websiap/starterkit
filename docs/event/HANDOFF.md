@@ -5,16 +5,15 @@ GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../web
 
 ## Where the work stands (2027-01-01)
 
-The latest release is **0.4.4** (tag `event/v0.4.4`). GelarEvent migrations up to `event_0015` are frozen.
+The latest release is **0.4.5** (tag `event/v0.4.5`). GelarEvent migrations up to `event_0015` are frozen.
 
-**Not released: 0.4.5.** Prepared locally on `usecase/event`, not pushed or tagged yet. Contains the starter update up to `main` `14b732e3f7` (no new migrations since `event/v0.4.4`) plus mobile-friendly tables:
+**Not released: 0.4.6.** Prepared locally on `usecase/event`, not pushed or tagged yet. Contains the starter update up to `main` `0c7c0a8823` (PR #52, mobile-friendly Backup table; no new migrations since `event/v0.4.5`) plus mobile-friendly reports:
 
-- `src/features/event/app/attendees/AttendeesPage.tsx`: custom `mobileCards` card (`AttendeeCard`) so door check-in staff see `Sudah masuk` (with timestamp) when checked in, `AttendeeStatusBadge` (`Dibatalkan`, `Belum lunas`, ...) instead of `Belum masuk` when not checked in and status is not `active` (not repeated below), and `Belum masuk` with `Aktif` below otherwise; wraps names/emails with all actions/values preserved.
-- `src/features/event/app/orders/OrdersPage.tsx`: default `mobileCards` card; long customer names and emails wrap below `sm` (`break-words sm:truncate` / `break-all sm:truncate`) while desktop stays identical.
-- `src/features/event/app/PromoCodes.tsx`: collapses secondary columns (`Diskon`, `Berlaku untuk`, `Dipakai`, `Kedaluwarsa`) under the `Kode` cell below `sm` (`hidden sm:table-cell` / `sm:hidden`) while preserving `RowActions` and `canManage` gating.
-- `src/features/event/app/Dashboard.tsx` & `src/features/event/app/EventSettings.tsx`: fixed 360 px horizontal overflow (`[&>*]:min-w-0` on Dashboard grid; `min-w-0` on EventSettings `<fieldset>` and `break-all sm:truncate` on SEO URL preview); desktop unchanged.
-- Starter UI changes since `event/v0.4.4`: larger touch targets (`--control-h: 2.75rem`), higher-contrast input borders, `FileUpload` on `Brand`, `StatusBadge` + `info` tone, `DataTable` mobile cards and empty/error wrapping outside `overflow-x-auto`, 404 active nav fix, and immutable caching for `/assets/*`.
-- `src/project/release-notes.md` has `## 0.4.5` at the top (no database migration warning because no migrations were added).
+- `src/features/event/app/reports/ReportView.tsx`: below `sm`, shows `MobileTotalCard` (`Ringkasan total`) first so totals and currency are readable immediately; date-based reports (`harian`, `pendapatan`) stay a table with the `Tanggal` column and `Total` row sticky left inside a single scroll container (`MobileStickyTable`); item/entity reports (`tiket`, `tanggal`, `promo`, `acara`, `checkin`, `pajak`) render as cards matching the 0.4.5 `DataTable` card pattern (`MobileCards`), with `Aktif` (`success`) and `Dibatalkan` (`destructive`) status badges so cancelled schedules never look active, and short `kind` badges (`Tiket`/`Produk`, `Pajak`/`Biaya`). Custom range date inputs expand to full width below `sm`. Desktop (`sm:block`) and CSV exports are unchanged.
+- Starter update since `event/v0.4.5`: `src/features/backup/admin/Backup.tsx` stacks the `Di file backup` badge below the table name on phones so the database table list fits 360 px without sideways scrolling.
+- `src/project/release-notes.md` has `## 0.4.6` at the top (no database migration warning because no migrations were added).
+
+Earlier work (0.4.5): mobile-friendly `AttendeesPage.tsx` (custom `AttendeeCard`), `OrdersPage.tsx` (`mobileCards`), `PromoCodes.tsx` (collapsed secondary columns below `sm`), `Dashboard.tsx` and `EventSettings.tsx` (360 px overflow fixes); starter UI polish up to `main` `14b732e3f7`.
 
 Earlier work (0.4.4): starter update up to `main` `38c03d5139` with migration `mcp_0004_token_names` (covered by `src/features/event/upgrade.test.ts`), acting admin password confirmation for admin changes, password-change rate limiting, DataTable pending URL fix, and MCP connection improvements. GelarEvent has no `tools.ts` in `src/features/event/` and `notes` is disabled, so connected AI assistants only get `auth.me`.
 
@@ -29,9 +28,8 @@ Not tried in a real browser/device: a real phone, Safari or Firefox, a real SMTP
 
 ## Next
 
-1. The user reviews 0.4.5, then pushes and tags `event/v0.4.5` (each only when asked).
-2. Optional follow-up: consider a mobile layout for `reports/ReportView.tsx` (820/318 at 360 px).
-3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
+1. Review 0.4.6, then push and tag `event/v0.4.6` (each only when asked).
+2. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
 

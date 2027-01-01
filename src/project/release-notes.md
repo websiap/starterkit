@@ -1,5 +1,12 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.6
+Laporan dan halaman Backup kini nyaman dibuka di HP.
+- Total tiap laporan tampil paling atas di layar HP, lengkap dengan rupiahnya.
+- Laporan tiket, jadwal, promo, acara, check-in, dan pajak tampil sebagai kartu. Status jadwal yang dibatalkan langsung terlihat.
+- Laporan harian dan pendapatan tetap berupa tabel dengan kolom tanggal tetap saat digeser.
+- Di halaman Backup, daftar tabel database tidak lagi bergeser ke samping di HP.
+
 ## 0.4.5
 Daftar kini nyaman dibuka di HP, dan tampilan tombol serta kolom isian lebih jelas.
 - Di halaman Peserta, setiap peserta tampil sebagai kartu. Status check-in langsung terlihat di kanan atas.
