@@ -1,65 +1,55 @@
-# Shared UI Forms & Controls — Handoff
+# Shared UI Components — Handoff
 
-Stage 1 of improving the shared UI components in `src/ui/` is complete on branch `feat/ui-forms`.
+Stage 1 (`feat/ui-forms`) and stage 2 (`feat/ui-tables`) of improving the shared UI components in `src/ui/` are complete.
 
-## What is done
+## Stage 2 — What is done
 
-### Part A — Existing controls and tokens
-1. **Control border contrast (`>= 3:1`)**:
-   - `src/ui/style.css` and `templates/project/docs/prototypes/assets/theme.js`:
-     - Light `--input`: `#d4ddce` → `#7e9181` (3.36:1 on `--card` `#ffffff`, 3.23:1 on `--background` `#fafbf9`, 3.05:1 on `--muted` `#f2f5ef`).
-     - Dark `--input`: `#38433b` → `#5f7165` (3.24:1 on `--card` `#1a1e1b`, 3.53:1 on `--background` `#121513`, 3.00:1 on `--muted` `#1f2521`).
-     - Decorative `--border` unchanged (`#e0e6dc` light, `#2c352f` dark).
-   - Updated `dark:bg-input/30` → `dark:bg-input/15` (and `dark:hover:bg-input/50` → `dark:hover:bg-input/25`) in `button.tsx`, `input.tsx`, `textarea.tsx`, `select.tsx`, `checkbox.tsx`, `Combobox.tsx`, and `NumberInput.tsx` so dark control fills stay close to their previous shade.
-   - `switch.tsx`: unchecked track uses a light/recessed track with a `border-input` border (`>= 3.2:1` on card and background in both themes) and a visible `bg-muted-foreground` knob (`4.55–5.01:1` light, `5.91–6.96:1` dark); checked state is unchanged.
-2. **Badge `success` and `warning` light-mode contrast (`>= 4.5:1`)**:
-   - Light `--success`: `#18794e` → `#146641` (5.55:1 on `/15` card, 5.38:1 on `/15` bg, 4.72:1 on `/25` hover card).
-   - Light `--warning`: `#a35a00` → `#8a4a00` (5.46:1 on `/15` card, 5.25:1 on `/15` bg, 4.64:1 on `/25` hover card).
-   - Dark tokens unchanged (already > 6.6:1).
-3. **Touch sizing (`pointer: coarse` only)**:
-   - Added `--control-h` (`2.25rem` default, `2.75rem` inside `@media (pointer: coarse)`).
-   - Applied `h-[var(--control-h,2.25rem)]` / `size-[var(--control-h,2.25rem)]` (with a `2.25rem` fallback for standalone stylesheets that scan `src/ui/components` without importing `src/ui/style.css`, such as `origin/usecase/infaqlink`'s `infaq.css`) to default `Button`, icon `Button`, `Input`, default `SelectTrigger`, `Combobox`, `NumberInput`, and `NoteEditor`'s native `<select>`.
-   - Because `tailwind-merge` resolves `h-*`/`size-*` against `h-[var(--control-h,2.25rem)]`/`size-[var(--control-h,2.25rem)]`, explicit caller heights always win.
-   - Coarse-pointer hit-area rules live inside `@layer components` (verified before `@layer utilities` in the built CSS) so Tailwind utilities (`sticky`, `sm:absolute`, `after:*`) always win. `table-head` buttons cap vertical `::after` inset at `-0.25rem` to avoid vertical scroll overflow inside `overflow-x-auto` table containers, and `xs`/`icon-xs` horizontal inset is `-0.125rem` to avoid overlapping `gap-1` neighbors.
-4. **`DataTable` richer empty state**:
-   - Added optional `emptyState?: ReactNode` prop to `src/ui/data-table/DataTable.tsx`. When unfiltered and empty, `emptyState` replaces the table box (avoiding a double border around `EmptyState`). Existing `empty?: string` prop stays unchanged.
+1. **`DataTable` opt-in mobile cards & 360 px empty/error fix** (`src/ui/data-table/DataTable.tsx`):
+   - Added optional `mobileCards?: boolean | ((row: T, context: { actions?: ReactNode }) => ReactNode)` prop (defaults to `false`, leaving existing project tables unchanged).
+   - Uses `matchMedia('(max-width: 639px)')` via `useSyncExternalStore` so mobile cards and the desktop `<table>` never mount at the same time (no duplicate IDs, focus stops, or `cell()` calls).
+   - Default card layout uses the first non-select, non-hidden column as the title, remaining columns as `<dl>` label/value pairs, and `actions(row)` top-right. A leading `select` column stays beside the title.
+   - `Column<T>` gained optional `cardLabel?: string` and `cardHidden?: boolean`.
+   - When `mobileCards` is active below `sm` and sortable columns exist, a compact sort bar (`NativeSelect` + ascending/descending toggle button) renders in the toolbar.
+   - Cards render inside `<ul role="list">` for screen reader semantics.
+   - For **all** tables (even without `mobileCards`), plain `empty` and filtered empty text now render outside the `overflow-x-auto` table container (with `break-words`) so messages never clip or scroll off-screen at 360 px. Error alert descriptions also wrap with `min-w-0 break-words`.
+   - Enabled `mobileCards` in starter `Users.tsx` and `NoteList.tsx`.
 
-### Part B — New components and adoption
-1. **`src/ui/Field.tsx`** (`Field`, `FieldError`, `type FieldControlProps`):
-   - Connects label, control, hint, and error with matching `id`, `aria-describedby` (merging any existing IDs on the control), `aria-invalid`, and `aria-required`.
-   - Supports direct control elements (`Input`, `Textarea`, `NumberInput`, `PasswordInput`, `Combobox`, native `<select>`), render functions `(props) => ReactNode` (for Radix `SelectTrigger`), and `group` mode (`<fieldset><legend>` for radio/checkbox groups).
-   - Marks `required` and `optional`; announces errors with `role="alert"`.
-   - `Combobox.tsx` now forwards `aria-describedby`, `aria-invalid`, and `aria-required` to its trigger button.
-2. **`Button` `loading` prop** (`src/ui/components/button.tsx`):
-   - Renders identically without `loading` (including `asChild`).
-   - While `loading`: sets `aria-busy="true"`, `data-loading="true"`, disables and prevents clicks, preserves button width (including buttons with leading/trailing SVGs), and centers a `Loader2` spinner with `motion-reduce:animate-none`.
-   - Wired into `ConfirmDialog`, `FormSheet`, `FormPage`, `PasteImport`, `FormDialog` (`UserDialogs.tsx`), and `NoteEditor.tsx`. `FormDialog` keeps `busyLabel?: string` optional for backward compatibility.
-3. **`src/ui/CopyButton.tsx`** (`CopyButton`, `clipboardErrorMessage`):
-   - Copies text (or lazy async getter), displays `Tersalin` briefly with a `Check` icon, announces status via a polite `role="status"` live region (plus optional toast), and gives actionable guidance when clipboard access fails (non-HTTPS vs denied permission).
-   - Never disables itself while copying so keyboard focus stays on the button: plain string copies have no loading state, and async getters guard against repeat clicks with a ref and set `aria-busy`/`data-loading` while fetching.
-   - Reused in `src/features/mcp/app/CopyText.tsx` and `src/features/mcp/admin/McpGuide.tsx`.
-4. **Starter adoption & docs/tests**:
-   - `NoteEditor.tsx` uses `Field`, `--control-h` on its native `<select>`, and `Button loading`.
-   - `NoteList.tsx` and `Users.tsx` pass `emptyState` reusing `EmptyState` from `src/ui/page.tsx`.
-   - Added Malaysian Malay translations in `src/locale/ms-MY.ts` (and removed two unused clipboard keys replaced by `CopyButton`).
-   - Added `tests/ui-forms.test.ts` covering WCAG contrast thresholds, touch tokens, `Field`/`FieldError`, `Button` loading and `asChild`, and `CopyButton`.
-   - Documented the new components in `README.md`.
+2. **`NativeSelect`** (`src/ui/components/native-select.tsx`):
+   - Styled native `<select>` matching `Input`: `h-[var(--control-h,2.25rem)]` (44 px on touch screens with `2.25rem` fallback for standalone stylesheets), `text-base md:text-sm` (16 px on phones to prevent iOS zoom), chevron icon, `aria-invalid`, `disabled`, and dark-mode readable `<option>` / `<optgroup>` colors.
+   - Forwards `id` and `aria-*` props directly to `<select>` so it works inside `<Field>`. `wrapperClassName` sizes the outer wrapper so the chevron stays anchored to the right edge.
+   - Adopted in `src/features/notes/app/NoteEditor.tsx` and in `DataTable`'s mobile sort control.
 
-## Next (Stage 2)
+3. **`FileUpload`** (`src/ui/FileUpload.tsx`):
+   - Controlled file/image picker (`file`, `onChange`) with browse button, drag-and-drop zone, image preview (object URLs automatically revoked on change and unmount), file name/size display, replace and remove buttons, client-side `accept` (MIME/wildcard/extension) and `maxSize` checks with clear Indonesian messages, optional `capture` hint for phone camera/gallery, and `busy`/`progress` indicators.
+   - Does not upload by itself or know any routes.
+   - Adopted in `src/features/brand/admin/Brand.tsx` for logo, dark-mode logo, and icon cards.
 
-Out of scope for stage 1:
-- Responsive tables rendered as cards on narrow phone screens.
-- Shared native `<select>` wrapper component.
-- Shared file upload component.
-- Standardized status badge helpers/variants.
+4. **`StatusBadge` & `info` tone** (`src/ui/StatusBadge.tsx`, `src/ui/components/badge.tsx`, `src/ui/style.css`, `templates/project/docs/prototypes/assets/theme.js`):
+   - Typed `StatusMap<T>` (`Record<T, StatusMeta>`) ensures missing statuses or unknown keys are compile-time TypeScript errors. Always renders text alongside colour (`showIcon` optional).
+   - Tones: `success`, `warning`, `destructive`, `neutral`, `info`.
+   - Added `--info` / `--info-foreground` tokens (light `#1d568a`, dark `#7cc4fa`; >= 5.1:1 on `/15` and `/25` tinted surfaces in both themes) and `Badge` `info` variant.
+   - Adopted in starter `Users.tsx` (active/inactive) and `NoteList.tsx` (draft/published).
+
+5. **404 active nav highlight fix** (`src/ui/pages.ts`, `src/ui/Shell.tsx`):
+   - Marked the area catch-all route (`/${area}/*`) in `pageRoutes` with `handle: { notFound: true }`.
+   - Added pure helpers `isNotFoundRoute()` and `currentNavItem()`.
+   - On 404 pages under `/app` or `/admin`, no entry is highlighted or given `aria-current="page"` in the sidebar, phone bottom bar (`MobileNav`), or breadcrumb. Real subpages keep highlighting their parent.
+
+## Stage 1 — Summary
+
+- Control border `--input` contrast >= 3:1; `success`/`warning` badge light-mode contrast >= 4.5:1; `--control-h` touch sizing (`2.25rem` default, `2.75rem` on `pointer: coarse`); coarse hit-area rules inside `@layer components`.
+- `DataTable` `emptyState` prop, `Field` & `FieldError`, `Button` `loading` prop, `CopyButton`.
+- Kept `templates/project/docs/prototypes/assets/theme.js` in sync with `src/ui/style.css`.
+
+## How projects opt in
+
+- **Mobile table cards**: add `mobileCards` (or `mobileCards={(row, { actions }) => ...}`) to `<DataTable>`. Optionally set `cardLabel` or `cardHidden` on columns.
+- **Native select**: replace custom styled `<select>` elements with `<NativeSelect>` from `@/ui/components/native-select`. Use `wrapperClassName` for width classes like `sm:w-72`.
+- **File upload**: import `<FileUpload>` from `@/ui/FileUpload`, manage `file` state and upload yourself, and pass `busy`, `progress`, or `error` back.
+- **Status badge**: define `const MAP: StatusMap<MyStatus> = { ... }` and render `<StatusBadge status={value} map={MAP} />`.
 
 ## What is good to know
 
-- `tests/templates.test.ts` enforces that `templates/project/docs/prototypes/assets/theme.js` mirrors `:root`, `.dark`, and `@theme inline` declarations from `src/ui/style.css`; keep both updated together.
-- `tests/locale.test.ts` requires every `t()` key to exist in `src/locale/ms-MY.ts` and flags unused keys and bare Indonesian strings in `src/`.
-- `origin/usecase/absensi` overrides `--input` in its own `src/project/theme.css` (expected; project overrides win).
-- Existing minor UI quirks noticed during visual checks (not changed in stage 1):
-  - In `shopkit` orders and `bimbel` siswa at 360px, long plain-text `empty` messages inside `DataTable` scroll horizontally inside the table wrapper (adopting `emptyState` in those projects fixes it).
-  - In `starter` `/admin/users`, the `Cari nama, email, atau username…` placeholder slightly clips inside `sm:w-64`.
-  - In `bimbel` 360px bottom navigation bar, `Kehadiran ...` truncates slightly.
-- Public SSR pages use `src/style.css` (plain CSS, not Tailwind tokens) and are unaffected by these changes.
+- `tests/templates.test.ts` requires `templates/project/docs/prototypes/assets/theme.js` to mirror `:root`, `.dark`, and `@theme inline` tokens from `src/ui/style.css`.
+- `tests/locale.test.ts` requires every `t()` key to exist in `src/locale/ms-MY.ts` and flags unused keys.
+- Classes that reference variables from `src/ui/style.css` keep explicit fallbacks (e.g. `h-[var(--control-h,2.25rem)]`) so standalone stylesheets that scan `src/ui/components` (such as `origin/usecase/infaqlink`) stay valid.
