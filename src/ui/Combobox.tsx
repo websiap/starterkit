@@ -46,6 +46,7 @@ export function Combobox({ value, onChange, search, placeholder = t('Pilih…'),
 }) {
   const listId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [options, setOptions] = useState<ComboboxOption[]>([])
@@ -155,9 +156,12 @@ export function Combobox({ value, onChange, search, placeholder = t('Pilih…'),
           className="absolute top-1/2 right-8 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>}
       </div>
     </PopoverAnchor>
-    <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
+    <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0" onOpenAutoFocus={(event) => {
+      event.preventDefault()
+      searchInput.current?.focus()
+    }}>
       <div className="flex items-center gap-2 border-b px-3">
-        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onSearchKey} placeholder={t('Cari…')}
+        <input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onSearchKey} placeholder={t('Cari…')}
           aria-controls={listId} aria-activedescendant={rows ? `${listId}-${active}` : undefined}
           className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
