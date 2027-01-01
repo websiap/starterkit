@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState } from '@/ui/page'
+import { StatusBadge, type StatusMap } from '@/ui/StatusBadge'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { navLabel, pinOf, roleLabel, roleTitle, secretWord } from '@/app.config'
@@ -24,6 +25,10 @@ const FACETS: Facet[] = [
   { id: 'role', title: t('Peran'), options: [{ value: 'admin', label: roleTitle('admin') }, { value: 'member', label: roleTitle('member') }] },
   { id: 'status', title: t('Status'), options: [{ value: 'active', label: t('Aktif') }, { value: 'inactive', label: t('Nonaktif') }] },
 ]
+const USER_STATUS_MAP: StatusMap<'active' | 'inactive'> = {
+  active: { label: t('Aktif'), tone: 'success' },
+  inactive: { label: t('Nonaktif'), tone: 'destructive' },
+}
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
 type Dialog = { kind: 'create' } | { kind: 'name' | 'password' | 'make-admin' | 'deactivate' | 'delete'; user: AuthUser } | { kind: 'role'; user: AuthUser; role: AuthRole }
@@ -59,7 +64,7 @@ export default function Users() {
     { id: 'username', header: t('Pengguna'), sortable: true, cell: (u) => <div className="min-w-0 leading-tight"><div className="flex items-center gap-2 font-medium"><span className="break-words">{u.display_name || u.username}</span>{u.id === me.id && <Badge variant="outline">{t('Anda')}</Badge>}</div>{u.email && <p className="break-words text-sm text-muted-foreground">{u.email}</p>}</div> },
     { id: 'role', header: t('Peran'), sortable: true, cell: (u) => <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{roleTitle(u.role)}</Badge> },
     { id: 'status', header: t('Status'), sortable: true, cell: (u) => <span className="flex flex-wrap items-center gap-1.5">
-      <Badge variant={u.active ? 'outline' : 'destructive'}>{u.active ? t('Aktif') : t('Nonaktif')}</Badge>
+      <StatusBadge status={u.active ? 'active' : 'inactive'} map={USER_STATUS_MAP} />
       {u.google_waiting && <Badge variant="secondary">{t('Menunggu login Google pertama')}</Badge>}
       {u.must_change_password && <Badge variant="secondary">{pinOf(u.role) ? t('Wajib ganti PIN') : t('Wajib ganti sandi')}</Badge>}
     </span> },
@@ -75,7 +80,7 @@ export default function Users() {
       <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{t('Tambah pengguna')}</Button>
     </div>
 
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder={t('Cari nama, email, atau username…')} empty={t('Belum ada pengguna.')}
+    <DataTable table={table} columns={columns} facets={FACETS} mobileCards rowKey={(u) => u.id} searchPlaceholder={t('Cari nama, email, atau username…')} empty={t('Belum ada pengguna.')}
       emptyState={<EmptyState icon={UsersIcon} title={t('Belum ada pengguna.')} action={<Button onClick={() => setDialog({ kind: 'create' })}><Plus />{t('Tambah pengguna')}</Button>} />}
       actions={(u) => {
         const self = u.id === me.id
