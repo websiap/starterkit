@@ -10,7 +10,8 @@ export const GET: Handler<Env> = async (c) => {
   c.header('Cache-Control', 'private, no-store')
   const db = database(c.env)
   const hash = await customerHash(c)
-  const view = await db.shopkitStoreAffiliateView(hash)
+  const origin = new URL(c.req.url).origin
+  const view = await db.shopkitStoreAffiliateView(hash, origin)
   if (!view) {
     const enabled = await db.shopkitAffiliateEnabled()
     if (!enabled) return storeNotFound(c, '/akun/afiliasi', 'Halaman tidak ditemukan', 'Program afiliasi sedang tidak aktif.')

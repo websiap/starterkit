@@ -315,7 +315,11 @@ const plugin = definePlugin({
     shopkitAffiliateSummary: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.affiliateSummary(sql, sessionHash)),
     shopkitAffiliateSignupPage: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.affiliateSignupPage(sql, sessionHash)),
     shopkitJoinAffiliate: write(({ storage }: RpcContext, sessionHash: string | null, input: AffiliateJoinInput, clientKey: string, origin = '') => affiliates.joinAffiliate(storage, sessionHash, input, clientKey, origin)),
-    shopkitStoreAffiliateView: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.storeAffiliateView(sql, sessionHash)),
+    shopkitStoreAffiliateView: read(({ sql }: RpcContext, sessionHash: string | null, origin = '') => affiliates.storeAffiliateView(sql, sessionHash, origin)),
+    shopkitStoreAffiliateCommissions: read(({ sql }: RpcContext, sessionHash: string | null, page = 1) => affiliates.storeAffiliateCommissions(sql, sessionHash, page)),
+    shopkitStoreAffiliateAdjustments: read(({ sql }: RpcContext, sessionHash: string | null, page = 1) => affiliates.storeAffiliateAdjustments(sql, sessionHash, page)),
+    shopkitStoreAffiliatePayouts: read(({ sql }: RpcContext, sessionHash: string | null, page = 1) => affiliates.storeAffiliatePayouts(sql, sessionHash, page)),
+    shopkitGetAffiliateByCustomer: read(({ sql }: RpcContext, customerCode: string, fullBank = false) => affiliates.getAffiliateByCustomerCode(sql, customerCode, fullBank)),
     shopkitAgreeAffiliateTerms: write(({ sql }: RpcContext, sessionHash: string | null, version: number) => affiliates.agreeAffiliateTerms(sql, sessionHash, version)),
     shopkitUpdateAffiliatePayout: write(({ sql }: RpcContext, sessionHash: string | null, raw: unknown) => affiliates.updateAffiliatePayout(sql, sessionHash, raw)),
     // Paket B Stage 3 (16m Part 1): commissions, refusal, Ubah Komisi.

@@ -379,6 +379,67 @@ export type AffiliateSummaryMini = {
   status: AffiliateStatus
 }
 
+export type StoreAffiliateCoupon = {
+  code: string
+  combinedCode: string
+  name: string
+}
+
+export type StoreAffiliateProduct = {
+  name: string
+  slug: string
+}
+
+export type StoreAffiliateRules = {
+  queryCode: string
+  separator: AffiliateSeparator
+  days: number
+  rate: number
+  waitDays: number
+  arrivalDays: number
+  minPayout: number
+  payoutDay: number
+  countReseller: boolean
+  origin: string
+}
+
+export type StoreAffiliateBalance = {
+  total: number
+  pending: number
+  paid: number
+}
+
+export type StoreAffiliateCommissionItem = {
+  date: string
+  source: 'link' | 'coupon'
+  couponCode: string | null
+  rate: number
+  net: number
+  amount: number
+  state: CommissionState
+  cancelReason: string | null
+}
+
+export type StoreAffiliateAdjustmentItem = {
+  date: string
+  delta: number
+  after: number
+  reason: string
+}
+
+export type StoreAffiliatePayoutItem = {
+  paidDate: string
+  method: AffiliatePayoutMethod
+  grossAmount: number
+  taxAmount: number
+  netAmount: number
+  months: string[]
+  status: PayoutStatus
+  cancelReason: string | null
+  bankName: string | null
+  bankNumber: string | null
+}
+
 export type StoreAffiliateView = {
   programEnabled: boolean
   programName: string
@@ -397,6 +458,55 @@ export type StoreAffiliateView = {
   agreedTerms: AffiliateTermsVersion | null
   latestTerms: AffiliateTermsVersion | null
   needsAgreement: boolean
+  rules?: StoreAffiliateRules
+  balance?: StoreAffiliateBalance
+  coupons?: StoreAffiliateCoupon[]
+  products?: StoreAffiliateProduct[]
+}
+
+/**
+ * Builds a safe affiliate link for `/akun/afiliasi`. Accepts only addresses belonging to `storeOrigin`
+ * (relative `/...` or full URL matching `storeOrigin`), refuses other hosts/schemes/protocol-relative paths,
+ * replaces any existing `queryCode` param (case-insensitive), and preserves other params and `#hash`.
+ */
+export function buildAffiliateLink(
+  rawInput: string,
+  storeOrigin: string,
+  queryCode: string,
+  affiliateCode: string,
+): { ok: true; url: string } | { ok: false; error: string } {
+  const input = rawInput.trim()
+  if (!input) return { ok: false, error: 'Masukkan alamat halaman toko terlebih dahulu.' }
+  if (input.startsWith('//') || input.includes('\\')) {
+    return { ok: false, error: 'Gunakan alamat halaman toko ini saja.' }
+  }
+  let base: URL
+  try {
+    base = new URL(storeOrigin)
+  } catch {
+    return { ok: false, error: 'Alamat toko belum valid.' }
+  }
+  let target: URL
+  try {
+    if (input.startsWith('/')) {
+      target = new URL(input, base.origin)
+    } else {
+      target = new URL(input)
+    }
+  } catch {
+    return { ok: false, error: 'Alamat tidak valid.' }
+  }
+  if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.origin !== base.origin) {
+    return { ok: false, error: 'Hanya alamat dari toko ini yang bisa dibuatkan tautan afiliasi.' }
+  }
+  const qLower = queryCode.toLowerCase()
+  const params = new URLSearchParams(target.search)
+  for (const key of [...params.keys()]) {
+    if (key.toLowerCase() === qLower) params.delete(key)
+  }
+  params.set(queryCode, affiliateCode.toUpperCase())
+  const search = params.toString()
+  return { ok: true, url: `${target.origin}${target.pathname}${search ? `?${search}` : ''}${target.hash}` }
 }
 
 // --- 16m Part 1: commissions, states, integer math, and Ubah Komisi ---

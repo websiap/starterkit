@@ -24,13 +24,20 @@ import {
   type AffiliateSummaryView,
   type AffiliateTermsVersion,
   type OrderAffiliateView,
+  type PayoutStatus,
+  type StoreAffiliateAdjustmentItem,
+  type StoreAffiliateCommissionItem,
+  type StoreAffiliateCoupon,
+  type StoreAffiliatePayoutItem,
+  type StoreAffiliateProduct,
   type StoreAffiliateView,
 } from './affiliate-contract'
 import { balanceEnabled } from './balance'
 import { invalidatePayoutReminder, storefrontCacheOf } from './cache'
-import { markOrderAffiliatePresent } from './commissions'
+import { commissionBalanceOf, markOrderAffiliatePresent } from './commissions'
 import type { FieldErrors } from './contract'
 import { queueCustomerMail } from './notifications'
+import { dayIn } from './report'
 import { customerSessionOf, maskBankNumber } from './rewards'
 
 const PAGE_SIZE = 20
@@ -433,22 +440,49 @@ export function joinAffiliate(
   })
 }
 
-export function storeAffiliateView(sql: SqlStorage, sessionHash: string | null): StoreAffiliateView | null {
+export function storeAffiliateView(sql: SqlStorage, sessionHash: string | null, origin = ''): StoreAffiliateView | null {
   // M5: customer page returns 404 while program is off.
   if (!affiliateEnabled(sql)) return null
   const session = customerSessionOf(sql, sessionHash)
   if (!session) return null
   const row = sql.exec<AffRow>(`${AFF_SELECT} WHERE a.customer_id = ?`, session.customerId).toArray()[0]
   if (!row) return null
-  const cfg = affiliateConfig(sql)
   const latest = latestTermsRow(sql)
   const agreed = termsRow(sql, row.agreed_version)
   const mask = session.isStaff
+  const storedOrigin = origin || (getSetting(sql, 'shopkit.affiliateOrigin') || '')
+  const bal = commissionBalanceOf(sql, row.id)
+  const now = Date.now()
+  const payoutMode = (getSetting(sql, 'shopkit.affiliatePayoutMode') || 'bank') as AffiliatePayoutMode
+  const separator = (getSetting(sql, 'shopkit.affiliateSep') || '-') as AffiliateSeparator
+  const balOn = balanceEnabled(sql)
+  let coupons: StoreAffiliateCoupon[] = []
+  let products: StoreAffiliateProduct[] = []
+  if (row.status === 'active') {
+    const discRows = sql.exec<{ code: string; name: string; starts_at: number | null; ends_at: number | null }>(
+      `SELECT code, name, starts_at, ends_at FROM shopkit_discounts
+       WHERE affiliate = 1 AND active = 1 AND code IS NOT NULL AND code <> ''
+         AND (starts_at IS NULL OR starts_at <= ?)
+         AND (ends_at IS NULL OR ends_at >= ?)
+       ORDER BY id DESC LIMIT 50`,
+      now, now,
+    ).toArray()
+    coupons = discRows.map((d) => ({
+      code: d.code,
+      combinedCode: `${d.code}${separator}${row.code}`,
+      name: d.name,
+    }))
+    products = sql.exec<{ name: string; slug: string }>(
+      `SELECT name, slug FROM shopkit_products
+       WHERE visibility = 'public'
+       ORDER BY id DESC LIMIT 100`,
+    ).toArray()
+  }
   return {
-    programEnabled: cfg.enabled,
-    programName: cfg.name,
-    payoutMode: cfg.payoutMode,
-    balanceEnabled: cfg.balanceEnabled,
+    programEnabled: true,
+    programName: getSetting(sql, 'shopkit.affiliateName') || 'Program Afiliasi',
+    payoutMode,
+    balanceEnabled: balOn,
     isStaffSession: session.isStaff,
     code: row.code,
     status: row.status,
@@ -462,7 +496,147 @@ export function storeAffiliateView(sql: SqlStorage, sessionHash: string | null):
     agreedTerms: agreed,
     latestTerms: latest,
     needsAgreement: latest !== null && (row.agreed_version === null || row.agreed_version < latest.version),
+    rules: {
+      queryCode: getSetting(sql, 'shopkit.affiliateQuery') || 'affiliate',
+      separator,
+      days: Number(getSetting(sql, 'shopkit.affiliateDays') || 30),
+      rate: Number(getSetting(sql, 'shopkit.affiliateRate') || 10),
+      waitDays: Number(getSetting(sql, 'shopkit.waitDays') ?? 7),
+      arrivalDays: Number(getSetting(sql, 'shopkit.arrivalDays') ?? 14),
+      minPayout: Number(getSetting(sql, 'shopkit.affiliateMinPayout') || 50_000),
+      payoutDay: Number(getSetting(sql, 'shopkit.affiliatePayoutDay') || 0),
+      countReseller: !!getSetting(sql, 'shopkit.affiliateReseller'),
+      origin: storedOrigin,
+    },
+    balance: bal,
+    coupons,
+    products,
   }
+}
+
+/**
+ * Storefront `/akun/afiliasi` paginated commissions (strictly own rows, NEVER joins orders or exposes buyer/order/product PII).
+ */
+export function storeAffiliateCommissions(
+  sql: SqlStorage,
+  sessionHash: string | null,
+  page = 1,
+): { items: StoreAffiliateCommissionItem[]; hasMore: boolean; page: number; pageSize: number } | null {
+  if (!affiliateEnabled(sql)) return null
+  const session = customerSessionOf(sql, sessionHash)
+  if (!session) return null
+  const aff = sql.exec<{ id: number }>('SELECT id FROM shopkit_affiliates WHERE customer_id = ?', session.customerId).toArray()[0]
+  if (!aff) return null
+  const p = Math.max(1, Math.floor(page))
+  const offset = (p - 1) * PAGE_SIZE
+  const tz = getSetting(sql, 'shopkit.timezone')
+  const rawRows = sql.exec<{
+    source: 'link' | 'coupon'; coupon_code: string | null; rate: number; net: number; amount: number
+    state: StoreAffiliateCommissionItem['state']; cancel_reason: string | null; ready_day: string | null; updated_at: number
+  }>(
+    `SELECT source, coupon_code, rate, net, amount, state, cancel_reason, ready_day, updated_at
+     FROM shopkit_commissions INDEXED BY shopkit_commissions_aff_order
+     WHERE affiliate_id = ?
+     ORDER BY order_id DESC LIMIT ? OFFSET ?`,
+    aff.id, PAGE_SIZE + 1, offset,
+  ).toArray()
+  const hasMore = rawRows.length > PAGE_SIZE
+  const rows = hasMore ? rawRows.slice(0, PAGE_SIZE) : rawRows
+  return {
+    items: rows.map((r) => ({
+      date: r.ready_day ?? dayIn(r.updated_at, tz),
+      source: r.source,
+      couponCode: r.coupon_code,
+      rate: r.rate,
+      net: r.net,
+      amount: r.amount,
+      state: r.state,
+      cancelReason: r.state === 'cancelled' ? (r.cancel_reason ?? null) : null,
+    })),
+    hasMore,
+    page: p,
+    pageSize: PAGE_SIZE,
+  }
+}
+
+/** Storefront `/akun/afiliasi` paginated staff adjustments (`Penyesuaian`, strictly own rows, no staff actor). */
+export function storeAffiliateAdjustments(
+  sql: SqlStorage,
+  sessionHash: string | null,
+  page = 1,
+): { items: StoreAffiliateAdjustmentItem[]; hasMore: boolean; page: number; pageSize: number } | null {
+  if (!affiliateEnabled(sql)) return null
+  const session = customerSessionOf(sql, sessionHash)
+  if (!session) return null
+  const aff = sql.exec<{ id: number }>('SELECT id FROM shopkit_affiliates WHERE customer_id = ?', session.customerId).toArray()[0]
+  if (!aff) return null
+  const p = Math.max(1, Math.floor(page))
+  const offset = (p - 1) * PAGE_SIZE
+  const rawRows = sql.exec<{ effective_day: string; delta: number; after: number; reason: string }>(
+    `SELECT effective_day, delta, after, reason
+     FROM shopkit_commission_entries INDEXED BY shopkit_commission_entries_aff
+     WHERE affiliate_id = ? AND kind = 'staff'
+     ORDER BY id DESC LIMIT ? OFFSET ?`,
+    aff.id, PAGE_SIZE + 1, offset,
+  ).toArray()
+  const hasMore = rawRows.length > PAGE_SIZE
+  const rows = hasMore ? rawRows.slice(0, PAGE_SIZE) : rawRows
+  return {
+    items: rows.map((r) => ({ date: r.effective_day, delta: r.delta, after: r.after, reason: r.reason })),
+    hasMore,
+    page: p,
+    pageSize: PAGE_SIZE,
+  }
+}
+
+/** Storefront `/akun/afiliasi` paginated payouts (strictly own rows, masked bank number, no internal note/actor). */
+export function storeAffiliatePayouts(
+  sql: SqlStorage,
+  sessionHash: string | null,
+  page = 1,
+): { items: StoreAffiliatePayoutItem[]; hasMore: boolean; page: number; pageSize: number } | null {
+  if (!affiliateEnabled(sql)) return null
+  const session = customerSessionOf(sql, sessionHash)
+  if (!session) return null
+  const aff = sql.exec<{ id: number }>('SELECT id FROM shopkit_affiliates WHERE customer_id = ?', session.customerId).toArray()[0]
+  if (!aff) return null
+  const p = Math.max(1, Math.floor(page))
+  const offset = (p - 1) * PAGE_SIZE
+  const rawRows = sql.exec<{
+    paid_date: string; method: AffiliatePayoutMethod; gross_amount: number; tax_amount: number; net_amount: number
+    months: string; status: PayoutStatus; cancel_reason: string | null; bank_name: string | null; bank_number: string | null
+  }>(
+    `SELECT paid_date, method, gross_amount, tax_amount, net_amount, months, status, cancel_reason, bank_name, bank_number
+     FROM shopkit_affiliate_payouts INDEXED BY shopkit_affiliate_payouts_aff
+     WHERE affiliate_id = ?
+     ORDER BY id DESC LIMIT ? OFFSET ?`,
+    aff.id, PAGE_SIZE + 1, offset,
+  ).toArray()
+  const hasMore = rawRows.length > PAGE_SIZE
+  const rows = hasMore ? rawRows.slice(0, PAGE_SIZE) : rawRows
+  return {
+    items: rows.map((r) => ({
+      paidDate: r.paid_date,
+      method: r.method,
+      grossAmount: r.gross_amount,
+      taxAmount: r.tax_amount,
+      netAmount: r.net_amount,
+      months: r.months ? r.months.split(',').filter(Boolean) : [],
+      status: r.status,
+      cancelReason: r.status === 'cancelled' ? r.cancel_reason : null,
+      bankName: r.bank_name,
+      bankNumber: r.bank_number ? maskBankNumber(r.bank_number) : null,
+    })),
+    hasMore,
+    page: p,
+    pageSize: PAGE_SIZE,
+  }
+}
+
+/** Admin helper for customer detail page (`/admin/customer/:code/detail`): looks up affiliate summary (bank masked unless `affiliate.payout`). */
+export function getAffiliateByCustomerCode(sql: SqlStorage, customerCode: string, fullBank: boolean): AffiliateSummaryView | null {
+  const row = sql.exec<AffRow>(`${AFF_SELECT} WHERE c.code = ?`, customerCode).toArray()[0]
+  return row ? toView(row, fullBank) : null
 }
 
 export function agreeAffiliateTerms(

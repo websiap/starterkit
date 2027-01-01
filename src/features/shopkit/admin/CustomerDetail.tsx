@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 // Pelanggan > detail (`/admin/customer/:code/detail`): Ringkasan (contact, type, Total Belanja, tags, notes,
 // addresses), orders, and (when points are on and allowed) Poin card with Ubah Poin.
-import { allowed, balanceOn, hasBalance, pointsOn, useBalanceState, usePointsState } from '../access-client'
+import { allowed, affiliateOpen, balanceOn, hasBalance, pointsOn, useAffiliateState, useBalanceState, usePointsState } from '../access-client'
 import { AdminLink } from './RequireAccess'
+import { CustomerAffiliateCard } from './CustomerAffiliateCard'
 import { CustomerBalanceCard } from './CustomerBalanceCard'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -38,6 +39,7 @@ const back = { to: '/admin/customer', label: 'Pelanggan' }
 export default function CustomerDetail() {
   usePointsState()
   useBalanceState()
+  useAffiliateState()
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
@@ -47,6 +49,7 @@ export default function CustomerDetail() {
   const { data: c, error } = useQuery<Customer>({ queryKey: [`/api/admin/shopkit/customers/${code}`] })
   const showPoints = allowed('point.view') && pointsOn()
   const showBalance = allowed('balance.view') && (balanceOn() || hasBalance())
+  const showAffiliate = allowed('affiliate.view') && affiliateOpen()
   const { data: deleteInfo, isLoading: deleteInfoLoading } = useQuery<CustomerDeleteInfo>({
     queryKey: [`/api/admin/shopkit/customers/${code}/delete-info`],
     enabled: deleting && allowed('customer.delete'),
@@ -82,6 +85,7 @@ export default function CustomerDetail() {
       <div className="min-w-0 space-y-6">
         {showPoints && <CustomerPointsCard code={c.code} name={name} customerType={c.type} />}
         {showBalance && <CustomerBalanceCard code={c.code} name={name} />}
+        {showAffiliate && <CustomerAffiliateCard code={c.code} customerType={c.type} />}
         <section className="rounded-xl border bg-card">
           <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
           {c.orders.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada order.</p> : <ul className="divide-y">

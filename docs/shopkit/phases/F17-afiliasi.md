@@ -189,6 +189,16 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
 - **Cancel (`cancelPayout`):** reason `5–200` chars; once only (`409`); returns full gross (`payout_cancel`); reverts orders via `settleCommission` (so fully refunded orders become `'cancelled'`); Saldo payouts check `effectiveBalanceOf` and refuse cleanly if spent/expired/deleted.
 - **Home reminder (`payoutReminderCount`):** from `Tanggal Pencairan` (clamped to last day of month) through end of month, returns count of `ready` commissions while `> 0` (`affiliate.payout` only; 0 commission reads when `payoutDay = 0`).
 - **Measured (`PAYOUT_500_5K_COST`):** 500 affiliates, 5,000 commissions (4,000 old, 1,000 this month): **2,261 read** (`count: 20`, `total: 500`).
+- **P1–P6 repairs (`b76294c77c`):** `seenMethod` + bank snapshot 409 check; `payoutReminderCount` counts eligible affiliates cached in `WeakMap<SqlStorage>` + day (`"N afiliator menunggu dicairkan"`); bank cancel refused after customer delete; cancelled idempotency key returns 409; `anonymizeCustomerAffiliate` erases payout `note`/`cancel_reason` and ledger payout reasons; `PayoutList.tsx` always reloads, uses server `today`, and formats dates (`31 Des 2026`).
+
+## 9. Step 16n Part 1: Affiliate portal (`/akun/afiliasi`) & admin `Jadikan Afiliasi`
+
+- **Storefront `/akun/afiliasi` (`AffiliatePage.tsx`, `affiliates.ts`, `routes/api/shopkit/affiliate/{commissions,adjustments,payouts}.ts`):**
+  - `buildAffiliateLink`: own-shop addresses only (relative `/...` or matching `origin`), replaces existing `queryCode`, keeps other params & `#hash`, refuses other hosts/schemes/protocol-relative paths.
+  - Tabs: `Tautan` (only when `active`: home link, product picker, URL maker, coupons with separator, plain-word rules), `Komisi` (paged commissions + `Penyesuaian` staff entries), `Pencairan` (tax split shown only when `taxAmount > 0`, masked bank, no internal note/actor), `Syarat` (terms & payout/bank settings).
+  - Strictly `LIMIT 21` (`hasMore`) paging using existing indexes — measured `PORTAL_16N_COSTS` (500 commissions, 100 payouts): **`viewRead: 11`, `commRead: 25`, `payRead: 24`, `adjRead: 3`**.
+  - Zero buyer/order/product/internal-note PII in JSON or HTML; takes no `affiliateId` param so cross-affiliate access is impossible.
+  - Admin `CustomerAffiliateCard.tsx` (`GET /api/admin/shopkit/customers/:code/affiliate`, `affiliate.view`; `Jadikan Afiliasi` button requires `affiliate.manage`).
 - **Tests:** `src/features/shopkit/payouts.test.ts` (Case C/D, tax bounds, min on gross, Saldo payout & cancel refusal, bulk isolation, idempotency, permissions, bank snapshot deletion, Home reminder clamping, extended `TC-31` across 2 months & year turn with own books, 500/5,000 cost).
 
 ## 5. Files

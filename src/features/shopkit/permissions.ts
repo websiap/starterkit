@@ -184,6 +184,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'customers/*/delete-info', ['customer.delete']],
   ['GET', 'customers/*/points', ['point.view']], ['POST', 'customers/*/points', ['point.edit']],
   ['GET', 'customers/*/balance', ['balance.view']], ['POST', 'customers/*/balance', ['balance.edit']],
+  ['GET', 'customers/*/affiliate', ['affiliate.view']],
   ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
   ['GET PUT', 'balance', ['balance.manage']], ['GET', 'balance/overview', ['balance.view']], ['POST', 'balance/reconcile', ['balance.manage']],
   ['GET PUT', 'affiliate', ['affiliate.manage']],
