@@ -1,32 +1,38 @@
 # Ruang CMS handoff
 
-Updated: 2026-12-30  
+Updated: 2027-01-01  
 Branch: `usecase/cms`
 
 ## Current state
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Every step of the plan (Phases 1 to 5) is done, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest tagged release is `cms/v0.2.1` on `03574aa6` (2026-12-06); nothing is deployed. Version `0.2.2` is prepared locally (not pushed, not tagged): starter merges since `cms/v0.2.1` are on this branch (up to `38c03d5139`, merged via `origin/usecase/cms` at `09b38ba1d`), `src/project/release-notes.md` carries the `## 0.2.2` section, and `src/features/cms/upgrade.test.ts` proves the database upgrade from `cms/v0.2.1` preserves every existing row. All checks pass (`bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2`: 90 passed | 1 skipped files, 871 passed | 4 skipped tests, including `upgrade.test.ts`).
+Every step of the plan (Phases 1 to 5) is done, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest tagged release is `cms/v0.2.2`; nothing is deployed. Version `0.2.3` is prepared locally (not pushed, not tagged):
+
+- Public pages no longer load fonts from Google Fonts. `src/project/theme.css` serves DM Sans from the starter's `src/ui/fonts/` and Manrope (variable woff2, latin and latin-ext subsets, OFL) from `src/project/fonts/`, with `src/features/cms/fonts.test.ts` checking that public and login HTML do not reference Google Fonts.
+- Starter merges since `cms/v0.2.2` are on this branch (up to `db9dbfd15`, merged at `ce80e7255`), with no new database migrations.
+- `src/project/release-notes.md` carries the `## 0.2.3` section at the top.
+
+What exists:
 
 - `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation of compatible changes. The dry run calls `entryConflicts` (entries) and `templateConflicts` (templates). These are circular imports between `server.ts` files, which is safe because they export only functions.
 - `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules, `boundSegments` for root slugs of `/*path` types, `referenceErrors`, `insertRevision`), and `http.ts`.
 - `src/features/cms/media/`: `contract.ts` (limits, `sniffImage`), `server.ts`, `http.ts`, and `testing.ts` (upload helpers for tests).
-- `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`), `server.ts` (revisions, bindings, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts, Worker side), and `http.ts`. The public fallback `routes/public/[...path].tsx` serves bindings only (and now answers `HEAD` as well as `GET`).
+- `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`), `server.ts` (revisions, bindings, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts, Worker side), and `http.ts`. The public fallback `routes/public/[...path].tsx` serves bindings only (and answers `HEAD` as well as `GET`).
 - `src/features/cms/migrations/`: `contract.ts` (document parser, `CONVERTERS`, `planMigration`, `transform`, `renameBindings`, `MIGRATION_LIMITS`), `server.ts` (drafts, `prepare` for the dry run, `activateMigration`), and `http.ts`. Activation needs the dry run's token.
 - `src/features/cms/builtin.ts`: the built-in `kategori`, `artikel`, and `halaman` types, their templates, and the bindings `/`, `/posts/:slug`, and `/*path`, seeded by `cms_0008_builtin_types`. The legacy features are gone (`cms_0009_drop_legacy`).
 - `src/features/cms/tools.ts`: the MCP tools, all `access: 'admin'`. The write tools are `cms.entries_create`, `cms.entries_save_draft`, `cms.templates_save_draft`, and `cms.migrations_save_draft`; `tools.test.ts` pins that list.
 - `src/features/cms/admin/{types,entries,media,templates,migrations}/` and `admin/Dashboard.tsx`: the admin. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**` (`src/ui/style.css`, a file from `main`).
-- CMS migrations: `cms_0001` to `cms_0003` (legacy, kept), `cms_0004_content_types` to `cms_0007_templates`, `cms_0008_builtin_types`, `cms_0009_drop_legacy`, `cms_0010_migrations`, and `cms_0011_entry_revision_migrate`. Starter migrations added since `cms/v0.2.1`: `auth_0006_verified_emails`, `auth_0007_google_waiting`, `mail_0001_outbox`, `mcp_0003_native_clients`, and `mcp_0004_token_names`.
-- Public template styles: `src/project/cms-templates.css`, linked from `src/project/head.tsx`. Note: `src/project/theme.css` still loads DM Sans and Manrope from Google Fonts for public pages; the starter's admin/app shell serves DM Sans locally. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
-- Release metadata: `src/project/installer.json` (`Ruang`, unchanged and still accurate) and `src/project/release-notes.md` (`## 0.2.2`, 1317 chars).
+- CMS migrations: `cms_0001` to `cms_0003` (legacy, kept), `cms_0004_content_types` to `cms_0007_templates`, `cms_0008_builtin_types`, `cms_0009_drop_legacy`, `cms_0010_migrations`, and `cms_0011_entry_revision_migrate`. No new migrations were added in `0.2.3`.
+- Public styles and fonts: `src/project/theme.css` (self-hosted DM Sans reused from `src/ui/fonts/` and Manrope from `src/project/fonts/`), `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
+- Release metadata: `src/project/installer.json` (`Ruang`, unchanged) and `src/project/release-notes.md` (`## 0.2.3` on top).
 - CMS writes that touch several rows run inside `storage.transactionSync` (`atomic` in `plugin.ts`).
-- Tests: `src/features/cms/{content-types,entries,media,templates,builtin,tools,migrations,upgrade}.test.ts`. Test types must not use the built-in IDs.
+- Tests: `src/features/cms/{content-types,entries,media,templates,builtin,tools,migrations,upgrade,fonts}.test.ts`. Test types must not use the built-in IDs.
 - [RECOVERY.md](RECOVERY.md): SQL and R2 backup, restore, and the `/api/admin/media/check` verification.
 
 ## Resume here
 
-1. Review the local commits preparing `0.2.2`, push `usecase/cms`, and tag `cms/v0.2.2` only when ready to release.
+1. Review the local commits preparing `0.2.3`, push `usecase/cms`, and tag `cms/v0.2.3` only when ready to release.
 2. Deploy or install the release only when asked.
 
 ## Useful context

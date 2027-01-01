@@ -1,3 +1,8 @@
+## 0.2.3
+- Halaman publik sekarang memuat huruf langsung dari aplikasi, bukan dari Google. Alamat pengunjung tidak lagi dikirim ke Google saat membuka situs.
+- Panduan pemasangan MCP untuk Cursor sekarang tampil dengan nama Grok Build (dulu Cursor).
+- Halaman admin dengan konten lebar tidak lagi melebar keluar layar.
+
 ## 0.2.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.1.
 - Orang lain tidak bisa lagi mengunci akun Anda dengan mengetik kata sandi salah berkali-kali.
