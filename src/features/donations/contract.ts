@@ -74,6 +74,8 @@ export type CampaignRow = {
   currency: Currency
   /** The progress target; null is an unlimited campaign. */
   target: string | null
+  /** The confirmed total (the payable of the paid donations) in the campaign's currency; "0" / "0.00" when none. */
+  collected: string
   deadline: string | null
   updatedAt: number
 }

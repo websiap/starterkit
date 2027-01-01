@@ -398,3 +398,126 @@ describe('the public campaign page progress (pub-kampanye)', () => {
     expect(stacked).toContain('<h2>Doa</h2>')
   })
 })
+
+describe('collected amount in admin campaign list', () => {
+  const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
+
+  async function setupBank(admin: string) {
+    const res = await call('/api/admin/rekening', {
+      method: 'POST', cookie: admin,
+      body: { label: 'BCA', number: '1234567890', holder: 'Yayasan', active: true },
+    })
+    expect(res.status).toBe(200)
+    const body = await res.json<{ accounts: { id: number }[] }>()
+    return body.accounts[0]!.id
+  }
+
+  async function setupCampaign(admin: string, categoryId: number, opts: { title: string; slug: string; currency: 'IDR' | 'MYR'; target: string | null }) {
+    const made = await create(admin, { title: opts.title, categoryId, currency: opts.currency })
+    await save(admin, made.id, {
+      slug: opts.slug, title: opts.title, categoryId, currency: opts.currency,
+      target: opts.target, deadline: null, location: '', locationUrl: '', listed: true, featured: false,
+      uniqueCode: { mode: 'off', fixed: null, min: null, max: null },
+    })
+    await call(`/api/admin/kampanye/${made.id}/formulir`, {
+      method: 'PUT', cookie: admin,
+      body: {
+        type: 'bebas',
+        config: { kind: 'bebas', min: 1000, max: null, suggest: opts.currency === 'MYR' ? 5000 : 100000 },
+        donor: DEFAULT_DONOR, fields: [], formula: null, texts: DEFAULT_TEXTS,
+      },
+    })
+    await act(admin, made.id, 'publish')
+    return made.id
+  }
+
+  async function checkout(campaignId: number, bankId: number, amount: string, key: string) {
+    const res = await call('/api/donasi/checkout', {
+      method: 'POST',
+      body: {
+        key, campaignId, answer: { t: 'bebas', amount },
+        donor: { salutation: '', name: 'Donatur Uji', whatsapp: '081234567890', email: '', anonim: false, prayer: '', answers: {} },
+        bankAccountId: bankId, referralCode: '', utm: {},
+      },
+    })
+    expect(res.status).toBe(200)
+    return (await res.json<{ donation: { invoice: string; payable: string } }>()).donation
+  }
+
+  async function confirmDonation(admin: string, invoice: string) {
+    const id = await inMain(sql => sql.exec<{ id: number }>('SELECT id FROM donations_donations WHERE invoice = ?', invoice).one().id)
+    const res = await call(`/api/operasional/donasi/${id}`, { method: 'POST', cookie: admin, body: { action: 'confirm', reference: `REF-${invoice}` } })
+    expect(res.status).toBe(200)
+    return id
+  }
+
+  it('includes paid (including trashed) and excludes pending/reversed, keeps IDR and MYR separate, and matches public campaign page', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const bankId = await setupBank(admin)
+
+    // 1. IDR campaign above target with paid + pending + trashed paid + reversed
+    const overId = await setupCampaign(admin, categoryId, { title: 'Renovasi Masjid', slug: 'renovasi-masjid', currency: 'IDR', target: '100000' })
+    const paid1 = await checkout(overId, bankId, '70000', 'k_over_paid_1_0000000000000000')
+    await confirmDonation(admin, paid1.invoice)
+    const paidTrashed = await checkout(overId, bankId, '50000', 'k_over_trashed_000000000000000')
+    const trashedId = await confirmDonation(admin, paidTrashed.invoice)
+    await inMain(sql => sql.exec('UPDATE donations_donations SET trashed_at = ? WHERE id = ?', Date.now(), trashedId))
+    // Pending: must NOT count
+    await checkout(overId, bankId, '90000', 'k_over_pending_000000000000000')
+    // Reversed: must NOT count
+    const rev = await checkout(overId, bankId, '40000', 'k_over_reversed_00000000000000')
+    const revId = await confirmDonation(admin, rev.invoice)
+    expect((await call(`/api/operasional/donasi/${revId}`, { method: 'POST', cookie: admin, body: { action: 'reverse', reason: 'Salah mutasi' } })).status).toBe(200)
+
+    // 2. IDR campaign without target and without paid donations (only pending)
+    const emptyId = await setupCampaign(admin, categoryId, { title: 'Dana Abadi', slug: 'dana-abadi', currency: 'IDR', target: null })
+    await checkout(emptyId, bankId, '25000', 'k_empty_pending_00000000000000')
+
+    // 3. MYR campaign with target and RM paid donation
+    const myrId = await setupCampaign(admin, categoryId, { title: 'Bantuan Malaysia', slug: 'bantuan-malaysia', currency: 'MYR', target: '50.00' })
+    const myrPaid = await checkout(myrId, bankId, '12.50', 'k_myr_paid_1_00000000000000000')
+    await confirmDonation(admin, myrPaid.invoice)
+
+    // 4. MYR campaign without paid donations
+    const myrEmptyId = await setupCampaign(admin, categoryId, { title: 'Bantuan MYR Kosong', slug: 'bantuan-myr-kosong', currency: 'MYR', target: null })
+
+    const list = await campaigns(admin)
+    const byId = new Map(list.items.map(row => [row.id, row]))
+
+    expect(byId.get(overId)?.collected).toBe('120000')
+    expect(byId.get(overId)?.target).toBe('100000')
+    expect(byId.get(overId)?.currency).toBe('IDR')
+
+    expect(byId.get(emptyId)?.collected).toBe('0')
+    expect(byId.get(emptyId)?.target).toBeNull()
+
+    expect(byId.get(myrId)?.collected).toBe('12.50')
+    expect(byId.get(myrId)?.currency).toBe('MYR')
+
+    expect(byId.get(myrEmptyId)?.collected).toBe('0.00')
+    expect(byId.get(myrEmptyId)?.currency).toBe('MYR')
+
+    // Detail includes collected too
+    expect((await campaign(admin, overId)).campaign.collected).toBe('120000')
+
+    // Matches public campaign page (120000 -> Rp 120.000)
+    const pub = await (await publicPage('renovasi-masjid')).text()
+    expect(pub).toContain('Rp 120.000')
+
+    // Role rule: CS and guest cannot read /api/admin/kampanye
+    const cs = await member(admin, '6281200000009')
+    expect((await call('/api/admin/kampanye', { cookie: cs.cookie })).status).toBe(403)
+    expect((await call('/api/admin/kampanye')).status).toBe(401)
+  })
+
+  it('uses donations_donations_campaign index for the collected subquery', async () => {
+    await bootstrapAdmin('6281100000001')
+    const plan = await inMain(sql => sql.exec<{ detail: string }>(
+      `EXPLAIN QUERY PLAN SELECT campaigns.id, CAST((SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS TEXT) AS collected_text
+       FROM donations_campaigns AS campaigns ORDER BY campaigns.updated_at DESC, campaigns.id DESC LIMIT 20 OFFSET 0`,
+    ).toArray())
+    const details = plan.map(row => row.detail).join('\n')
+    expect(details).toContain('donations_donations_campaign')
+  })
+})

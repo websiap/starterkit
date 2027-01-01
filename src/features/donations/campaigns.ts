@@ -161,19 +161,25 @@ const CAMPAIGNS = `(
   FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
 ) AS campaigns`
 
+/** Correlated SQL for a campaign's confirmed total (payable of paid donations, including trashed — matching the public page). */
+const collectedSql = (campaignId: string) =>
+  `CAST((SELECT sum(payable) FROM donations_donations WHERE campaign_id = ${campaignId} AND status = 'paid') AS TEXT)`
+
 type CampaignRowSql = {
   id: number; slug: string; title: string; category_id: number; category_name: string; category_private: number
-  status: CampaignStatus; listed: number; featured: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; updated_at: number
+  status: CampaignStatus; listed: number; featured: number; currency: 'IDR' | 'MYR'; target_text: string | null; collected_text: string | null; deadline: string | null; updated_at: number
 }
 
 const toRow = (row: CampaignRowSql): CampaignRow => ({
   id: row.id, slug: row.slug, title: row.title, categoryId: row.category_id, category: row.category_name,
   categoryPrivate: row.category_private === 1, status: row.status, listed: row.listed === 1, featured: row.featured === 1, currency: row.currency,
-  target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency), deadline: row.deadline,
+  target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
+  collected: formatAmount(fromSqlMoney(row.collected_text) ?? 0n, row.currency),
+  deadline: row.deadline,
   updatedAt: row.updated_at,
 })
 
-const ROW_COLUMNS = 'campaigns.id, campaigns.slug, campaigns.title, campaigns.category_id, campaigns.category_name, campaigns.category_private, campaigns.status, campaigns.listed, campaigns.featured, campaigns.currency, campaigns.target_text, campaigns.deadline, campaigns.updated_at'
+const ROW_COLUMNS = `campaigns.id, campaigns.slug, campaigns.title, campaigns.category_id, campaigns.category_name, campaigns.category_private, campaigns.status, campaigns.listed, campaigns.featured, campaigns.currency, campaigns.target_text, ${collectedSql('campaigns.id')} AS collected_text, campaigns.deadline, campaigns.updated_at`
 
 /** The administrator's campaign list; the category facet uses the categories that exist now. */
 export function listCampaigns(sql: SqlStorage, userId: number, search: string): ListPage<CampaignRow> | DomainError {
@@ -376,7 +382,7 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
   const result = sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number; featured: number }>(
     `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.category_position, campaigns.currency,
        campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type, campaigns.featured,
-       (SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS collected,
+       ${collectedSql('campaigns.id')} AS collected,
        (SELECT count(*) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS donors
      FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
@@ -414,7 +420,7 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
        donations_campaigns.location_url, donations_campaigns.story, donations_campaigns.menu_type, donations_campaigns.readmore,
        donations_categories.name AS category_name, cover.object_key AS cover_key,
-       (SELECT sum(payable) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS collected,
+       ${collectedSql('donations_campaigns.id')} AS collected,
        (SELECT count(*) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS donors
      FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
      LEFT JOIN donations_assets AS cover ON cover.id = donations_campaigns.cover_asset_id
