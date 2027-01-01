@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers'
 import { Hono, type Context } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
@@ -9,7 +10,7 @@ import type { Env, FallbackRoute } from '@/server/types'
 import { ORIGIN } from './helpers'
 
 // No starter page sets a title of its own (a project's pages do), so these are served by a small app with the
-// Worker's renderer, fallback loop, and 404 handler.
+// Worker's renderer, fallback loop, and 404 handler, and the Worker's bindings (a project's frame may read data).
 const pageTitle = (c: Context<Env>) => c.req.query('title')
 const titled = (c: Context<Env>) => {
   const title = pageTitle(c)
@@ -35,7 +36,7 @@ const fallback: FallbackRoute['GET'] = (c) => {
 app.notFound(async (c) => await fallbackResponse([fallback], c) ?? publicNotFound(c))
 
 const titleOf = async (path: string, query: Record<string, string> = {}) => {
-  const response = await app.request(`${ORIGIN}${path}?${new URLSearchParams(query)}`)
+  const response = await app.request(`${ORIGIN}${path}?${new URLSearchParams(query)}`, undefined, env)
   return /<title>([\s\S]*?)<\/title>/.exec(await response.text())?.[1]
 }
 
