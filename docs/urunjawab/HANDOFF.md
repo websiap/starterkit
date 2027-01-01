@@ -8,7 +8,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Version `0.1.3` is prepared locally (not tagged yet) with notes at the top of `src/project/release-notes.md`:
   - `src/features/urunjawab/notifications.ts` now uses one shared `VISIBLE` condition across `listNotifications`, `unreadCount`, and `markRead`, so deleted posts, deleted comments, and hidden notifications under unlisted questions are excluded from both the list and the unread badge, stay unread if hidden when `Notifikasi` is opened, and come back with their count when a moderator restores the post. `rows.test.ts` checks `unreadCount` for 0 and 100 unread rows.
   - Starter changes merged into `usecase/urunjawab` since `urunjawab/v0.1.2` (`ef167d759`): PR #46 (`cd942ee10`, starter texts respect `roleLabels` so `member` renders as `Anggota`) and `763c5470f` (`min-w-0` on `SidebarInset` to stop horizontal overflow). Starter `mcp`, `home`, and `notes` remain disabled, and UrunJawab has no fallback route.
-- No new migrations since `urunjawab/v0.1.2` (latest are still `urunjawab_0008_removed_versions`, `urunjawab_0009_deleted_from`, and `urunjawab_0010_erased`).
+- One new migration since `urunjawab/v0.1.2`: `mcp_0004_token_names` (from the starter's `mcp` plugin, `src/features/mcp/plugin.ts`). Although `mcp` is disabled in UrunJawab, a disabled plugin's migrations still run, so going back to `0.1.2` is not possible after upgrading; users must download a backup first. `src/features/urunjawab/upgrade.test.ts` covers upgrading from both `0.1.1` and the exact schema of `0.1.2` with data.
 - `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` pass.
 
 ## Next

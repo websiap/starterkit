@@ -3,6 +3,8 @@ Release notes of UrunJawab, newest first. The installer catalog shows the sectio
 
 ## 0.1.3
 
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.2.
+
 Perbaikan jumlah notifikasi dan tampilan:
 - Angka notifikasi belum dibaca sekarang selalu sama dengan isi halaman Notifikasi.
 - Tulisan atau komentar yang dihapus tidak lagi ikut dihitung.
