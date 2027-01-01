@@ -36,8 +36,8 @@ const THEME = String.raw`
   --popover: #ffffff; --popover-foreground: #262c29; --primary: #296c4e; --primary-foreground: #ffffff;
   --secondary: #e8eee4; --secondary-foreground: #365c40; --muted: #f2f5ef; --muted-foreground: #667361;
   --accent: #e2eadf; --accent-foreground: #305e3e; --destructive: #b3382b;
-  --success: #18794e; --success-foreground: #ffffff; --warning: #a35a00; --warning-foreground: #ffffff;
-  --border: #e0e6dc; --input: #d4ddce; --ring: #4b8964;
+  --success: #146641; --success-foreground: #ffffff; --warning: #8a4a00; --warning-foreground: #ffffff;
+  --border: #e0e6dc; --input: #7e9181; --control-h: 2.25rem; --ring: #4b8964;
   --sidebar: #f4f7f1; --sidebar-foreground: #262c29; --sidebar-primary: #296c4e; --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e2eadf; --sidebar-accent-foreground: #305e3e; --sidebar-border: #e0e6dc; --sidebar-ring: #4b8964;
 }
@@ -48,7 +48,7 @@ const THEME = String.raw`
   --secondary: #243028; --secondary-foreground: #bcd8c4; --muted: #1f2521; --muted-foreground: #96a392;
   --accent: #26332b; --accent-foreground: #cfe6d6; --destructive: #e0685a;
   --success: #6ed3a0; --success-foreground: #0d1f16; --warning: #f2b252; --warning-foreground: #241703;
-  --border: #2c352f; --input: #38433b; --ring: #5fb988;
+  --border: #2c352f; --input: #5f7165; --ring: #5fb988;
   --sidebar: #161a17; --sidebar-foreground: #e8ede6; --sidebar-primary: #5fb988; --sidebar-primary-foreground: #0d1f16;
   --sidebar-accent: #26332b; --sidebar-accent-foreground: #cfe6d6; --sidebar-border: #2c352f; --sidebar-ring: #5fb988;
 }
