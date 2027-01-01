@@ -103,7 +103,7 @@ function DefaultMobileCard<T>({ row, columns, actions }: { row: T; columns: Colu
         const label = columnLabel(column)
         return <div key={column.id} className="contents">
           <dt className="min-w-0 truncate text-xs text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words">{column.cell(row)}</dd>
+          <dd className="min-w-0 break-words [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left [&_[data-slot=badge]]:leading-snug">{column.cell(row)}</dd>
         </div>
       })}
     </dl>}
