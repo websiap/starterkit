@@ -46,7 +46,7 @@ export default function CompanyReport() {
         <Table>
           <TableHeader><TableRow><TableHead className="sticky left-0 z-10 bg-background">Outlet</TableHead><TableHead className="text-right">Pesanan</TableHead><TableHead className="text-right">Penjualan</TableHead><TableHead className="text-right">Void setelah bayar</TableHead><TableHead><span className="sr-only">Rincian</span></TableHead></TableRow></TableHeader>
           <TableBody>{report.data.outlets.map((o) => <TableRow key={o.id}>
-            <TableCell className="sticky left-0 z-10 bg-background max-w-40 whitespace-normal sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell><TableCell className="text-right tabular-nums">{o.totals.billCount}</TableCell><TableCell className="text-right tabular-nums">{rupiah(o.totals.sales)}</TableCell>
+            <TableCell className="sticky left-0 z-10 min-w-36 max-w-44 whitespace-normal bg-background sm:min-w-0 sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell><TableCell className="text-right tabular-nums">{o.totals.billCount}</TableCell><TableCell className="text-right tabular-nums">{rupiah(o.totals.sales)}</TableCell>
             <TableCell className="text-right tabular-nums">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>
             <TableCell className="text-right"><Link className="underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}/report`}>Rincian</Link></TableCell>
           </TableRow>)}</TableBody>

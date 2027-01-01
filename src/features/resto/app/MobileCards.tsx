@@ -24,6 +24,8 @@ export type CardField<T> = {
   id: string
   label: string
   className?: string
+  /** Render label above a full-width value row on mobile (e.g. for role dropdown lists). */
+  stacked?: boolean
   /** Hide this row on the mobile card when false (e.g. an empty optional reason). */
   show?: (row: T) => boolean
   cell: (row: T) => ReactNode
@@ -95,12 +97,21 @@ export function ResponsiveTable<T>({
               </div>
               {visibleFields.length > 0 && (
                 <dl className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 text-sm">
-                  {visibleFields.map((field) => <div key={field.id} className="contents">
-                    <dt className="min-w-0 break-words pt-0.5 text-xs text-muted-foreground">{field.label}</dt>
-                    <dd className={`min-w-0 break-words [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left [&_[data-slot=badge]]:leading-snug ${field.className ?? ''}`}>
-                      {field.cell(row)}
-                    </dd>
-                  </div>)}
+                  {visibleFields.map((field) => field.stacked ? (
+                    <div key={field.id} className="col-span-2 min-w-0 space-y-1.5 pt-1">
+                      <dt className="text-xs text-muted-foreground">{field.label}</dt>
+                      <dd className={`min-w-0 break-words [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left [&_[data-slot=badge]]:leading-snug ${field.className ?? ''}`}>
+                        {field.cell(row)}
+                      </dd>
+                    </div>
+                  ) : (
+                    <div key={field.id} className="contents">
+                      <dt className="min-w-0 break-words pt-0.5 text-xs text-muted-foreground">{field.label}</dt>
+                      <dd className={`min-w-0 break-words [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left [&_[data-slot=badge]]:leading-snug ${field.className ?? ''}`}>
+                        {field.cell(row)}
+                      </dd>
+                    </div>
+                  ))}
                 </dl>
               )}
               {footer && <div className="flex flex-wrap items-center gap-2 pt-0.5">{footer}</div>}

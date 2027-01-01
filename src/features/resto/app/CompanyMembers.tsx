@@ -68,10 +68,10 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
       const renderRoles = (m: Member) => m.admin ? <span className="text-sm text-muted-foreground">Semua outlet</span> : !outletList.length ? <span className="text-sm text-muted-foreground">Belum ada outlet.</span> :
         <ul className="grid gap-2">{outletList.map((o) => {
           const role = m.outlets.find((x) => x.outletId === o.id)?.role
-          return <li key={o.id} className="flex items-center gap-2">
-            <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-16 shrink-0 font-mono text-xs">{o.code}</Label>
+          return <li key={o.id} className="flex min-w-0 items-center gap-2">
+            <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-14 shrink-0 font-mono text-xs">{o.code}</Label>
             <Select value={role ?? NONE} onValueChange={(value) => void setRole(m, o, value)}>
-              <SelectTrigger id={`role-${m.userId}-${o.id}`} className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={`Peran ${memberLabel(m)} di ${o.name}`}><SelectValue /></SelectTrigger>
+              <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-full min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={`Peran ${memberLabel(m)} di ${o.name}`}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Tidak ada akses</SelectItem>
                 {OUTLET_ROLES.filter((r) => r !== 'kitchen' || r === role).map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
@@ -87,7 +87,7 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
         cardSubtitle={(m) => m.displayName ? <div className="text-xs text-muted-foreground">{m.username}</div> : null}
         cardFields={[
           { id: 'status', label: 'Status', cell: renderStatus },
-          { id: 'roles', label: 'Peran', cell: renderRoles },
+          { id: 'roles', label: 'Peran per outlet', stacked: true, cell: renderRoles },
         ]}
         columns={[
           {

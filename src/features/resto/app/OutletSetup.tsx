@@ -97,7 +97,7 @@ export default function OutletSetup() {
       <p className="text-sm text-muted-foreground">Meja, teks struk, pajak dan diskon, dan akses staf untuk outlet {outlet.code}.</p>
     </div>
     <Tabs value={tab} onValueChange={setTab} className="gap-5">
-      <TabsList className="max-w-full overflow-x-auto">
+      <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="tables">Meja</TabsTrigger>
         <TabsTrigger value="receipt">Struk</TabsTrigger>
         <TabsTrigger value="charges">Biaya &amp; diskon</TabsTrigger>

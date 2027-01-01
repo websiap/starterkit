@@ -153,7 +153,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
     </div>
 
     <Tabs value={tab} onValueChange={(v) => setParam('tab', v === 'sales' ? null : v)} className="gap-5">
-      <TabsList className="max-w-full overflow-x-auto">
+      <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="sales">{scope === 'all' ? 'Ringkasan outlet' : 'Penjualan & transaksi'}</TabsTrigger>
         {scope === 'outlet' && <TabsTrigger value="voids" className="gap-1.5">
           Void
@@ -258,7 +258,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
                   <TableHead><span className="sr-only">Rincian</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>{companyReport.data.outlets.map((o) => <TableRow key={o.id}>
-                  <TableCell className="sticky left-0 z-10 max-w-40 whitespace-normal bg-background font-medium sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell>
+                  <TableCell className="sticky left-0 z-10 min-w-36 max-w-44 whitespace-normal bg-background font-medium sm:min-w-0 sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.totals.billCount}</TableCell>
                   <TableCell className="text-right tabular-nums">{rupiah(o.totals.sales)}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>

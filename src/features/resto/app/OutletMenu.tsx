@@ -180,7 +180,7 @@ export default function OutletMenu() {
     {!ready && !error && <Skeleton className="h-40 w-full" />}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {ready && <Tabs value={tab} onValueChange={setTab} className="gap-5">
-      <TabsList className="max-w-full overflow-x-auto">
+      <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="products">Menu outlet ({allProducts.length - archivedProductCount})</TabsTrigger>
         <TabsTrigger value="modifiers">Pilihan tambahan ({allMods.length - archivedModCount})</TabsTrigger>
         {admin && <TabsTrigger value="categories">Kategori</TabsTrigger>}
