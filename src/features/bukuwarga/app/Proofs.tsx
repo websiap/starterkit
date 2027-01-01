@@ -42,7 +42,7 @@ export default function Proofs() {
       {items.length ? <ul className="-my-4 divide-y">{items.map(row => <Waiting key={row.id} row={row} />)}</ul> : <p className="text-sm text-muted-foreground">Tidak ada bukti yang menunggu.</p>}
     </Section>}</Load>
     <h2 className="text-lg font-semibold">Sudah diperiksa</h2>
-    <DataTable table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari nomor rumah atau nama…" empty="Belum ada bukti yang diperiksa."
+    <DataTable mobileCards table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari nomor rumah atau nama…" empty="Belum ada bukti yang diperiksa."
       actions={row => <Actions row={row} />} />
   </div>
 }

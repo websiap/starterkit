@@ -17,6 +17,6 @@ export default function History() {
   const table = useDataTable<AuditRow>({ endpoint: '/api/bukuwarga/history', defaultSort: '-at' })
   return <div className="space-y-6">
     <PageHeader title="Riwayat" description="Pembatalan, perubahan tarif, tutup bulan, dan keputusan penting. Riwayat tidak bisa diubah." />
-    <DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari riwayat…" empty="Belum ada perubahan yang tercatat." />
+    <DataTable mobileCards table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari riwayat…" empty="Belum ada perubahan yang tercatat." />
   </div>
 }

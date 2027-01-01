@@ -31,7 +31,7 @@ const Status = ({ row }: { row: LetterRow }) => <Badge variant={row.status === '
 const columns: Column<LetterRow>[] = [
   { id: 'at', header: 'Diajukan', sortable: true, cell: row => <span className="whitespace-nowrap">{longDate(row.at)}</span> },
   { id: 'name', header: 'Untuk', cell: row => <><span className="font-medium">{row.residentName}</span><div className="text-xs text-muted-foreground">Rumah <HouseLink id={row.houseId} number={row.houseNumber} /></div></> },
-  { id: 'purpose', header: 'Keperluan', className: 'min-w-48 max-w-80 whitespace-normal', cell: row => <>{row.purpose}{row.details && <div className="line-clamp-2 text-xs text-muted-foreground">{row.details}</div>}</> },
+  { id: 'purpose', header: 'Keperluan', className: 'min-w-48 max-w-80 whitespace-normal', cell: row => <>{row.purpose}{row.details && <div className="text-xs text-muted-foreground sm:line-clamp-2">{row.details}</div>}</> },
   { id: 'status', header: 'Status', className: 'min-w-40 whitespace-normal', cell: row => <><Status row={row} />{(row.number || row.reason) && <div className="mt-1 text-xs text-muted-foreground">{row.number ?? row.reason}</div>}</> },
 ]
 
@@ -63,7 +63,7 @@ export default function Letters() {
     <PageHeader title="Surat pengantar" description="Diajukan warga dari halaman rumahnya atau dibuat pengurus. Ketua atau admin yang menyetujui." actions={<>
       {can('decideLetters') && <Button variant="outline" onClick={() => setSigning(true)}><PenLine />Tanda tangan</Button>}
       {can('letters') && <Button onClick={() => setAdding(true)}><Plus />Buat surat</Button>}</>} />
-    <DataTable table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari nama, rumah, atau nomor surat…" empty="Belum ada surat." actions={row => <Actions row={row} />} />
+    <DataTable mobileCards table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari nama, rumah, atau nomor surat…" empty="Belum ada surat." actions={row => <Actions row={row} />} />
     {adding && <LetterForm onClose={() => setAdding(false)} />}
     {signing && <Signature onClose={() => setSigning(false)} />}
   </div>
