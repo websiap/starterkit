@@ -200,8 +200,14 @@ function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageV
 
 class PublicData {
   #definitions = new Map<string, Definition>()
-  #detail = new Map<string, string | null>()
+  #bindings: Binding[] | null = null
+  #relations = new Map<number, { text: string; url: string | null } | null>()
   constructor(private sql: SqlStorage, private mode: Mode) {}
+
+  /** Read once: every list item and relation asks for it. */
+  bindings() {
+    return this.#bindings ??= listBindings(this.sql)
+  }
 
   definition(type: string) {
     if (!this.#definitions.has(type)) this.#definitions.set(type, activeDefinition(this.sql, type)!.definition)
@@ -210,11 +216,20 @@ class PublicData {
 
   /** The detail binding pattern of a type, if one exists. */
   detailPattern(type: string) {
-    if (!this.#detail.has(type)) {
-      const binding = listBindings(this.sql).find(b => b.type === type && b.view === 'detail')
-      this.#detail.set(type, binding?.pattern ?? null)
+    return this.bindings().find(b => b.type === type && b.view === 'detail')?.pattern ?? null
+  }
+
+  /**
+   * What a relation to `id` shows, or null: only a published target, also in preview, so its draft never reaches a
+   * template. Kept per request: the items of a list mostly share a few targets.
+   */
+  relation(id: number) {
+    if (!this.#relations.has(id)) {
+      const published = this.mode === 'published' ? this : new PublicData(this.sql, 'published')
+      const target = rows(this.sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', id)[0]
+      this.#relations.set(id, target ? { text: published.title(target), url: published.url(target) } : null)
     }
-    return this.#detail.get(type)!
+    return this.#relations.get(id)!
   }
 
   title(row: EntryRow) {
@@ -254,9 +269,8 @@ class PublicData {
       if (!field.public || value === undefined) continue
       if (field.type === 'image') out[field.name] = { url: this.mode === 'published' ? `/media/${value}` : `/api/admin/media/${value}/file`, alt: this.title(row) }
       else if (field.type === 'relation') {
-        // A relation shows only a published target, also in preview: the target's draft never reaches a template.
-        const target = rows(this.sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', value as number)[0]
-        if (target) out[field.name] = { text: this.title(target), url: new PublicData(this.sql, 'published').url(target) }
+        const target = this.relation(value as number)
+        if (target) out[field.name] = target
       } else out[field.name] = value
     }
     return out
@@ -319,13 +333,13 @@ export function resolvePath(sql: SqlStorage, path: string): RenderInput | null {
   const clean = path.replace(/\/+$/, '') || '/'
   const segments = clean === '/' ? [] : clean.slice(1).split('/')
   if (segments.some(segment => !/^[a-z0-9-]+$/.test(segment))) return null
-  for (const binding of listBindings(sql)) {
+  const data = new PublicData(sql, 'published')
+  for (const binding of data.bindings()) {
     const captured = match(binding.pattern, segments)
     if (!captured) continue
     const template = templateRow(sql, binding.template)!
     if (template.published_revision === null) continue
     const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
-    const data = new PublicData(sql, 'published')
     if (template.view === 'list') {
       return { layout, view: 'list', mode: 'published', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
     }

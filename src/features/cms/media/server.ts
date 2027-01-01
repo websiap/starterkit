@@ -1,6 +1,6 @@
 // Media metadata and references. R2 bytes are written and deleted by the Worker routes around these calls: upload puts
 // the object first and then records it here; delete removes the record here first and then the object.
-import type { ListPage } from '@/features/list/contract'
+import type { ListPage, ListState } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { isPublicMedia, mediaReferences, mediaUseCount } from '@/features/cms/entries/references'
 import type { MediaItem, MediaType, MediaUse } from './contract'
@@ -10,15 +10,33 @@ export type MediaObject = { key: string; contentType: MediaType; fileName: strin
 
 const toObject = (row: MediaRow): MediaObject => ({ key: row.object_key, contentType: row.content_type, fileName: row.file_name, size: row.size })
 
+const LIST: ListSpec = {
+  search: 'file_name',
+  sort: { file_name: 'file_name COLLATE NOCASE', size: 'size', created_at: 'created_at' },
+  defaultSort: '-created_at',
+  facets: {},
+}
+type ListedRow = MediaRow & { username: string | null }
+
+/**
+ * A page without a search. `listPage` counts every row on each call; here the total is the one triggers keep
+ * (`cms_0014_media_library`), and the default order reads only the page's own rows through its index.
+ */
+function wholeLibrary(sql: SqlStorage, state: ListState): ListPage<ListedRow> {
+  const key = state.sort.replace(/^-/, '')
+  const [column, descending] = Object.hasOwn(LIST.sort, key) ? [LIST.sort[key]!, state.sort.startsWith('-')] : [LIST.sort.created_at!, true]
+  const direction = descending ? 'DESC' : 'ASC'
+  const items = sql.exec<ListedRow>(
+    `SELECT m.*, (SELECT u.username FROM users u WHERE u.id = m.created_by) AS username FROM cms_media m
+     ORDER BY ${column} ${direction}, m.id ${direction} LIMIT ? OFFSET ?`, state.size, (state.page - 1) * state.size,
+  ).toArray()
+  return { items, total: sql.exec<{ total: number }>('SELECT total FROM cms_media_total').one().total }
+}
+
 export function listMedia(sql: SqlStorage, search: string): ListPage<MediaItem> {
-  const spec: ListSpec = {
-    search: 'file_name',
-    sort: { file_name: 'file_name COLLATE NOCASE', size: 'size', created_at: 'created_at' },
-    defaultSort: '-created_at',
-    facets: {},
-  }
+  const state = parseListQuery(new URLSearchParams(search), LIST)
   const table = '(SELECT m.*, u.username FROM cms_media m LEFT JOIN users u ON u.id = m.created_by)'
-  const page = listPage<MediaRow & { username: string | null }>(sql, table, '*', spec, parseListQuery(new URLSearchParams(search), spec))
+  const page = state.q ? listPage<ListedRow>(sql, table, '*', LIST, state) : wholeLibrary(sql, state)
   return {
     total: page.total,
     items: page.items.map(row => ({

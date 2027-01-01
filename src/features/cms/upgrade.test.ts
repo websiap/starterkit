@@ -204,10 +204,14 @@ describe('upgrade from cms/v0.2.1', () => {
 // Upgrade from cms/v0.2.3, whose CMS schema ends at cms_0011: rewinds a fresh database to it, fills entries the way
 // that version wrote them, applies the later migrations, and checks what they derive from the old rows.
 describe('upgrade from cms/v0.2.3', () => {
-  const ADDED = ['cms_0012_publication_date', 'cms_0013_references']
+  const ADDED = ['cms_0012_publication_date', 'cms_0013_references', 'cms_0014_media_library']
   const published = '2026-05-01T03:00:00.000Z'
 
   const rewind = (sql: SqlStorage) => {
+    sql.exec('DROP TRIGGER cms_media_added')
+    sql.exec('DROP TRIGGER cms_media_removed')
+    sql.exec('DROP TABLE cms_media_total')
+    sql.exec('DROP INDEX cms_media_created')
     sql.exec('DROP TABLE cms_references')
     sql.exec('DROP INDEX cms_entries_public_date')
     sql.exec('ALTER TABLE cms_entries DROP COLUMN first_published_at')
@@ -282,5 +286,24 @@ describe('upgrade from cms/v0.2.3', () => {
       `${ids.artikel} draft kategori entry 7 1`,
       `${ids.artikel} draft sampul media 4 1`,
     ].sort())
+  })
+
+  it('counts the media records it finds, and keeps counting', async () => {
+    const totals = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, state) => {
+      const sql = state.storage.sql
+      const add = (key: string) => sql.exec(
+        "INSERT INTO cms_media (object_key, file_name, content_type, size, created_at) VALUES (?, 'a.png', 'image/png', 1, ?)", key, published)
+      const total = () => sql.exec<{ total: number }>('SELECT total FROM cms_media_total').one().total
+      rewind(sql)
+      add('media/a')
+      add('media/b')
+      applyMigrations(state.storage)
+      const upgraded = total()
+      add('media/c')
+      sql.exec("DELETE FROM cms_media WHERE object_key = 'media/a'")
+      sql.exec("DELETE FROM cms_media WHERE object_key = 'media/b'")
+      return [upgraded, total()]
+    })
+    expect(totals).toEqual([2, 1])
   })
 })

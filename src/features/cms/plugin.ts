@@ -1,6 +1,7 @@
 // Ruang CMS: content types defined in JSON, entries, media, and templates on route bindings. Its migrations and its
 // Durable Object RPC methods; logic lives in each folder's `server.ts`. Writes run inside the backup write lock.
 import { builtinSeedSql } from './builtin'
+import { clearPageCache } from './pages/cache'
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
@@ -15,6 +16,8 @@ const atomic = <T>({ storage }: RpcContext, run: (sql: SqlStorage) => T) => stor
 const plugin = definePlugin({
   name: 'cms',
   after: ['auth'],
+  // A new database instance (a restore, a test's fresh database) must not be served with the pages of the last one.
+  init: () => clearPageCache(),
   migrations: [
     // Names recorded by databases before plugins existed: never rename them.
     {
@@ -246,6 +249,16 @@ const plugin = definePlugin({
   JOIN json_each(r.definition, '$.fields') f
   WHERE json_extract(f.value, '$.type') IN ('image', 'relation')
     AND json_type(s.data, '$.' || json_extract(f.value, '$.name')) = 'integer';`,
+    },
+    {
+      // A media library page reads only its own rows: an index for the default order, and a kept count of records.
+      // A backup restores rows before it creates triggers, so the count is not doubled.
+      name: 'cms_0014_media_library',
+      sql: `CREATE INDEX cms_media_created ON cms_media(created_at, id);
+  CREATE TABLE cms_media_total (id INTEGER PRIMARY KEY CHECK(id = 1), total INTEGER NOT NULL);
+  INSERT INTO cms_media_total (id, total) SELECT 1, count(*) FROM cms_media;
+  CREATE TRIGGER cms_media_added AFTER INSERT ON cms_media BEGIN UPDATE cms_media_total SET total = total + 1; END;
+  CREATE TRIGGER cms_media_removed AFTER DELETE ON cms_media BEGIN UPDATE cms_media_total SET total = total - 1; END;`,
     },
   ],
   rpc: {

@@ -2,6 +2,7 @@ import type { Context, Handler } from 'hono'
 import type { Env } from '@/server/types'
 import type { DefinitionError } from '@/features/cms/content-types/contract'
 import { database } from '@/server/db'
+import { changesPages } from '@/features/cms/pages/cache'
 
 export const GET: Handler<Env> = async (c) => c.json(await database(c.env).cmsListContentTypes())
 
@@ -9,7 +10,7 @@ export const invalidDefinition = (c: Context<Env>, errors: DefinitionError[]) =>
   c.json({ error: 'Definisi tipe konten tidak valid.', errors }, 400)
 
 // Activates a definition: { definition, expectedSchemaVersion } where the version comes from the dry run (0 for a new type).
-export const POST: Handler<Env> = async (c) => {
+export const POST = changesPages(async (c) => {
   const body = await c.req.json().catch(() => null) as { definition?: unknown; expectedSchemaVersion?: unknown } | null
   const expected = body?.expectedSchemaVersion
   if (!body || typeof body !== 'object' || !Number.isSafeInteger(expected) || (expected as number) < 0) {
@@ -22,4 +23,4 @@ export const POST: Handler<Env> = async (c) => {
   }
   if ('rejected' in result) return c.json({ error: 'Perubahan ini bentrok dengan data yang ada.', dryRun: result.rejected }, 409)
   return c.json(result.type, result.changed && result.type.schemaVersion === 1 ? 201 : 200)
-}
+})
