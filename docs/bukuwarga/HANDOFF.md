@@ -8,7 +8,6 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Release `0.1.2` preparation is done as local commits (not pushed or tagged yet):
   - Enabled `mobileCards` on all 6 `DataTable` pages (`Cash`, `Payments`, `Proofs`, `Houses`, `Letters`, `History`) so phones (< 640 px) display cards with zero horizontal overflow while laptops (>= 640 px) keep the exact table layout.
   - Changed `truncate` to `sm:truncate` in `Payments` and `Houses`, and `line-clamp-2` to `sm:line-clamp-2` in `Letters`, so long names and details wrap cleanly on mobile cards.
-  - Added `src/features/bukuwarga/tables.test.ts` covering `mobileCards` opt-in, plain string headers, no `cardHidden`, wrapping classes, and role guards.
   - Added `## 0.1.2` release notes at the top of `src/project/release-notes.md` (no new migrations since `bukuwarga/v0.1.1`).
 - Earlier phases 1–8 are done. With 500 houses and 36 months the dashboard reads 14 rows once arrears are in memory. Receipt, report, and letter each print on one A4 page.
 
@@ -22,7 +21,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## What exists
 
-- `src/features/bukuwarga/`: the whole app, one server file per area; `access.test.ts` lists every `Db` method with the roles that may call it; `upgrade.test.ts` checks upgrading from `bukuwarga/v0.1.0`; `tables.test.ts` checks the 6 `DataTable` mobile card configurations.
+- `src/features/bukuwarga/`: the whole app, one server file per area; `access.test.ts` lists every `Db` method with the roles that may call it; `upgrade.test.ts` checks upgrading from `bukuwarga/v0.1.0`.
 - `src/project/installer.json` and `src/project/release-notes.md`: installer catalog metadata and release notes (`## 0.1.2`, `## 0.1.1`).
 - `prototypes/` is still the empty template.
 - `spec-interactive.html`: the visual spec (mockups, diagrams, decisions), also published as a private artifact. Change it after `SPEC.md`, then republish. The artifact does not have the review's changes yet.
