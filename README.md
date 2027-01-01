@@ -677,6 +677,8 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 `wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
 
+Built files in `/assets/*` are served with `Cache-Control: public, max-age=31536000, immutable` from a `_headers` file written into `dist/client/` at build time (`scripts/lib/asset-headers.ts`); other files keep Cloudflare's default headers. A project adds its own static-asset header rules in `public/_headers`, which the build keeps verbatim before the starter's rule.
+
 ### Releases for the web installer
 
 The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch. `bun run release` does it interactively, from any branch: it lists the usecases whose `origin/usecase/*` has commits after their latest tag (or no tag yet), asks patch, minor or major for each, then tags the tip of the origin branch and pushes the tags one by one (GitHub starts no workflow for a push of more than three tags). `--dry-run` stops before tagging. By hand:
@@ -752,6 +754,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Response headers of the SPA pages (no framing by other sites, a Content-Security-Policy) | the filter `spa.headers` |
+| Response headers of static files in `public/` | `public/_headers` (kept first; the build appends the `/assets/*` cache rule) |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |

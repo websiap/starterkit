@@ -2,6 +2,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig } from 'vite'
 import ssrPlugin from 'vite-ssr-components/plugin'
 import tailwindcss from '@tailwindcss/vite'
+import { assetHeadersPlugin } from './scripts/lib/asset-headers'
 import { buildDefine } from './scripts/lib/build-info'
 import { projectConfig } from './scripts/lib/project-config'
 
@@ -25,5 +26,6 @@ export default defineConfig({
     cloudflare({ remoteBindings }),
     ssrPlugin(),
     tailwindcss(),
+    assetHeadersPlugin(),
   ]
 })
