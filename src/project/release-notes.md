@@ -1,5 +1,12 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.1.3
+- Pratinjau impor Excel rumah di ponsel kini tampil sebagai kartu tanpa geser ke samping.
+- Baris yang bermasalah tampil paling atas dengan jumlah dan penjelasan tiap kesalahannya.
+- Semua pilihan daftar di aplikasi kini lebih tinggi di ponsel agar nyaman disentuh.
+- Pilihan Semua RT di halaman Iuran dan Tagihan kini tidak lagi terpotong.
+- Daftar tabel di halaman Backup kini rapi di ponsel tanpa geser ke samping.
+
 ## 0.1.2
 - Di ponsel, daftar Kas, Pembayaran, Bukti transfer, Rumah, Surat pengantar, dan Riwayat kini tampil sebagai kartu agar mudah dibaca tanpa menggeser ke samping.
 - Nama kepala rumah dan rincian surat yang panjang sekarang turun baris di kartu ponsel agar tidak terpotong.
