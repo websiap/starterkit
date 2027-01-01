@@ -215,45 +215,45 @@ export default function Report({ campaignId }: { campaignId?: number }) {
         </CardHeader><CardContent className="px-5"><Bars rows={section.devices} /></CardContent></Card>
       </div>
 
-      <Card className="py-5"><CardHeader className="px-5">
+      <Card className="min-w-0 py-5"><CardHeader className="px-5">
         <CardTitle className="text-base">Sumber (UTM)</CardTitle>
         <CardDescription>Pengajuan yang membawa UTM. Kunjungan tanpa pengajuan tidak dihitung di sini.</CardDescription>
       </CardHeader><CardContent className="px-0 pb-1 sm:px-5">
         {section.utm.length
           ? <Table><TableHeader><TableRow>
-            <TableHead>Source</TableHead><TableHead>Medium</TableHead><TableHead>Campaign</TableHead>
+            <TableHead className="max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:min-w-[6.5rem] max-sm:max-w-[7.5rem] max-sm:border-r max-sm:border-border max-sm:bg-card max-sm:pl-4 max-sm:whitespace-normal max-sm:break-words">Source</TableHead><TableHead>Medium</TableHead><TableHead>Campaign</TableHead>
             <TableHead className="text-right">Pengajuan</TableHead><TableHead className="text-right">Lunas</TableHead>
-            <TableHead className="text-right">Closing</TableHead><TableHead className="text-right">Terkumpul</TableHead>
+            <TableHead className="text-right">Closing</TableHead><TableHead className="text-right max-sm:pr-4">Terkumpul</TableHead>
           </TableRow></TableHeader><TableBody>
             {section.utm.map(row => <TableRow key={`${row.source}|${row.medium}|${row.campaign}`}>
-              <TableCell className="font-medium">{row.source || '—'}</TableCell>
+              <TableCell className="font-medium max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:min-w-[6.5rem] max-sm:max-w-[7.5rem] max-sm:border-r max-sm:border-border max-sm:bg-card max-sm:pl-4 max-sm:whitespace-normal max-sm:break-words">{row.source || '—'}</TableCell>
               <TableCell>{row.medium || '—'}</TableCell>
               <TableCell>{row.campaign || '—'}</TableCell>
               <TableCell className="text-right tabular-nums">{count(row.submissions)}</TableCell>
               <TableCell className="text-right tabular-nums">{count(row.paid)}</TableCell>
               <TableCell className="text-right tabular-nums">{percent(row.submissions ? row.paid / row.submissions : 0)}</TableCell>
-              <TableCell className="text-right tabular-nums">{money(row.principal, section.currency)}</TableCell>
+              <TableCell className="text-right tabular-nums max-sm:pr-4">{money(row.principal, section.currency)}</TableCell>
             </TableRow>)}
           </TableBody></Table>
           : <p className="px-5 pb-4 text-sm text-muted-foreground">Belum ada pengajuan dengan UTM. Kolom UTM diisi sejak formulir donasi mencatatnya.</p>}
       </CardContent></Card>
 
       <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
-        {section.byCampaign && <Card className="py-5"><CardHeader className="px-5">
+        {section.byCampaign && <Card className="min-w-0 py-5"><CardHeader className="px-5">
           <CardTitle className="text-base">Per kampanye</CardTitle>
           <CardDescription>{section.currency}</CardDescription>
         </CardHeader><CardContent className="px-0 pb-1 sm:px-5">
           {section.byCampaign.length ? <Table><TableHeader><TableRow>
-            <TableHead>Kampanye</TableHead><TableHead className="text-right">Pengajuan</TableHead>
+            <TableHead className="max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:min-w-[9.5rem] max-sm:max-w-[10.5rem] max-sm:border-r max-sm:border-border max-sm:bg-card max-sm:pl-4 max-sm:whitespace-normal max-sm:break-words">Kampanye</TableHead><TableHead className="text-right">Pengajuan</TableHead>
             <TableHead className="text-right">Lunas</TableHead><TableHead className="text-right">Closing</TableHead>
-            <TableHead className="text-right">Terkumpul</TableHead>
+            <TableHead className="text-right max-sm:pr-4">Terkumpul</TableHead>
           </TableRow></TableHeader><TableBody>
             {section.byCampaign.map(row => <TableRow key={row.id}>
-              <TableCell className="font-medium">{row.title}</TableCell>
+              <TableCell className="font-medium max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:min-w-[9.5rem] max-sm:max-w-[10.5rem] max-sm:border-r max-sm:border-border max-sm:bg-card max-sm:pl-4 max-sm:whitespace-normal max-sm:break-words">{row.title}</TableCell>
               <TableCell className="text-right tabular-nums">{count(row.submissions)}</TableCell>
               <TableCell className="text-right tabular-nums">{count(row.paid)}</TableCell>
               <TableCell className="text-right tabular-nums">{percent(row.submissions ? row.paid / row.submissions : 0)}</TableCell>
-              <TableCell className="text-right tabular-nums">{money(row.principal, section.currency)}</TableCell>
+              <TableCell className="text-right tabular-nums max-sm:pr-4">{money(row.principal, section.currency)}</TableCell>
             </TableRow>)}
           </TableBody></Table> : <p className="px-5 pb-4 text-sm text-muted-foreground">Belum ada data.</p>}
         </CardContent></Card>}

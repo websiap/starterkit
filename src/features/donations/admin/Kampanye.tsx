@@ -21,6 +21,38 @@ const STATUS_FACET: Facet = {
   options: Object.entries(CAMPAIGN_STATUS).map(([value, { label }]) => ({ value, label })),
 }
 
+function CampaignCard({ campaign }: { campaign: CampaignRow }) {
+  return <Link to={`/admin/kampanye/${campaign.id}`} className="block space-y-2.5 p-4 transition-colors active:bg-muted/50">
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0 flex-1 space-y-0.5 leading-tight">
+        <p className="break-words font-medium text-foreground">{campaign.title}</p>
+        <p className="break-words text-xs text-muted-foreground">
+          {campaign.category}{campaign.categoryPrivate && ' · privat'}
+        </p>
+      </div>
+      <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </div>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant={CAMPAIGN_STATUS[campaign.status].variant}>{CAMPAIGN_STATUS[campaign.status].label}</Badge>
+      {campaign.status === 'published' && (!campaign.listed || campaign.categoryPrivate) && <Badge variant="outline">Tidak di daftar</Badge>}
+    </div>
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">Target</dt>
+        <dd className="break-words tabular-nums">
+          {campaign.target
+            ? displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)
+            : <span className="text-muted-foreground">tanpa target</span>}
+        </dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">Berakhir</dt>
+        <dd className="break-words text-muted-foreground">{showDeadline(campaign.deadline) ?? '—'}</dd>
+      </div>
+    </dl>
+  </Link>
+}
+
 export default function Kampanye() {
   const table = useDataTable<CampaignRow>({ endpoint: '/api/admin/kampanye', facets: ['status', 'category'], defaultSort: '-updated_at' })
   const { data: categoryData } = useQuery<{ categories: Category[] }>({ queryKey: ['/api/admin/kategori'] })
@@ -52,7 +84,7 @@ export default function Kampanye() {
     },
     { id: 'deadline', header: 'Berakhir', sortable: true, className: 'hidden lg:table-cell', cell: campaign => <span className="text-muted-foreground">{showDeadline(campaign.deadline) ?? '—'}</span> },
     // The prototype's last column: the row's way into the workspace.
-    { id: 'open', header: '', cell: campaign => <Link className="flex justify-end text-muted-foreground" aria-label={`Buka ${campaign.title}`} to={`/admin/kampanye/${campaign.id}`}><ChevronRight className="size-4" /></Link> },
+    { id: 'open', header: '', cardHidden: true, cell: campaign => <Link className="flex justify-end text-muted-foreground" aria-label={`Buka ${campaign.title}`} to={`/admin/kampanye/${campaign.id}`}><ChevronRight className="size-4" /></Link> },
   ]
 
   return <div className="space-y-6">
@@ -65,6 +97,7 @@ export default function Kampanye() {
       </div>
     </div>
     <DataTable table={table} columns={columns} facets={[STATUS_FACET, categoryFacet]} rowKey={campaign => campaign.id}
+      mobileCards={campaign => <CampaignCard campaign={campaign} />}
       searchPlaceholder="Cari kampanye…" empty="Belum ada kampanye." />
     {managing && <CategoryManager categories={categories} onClose={() => setManaging(false)} />}
     {creating && <CreateCampaignDialog categories={categories} onClose={() => setCreating(false)} />}

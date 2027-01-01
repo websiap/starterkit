@@ -71,7 +71,7 @@ export default function Pembayaran() {
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal.') }
     setRemoving(null)
   }
-  return <div className="grid gap-6">
+  return <div className="grid min-w-0 gap-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Pembayaran</h1>
@@ -80,24 +80,45 @@ export default function Pembayaran() {
       <Button onClick={() => setEditing(null)}><Plus />Tambah rekening</Button>
     </div>
     {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
-    <Card><CardContent>
+    <Card className="min-w-0"><CardContent className={accounts.length ? 'max-sm:p-0' : undefined}>
       {isLoading && <div className="grid gap-2">{[0, 1].map(index => <Skeleton key={index} className="h-12 w-full" />)}</div>}
       {!isLoading && !accounts.length && <p className="text-sm text-muted-foreground">Belum ada rekening. Tambahkan satu agar donatur bisa transfer bank.</p>}
-      {!!accounts.length && <Table>
-        <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead>Nomor rekening</TableHead><TableHead>Atas nama</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
-        <TableBody>
-          {accounts.map(account => <TableRow key={account.id}>
-            <TableCell className="font-medium">{account.label}</TableCell>
-            <TableCell className="font-mono">{account.number}</TableCell>
-            <TableCell>{account.holder}</TableCell>
-            <TableCell><Badge variant={account.active ? 'success' : 'outline'}>{account.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
-            <TableCell className="text-right whitespace-nowrap">
-              <Button variant="outline" size="sm" onClick={() => setEditing(account)}>Ubah</Button>{' '}
+      {!!accounts.length && <>
+        <ul role="list" className="divide-y sm:hidden">
+          {accounts.map(account => <li key={account.id} className="space-y-2.5 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 flex-1 break-words font-medium leading-snug">{account.label}</p>
+              <Badge className="shrink-0" variant={account.active ? 'success' : 'outline'}>{account.active ? 'Aktif' : 'Nonaktif'}</Badge>
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-xs text-muted-foreground">Nomor rekening</p>
+              <p className="break-all font-mono text-base font-medium tracking-tight tabular-nums">{account.number}</p>
+            </div>
+            <p className="break-words text-sm text-muted-foreground">{account.holder}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button variant="outline" size="sm" onClick={() => setEditing(account)}>Ubah</Button>
               <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setRemoving(account)}>Hapus</Button>
-            </TableCell>
-          </TableRow>)}
-        </TableBody>
-      </Table>}
+            </div>
+          </li>)}
+        </ul>
+        <div className="hidden sm:block">
+          <Table>
+            <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead>Nomor rekening</TableHead><TableHead>Atas nama</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
+              {accounts.map(account => <TableRow key={account.id}>
+                <TableCell className="font-medium">{account.label}</TableCell>
+                <TableCell className="font-mono">{account.number}</TableCell>
+                <TableCell>{account.holder}</TableCell>
+                <TableCell><Badge variant={account.active ? 'success' : 'outline'}>{account.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  <Button variant="outline" size="sm" onClick={() => setEditing(account)}>Ubah</Button>{' '}
+                  <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setRemoving(account)}>Hapus</Button>
+                </TableCell>
+              </TableRow>)}
+            </TableBody>
+          </Table>
+        </div>
+      </>}
     </CardContent></Card>
     {editing !== undefined && <AccountDialog account={editing} onClose={() => setEditing(undefined)} />}
     <ConfirmDialog open={removing !== null} title={`Hapus ${removing?.label ?? ''}?`}
