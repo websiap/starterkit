@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Copy, Link, Unplug } from 'lucide-react'
+import { Link, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { PROJECT, navLabel } from '@/app.config'
 import { canonicalBaseUrl, runtimeOf } from '@/features/mcp/config'
@@ -8,6 +8,7 @@ import type { SettingsMap } from '@/features/settings/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { CopyButton } from '@/ui/CopyButton'
 import { request } from '@/ui/shared'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
@@ -50,9 +51,6 @@ export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
   const shown = baseUrlEdit === undefined ? baseUrl : baseUrlEdit === null ? '' : String(baseUrlEdit)
   const suggest = pageOrigin && canonicalBaseUrl(shown) !== pageOrigin ? pageOrigin : null
 
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); toast.success(t('Alamat disalin.')) } catch { toast.error(t('Tidak bisa menyalin. Salin alamat secara manual.')) }
-  }
   async function revokeAll() {
     const { revoked } = await request<{ revoked: number }>('/api/admin/mcp/revoke-all', 'POST')
     toast.success(revoked === 0 ? t('Tidak ada koneksi yang aktif.') : t('{revoked} koneksi dicabut.', { revoked }))
@@ -76,7 +74,7 @@ export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
       <p className="font-medium">{t('Alamat untuk aplikasi AI')}</p>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded-md border bg-muted px-3 py-2">{runtime.resource}</code>
-        <Button type="button" variant="outline" size="icon" aria-label={t('Salin alamat')} onClick={() => copy(runtime.resource)}><Copy /></Button>
+        <CopyButton text={runtime.resource} label={t('Salin alamat')} size="icon" successMessage={t('Alamat disalin.')} />
       </div>
       <p className="text-muted-foreground">{t('Tempel alamat ini saat menambahkan konektor di Claude, ChatGPT, atau Gemini. Pengguna lalu menyetujui akses dengan akun mereka sendiri.')}</p>
     </div>}

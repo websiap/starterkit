@@ -145,6 +145,8 @@ src/
     RowActions.tsx           The ⋯ menu of a row or card, destructive actions under "Zona bahaya"
     ConfirmDialog.tsx        Ask before an action; async, stays open on error
     FormSheet.tsx            A form in a right-hand sheet that asks before discarding unsaved changes
+    Field.tsx                Label, control, hint, and error linked via id and aria-* (group fieldset mode, FieldError)
+    CopyButton.tsx           Copy button with "Tersalin" feedback, live announcement, and clipboard-refused guidance
     StatCard.tsx             KPI tile with the change against the previous period (change())
     DetailDrawer.tsx         A record's detail in a right-hand drawer kept in the URL (useViewParam, ?view=<id>), tabs, J/K to step
     FormPage.tsx             A full-page form with a sticky action bar (Simpan + menu, Simpan draf), Ctrl/⌘+Enter, unsaved guard
@@ -237,7 +239,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx` (not other plugin folders, so a plugin's own components live under `app/` or `admin/`).
 
-Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable`, `RowActions`, `ConfirmDialog`, `EmptyState`, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
+Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable` (with `emptyState` to reuse `EmptyState` when unfiltered), `RowActions`, `ConfirmDialog`, `EmptyState`, `Field` (and `FieldError`) for labeled controls, `CopyButton` for copying text, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. `Button` accepts `loading` to show a spinner without shifting width, block repeat clicks, and set `aria-busy`. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
 
 To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
 
