@@ -23,6 +23,7 @@ const THEME = String.raw`
   --color-destructive: var(--destructive);
   --color-success: var(--success); --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning); --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info); --color-info-foreground: var(--info-foreground);
   --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
   --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
   --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground);
@@ -37,6 +38,7 @@ const THEME = String.raw`
   --secondary: #e8eee4; --secondary-foreground: #365c40; --muted: #f2f5ef; --muted-foreground: #667361;
   --accent: #e2eadf; --accent-foreground: #305e3e; --destructive: #b3382b;
   --success: #146641; --success-foreground: #ffffff; --warning: #8a4a00; --warning-foreground: #ffffff;
+  --info: #1d568a; --info-foreground: #ffffff;
   --border: #e0e6dc; --input: #7e9181; --control-h: 2.25rem; --ring: #4b8964;
   --sidebar: #f4f7f1; --sidebar-foreground: #262c29; --sidebar-primary: #296c4e; --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e2eadf; --sidebar-accent-foreground: #305e3e; --sidebar-border: #e0e6dc; --sidebar-ring: #4b8964;
@@ -48,6 +50,7 @@ const THEME = String.raw`
   --secondary: #243028; --secondary-foreground: #bcd8c4; --muted: #1f2521; --muted-foreground: #96a392;
   --accent: #26332b; --accent-foreground: #cfe6d6; --destructive: #e0685a;
   --success: #6ed3a0; --success-foreground: #0d1f16; --warning: #f2b252; --warning-foreground: #241703;
+  --info: #7cc4fa; --info-foreground: #0d1f33;
   --border: #2c352f; --input: #5f7165; --ring: #5fb988;
   --sidebar: #161a17; --sidebar-foreground: #e8ede6; --sidebar-primary: #5fb988; --sidebar-primary-foreground: #0d1f16;
   --sidebar-accent: #26332b; --sidebar-accent-foreground: #cfe6d6; --sidebar-border: #2c352f; --sidebar-ring: #5fb988;
@@ -77,6 +80,7 @@ const THEME = String.raw`
 @utility badge-secondary { @apply bg-secondary text-secondary-foreground; }
 @utility badge-success { @apply bg-success/15 text-success; }
 @utility badge-warning { @apply bg-warning/15 text-warning; }
+@utility badge-info { @apply bg-info/15 text-info; }
 @utility badge-destructive { @apply bg-destructive/12 text-destructive; }
 @utility badge-outline { @apply border-border text-foreground; }
 /* card.tsx, input.tsx, label.tsx, table.tsx, tabs.tsx */
