@@ -13,6 +13,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Label } from '@/ui/components/label'
+import { NativeSelect } from '@/ui/components/native-select'
 import { Textarea } from '@/ui/components/textarea'
 import { request, useUnsaved } from '@/ui/shared'
 import { dateTime, errorText } from '@/features/gb/merchants/app/format'
@@ -34,7 +35,7 @@ export default function Connection() {
 function GoBiz({ setup }: { setup: GobizSetup }) {
   const [relogin, setRelogin] = useState(false)
   const connection = setup.connection
-  return <Card>
+  return <Card className="min-w-0">
     <CardHeader><CardTitle>GoBiz</CardTitle><CardDescription>Bridge membaca mutasi outlet ini untuk mencocokkan pembayaran. Uang tetap masuk langsung ke outlet Anda.</CardDescription></CardHeader>
     <CardContent className="grid gap-5 text-sm">
       {connection && <Session connection={connection} onRelogin={() => setRelogin(true)} />}
@@ -189,11 +190,11 @@ function OutletPicker({ setup, connection }: { setup: GobizSetup; connection: Go
   if (connection.outlets.length === 1 && setup.outlet_id) return <p className="border-t pt-4">Outlet: <span className="font-medium">{setup.outlet_name}</span> <span className="text-muted-foreground">({setup.outlet_id})</span>. Pastikan payload QRIS di bawah milik outlet yang sama.</p>
   return <div className="grid gap-2 border-t pt-4">
     <Label htmlFor="outlet">Outlet</Label>
-    <div className="flex flex-wrap gap-2">
-      <select id="outlet" className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm sm:max-w-sm" value={outlet} onChange={(event) => setOutlet(event.target.value)}>
+    <div className="flex flex-col gap-2 sm:flex-row">
+      <NativeSelect id="outlet" wrapperClassName="min-w-0 flex-1 sm:max-w-sm" value={outlet} onChange={(event) => setOutlet(event.target.value)}>
         <option value="" disabled>Pilih outlet…</option>
         {connection.outlets.map((item) => <option key={item.id} value={item.id}>{item.name === item.id ? item.id : `${item.name} (${item.id})`}</option>)}
-      </select>
+      </NativeSelect>
       <Button variant={setup.outlet_id ? 'outline' : 'default'} disabled={busy || !outlet || outlet === setup.outlet_id} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Pakai outlet ini'}</Button>
     </div>
     <p className="text-xs text-muted-foreground">{setup.outlet_id ? `Tagihan dibayar ke ${setup.outlet_name} (${setup.outlet_id}). Pastikan payload QRIS di bawah milik outlet yang sama.` : 'Selama outlet belum dipilih, API menjawab 422 gobiz_offline.'}</p>
@@ -235,7 +236,7 @@ function Qris({ setup }: { setup: GobizSetup }) {
     } catch (error) { setError(errorText(error, 'Gagal menyimpan payload QRIS.')) }
     finally { setBusy(false) }
   }
-  return <Card>
+  return <Card className="min-w-0">
     <CardHeader><CardTitle>Payload QRIS statis</CardTitle><CardDescription>QRIS statis outlet: unggah gambarnya atau tempel teks payload-nya. Tiap tagihan dari semua merchant memakai payload ini dengan nominal pasti dan CRC dihitung ulang. Tagihan yang sudah dibuat tidak berubah.</CardDescription></CardHeader>
     <CardContent><form onSubmit={save}><fieldset disabled={busy} className="grid gap-4">
       <div className="grid gap-2">

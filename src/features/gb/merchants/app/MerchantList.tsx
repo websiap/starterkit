@@ -65,14 +65,14 @@ export default function MerchantList() {
       {data.map((merchant) => {
         const steps = readiness(merchant, setupReady(setup))
         const done = steps.filter((step) => step.done).length
-        return <Link key={merchant.id} to={`/admin/merchants/${merchant.id}`} className="group rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40">
+        return <Link key={merchant.id} to={`/admin/merchants/${merchant.id}`} className="group min-w-0 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40">
           <div className="flex items-center gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2"><span className="truncate font-medium">{merchant.name}</span>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>
+              <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words font-medium sm:truncate">{merchant.name}</span>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>
               <p className="truncate text-sm text-muted-foreground"><span className="font-mono text-xs">{merchant.id}</span></p>
             </div>
-            <Badge variant={done === steps.length ? 'default' : 'outline'}>{done === steps.length ? 'Siap terima bayar' : `${done}/${steps.length} langkah`}</Badge>
-            <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            <Badge className="shrink-0" variant={done === steps.length ? 'default' : 'outline'}>{done === steps.length ? 'Siap terima bayar' : `${done}/${steps.length} langkah`}</Badge>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </div>
         </Link>
       })}
