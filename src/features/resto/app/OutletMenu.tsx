@@ -14,7 +14,6 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { queryClient, request } from '@/ui/shared'
 import type { Category, MenuProduct, Modifier, OutletModifier, QuickItem, Station } from '../contract'
@@ -22,6 +21,7 @@ import { useMe, useOutletId } from './ActiveOutlet'
 import NamedPanel from './catalog/NamedPanel'
 import { ProductFormDialog } from './catalog/ProductFormDialog'
 import { rupiah } from './format'
+import { ResponsiveTable } from './MobileCards'
 import MoneyInput from './MoneyInput'
 
 const NONE = 'none', SKIP = 'skip', ALL = 'all'
@@ -222,68 +222,75 @@ export default function OutletMenu() {
           </div>}
         </div>
 
-        <Table>
-          <TableHeader><TableRow>
-            <TableHead>Produk</TableHead>
-            <TableHead>Harga</TableHead>
-            <TableHead>Dapur</TableHead>
-            <TableHead>Tersedia</TableHead>
-            <TableHead><span className="sr-only">Aksi</span></TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {!allProducts.length && <TableRow><TableCell colSpan={5} className="whitespace-normal py-8 text-center">
-              <div className="mx-auto max-w-md space-y-3">
-                <p className="text-muted-foreground">Belum ada produk di katalog.</p>
-                {admin ? <div className="flex flex-wrap justify-center gap-2">
-                  <Button onClick={() => setSeeding(true)}><Sparkles />Isi contoh menu</Button>
-                  <Button variant="outline" onClick={() => setDialog({ kind: 'company-product', productId: null })} disabled={!adminFormReady}><Plus />Tambah manual</Button>
-                </div> : <p className="text-xs text-muted-foreground">Minta admin perusahaan menambah produk dari halaman ini.</p>}
+        {(() => {
+          const emptyProducts = !allProducts.length
+            ? <div className="mx-auto max-w-md space-y-3 py-2">
+              <p className="text-muted-foreground">Belum ada produk di katalog.</p>
+              {admin ? <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => setSeeding(true)}><Sparkles />Isi contoh menu</Button>
+                <Button variant="outline" onClick={() => setDialog({ kind: 'company-product', productId: null })} disabled={!adminFormReady}><Plus />Tambah manual</Button>
+              </div> : <p className="text-xs text-muted-foreground">Minta admin perusahaan menambah produk dari halaman ini.</p>}
+            </div>
+            : 'Tidak ada menu yang cocok dengan filter.'
+          const renderAvailability = (p: MenuProduct) => {
+            const published = !!p.entry?.published
+            const available = !!p.entry?.available
+            return published
+              ? <div className="flex items-center gap-2">
+                <Switch
+                  checked={available}
+                  disabled={toggling === `p-${p.productId}`}
+                  aria-label={`Ketersediaan ${p.name}`}
+                  onCheckedChange={(checked) => void toggleProductAvailability(p, checked)}
+                />
+                <span className={available ? 'text-xs text-muted-foreground' : 'text-xs font-medium text-destructive'}>
+                  {available ? 'Tersedia' : 'Habis'}
+                </span>
               </div>
-            </TableCell></TableRow>}
-            {allProducts.length > 0 && !filteredProducts.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Tidak ada menu yang cocok dengan filter.</TableCell></TableRow>}
-            {filteredProducts.map((p) => {
-              const published = !!p.entry?.published
-              const available = !!p.entry?.available
-              return <TableRow key={p.productId}>
-                <TableCell>
+              : <Badge variant="secondary">Tidak dijual</Badge>
+          }
+          return <ResponsiveTable
+            rows={filteredProducts}
+            rowKey={(p) => p.productId}
+            empty={emptyProducts}
+            cardTitle={(p) => <div className="flex flex-wrap items-center gap-2">
+              <span className={p.productActive ? 'font-medium' : 'font-medium text-muted-foreground line-through'}>{p.name}</span>
+              {!p.productActive && <Badge variant="outline">Diarsipkan</Badge>}
+            </div>}
+            cardSubtitle={(p) => p.categoryName ? <div className="text-xs text-muted-foreground">{p.categoryName}</div> : null}
+            cardFields={[
+              { id: 'price', label: 'Harga', className: 'font-medium tabular-nums', cell: (p) => p.entry ? rupiah(p.entry.price) : '—' },
+              { id: 'available', label: 'Tersedia', cell: renderAvailability },
+              { id: 'kitchen', label: 'Dapur', className: 'text-muted-foreground', cell: (p) => routeOf(p.entry) },
+            ]}
+            columns={[
+              {
+                id: 'product', header: 'Produk',
+                cell: (p) => <>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={p.productActive ? 'font-medium' : 'font-medium text-muted-foreground line-through'}>{p.name}</span>
                     {!p.productActive && <Badge variant="outline">Diarsipkan</Badge>}
                   </div>
                   {p.categoryName && <div className="text-xs text-muted-foreground">{p.categoryName}</div>}
-                </TableCell>
-                <TableCell className="tabular-nums">{p.entry ? rupiah(p.entry.price) : '—'}</TableCell>
-                <TableCell className="text-muted-foreground">{routeOf(p.entry)}</TableCell>
-                <TableCell>
-                  {published
-                    ? <div className="flex items-center gap-2">
-                      <Switch
-                        checked={available}
-                        disabled={toggling === `p-${p.productId}`}
-                        aria-label={`Ketersediaan ${p.name}`}
-                        onCheckedChange={(checked) => void toggleProductAvailability(p, checked)}
-                      />
-                      <span className={available ? 'text-xs text-muted-foreground' : 'text-xs font-medium text-destructive'}>
-                        {available ? 'Tersedia' : 'Habis'}
-                      </span>
-                    </div>
-                    : <Badge variant="secondary">Tidak dijual</Badge>}
-                </TableCell>
-                <TableCell className="text-right"><span className="inline-flex gap-1">
-                  <Button variant="ghost" size="icon" className="size-9" aria-label={`Atur menu ${p.name}`}
-                    onClick={() => setDialog(admin && adminFormReady ? { kind: 'company-product', productId: p.productId } : { kind: 'outlet-product', product: p })}>
-                    <Pencil className="size-4" />
-                  </Button>
-                  {admin && <Button variant="ghost" size="icon" className="size-9" disabled={toggling === `pa-${p.productId}`}
-                    aria-label={`${p.productActive ? 'Arsipkan' : 'Aktifkan kembali'} ${p.name}`}
-                    onClick={() => void toggleProductArchive(p)}>
-                    {p.productActive ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}
-                  </Button>}
-                </span></TableCell>
-              </TableRow>
-            })}
-          </TableBody>
-        </Table>
+                </>,
+              },
+              { id: 'price', header: 'Harga', cellClassName: 'tabular-nums', cell: (p) => p.entry ? rupiah(p.entry.price) : '—' },
+              { id: 'kitchen', header: 'Dapur', cellClassName: 'text-muted-foreground', cell: (p) => routeOf(p.entry) },
+              { id: 'available', header: 'Tersedia', cell: renderAvailability },
+            ]}
+            actions={(p) => <span className="inline-flex gap-1">
+              <Button variant="ghost" size="icon" className="size-9" aria-label={`Atur menu ${p.name}`}
+                onClick={() => setDialog(admin && adminFormReady ? { kind: 'company-product', productId: p.productId } : { kind: 'outlet-product', product: p })}>
+                <Pencil className="size-4" />
+              </Button>
+              {admin && <Button variant="ghost" size="icon" className="size-9" disabled={toggling === `pa-${p.productId}`}
+                aria-label={`${p.productActive ? 'Arsipkan' : 'Aktifkan kembali'} ${p.name}`}
+                onClick={() => void toggleProductArchive(p)}>
+                {p.productActive ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}
+              </Button>}
+            </span>}
+          />
+        })()}
       </TabsContent>
 
       <TabsContent value="modifiers" className="space-y-4">
@@ -297,51 +304,57 @@ export default function OutletMenu() {
           </div>
           {admin && <Button onClick={() => setDialog({ kind: 'modifier-create' })}><Plus />Tambah pilihan tambahan</Button>}
         </div>
-        <Table>
-          <TableHeader><TableRow>
-            <TableHead>Pilihan tambahan</TableHead>
-            <TableHead>Harga tambahan</TableHead>
-            <TableHead>Tersedia</TableHead>
-            <TableHead><span className="sr-only">Aksi</span></TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {!visibleMods.length && <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground">Belum ada pilihan tambahan aktif.</TableCell></TableRow>}
-            {visibleMods.map((m) => <TableRow key={m.modifierId}>
-              <TableCell>
-                <div className="flex flex-wrap items-center gap-2">
+        {(() => {
+          const renderModAvailability = (m: OutletModifier) => m.price !== null
+            ? <div className="flex items-center gap-2">
+              <Switch
+                checked={m.available}
+                disabled={toggling === `m-${m.modifierId}`}
+                aria-label={`Ketersediaan ${m.name}`}
+                onCheckedChange={(checked) => void toggleModifierAvailability(m, checked)}
+              />
+              <span className={m.available ? 'text-xs text-muted-foreground' : 'text-xs font-medium text-destructive'}>
+                {m.available ? 'Tersedia' : 'Habis'}
+              </span>
+            </div>
+            : <Badge variant="secondary">Belum ditawarkan</Badge>
+          const renderModActions = (m: OutletModifier) => <span className="inline-flex items-center gap-1">
+            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'modifier-price', modifier: m })}>Atur harga</Button>
+            {admin && <>
+              <Button variant="ghost" size="icon" className="size-9" aria-label={`Ubah nama ${m.name}`} onClick={() => setDialog({ kind: 'modifier-rename', modifier: m })}><Pencil className="size-4" /></Button>
+              <Button variant="ghost" size="icon" className="size-9" disabled={toggling === `ma-${m.modifierId}`}
+                aria-label={`${m.active ? 'Arsipkan' : 'Aktifkan kembali'} ${m.name}`} onClick={() => void toggleModifierArchive(m)}>
+                {m.active ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}
+              </Button>
+            </>}
+          </span>
+          return <ResponsiveTable
+            rows={visibleMods}
+            rowKey={(m) => m.modifierId}
+            empty="Belum ada pilihan tambahan aktif."
+            cardTitle={(m) => <div className="flex flex-wrap items-center gap-2">
+              <span className={m.active ? 'font-medium' : 'font-medium text-muted-foreground line-through'}>{m.name}</span>
+              {!m.active && <Badge variant="outline">Diarsipkan</Badge>}
+            </div>}
+            cardFields={[
+              { id: 'price', label: 'Harga', className: 'font-medium tabular-nums', cell: (m) => m.price === null ? '—' : rupiah(m.price) },
+              { id: 'available', label: 'Tersedia', cell: renderModAvailability },
+            ]}
+            cardFooter={renderModActions}
+            columns={[
+              {
+                id: 'name', header: 'Pilihan tambahan',
+                cell: (m) => <div className="flex flex-wrap items-center gap-2">
                   <span className={m.active ? 'font-medium' : 'font-medium text-muted-foreground line-through'}>{m.name}</span>
                   {!m.active && <Badge variant="outline">Diarsipkan</Badge>}
-                </div>
-              </TableCell>
-              <TableCell className="tabular-nums">{m.price === null ? '—' : rupiah(m.price)}</TableCell>
-              <TableCell>
-                {m.price !== null
-                  ? <div className="flex items-center gap-2">
-                    <Switch
-                      checked={m.available}
-                      disabled={toggling === `m-${m.modifierId}`}
-                      aria-label={`Ketersediaan ${m.name}`}
-                      onCheckedChange={(checked) => void toggleModifierAvailability(m, checked)}
-                    />
-                    <span className={m.available ? 'text-xs text-muted-foreground' : 'text-xs font-medium text-destructive'}>
-                      {m.available ? 'Tersedia' : 'Habis'}
-                    </span>
-                  </div>
-                  : <Badge variant="secondary">Belum ditawarkan</Badge>}
-              </TableCell>
-              <TableCell className="text-right"><span className="inline-flex items-center gap-1">
-                <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'modifier-price', modifier: m })}>Atur harga</Button>
-                {admin && <>
-                  <Button variant="ghost" size="icon" className="size-9" aria-label={`Ubah nama ${m.name}`} onClick={() => setDialog({ kind: 'modifier-rename', modifier: m })}><Pencil className="size-4" /></Button>
-                  <Button variant="ghost" size="icon" className="size-9" disabled={toggling === `ma-${m.modifierId}`}
-                    aria-label={`${m.active ? 'Arsipkan' : 'Aktifkan kembali'} ${m.name}`} onClick={() => void toggleModifierArchive(m)}>
-                    {m.active ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}
-                  </Button>
-                </>}
-              </span></TableCell>
-            </TableRow>)}
-          </TableBody>
-        </Table>
+                </div>,
+              },
+              { id: 'price', header: 'Harga tambahan', cellClassName: 'tabular-nums', cell: (m) => m.price === null ? '—' : rupiah(m.price) },
+              { id: 'available', header: 'Tersedia', cell: renderModAvailability },
+            ]}
+            actions={renderModActions}
+          />
+        })()}
       </TabsContent>
 
       {admin && companyBase && <TabsContent value="categories">

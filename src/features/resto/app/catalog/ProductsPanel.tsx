@@ -7,9 +7,9 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 import type { Category, Modifier, Product } from '../../contract'
+import { ResponsiveTable } from '../MobileCards'
 import { ProductFormDialog } from './ProductFormDialog'
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; product: Product }
@@ -35,22 +35,28 @@ export default function ProductsPanel({ base }: { base: string }) {
     </div>
     {!ready && !error && <Skeleton className="h-24 w-full" />}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {ready && <Table>
-      <TableHeader><TableRow><TableHead>Produk</TableHead><TableHead>Kategori</TableHead><TableHead>Pilihan tambahan</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!products.data.products.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Belum ada produk.</TableCell></TableRow>}
-        {products.data.products.map((p) => <TableRow key={p.id}>
-          <TableCell><div className="font-medium">{p.name}</div>{p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}</TableCell>
-          <TableCell className="text-muted-foreground">{categoryName(p.categoryId)}</TableCell>
-          <TableCell>{p.modifiers.length ? `${p.modifiers.length} pilihan` : '—'}</TableCell>
-          <TableCell><Badge variant={p.active ? 'outline' : 'secondary'}>{p.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
-          <TableCell className="text-right"><span className="inline-flex gap-1">
-            <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah produk ${p.name}`} onClick={() => setDialog({ kind: 'edit', product: p })}><Pencil /></Button>
-            <Button variant="ghost" size="icon" className="size-10" aria-label={`${p.active ? 'Arsipkan' : 'Aktifkan kembali'} produk ${p.name}`} onClick={() => void setActive(p, !p.active)}>{p.active ? <Archive /> : <ArchiveRestore />}</Button>
-          </span></TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table>}
+    {ready && <ResponsiveTable
+      rows={products.data.products}
+      rowKey={(p) => p.id}
+      empty="Belum ada produk."
+      cardTitle={(p) => <div className="font-medium">{p.name}</div>}
+      cardSubtitle={(p) => p.description ? <div className="text-xs text-muted-foreground">{p.description}</div> : null}
+      cardFields={[
+        { id: 'category', label: 'Kategori', className: 'text-muted-foreground', cell: (p) => categoryName(p.categoryId) },
+        { id: 'modifiers', label: 'Tambahan', cell: (p) => p.modifiers.length ? `${p.modifiers.length} pilihan` : '—' },
+        { id: 'status', label: 'Status', cell: (p) => <Badge variant={p.active ? 'outline' : 'secondary'}>{p.active ? 'Aktif' : 'Diarsipkan'}</Badge> },
+      ]}
+      columns={[
+        { id: 'product', header: 'Produk', cell: (p) => <><div className="font-medium">{p.name}</div>{p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}</> },
+        { id: 'category', header: 'Kategori', cellClassName: 'text-muted-foreground', cell: (p) => categoryName(p.categoryId) },
+        { id: 'modifiers', header: 'Pilihan tambahan', cell: (p) => p.modifiers.length ? `${p.modifiers.length} pilihan` : '—' },
+        { id: 'status', header: 'Status', cell: (p) => <Badge variant={p.active ? 'outline' : 'secondary'}>{p.active ? 'Aktif' : 'Diarsipkan'}</Badge> },
+      ]}
+      actions={(p) => <span className="inline-flex gap-1">
+        <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah produk ${p.name}`} onClick={() => setDialog({ kind: 'edit', product: p })}><Pencil /></Button>
+        <Button variant="ghost" size="icon" className="size-10" aria-label={`${p.active ? 'Arsipkan' : 'Aktifkan kembali'} produk ${p.name}`} onClick={() => void setActive(p, !p.active)}>{p.active ? <Archive /> : <ArchiveRestore />}</Button>
+      </span>}
+    />}
 
     {ready && dialog && <ProductFormDialog base={base} productId={dialog.kind === 'edit' ? dialog.product.id : null} categories={categories.data.categories} modifiers={modifiers.data.modifiers} onClose={() => setDialog(null)} />}
   </section>
