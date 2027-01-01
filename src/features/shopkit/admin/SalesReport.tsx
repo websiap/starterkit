@@ -152,16 +152,17 @@ function Breakdown({ rows, fmt, head, link }: { rows: ReportRow[]; fmt: (v: numb
   return <div className="overflow-hidden rounded-xl border bg-card">
     <table className="w-full text-sm">
       <thead className="border-b bg-muted/40 text-left text-muted-foreground"><tr>
-        <th className="px-4 py-2 font-medium">{head}</th><th className="px-4 py-2 text-right font-medium">Barang</th>
-        <th className="px-4 py-2 text-right font-medium">Order</th><th className="px-4 py-2 text-right font-medium">Nilai</th>
+        <th className="px-3 py-2 font-medium sm:px-4">{head}</th><th className="hidden px-4 py-2 text-right font-medium sm:table-cell">Barang</th>
+        <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">Order</th><th className="px-3 py-2 text-right font-medium sm:px-4">Nilai</th>
       </tr></thead>
       <tbody className="divide-y">{rows.map((row) => { const to = link?.(row)
         return <tr key={row.key}>
-          <td className="px-4 py-2.5"><div className="space-y-1">{to ? <Link className="font-medium hover:underline" to={to}>{row.label}</Link> : <span className="font-medium">{row.label}</span>}
-            <div className="h-1 rounded-full bg-muted"><div className="h-1 rounded-full bg-primary/70" style={{ width: `${Math.max(2, (row.value / max) * 100)}%` }} /></div></div></td>
-          <td className="px-4 py-2.5 text-right tabular-nums">{formatNumber(row.qty)}</td>
-          <td className="px-4 py-2.5 text-right tabular-nums">{formatNumber(row.orders)}</td>
-          <td className="px-4 py-2.5 text-right font-medium tabular-nums">{fmt(row.value)}</td>
+          <td className="px-3 py-2 sm:px-4 sm:py-2.5"><div className="min-w-0 space-y-1">{to ? <Link className="break-words font-medium hover:underline" to={to}>{row.label}</Link> : <span className="break-words font-medium">{row.label}</span>}
+            <p className="text-xs text-muted-foreground sm:hidden">{formatNumber(row.qty)} barang · {formatNumber(row.orders)} order</p>
+            <div className="h-1 rounded-full bg-muted"><div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(2, (row.value / max) * 100)}%` }} /></div></div></td>
+          <td className="hidden px-4 py-2.5 text-right tabular-nums sm:table-cell">{formatNumber(row.qty)}</td>
+          <td className="hidden px-4 py-2.5 text-right tabular-nums sm:table-cell">{formatNumber(row.orders)}</td>
+          <td className="whitespace-nowrap px-3 py-2 text-right align-top font-medium tabular-nums sm:px-4 sm:py-2.5 sm:align-middle">{fmt(row.value)}</td>
         </tr> })}</tbody>
     </table>
   </div>

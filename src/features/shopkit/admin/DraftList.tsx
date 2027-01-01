@@ -24,15 +24,21 @@ export default function DraftList() {
       : <div className="overflow-hidden rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/40 text-left text-muted-foreground"><tr>
-            <th className="px-4 py-2 font-medium">Draft</th><th className="px-4 py-2 font-medium">Pembeli</th>
-            <th className="px-4 py-2 text-right font-medium">Barang</th><th className="px-4 py-2 text-right font-medium">Total</th>
+            <th className="px-3 py-2 font-medium sm:px-4">Draft</th><th className="hidden px-4 py-2 font-medium sm:table-cell">Pembeli</th>
+            <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">Barang</th><th className="px-3 py-2 text-right font-medium sm:px-4">Total</th>
             <th className="hidden px-4 py-2 font-medium md:table-cell">Diubah</th>
           </tr></thead>
           <tbody className="divide-y">{data.map((d) => <tr key={d.number} className="cursor-pointer hover:bg-muted/40" onClick={() => void navigate(`/admin/order/draft/edit/${d.number}`)}>
-            <td className="px-4 py-2.5"><Link className="font-medium hover:underline" to={`/admin/order/draft/edit/${d.number}`} onClick={(e) => e.stopPropagation()}>#{d.number}</Link></td>
-            <td className="px-4 py-2.5">{d.name || <span className="text-muted-foreground">Belum diisi</span>}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums">{d.items}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums">{d.total === null ? <span className="text-muted-foreground">Belum ada ongkir</span> : rupiah(d.total)}</td>
+            <td className="px-3 py-2 sm:px-4 sm:py-2.5">
+              <Link className="font-medium hover:underline" to={`/admin/order/draft/edit/${d.number}`} onClick={(e) => e.stopPropagation()}>#{d.number}</Link>
+              <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground sm:hidden">
+                <p className="break-words">{d.name || 'Belum diisi'}</p>
+                <p>{d.items} barang</p>
+              </div>
+            </td>
+            <td className="hidden px-4 py-2.5 sm:table-cell">{d.name || <span className="text-muted-foreground">Belum diisi</span>}</td>
+            <td className="hidden px-4 py-2.5 text-right tabular-nums sm:table-cell">{d.items}</td>
+            <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums sm:px-4 sm:py-2.5 sm:align-middle">{d.total === null ? <span className="text-muted-foreground">Belum ada ongkir</span> : rupiah(d.total)}</td>
             <td className="hidden px-4 py-2.5 text-muted-foreground md:table-cell">{time.format(new Date(d.updatedAt))}{d.actor && ` · ${d.actor}`}</td>
           </tr>)}</tbody>
         </table>
