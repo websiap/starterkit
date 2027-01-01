@@ -5,10 +5,11 @@ import { UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { NativeSelect } from '@/ui/components/native-select'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { ROLE_LABEL, STAFF_ROLES, type StaffRole, type StaffRow } from '../contract'
-import { Line, Lines, Load, NativeSelect, Section } from './bits'
+import { Line, Lines, Load, Section } from './bits'
 
 const RIGHTS: Record<StaffRole, string> = {
   ketua: 'Melihat semuanya kecuali kode rumah. Mengurus rumah, pengumuman, kegiatan, ronda, dan memutuskan surat.',
@@ -31,7 +32,7 @@ export default function Staff() {
     <Section title="Akun">
       <Load<{ items: StaffRow[] }> url="/api/bukuwarga/staff">{({ items }) => <Lines count={items.length} empty="Belum ada akun selain admin. Buat akun pengurus lebih dulu.">
         {items.map(row => <Line key={row.userId} title={row.name} note={<>{row.username}{!row.active && <Badge variant="secondary" className="ml-2">Nonaktif</Badge>}</>}>
-          <NativeSelect aria-label={`Peran ${row.name}`} className="w-36" value={row.role ?? ''} disabled={busy === row.userId} onChange={event => void change(row, event.target.value)}>
+          <NativeSelect aria-label={`Peran ${row.name}`} wrapperClassName="w-36" value={row.role ?? ''} disabled={busy === row.userId} onChange={event => void change(row, event.target.value)}>
             <option value="">Tanpa peran</option>
             {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}
           </NativeSelect>

@@ -6,6 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, ReceiptText, Settings2, Wallet 
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
+import { NativeSelect } from '@/ui/components/native-select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { DetailDrawer } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -13,7 +14,7 @@ import { request } from '@/ui/shared'
 import { useIsMobile } from '@/ui/use-mobile'
 import { cn } from '@/ui/utils'
 import { MAX_AHEAD, STATE_LABEL, addMonths, longDate, monthName, rupiah, shortMonth, type Cell, type CellState, type DuesType, type Grid } from '../contract'
-import { ErrorBox, Money, NativeSelect } from './bits'
+import { ErrorBox, Money } from './bits'
 import { useMe } from './me'
 import { HouseLink, PaymentForm, PaymentLines } from './pay'
 
@@ -71,9 +72,9 @@ export default function Dues() {
   return <div className="space-y-6">
     {header}
     <div className="flex flex-wrap items-center gap-2">
-      <NativeSelect aria-label="Jenis iuran" className="w-full sm:w-56" value={type.id} onChange={e => set({ type: e.target.value })}>{grid.types.filter(row => !row.archived || row.id === type.id).map((row: DuesType) => <option key={row.id} value={row.id}>{row.name}</option>)}</NativeSelect>
+      <NativeSelect aria-label="Jenis iuran" wrapperClassName="w-full sm:w-56" value={type.id} onChange={e => set({ type: e.target.value })}>{grid.types.filter(row => !row.archived || row.id === type.id).map((row: DuesType) => <option key={row.id} value={row.id}>{row.name}</option>)}</NativeSelect>
       <Input type="search" aria-label="Cari rumah" placeholder="Cari nomor atau nama…" className="min-w-0 flex-1 max-sm:basis-full sm:max-w-64" value={q} onChange={e => setQ(e.target.value)} />
-      {grid.rts.length > 1 && <NativeSelect aria-label="RT" className="w-28" value={rt} onChange={e => set({ rt: e.target.value })}><option value="">Semua RT</option>{grid.rts.map(name => <option key={name} value={name}>RT {name}</option>)}</NativeSelect>}
+      {grid.rts.length > 1 && <NativeSelect aria-label="RT" wrapperClassName="w-36" value={rt} onChange={e => set({ rt: e.target.value })}><option value="">Semua RT</option>{grid.rts.map(name => <option key={name} value={name}>RT {name}</option>)}</NativeSelect>}
       {!once && <div className="flex items-center gap-1 sm:ml-auto">
         <Button variant="outline" size="icon" aria-label="Bulan sebelumnya" onClick={() => set({ from: addMonths(from, -step) })}><ChevronLeft /></Button>
         {from !== addMonths(current, -5) && <Button variant="outline" onClick={() => set({ from: '' })}>Bulan ini</Button>}

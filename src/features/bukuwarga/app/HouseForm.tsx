@@ -4,10 +4,11 @@ import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
+import { NativeSelect } from '@/ui/components/native-select'
 import { FormSheet } from '@/ui/FormSheet'
 import { RequestError, request } from '@/ui/shared'
 import type { HouseDetail, HouseStatus, Resident } from '../contract'
-import { ErrorBox, Field, NativeSelect } from './bits'
+import { ErrorBox, Field } from './bits'
 
 const empty = (today: string) => ({ number: '', rt: '', headName: '', phone: '', status: 'dihuni' as HouseStatus, billedFrom: today.slice(0, 7), residents: [] as Resident[] })
 

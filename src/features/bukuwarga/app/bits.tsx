@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Label } from '@/ui/components/label'
+import { NativeSelect } from '@/ui/components/native-select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { cn } from '@/ui/utils'
 import { addMonths, monthName, rupiah } from '../contract'
@@ -17,10 +18,6 @@ export function Field({ label, htmlFor, hint, error, className, children }: { la
     {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
   </div>
 }
-
-/** A native select: a phone shows its own picker. */
-export const NativeSelect = ({ className, ...props }: React.ComponentProps<'select'>) =>
-  <select {...props} className={cn('h-9 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs disabled:opacity-50 md:text-sm', className)} />
 
 export const Money = ({ value, className }: { value: number; className?: string }) => <span className={cn('whitespace-nowrap tabular-nums', className)}>{rupiah(value)}</span>
 
@@ -61,7 +58,7 @@ export const openWa = (phone: string, message: string) => window.open(waLink(pho
 /** Picks one of the last three years' months. With `all`, also every month at once (`semua`). */
 export function MonthSelect({ value, onChange, today, all = false, className }: { value: string; onChange: (value: string) => void; today: string; all?: boolean; className?: string }) {
   const months = Array.from({ length: 36 }, (_, i) => addMonths(today.slice(0, 7), -i))
-  return <NativeSelect aria-label="Bulan" className={cn('w-44', className)} value={value || months[0]} onChange={event => onChange(event.target.value === months[0] ? '' : event.target.value)}>
+  return <NativeSelect aria-label="Bulan" wrapperClassName={cn('w-44', className)} value={value || months[0]} onChange={event => onChange(event.target.value === months[0] ? '' : event.target.value)}>
     {(months.includes(value) || !value || value === 'semua' ? months : [value, ...months]).map(month => <option key={month} value={month}>{monthName(month)}</option>)}
     {all && <option value="semua">Semua bulan</option>}
   </NativeSelect>
