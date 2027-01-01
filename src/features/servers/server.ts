@@ -1,4 +1,4 @@
-import type { AgentHello, Server } from './contract'
+import { AGENT_UPDATE_LOCK_MS, type AgentHello, type Server } from './contract'
 import { endServerSessions } from './sessions'
 import { markUpdateIfMatched } from './updates'
 
@@ -72,6 +72,44 @@ export function renameServer(sql: SqlStorage, id: number, name: string): Server 
 
 export function deleteServer(sql: SqlStorage, id: number): boolean {
   return sql.exec('DELETE FROM srv_servers WHERE id = ?', id).rowsWritten > 0
+}
+
+export type UninstallCheck =
+  | { ok: true }
+  | { ok: false; status: 404 | 409; code: 'not_found' | 'pending_reinstall' | 'updating'; error: string }
+
+/**
+ * Checks whether remote agent removal may start for server `id`: the server must exist, have no pending reinstall
+ * credential waiting to connect, and have no active agent update inside the lock window.
+ */
+export function checkUninstall(sql: SqlStorage, id: number): UninstallCheck {
+  const row = sql.exec<{ pending_secret_hash: string | null }>(
+    'SELECT pending_secret_hash FROM srv_servers WHERE id = ?',
+    id,
+  ).toArray()[0]
+  if (!row) return { ok: false, status: 404, code: 'not_found', error: 'Server tidak ditemukan.' }
+  if (row.pending_secret_hash !== null) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'pending_reinstall',
+      error: 'Ada pemasangan ulang agent yang sedang menunggu tersambung. Selesaikan dulu atau pilih "Hapus dari aplikasi saja".',
+    }
+  }
+  const cutoff = new Date(Date.now() - AGENT_UPDATE_LOCK_MS).toISOString()
+  const activeUpdate = sql.exec<{ id: number }>(
+    `SELECT id FROM srv_agent_updates WHERE server_id = ? AND status IN ('requested', 'restarting') AND started_at > ? LIMIT 1`,
+    id, cutoff,
+  ).toArray()[0]
+  if (activeUpdate) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'updating',
+      error: 'Pembaruan agent sedang berjalan di server ini. Tunggu hingga selesai lalu coba lagi.',
+    }
+  }
+  return { ok: true }
 }
 
 /** A new enrollment token for an existing server (to install the agent again); false when the server is gone. */

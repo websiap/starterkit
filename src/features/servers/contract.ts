@@ -42,6 +42,8 @@ export type AgentHello = { version: string; os: string; arch: string; hostname: 
 export const CAP_LINUX_USER = 'linux_user'
 /** Capability advertised in `hello.caps` by agents that support per-server self-update via `FRAME.update`. */
 export const CAP_SELF_UPDATE = 'self_update'
+/** Capability advertised in `hello.caps` by agents that support remote removal via `FRAME.uninstall`. */
+export const CAP_SELF_UNINSTALL = 'self_uninstall'
 
 /** Whether the connected agent explicitly advertised support for non-root Linux accounts. */
 export const agentSupportsLinuxUser = (hello: AgentHello | null | undefined): boolean =>
@@ -50,6 +52,13 @@ export const agentSupportsLinuxUser = (hello: AgentHello | null | undefined): bo
 /** Whether the connected agent explicitly advertised support for self-update. */
 export const agentSupportsSelfUpdate = (hello: AgentHello | null | undefined): boolean =>
   !!hello?.caps?.includes(CAP_SELF_UPDATE)
+
+/** Whether the connected agent explicitly advertised support for remote removal. */
+export const agentSupportsSelfUninstall = (hello: AgentHello | null | undefined): boolean =>
+  !!hello?.caps?.includes(CAP_SELF_UNINSTALL)
+
+/** How long the relay waits for an agent's confirmation after sending `FRAME.uninstall`. */
+export const UNINSTALL_TIMEOUT_MS = 15_000
 
 /** Status of a per-server agent update attempt. */
 export type AgentUpdateStatus = 'requested' | 'restarting' | 'succeeded' | 'failed'
@@ -198,7 +207,12 @@ export type Metrics = {
 }
 
 /** A server with its latest metrics (null while offline or before the first report). */
-export type ServerView = Server & { metrics: Metrics | null; linux_user_supported: boolean; self_update_supported: boolean }
+export type ServerView = Server & {
+  metrics: Metrics | null
+  linux_user_supported: boolean
+  self_update_supported: boolean
+  self_uninstall_supported: boolean
+}
 
 export type ServerDetail = { server: ServerView; sessions: TerminalSession[]; updates?: AgentUpdate[] }
 

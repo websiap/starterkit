@@ -16,6 +16,8 @@ export const FRAME = {
   info: 9,
   /** To the agent: `{to}`. Back: `{state: 'restarting' | 'ok' | 'failed', from, to, reason?}`. */
   update: 10,
+  /** To the agent: `{id}` (no path, command, or URL). Back: `{id, state: 'ok' | 'failed', reason?}`. */
+  uninstall: 11,
 } as const
 
 export type FrameType = (typeof FRAME)[keyof typeof FRAME]

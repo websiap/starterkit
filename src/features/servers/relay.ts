@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { notifyServer } from '@/features/alerts/telegram'
-import { agentSupportsLinuxUser, agentSupportsSelfUpdate, DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parsePrivilegedGroups, parseSize, parseStoredLinuxUser, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
+import { agentSupportsLinuxUser, agentSupportsSelfUninstall, agentSupportsSelfUpdate, DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parsePrivilegedGroups, parseSize, parseStoredLinuxUser, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, UNINSTALL_TIMEOUT_MS, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -47,9 +47,9 @@ export const RELAY_HEADERS = {
 
 /**
  * `ended`: no longer the server's agent (replaced, revoked, or already reported offline). `keeps`: its shells survive a
- * lost connection.
+ * lost connection. `connId`: unique per WebSocket so a stale or replaced socket cannot answer a newer request.
  */
-type AgentAttachment = { kind: 'agent'; serverId: number; hello: AgentHello | null; keeps?: true; metrics?: Metrics; ended?: true }
+type AgentAttachment = { kind: 'agent'; serverId: number; connId?: string; hello: AgentHello | null; keeps?: true; metrics?: Metrics; ended?: true }
 /** `ended`: this page no longer shows the session (it ended, or another page took it over). */
 type TerminalAttachment = { kind: 'terminal'; sessionId: number; ended?: true }
 /**
@@ -69,6 +69,31 @@ type Attachment = AgentAttachment | TerminalAttachment
  */
 type Watch = { serverId: number; state: 'up' | 'lost' | 'down'; since: number }
 const WATCH = 'watch'
+
+/** Persisted state for an in-flight or recently settled remote uninstall request, so it survives hibernation. */
+type PendingUninstall = {
+  requestId: string
+  serverId: number
+  connId: string
+  startedAt: number
+  state: 'pending' | 'ok' | 'failed' | 'lost'
+  reason?: string
+}
+const UNINSTALL = 'uninstall'
+
+export type UninstallOutcome =
+  | { status: 'ok' }
+  | { status: 'failed'; reason: string }
+  | { status: 'uncertain'; reason: string }
+  | { status: 'offline' }
+  | { status: 'unsupported' }
+  | { status: 'busy' }
+  | { status: 'wrong_server' }
+
+const UNCERTAIN_UNINSTALL_REASON =
+  'Konfirmasi dari agent tidak tiba tepat waktu. Belum bisa dipastikan apakah agent sudah tercopot dari server. Anda aman mencoba lagi atau memilih "Hapus dari aplikasi saja".'
+const LOST_UNINSTALL_REASON =
+  'Koneksi agent terputus sebelum konfirmasi diterima. Belum bisa dipastikan apakah agent sudah tercopot dari server. Anda aman mencoba lagi atau memilih "Hapus dari aplikasi saja".'
 /** While the agent is up, the alarm checks this often that its socket is still there (each check is a billed request). */
 export const CHECK_MS = 15 * 60 * 1000
 
@@ -114,6 +139,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
    * from there before its close event arrives, and the session must not look gone in between.
    */
   private pages = new Map<number, WebSocket>()
+  /** In-memory resolvers for pending remote uninstall RPC calls, keyed by `requestId`. */
+  private uninstallWaiters = new Map<string, (outcome: UninstallOutcome) => void>()
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
@@ -183,16 +210,21 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
    * is never closed by the switch and `watch`/`alarm` state stays intact.
    */
   private async acceptAgent(serverId: number, promoted: boolean): Promise<Response> {
+    const previousAgent = this.agent()
+    const previousConnId = previousAgent ? attachmentOf<AgentAttachment>(previousAgent)?.connId : undefined
     if (promoted) {
       this.closeAgents(CLOSE.revoked, 'Akses agent dicabut')
+      await this.markUninstallLost(previousConnId)
       await this.endAgentSessions()
     } else if (this.closeAgents(CLOSE.replaced, 'Diganti koneksi baru')) {
+      await this.markUninstallLost(previousConnId)
       this.holdSessions()
     } else {
+      await this.markUninstallLost(previousConnId)
       await this.endAgentSessions()
     }
     const pair = new WebSocketPair()
-    pair[1].serializeAttachment({ kind: 'agent', serverId, hello: null } satisfies AgentAttachment)
+    pair[1].serializeAttachment({ kind: 'agent', serverId, connId: crypto.randomUUID(), hello: null } satisfies AgentAttachment)
     this.ctx.acceptWebSocket(pair[1], [AGENT])
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
@@ -226,9 +258,116 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
   /** Called by the Worker when the server is deleted or enrolled again: its agent may no longer stay connected. */
   async disconnect() {
     this.closeAgents(CLOSE.revoked, 'Akses agent dicabut')
+    await this.markUninstallLost(undefined, 'Server dihapus atau koneksi agent dicabut sebelum konfirmasi diterima.')
+    await this.ctx.storage.delete(UNINSTALL)
     await this.endAgentSessions()
     await this.ctx.storage.delete(WATCH)
     await this.scheduleAlarm()
+  }
+
+  private resolveUninstallWaiter(requestId: string, outcome: UninstallOutcome) {
+    const resolve = this.uninstallWaiters.get(requestId)
+    if (!resolve) return
+    this.uninstallWaiters.delete(requestId)
+    resolve(outcome)
+  }
+
+  private async markUninstallLost(connId?: string, reason = LOST_UNINSTALL_REASON) {
+    const pending = await this.ctx.storage.get<PendingUninstall>(UNINSTALL)
+    if (!pending || pending.state !== 'pending') return
+    if (connId !== undefined && pending.connId !== connId) return
+    await this.ctx.storage.put(UNINSTALL, { ...pending, state: 'lost', reason } satisfies PendingUninstall)
+    this.resolveUninstallWaiter(pending.requestId, { status: 'uncertain', reason })
+  }
+
+  private async isUninstalling(): Promise<boolean> {
+    const pending = await this.ctx.storage.get<PendingUninstall>(UNINSTALL)
+    return !!pending && pending.state === 'pending' && Date.now() - pending.startedAt < UNINSTALL_TIMEOUT_MS
+  }
+
+  /**
+   * Requests remote removal of the agent (`FRAME.uninstall`, no path/command/URL) and waits up to `timeoutMs` for its
+   * confirmation. State is persisted in storage so a reply still lands cleanly if the object hibernates in between.
+   */
+  async uninstallAgent(serverId: number, timeoutMs = UNINSTALL_TIMEOUT_MS): Promise<UninstallOutcome> {
+    const agentSocket = this.agent()
+    if (!agentSocket) return { status: 'offline' }
+    const attachment = attachmentOf<AgentAttachment>(agentSocket)
+    if (!attachment || attachment.ended) return { status: 'offline' }
+    if (attachment.serverId !== serverId) return { status: 'wrong_server' }
+    if (!agentSupportsSelfUninstall(attachment.hello)) return { status: 'unsupported' }
+    if (await this.isUninstalling()) return { status: 'busy' }
+
+    const requestId = crypto.randomUUID()
+    const connId = attachment.connId ?? ''
+    const pending: PendingUninstall = { requestId, serverId, connId, startedAt: Date.now(), state: 'pending' }
+    await this.ctx.storage.put(UNINSTALL, pending)
+
+    const waitMs = Math.max(50, Math.min(timeoutMs, UNINSTALL_TIMEOUT_MS))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const resultPromise = new Promise<UninstallOutcome>(resolve => {
+      this.uninstallWaiters.set(requestId, resolve)
+    })
+    const timeoutPromise = new Promise<UninstallOutcome>(resolve => {
+      timer = setTimeout(() => resolve({ status: 'uncertain', reason: UNCERTAIN_UNINSTALL_REASON }), waitMs)
+    })
+
+    try {
+      agentSocket.send(encodeFrame(FRAME.uninstall, 0, JSON.stringify({ id: requestId })))
+    } catch {
+      clearTimeout(timer)
+      this.uninstallWaiters.delete(requestId)
+      await this.ctx.storage.delete(UNINSTALL)
+      return { status: 'offline' }
+    }
+
+    try {
+      const outcome = await Promise.race([resultPromise, timeoutPromise])
+      if (outcome.status === 'uncertain') {
+        const current = await this.ctx.storage.get<PendingUninstall>(UNINSTALL)
+        if (current?.requestId === requestId && current.serverId === serverId) {
+          if (current.state === 'ok') return { status: 'ok' }
+          if (current.state === 'failed') return { status: 'failed', reason: current.reason ?? 'Agent gagal mencopot dirinya sendiri.' }
+          if (current.state === 'pending') {
+            await this.ctx.storage.put(UNINSTALL, { ...current, state: 'lost', reason: outcome.reason } satisfies PendingUninstall)
+          }
+        }
+      }
+      return outcome
+    } finally {
+      clearTimeout(timer)
+      this.uninstallWaiters.delete(requestId)
+    }
+  }
+
+  /** One-shot lookup of a persisted uninstall result (used if the relay restarted while waiting). */
+  async uninstallStatus(serverId: number, requestId: string): Promise<UninstallOutcome> {
+    const pending = await this.ctx.storage.get<PendingUninstall>(UNINSTALL)
+    if (!pending || pending.serverId !== serverId || pending.requestId !== requestId) {
+      return { status: 'uncertain', reason: UNCERTAIN_UNINSTALL_REASON }
+    }
+    if (pending.state === 'ok') return { status: 'ok' }
+    if (pending.state === 'failed') return { status: 'failed', reason: pending.reason ?? 'Agent gagal mencopot dirinya sendiri.' }
+    return { status: 'uncertain', reason: pending.reason ?? UNCERTAIN_UNINSTALL_REASON }
+  }
+
+  private async handleUninstallReply(attachment: AgentAttachment, raw: unknown) {
+    const pending = await this.ctx.storage.get<PendingUninstall>(UNINSTALL)
+    if (!pending || pending.state !== 'pending') return
+    if (pending.serverId !== attachment.serverId) return
+    if (pending.connId !== (attachment.connId ?? '')) return
+    const body = raw && typeof raw === 'object' ? raw as { id?: unknown; state?: unknown; reason?: unknown } : null
+    if (!body || body.id !== pending.requestId) return
+    if (body.state === 'ok') {
+      await this.ctx.storage.put(UNINSTALL, { ...pending, state: 'ok' } satisfies PendingUninstall)
+      this.resolveUninstallWaiter(pending.requestId, { status: 'ok' })
+    } else if (body.state === 'failed') {
+      const reason = typeof body.reason === 'string' && body.reason.length > 0 && body.reason.length <= 300
+        ? body.reason
+        : 'Agent gagal mencopot dirinya sendiri.'
+      await this.ctx.storage.put(UNINSTALL, { ...pending, state: 'failed', reason } satisfies PendingUninstall)
+      this.resolveUninstallWaiter(pending.requestId, { status: 'failed', reason })
+    }
   }
 
   private watch() {
@@ -236,7 +375,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
   }
 
   /** Sends a self-update request (`FRAME.update`, no URL) if the connected agent advertised `self_update`. */
-  requestUpdate(toVersion: string): boolean {
+  async requestUpdate(toVersion: string): Promise<boolean> {
+    if (await this.isUninstalling()) return false
     const agentSocket = this.agent()
     if (!agentSocket) return false
     const attachment = attachmentOf<AgentAttachment>(agentSocket)
@@ -249,10 +389,16 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     }
   }
 
-  /** Whether an agent is connected, what it said in its hello, and its latest metrics. */
-  status(): { connected: boolean; hello: AgentHello | null; metrics: Metrics | null } {
-    const attachment = this.agent() ? attachmentOf<AgentAttachment>(this.agent()!)! : null
-    return { connected: !!attachment, hello: attachment?.hello ?? null, metrics: attachment?.metrics ?? null }
+  /** Whether an agent is connected, what it said in its hello, its latest metrics, and whether uninstall is in flight. */
+  async status(): Promise<{ connected: boolean; hello: AgentHello | null; metrics: Metrics | null; uninstalling: boolean }> {
+    const agentSocket = this.agent()
+    const attachment = agentSocket ? attachmentOf<AgentAttachment>(agentSocket)! : null
+    return {
+      connected: !!attachment,
+      hello: attachment?.hello ?? null,
+      metrics: attachment?.metrics ?? null,
+      uninstalling: await this.isUninstalling(),
+    }
   }
 
   private async agentMessage(socket: WebSocket, attachment: AgentAttachment, message: ArrayBuffer) {
@@ -307,6 +453,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       if (state === 'restarting') await database(this.env).serversReportUpdate(attachment.serverId, 'restarting', null, to)
       else if (state === 'ok') await database(this.env).serversReportUpdate(attachment.serverId, 'succeeded', null, to)
       else if (state === 'failed') await database(this.env).serversReportUpdate(attachment.serverId, 'failed', reason ?? 'Pembaruan agent gagal.', to)
+    } else if (frame.type === FRAME.uninstall) {
+      await this.handleUninstallReply(attachment, frameJson(frame))
     } else if (frame.type === FRAME.exit) {
       const session = this.sessions.get(frame.session)
       if (!session) return
@@ -335,6 +483,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     const attachment = attachmentOf<AgentAttachment>(socket)
     if (!attachment || attachment.ended || !attachment.hello) return
     socket.serializeAttachment({ ...attachment, ended: true } satisfies AgentAttachment)
+    await this.markUninstallLost(attachment.connId)
     if (!attachment.keeps) await this.endAgentSessions()
     await this.agentLost(attachment.serverId)
   }

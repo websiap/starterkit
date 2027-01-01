@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
-import { agentSupportsLinuxUser, agentSupportsSelfUpdate, DELETED_SERVERS, ENROLL_TOKEN_MS, installCommand, parseId, type EnrollTicket, type Server, type ServerView } from './contract'
+import { agentSupportsLinuxUser, agentSupportsSelfUninstall, agentSupportsSelfUpdate, DELETED_SERVERS, ENROLL_TOKEN_MS, installCommand, parseId, type EnrollTicket, type Server, type ServerView } from './contract'
 import { randomSecret, sha256 } from './secrets'
 
 // Worker-side helpers shared by the servers routes.
@@ -10,7 +10,7 @@ export const relayOf = (env: Cloudflare.Env, serverId: number) => env.RELAY.getB
 
 /** The server with its latest metrics and agent capabilities, asked from its relay when it is online. */
 export async function withMetrics(env: Cloudflare.Env, server: Server): Promise<ServerView> {
-  if (!server.online) return { ...server, metrics: null, linux_user_supported: false, self_update_supported: false }
+  if (!server.online) return { ...server, metrics: null, linux_user_supported: false, self_update_supported: false, self_uninstall_supported: false }
   try {
     const status = await relayOf(env, server.id).status()
     return {
@@ -18,9 +18,10 @@ export async function withMetrics(env: Cloudflare.Env, server: Server): Promise<
       metrics: status.metrics,
       linux_user_supported: agentSupportsLinuxUser(status.hello),
       self_update_supported: agentSupportsSelfUpdate(status.hello),
+      self_uninstall_supported: agentSupportsSelfUninstall(status.hello),
     }
   } catch {
-    return { ...server, metrics: null, linux_user_supported: false, self_update_supported: false }
+    return { ...server, metrics: null, linux_user_supported: false, self_update_supported: false, self_uninstall_supported: false }
   }
 }
 

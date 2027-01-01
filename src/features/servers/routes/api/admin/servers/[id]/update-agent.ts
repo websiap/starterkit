@@ -21,6 +21,7 @@ export const POST: Handler<Env> = async c => {
   const relay = relayOf(c.env, id)
   const status = await relay.status()
   if (!status.connected || !status.hello) return c.json({ error: 'Server sedang offline: agent tidak tersambung.' }, 409)
+  if (status.uninstalling) return c.json({ error: 'Pencopotan agent sedang berjalan di server ini. Tunggu hingga selesai.' }, 409)
   if (!agentSupportsSelfUpdate(status.hello)) {
     return c.json({ error: `Agent di server ini belum mendukung pembaruan dari halaman ini. Jalankan perintah pembaruan sekali lewat terminal aplikasi ini atau SSH: ${updateCommand(new URL(c.req.url).origin)}` }, 409)
   }

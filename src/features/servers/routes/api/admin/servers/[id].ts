@@ -14,11 +14,49 @@ export const PATCH: Handler<Env> = async c => {
   return server ? c.json(server) : notFound(c)
 }
 
-/** Removes the server and its grants, and disconnects its agent (its secret is gone with the row). */
+/**
+ * Removes the server and its grants, and disconnects its agent (its secret is gone with the row).
+ * With `?uninstall=1`, asks the connected agent to remove its own files and service first, and only deletes the server
+ * after the agent confirms.
+ */
 export const DELETE: Handler<Env> = async c => {
   const id = parseId(c.req.param('id'))
   if (id === null) return badId(c)
-  if (!await database(c.env).serversDelete(id)) return notFound(c)
-  await relayOf(c.env, id).disconnect()
-  return c.json({ deleted: true })
+  const db = database(c.env)
+  const relay = relayOf(c.env, id)
+  const uninstall = c.req.query('uninstall') === '1'
+  if (uninstall) {
+    const check = await db.serversCheckUninstall(id)
+    if (!check.ok) return c.json({ error: check.error, code: check.code }, check.status)
+    let outcome
+    try {
+      outcome = await relay.uninstallAgent(id)
+    } catch {
+      outcome = {
+        status: 'uncertain' as const,
+        reason: 'Koneksi ke server terputus sebelum konfirmasi diterima. Belum bisa dipastikan apakah agent sudah tercopot dari server. Anda aman mencoba lagi atau memilih "Hapus dari aplikasi saja".',
+      }
+    }
+    if (outcome.status === 'offline') {
+      return c.json({ error: 'Server sedang offline: agent tidak tersambung. Copot agent lewat SSH sebelum menghapus server.', code: 'offline' }, 409)
+    }
+    if (outcome.status === 'unsupported') {
+      return c.json({ error: 'Agent di server ini belum mendukung pencopotan dari aplikasi. Perbarui agent terlebih dahulu atau copot lewat SSH.', code: 'unsupported' }, 409)
+    }
+    if (outcome.status === 'busy') {
+      return c.json({ error: 'Pencopotan agent sedang berjalan di server ini. Tunggu sebentar lalu coba lagi.', code: 'busy' }, 409)
+    }
+    if (outcome.status === 'wrong_server') {
+      return c.json({ error: 'Koneksi agent tidak cocok dengan server ini. Server tidak dihapus.', code: 'uncertain' }, 409)
+    }
+    if (outcome.status === 'failed') {
+      return c.json({ error: outcome.reason, code: 'uninstall_failed' }, 409)
+    }
+    if (outcome.status === 'uncertain') {
+      return c.json({ error: outcome.reason, code: 'uncertain' }, 504)
+    }
+  }
+  if (!await db.serversDelete(id)) return notFound(c)
+  await relay.disconnect()
+  return c.json(uninstall ? { deleted: true, uninstalled: true } : { deleted: true })
 }

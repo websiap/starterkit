@@ -186,6 +186,7 @@ const plugin = definePlugin({
     serversList: read(({ sql }: RpcContext, viewer: Viewer) => servers.listServers(sql, viewer)),
     serversCreate: write(({ sql }: RpcContext, name: string, tokenHash: string, expiresAt: number) => servers.createServer(sql, name, tokenHash, expiresAt)),
     serversRename: write(({ sql }: RpcContext, id: number, name: string) => servers.renameServer(sql, id, name)),
+    serversCheckUninstall: read(({ sql }: RpcContext, id: number) => servers.checkUninstall(sql, id)),
     serversDelete: write(({ sql }: RpcContext, id: number) => servers.deleteServer(sql, id)),
     serversNewToken: write(({ sql }: RpcContext, id: number, tokenHash: string, expiresAt: number) => servers.newEnrollToken(sql, id, tokenHash, expiresAt)),
     serversEnroll: write(({ sql }: RpcContext, tokenHash: string, secretHash: string) => servers.enroll(sql, tokenHash, secretHash)),
