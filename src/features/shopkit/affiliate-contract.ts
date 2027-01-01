@@ -554,6 +554,7 @@ export const COMMISSION_ENTRY_KIND_LABELS: Record<CommissionEntryKind, string> =
   payout: 'Pencairan',
   payout_cancel: 'Batal pencairan',
 }
+export const AFFILIATE_ENTRY_LABELS = COMMISSION_ENTRY_KIND_LABELS
 
 export const COMMISSION_ADJUST_MAX = 10_000_000
 

@@ -24,6 +24,6 @@ export const POST: Handler<Env> = async (c) => {
   const parsed = parsePayoutBatch(body, today)
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
-  const result = await db.shopkitCreatePayoutBatch(c.get('user').id, parsed.value)
+  const result = await db.shopkitCreatePayoutBatch(c.get('user').id, parsed.value, new URL(c.req.url).origin)
   return c.json(result)
 }

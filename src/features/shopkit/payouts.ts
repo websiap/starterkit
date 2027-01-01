@@ -5,6 +5,8 @@ import {
   AFFILIATE_PAYOUT_BATCH_MAX,
   AFFILIATE_REASON_MAX,
   AFFILIATE_REASON_MIN,
+  formatPayoutMonths,
+  formatShortDate,
   type AffiliatePayoutCandidateView,
   type AffiliatePayoutMethod,
   type AffiliatePayoutView,
@@ -19,7 +21,9 @@ import { commissionBalanceOf, postCommission, settleCommission } from './commiss
 import type { FieldErrors } from './contract'
 import { rupiah } from './format'
 import { postBalance } from './ledger'
+import { queueCustomerMail } from './notifications'
 import { addDays, dayIn } from './report'
+import { maskBankNumber } from './rewards'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -210,6 +214,7 @@ export function createPayoutBatch(
   actorId: number,
   input: PayoutBatchInput,
   now = Date.now(),
+  origin = '',
 ): { results: PayoutBatchItemResult[] } {
   const results: PayoutBatchItemResult[] = []
   const items = input.items.slice(0, AFFILIATE_PAYOUT_BATCH_MAX)
@@ -334,6 +339,24 @@ export function createPayoutBatch(
           "UPDATE shopkit_commissions SET state = 'paid', paid_payout_id = ?, updated_at = ? WHERE order_id = ? AND state = 'ready'",
           payoutId, now, orderId,
         )
+      }
+      // Queue Komisi Dicairkan email once per succeeded payout (none for duplicates, refusals, or deleted customers).
+      const mailOrigin = origin || (getSetting(sql, 'shopkit.affiliateOrigin') || '')
+      if (aff.customer_id !== null && mailOrigin) {
+        const amountLines = tax > 0
+          ? `Komisi: ${rupiah(gross)}\nPotongan pajak: ${rupiah(tax)}\nDitransfer: ${rupiah(net)}`
+          : `Jumlah: ${rupiah(gross)}`
+        const target = aff.payout_method === 'balance'
+          ? 'Saldo toko'
+          : `${aff.bank_name ?? ''} ${aff.bank_number ? maskBankNumber(aff.bank_number) : ''}`.trim()
+        queueCustomerMail(sql, 'affiliate_paid', aff.customer_id, mailOrigin, {
+          affiliate_code: aff.code,
+          affiliate_link: `${mailOrigin}/akun/afiliasi`,
+          payout_months: formatPayoutMonths(info.months),
+          payout_date: formatShortDate(input.paidDate),
+          payout_amount_lines: amountLines,
+          payout_target: target,
+        })
       }
       invalidatePayoutReminder(sql)
 

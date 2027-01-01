@@ -11,6 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 const FILE_NAMES: Record<ExportKind, string> = {
   orders: 'order', products: 'produk-baru', prices: 'update-harga', stocks: 'update-stok', weights: 'update-berat', customers: 'pelanggan',
   points: 'poin', redemptions: 'penukaran-hadiah',
+  affiliate_transactions: 'transaksi-afiliasi', affiliate_payouts: 'pencairan-afiliasi',
 }
 const MAX_EXPORT_ROWS = 50_000
 
@@ -33,6 +34,22 @@ export const GET: Handler<Env> = async (c) => {
       const page: { header: string[]; rows: Cell[][]; nextAfterId: number | null } = kind === 'points'
         ? await db.shopkitExportPointsPage(afterId, EXPORT_PAGE_SIZE)
         : await db.shopkitExportRedemptionsPage(afterId, EXPORT_PAGE_SIZE, fullBank)
+      header = page.header
+      rows.push(...page.rows)
+      afterId = page.nextAfterId
+    }
+    return tableDownload(c, { header, rows }, `${FILE_NAMES[kind]}-${await db.shopkitToday()}`, EXPORT_KINDS[kind])
+  }
+  if (kind === 'affiliate_transactions' || kind === 'affiliate_payouts') {
+    if (!await db.shopkitAffiliateEnabled() && !await db.shopkitHasAnyAffiliate()) return notFound(c, EXPORT_KINDS[kind])
+    const fullBank = kind === 'affiliate_payouts' ? can(await accessOf(c), 'affiliate.payout') : false
+    let header: string[] = []
+    const rows: Cell[][] = []
+    let afterId: number | null = 0
+    while (afterId !== null && rows.length < MAX_EXPORT_ROWS) {
+      const page: { header: string[]; rows: Cell[][]; nextAfterId: number | null } = kind === 'affiliate_transactions'
+        ? await db.shopkitExportAffiliateTransactionsPage(afterId, EXPORT_PAGE_SIZE)
+        : await db.shopkitExportAffiliatePayoutsPage(afterId, EXPORT_PAGE_SIZE, fullBank)
       header = page.header
       rows.push(...page.rows)
       afterId = page.nextAfterId

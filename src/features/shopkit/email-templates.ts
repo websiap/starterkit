@@ -8,7 +8,7 @@ export type EmailKey =
   | 'po_locked' | 'po_payment' | 'po_reminder' | 'po_cancelled'
   | 'points_expiring' | 'redemption_approved' | 'redemption_rejected' | 'redemption_done'
   | 'balance_added' | 'balance_expiring'
-  | 'affiliate_approved' | 'affiliate_rejected'
+  | 'affiliate_approved' | 'affiliate_rejected' | 'affiliate_paid'
   | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application' | 'staff_redemption_new' | 'staff_affiliate_application'
 export type EmailGroup = 'Pelanggan' | 'Order' | 'PO List' | 'Poin' | 'Saldo' | 'Afiliasi' | 'Staf'
 /** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's, `po` ones a partner's list, `points` ones points/rewards, `balance` ones customer balance, `affiliate` ones affiliates; the others an order's. */
@@ -126,6 +126,9 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'affiliate_rejected', group: 'Afiliasi', label: 'Afiliasi Ditolak', description: 'Saat staf menolak pendaftaran afiliasi.', to: 'buyer', vars: 'affiliate',
     subject: 'Pendaftaran afiliasi {{ store_name }}',
     body: `Halo {{ customer_name }},\n\nMohon maaf, pendaftaran afiliasimu belum bisa kami terima.\nAlasan: {{ reject_reason }}\n\nKamu bisa mendaftar lagi di:\n{{ signup_link }}${sign}` },
+  { key: 'affiliate_paid', group: 'Afiliasi', label: 'Komisi Dicairkan', description: 'Saat staf mencairkan komisi afiliasi (transfer bank atau Saldo).', to: 'buyer', vars: 'affiliate',
+    subject: 'Komisi afiliasi {{ store_name }} sudah dicairkan',
+    body: `Halo {{ customer_name }},\n\nKomisi afiliasimu untuk periode {{ payout_months }} sudah dicairkan pada {{ payout_date }}.\n{{ payout_amount_lines }}\nTujuan pencairan: {{ payout_target }}\n\nLihat riwayat lengkapnya di:\n{{ affiliate_link }}${sign}` },
   { key: 'staff_affiliate_application', group: 'Staf', label: 'Pendaftaran Afiliasi Baru', description: 'Ke staf saat pelanggan mendaftar menjadi afiliasi.', to: 'staff', vars: 'affiliate',
     subject: 'Pendaftaran afiliasi baru dari {{ customer_name }}',
     body: `{{ customer_name }} ({{ customer_email }}) mendaftar menjadi afiliasi dengan kode {{ affiliate_code }}. Periksa di menu Pelanggan > Afiliasi:\n{{ application_link }}` },
@@ -148,7 +151,7 @@ export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_l
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
 export const POINTS_VARIABLES = ['customer_name', 'customer_email', 'points_amount', 'usable_until', 'redeem_note', 'points_link', 'redemption_code', 'redemption_link', 'reward_name', 'reward_qty', 'points_total', 'reject_reason', 'delivery_note', 'store_name'] as const
 export const BALANCE_VARIABLES = ['customer_name', 'customer_email', 'balance_amount', 'balance_after', 'balance_valid_until', 'balance_reason', 'balance_link', 'store_name'] as const
-export const AFFILIATE_VARIABLES = ['customer_name', 'customer_email', 'affiliate_code', 'affiliate_link', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
+export const AFFILIATE_VARIABLES = ['customer_name', 'customer_email', 'affiliate_code', 'affiliate_link', 'reject_reason', 'signup_link', 'application_link', 'payout_months', 'payout_date', 'payout_amount_lines', 'payout_target', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
 

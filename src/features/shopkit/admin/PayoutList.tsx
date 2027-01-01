@@ -25,6 +25,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
 import { Field, Select } from './fields'
+import { ExportMenu } from './ExportMenu'
 import { NumberInput } from './NumberInput'
 import { AFFILIATE_LINKS, SectionNav } from './SectionNav'
 
@@ -131,7 +132,7 @@ export function PayoutList() {
   const histPages = history ? Math.max(1, Math.ceil(history.total / history.pageSize)) : 1
 
   return <div className="space-y-6">
-    <PageHeader title="Afiliasi" description="Pencairan komisi sampai akhir bulan lalu dan riwayat pembayaran." />
+    <PageHeader title="Afiliasi" description="Pencairan komisi sampai akhir bulan lalu dan riwayat pembayaran." actions={<ExportMenu files={[{ kind: 'affiliate_payouts', label: 'Pencairan Afiliasi' }]} />} />
     <SectionNav links={AFFILIATE_LINKS} label="Afiliasi" />
 
     <Card>

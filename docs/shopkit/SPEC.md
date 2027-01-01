@@ -1000,7 +1000,7 @@ and suggests no amount; the help text says so. The commission ledger goes down b
 gross commission before the deduction, the payout stores **Komisi**, **Potongan pajak**, and **Ditransfer** (= Komisi minus Potongan
 pajak), and staff and the affiliate see all three when there is a deduction (otherwise only the amount). Export and **Komisi Dicairkan**
 email include it in 16n. **Batalkan Pencairan** with a reason adds the opposite rows (giving back the full commission), for one into
-the balance only while it is still there. The app pays nothing by itself. Tax on commission and rewards is the store's own matter; the
+the balance only while it is still there, and sends no email. The app pays nothing by itself. Tax on commission and rewards is the store's own matter; the
 app computes none.
 
 **What an affiliate sees** (`/akun/afiliasi`): code, link maker, coupons to use, terms, bank account or Saldo, totals per state,
@@ -1074,6 +1074,24 @@ follow).
 | `Poin Akan Hangus` (500 customers, 10 steps) | — | **26,518 read / 3,010 written**; `pointsDue` before/after: **9 read** | Once/day in last 30 days, `O(periods)` idle check |
 
 **1,000 orders/day Free Plan budget (100,000 written, 5,000,000 read):** Base store transfer lifecycle (checkout, proof, staff confirm, 1 shipment, delivered — excluding SMTP outbox & cache rebuilds; includes `shopkit_0048_orders_unshipped`) uses **58,000 written (58%) / 106,000 read (2.1%)**. Enabling Stage 1 points (`when: 'arrived'`) adds **11,000 written (11%) / 57,000 read (1.1%)** plus ~2,000 written (2%) for daily ready alarms (~**71,000 written (71%)** total), leaving ~29,000 writes/day for redemptions, mails, sessions, and batched jobs. *(Earlier ~14% note was the pre-build estimate for points alone, not the base store.)*
+
+#### Stage 3: Affiliates (measured with `order-affiliates.test.ts`, `commissions.test.ts`, `payouts.test.ts`, `affiliate-portal.test.ts`, `affiliates.test.ts`)
+
+Scenario: **1,000 orders/day (300 by affiliates, 700 regular) + 10,000 public visits/day** vs Free Plan limits (**5,000,000 read / 100,000 written** per day).
+
+| What | Read | Written | % of Free Plan / day |
+|---|---|---|---|
+| Base order lifecycle (off, warm steady-state; cold first boot `113/67`) | 112 / order | 67 / order | — |
+| Affiliate link lifecycle (checkout→proof→confirm→ship→delivered + ready alarm) | 158 + 20 = **178 / order** | 88 + 14 = **102 / order** | delta vs off: +66 read / +35 written |
+| **1,000 orders/day** (700 regular + 300 affiliate) | **131,800** | **77,500** | **2.6% read / 77.5% written** |
+| **10,000 public visits/day** (cold cache `6/0`; warm cache `0/0`; no row written per click) | ≤ **60,000** | **0** | ≤ **1.2% read / 0% written** |
+| `/akun/afiliasi` (500 commissions, 100 payouts, `LIMIT 21` paging) | view **11**, komisi **25**, pencairan **24**, penyesuaian **3** | 0 | O(page) |
+| `/daftar-afiliasi` & `/akun` (1,000 members) | guest signup **16**, `/akun` summary **3**, view **17**, code check **3** | 0 | O(1) / indexed |
+| Admin `tab Komisi` (5,000 commissions; filtered by 1 affiliate `O3`: 405/45 of 450) | **85** (filtered: **473 / 92**) | 0 | Indexed |
+| Admin `tab Pencairan` (500 affiliates, 5,000 commissions) | **2,261** | 0 | Batched cutoff |
+| Home reminder (cached `WeakMap` + store day) | ≤ **2** | 0 | Warm cache |
+
+*Note: With both Stage 1 points (`+11` written/order + `~2,000`/day alarms) and Stage 3 affiliates (`+35` written/order for 300 affiliate orders) enabled simultaneously at 1,000 orders/day, writes reach ~**90,500/day (90.5% of 100,000)** before mails, sessions, and batched jobs. High-volume stores running both should watch daily Durable Object write usage or consider Workers Paid.*
 
 New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
 
@@ -1208,22 +1226,22 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-50 | Sales reports and Home give the same numbers whether an order was paid with money or balance; the new figure equals the sum of `balance_used`. | ✅ `order-balance-screens.test.ts` |
 | TC-51 | "Langsung jadi saldo": a paid order gives balance at once (Berdu's way), and new points cover a negative amount first. | ✅ `points-convert.test.ts` (incl. K1–K5, 3,000-step exact-books fuzz) |
 | TC-52 | A staff session as the customer, a guest who types the customer's email, and another customer cannot use, see, or change a balance, points, or an affiliate account. | ✅ Stage 1, 2 & 16k: `store-points.test.ts`, `rewards.test.ts`, `balance.test.ts`, `points-convert.test.ts`, `stage2-proof.test.ts`, `affiliates.test.ts` |
-| TC-53 | A page's HTML and cache headers are the same with and without the affiliate parameter, and no request is made for a click. |
-| TC-54 | The last active code within Masa Aktif counts, one second before and after its end; an unknown or stopped one does not push it out. A coupon beats the link. |
-| TC-55 | `HEMAT-ABC` works as an ordinary coupon of that name, and otherwise as HEMAT with affiliate ABC; alone, unknown, and stopped are refused with their messages. |
-| TC-56 | Own purchase by account, by email in capitals, and by phone as 08… or +62…, earns no commission and does earn points; through one's own link or coupon alike. A reseller's purchase follows the switch. |
-| TC-57 | (browser) After Tolak the code is gone when the browser closes; with ids set, no request to Meta, TikTok, or Google holds it. |
-| TC-58 | No answer to an affiliate holds a buyer's name, contact, place, order number, secret, or product. |
-| TC-59 | A payout holds only what was ready by the end of last month, respects the minimum, and happens once with two staff at once; a later refund lowers the next; Batalkan Pencairan restores both ledgers. |
-| TC-60 | Commission into the balance adds the same amount to one ledger as it takes from the other, in one write. |
-| TC-61 | Terms: the link works only after agreeing; the version agreed to stays readable after a change. | ✅ `affiliates.test.ts` (16k) |
-| TC-62 | Limited staff are refused by each new route without its permission, see no menu for it, and never get a bank account without `point.redeem` or `affiliate.payout`. | ✅ Stage 1, 2 & 16k: `points-admin.test.ts`, `balance.test.ts`, `stage2-proof.test.ts`, `affiliates.test.ts` (full tables in `phases/F16-paket-b.md`) |
-| TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. | ✅ Stage 1, 2 & 16k: `points-admin.test.ts`, `rewards.test.ts`, `balance.test.ts`, `mixed-orders.test.ts`, `affiliates.test.ts` |
-| TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. | ✅ Stage 1 & 2: `stage1-proof.test.ts`, `stage2-proof.test.ts`, `upgrade.test.ts`, live `0.2.0`→`HEAD` and `0.3.1`→`HEAD` upgrades (`export-031.csv` byte-for-byte equal, `reconcileBalances` clean) |
-| TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. | ✅ Stage 1 & 2: `stage1-proof.test.ts`, `stage2-proof.test.ts` (tables in `phases/F16-paket-b.md`) |
-| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). | ✅ Stage 1 (`shots-16e-2/`) & Stage 2 (`shots-16j/`, `agent-browser`, 1280 & 360 px, 0 console errors, 0 overflows: Default manual convert + Berdu auto-convert, full-balance, part-balance, mixed refund) |
-| TC-67 | Ubah Komisi adds and lowers with a reason, never below zero, also with two staff at once; a plus is in the next month's payout, a minus lowers the next one; without `affiliate.manage` it is refused. |
-| TC-68 | With an affiliate's coupon, the answers of preview, checkout, and invoice for a guest who types the affiliate's email or phone equal those for a stranger's (order number and secret apart); only the affiliate's own session is refused. |
+| TC-53 | A page's HTML and cache headers are the same with and without the affiliate parameter, and no request is made for a click. | ✅ `order-affiliates.test.ts` (TC-53) |
+| TC-54 | The last active code within Masa Aktif counts, one second before and after its end; an unknown or stopped one does not push it out. A coupon beats the link. | ✅ `order-affiliates.test.ts` (TC-54) |
+| TC-55 | `HEMAT-ABC` works as an ordinary coupon of that name, and otherwise as HEMAT with affiliate ABC; alone, unknown, and stopped are refused with their messages. | ✅ `order-affiliates.test.ts` (TC-55) |
+| TC-56 | Own purchase by account, by email in capitals, and by phone as 08… or +62…, earns no commission and does earn points; through one's own link or coupon alike. A reseller's purchase follows the switch. | ✅ `order-affiliates.test.ts` (TC-56) |
+| TC-57 | (browser) After Tolak the code is gone when the browser closes; with ids set, no request to Meta, TikTok, or Google holds it. | ✅ `order-affiliates.test.ts` (head script) + Chromium HAR check (16l N1, port `5198`, 1280 & 360 px) |
+| TC-58 | No answer to an affiliate holds a buyer's name, contact, place, order number, secret, or product. | ✅ `affiliate-portal.test.ts` (JSON & HTML privacy, isolation) |
+| TC-59 | A payout holds only what was ready by the end of last month, respects the minimum, and happens once with two staff at once; a later refund lowers the next; Batalkan Pencairan restores both ledgers. | ✅ `commissions.test.ts`, `payouts.test.ts` (incl. Case C/D, tax bounds, extended TC-31) |
+| TC-60 | Commission into the balance adds the same amount to one ledger as it takes from the other, in one write. | ✅ `payouts.test.ts` (Saldo payout & cancel) |
+| TC-61 | Terms: the link works only after agreeing; the version agreed to stays readable after a change. | ✅ `affiliates.test.ts` (16k, incl. M1 terms version 409) |
+| TC-62 | Limited staff are refused by each new route without its permission, see no menu for it, and never get a bank account without `point.redeem` or `affiliate.payout`. | ✅ Stage 1, 2 & 3: `points-admin.test.ts`, `balance.test.ts`, `stage2-proof.test.ts`, `affiliates.test.ts`, `commissions.test.ts`, `payouts.test.ts`, `stage3-proof.test.ts` (17 admin routes + 3 storefront routes) |
+| TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. | ✅ Stage 1, 2 & 3: `points-admin.test.ts`, `rewards.test.ts`, `balance.test.ts`, `mixed-orders.test.ts`, `affiliates.test.ts`, `commissions.test.ts`, `payouts.test.ts`, `stage3-proof.test.ts` |
+| TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. | ✅ Stage 1, 2 & 3: `stage1-proof.test.ts`, `stage2-proof.test.ts`, `stage3-proof.test.ts` (0.4.0 → `0055`–`0058`, all 11 Stage 3 tables in backups), `upgrade.test.ts`, live `0.2.0`→`HEAD` and `0.3.1`→`HEAD` upgrades |
+| TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. | ✅ Stage 1, 2 & 3: `stage1-proof.test.ts`, `stage2-proof.test.ts`, `order-affiliates.test.ts`, `commissions.test.ts`, `payouts.test.ts`, `affiliate-portal.test.ts` |
+| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). | ✅ Stage 1 (`shots-16e-2/`), Stage 2 (`shots-16j/`), Stage 3 (`shots-16k/`, `shots-16m2/`, `shots-16n1/` at 1280 & 360 px; export buttons & live SMTP not browser-tested) |
+| TC-67 | Ubah Komisi adds and lowers with a reason, never below zero, also with two staff at once; a plus is in the next month's payout, a minus lowers the next one; without `affiliate.manage` it is refused. | ✅ `commissions.test.ts` (TC-60/Ubah Komisi), `payouts.test.ts` (payout cutoff & extended TC-31) |
+| TC-68 | With an affiliate's coupon, the answers of preview, checkout, and invoice for a guest who types the affiliate's email or phone equal those for a stranger's (order number and secret apart); only the affiliate's own session is refused. | ✅ `order-affiliates.test.ts` (TC-68) |
 | TC-69 | Saving point settings decides by the running period's `last_day`, never the previous setting: toggling `yearly` off/on or changing `per` on a yearly period with entries never cuts it mid-year; a real open-ended period still ends today. | ✅ `bugbash-030.test.ts` (#1, #1b) |
 | TC-70 | Pressing Keluar clears `shopkit.buyer` (not the cart); an expired/deleted session also clears it on checkout; `RecoverCart` drops `shopkit.signedIn` when restoring a cart link; a signed-in customer never inherits another person's remembered fields, while guests keep checkout convenience. | ✅ `site/buyer-storage.ts`, `AccountForms.tsx`, `CheckoutPage.tsx` (browser check: Keluar on `/akun` clears `shopkit.buyer` and keeps `shopkit.cart`; guest empty/kept; new account clean address) |
 | TC-71 | Point shortage uses one helper (`missingPointsFor`) with signed balance (`−1` for cost `2` → `3`) and `qty × price` (`2 × 2` at `0` → `4`) across reward cards, dialog validation, and race-refusal updates. | ✅ `bugbash-030.test.ts` (#3) |

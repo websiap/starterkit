@@ -20,6 +20,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request, RequestError } from '@/ui/shared'
 import { allowed } from '../access-client'
 import { Field, Select } from './fields'
+import { ExportMenu } from './ExportMenu'
 import { AdminLink } from './RequireAccess'
 import { AFFILIATE_LINKS, SectionNav } from './SectionNav'
 
@@ -53,7 +54,7 @@ export function CommissionList() {
     s === 'ready' || s === 'paid' ? 'default' : s === 'cancelled' ? 'secondary' : 'outline'
 
   return <div className="space-y-6">
-    <PageHeader title="Afiliasi" description="Komisi order afiliasi dan riwayat status." />
+    <PageHeader title="Afiliasi" description="Komisi order afiliasi dan riwayat status." actions={<ExportMenu files={[{ kind: 'affiliate_transactions', label: 'Transaksi Afiliasi' }]} />} />
     <SectionNav links={AFFILIATE_LINKS} label="Afiliasi" />
 
     <div className="flex flex-col gap-3 sm:flex-row">

@@ -1,5 +1,18 @@
 Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.ts`).
 
+## 0.5.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.0.
+Program Afiliasi membantu orang lain mempromosikan toko Anda dan mendapat komisi dari pesanan berhasil. Awalnya mati; nyalakan di Apps > Afiliasi. Kalau dibiarkan mati, toko tidak berubah.
+- Atur komisi per pesanan, masa berlaku tautan (bawaan 30 hari), pembayaran minimal, tanggal pencairan, serta syarat afiliasi. Perubahan syarat membuat versi baru; versi lama yang disetujui anggota tetap tersimpan.
+- Pelanggan bisa mendaftar di halaman pendaftaran afiliasi atau dijadikan afiliasi dari detail pelanggan di admin. Kode unik afiliasi tidak bisa dipakai ulang.
+- Pelacakan lewat parameter tautan (dihapus dari alamat sebelum tag iklan berjalan) atau kupon afiliasi (misalnya HEMAT-KODE). Pesanan PO List dan pembelian sendiri tidak menghasilkan komisi.
+- Komisi mengikuti nilai bersih pesanan (refund menurunkan komisi). Staf bisa menolak komisi yang belum siap atau menyesuaikan lewat Ubah Komisi dengan alasan.
+- Di Pelanggan > Afiliasi, tab Pencairan menampilkan komisi siap bayar dari bulan sebelumnya. Staf menandai transfer (kolom Potongan pajak opsional, tidak dihitung otomatis) atau memasukkannya ke Saldo Pelanggan.
+- Di /akun/afiliasi, afiliasi melihat kode, pembuat tautan, kupon, komisi, penyesuaian, dan pencairan tanpa data pembeli, nomor pesanan, atau produk.
+- Tersedia ekspor Transaksi Afiliasi dan Pencairan Afiliasi (rekening lengkap hanya untuk izin Cairkan komisi) serta 4 email afiliasi termasuk Komisi Dicairkan (batal pencairan tidak mengirim email).
+- Hak Akses menambah izin lihat afiliasi, atur afiliasi, dan cairkan komisi. Staf terbatas tidak otomatis mendapat izin baru.
+- Belum dicoba di toko sungguhan: email afiliasi ke kotak masuk asli, pencairan nyata ke bank/Saldo, dan iPhone asli.
+
 ## 0.4.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.1.
 Saldo Pelanggan dan penukaran poin ke saldo membantu pelanggan menyimpan kredit belanja di akunnya. Awalnya mati; nyalakan di Apps > Saldo Pelanggan kalau ingin memakainya. Kalau dibiarkan mati, toko Anda tidak berubah.

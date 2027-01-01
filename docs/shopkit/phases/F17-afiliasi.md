@@ -200,6 +200,31 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
   - Zero buyer/order/product/internal-note PII in JSON or HTML; takes no `affiliateId` param so cross-affiliate access is impossible.
   - Admin `CustomerAffiliateCard.tsx` (`GET /api/admin/shopkit/customers/:code/affiliate`, `affiliate.view`; `Jadikan Afiliasi` button requires `affiliate.manage`).
 - **Tests:** `src/features/shopkit/payouts.test.ts` (Case C/D, tax bounds, min on gross, Saldo payout & cancel refusal, bulk isolation, idempotency, permissions, bank snapshot deletion, Home reminder clamping, extended `TC-31` across 2 months & year turn with own books, 500/5,000 cost).
+- **Q1–Q6 repairs (`e2406ce42e`):** `parseAffiliatePage` clamps `[1, 100_000]` on all 8 affiliate paging routes; `agree.ts` returns refreshed `view` with `products`/`coupons`; empty bank warning with link to `Syarat` tab; rules always mention PO List orders and own purchase + reseller sentence; `buildAffiliateLink` accepts own-shop host without scheme; `useRef(false)` double-click guards across all 7 Stage 3 forms/cards.
+
+## 10. Step 16n Part 2: Exports, `Komisi Dicairkan` email, and Stage 3 proof
+
+- **Exports (`exports.ts`, `routes/api/admin/shopkit/export/[kind].ts`, `permissions.ts`, `plugin.ts`):**
+  - `affiliate_transactions` (`Transaksi Afiliasi`, `<ExportMenu>` in `CommissionList.tsx`): keyset-paged (`EXPORT_PAGE_SIZE = 500`, max `50,000`), includes `Penyesuaian` rows (`AFFILIATE_ENTRY_LABELS`), formula-safe via `table-file.ts` `safeText`.
+  - `affiliate_payouts` (`Pencairan Afiliasi`, `<ExportMenu>` in `PayoutList.tsx`): keyset-paged, includes `Komisi`, `Potongan Pajak`, and `Ditransfer`. Masked bank number and empty owner unless caller holds `affiliate.payout`.
+  - Both require `data.export` + `affiliate.view` and return `404` while program is off and no members exist.
+- **Email `affiliate_paid` (`Komisi Dicairkan`, `email-templates.ts`, `notifications.ts`, `payouts.ts`):**
+  - Queued once per succeeded payout in `createPayoutBatch(..., origin)`: variables `payout_months`, `payout_date`, `payout_amount_lines` (3 lines when `tax > 0`, single `Jumlah:` line when `tax === 0`), `payout_target` (masked bank or `Saldo toko`).
+  - Not queued for duplicate idempotency keys, refused payouts, or deleted customers.
+  - **`Batalkan Pencairan` sends NO email** (SPEC does not ask for one; verified in `stage3-proof.test.ts` and documented in `SPEC.md`).
+- **Stage 3 Proof (`src/features/shopkit/stage3-proof.test.ts`):**
+  - Upgrade `0.4.0` (up to `0054`) → `0055`–`0058` preserving all rows; all 11 Stage 3 tables included in backup/restore (none in `rowlessTables`).
+  - Off parity (no `<head>` script, 4 affiliate email templates hidden, exports `404`).
+  - Exports CSV/XLSX formula escaping, tax split columns, `Penyesuaian` rows, masked vs full bank.
+  - `Komisi Dicairkan` email variants (tax split / plain / Saldo, 0 on dup/cancel/deleted).
+  - `TC-63` deletion hygiene: zero PII left in any affiliate table after zeroing commission balance and deleting customer.
+  - `TC-62` HTTP permission matrix: all 17 admin Stage 3 routes (`401`/`403`) + 3 storefront routes (`404` for guests).
+- **Free Plan Cost Summary (1,000 orders/day with 300 by affiliates + 10,000 public visits/day; limits: 5M read / 100k written):**
+  - Base lifecycle (off, warm): `112 read / 67 written` (`113/67` cold first boot).
+  - Affiliate link lifecycle + alarm: `158 + 20 = 178 read / 88 + 14 = 102 written` (delta `+66 read / +35 written`).
+  - 1,000 orders/day (700 regular + 300 affiliate): **`131,800 read` (`2.6%`) / `77,500 written` (`77.5%`)**. *(With Stage 1 points also on: ~`90,500` written/day, `90.5%`.)*
+  - 10,000 public visits/day: ≤ **`60,000 read` (`1.2%`) / `0 written`** (warm cache `0/0`).
+  - Portal/admin: `viewRead: 11`, `commRead: 25`, `payRead: 24`, `adjRead: 3`; `guestSignupRead: 16`, `akunSummaryRead: 3`, `customerViewRead: 17`, `codeChangeRead: 3`; `tab Komisi` 5k: `85 read` (`O3` aff filter: `473`/`92`); `tab Pencairan` 500/5k: `2,261 read`; `Home` reminder cached: ≤ `2 read`.
 
 ## 5. Files
 

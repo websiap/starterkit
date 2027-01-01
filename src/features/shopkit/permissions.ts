@@ -246,7 +246,7 @@ export const paymentPermission = (action: string): Permission =>
 
 /** An export needs the records' own view; the price file holds cost prices. */
 export const exportPermissions = (kind: string): Permission[] =>
-  kind === 'orders' ? ['order.view'] : kind === 'customers' ? ['customer.view'] : kind === 'prices' ? ['product.view', 'product.cost'] : kind === 'points' || kind === 'redemptions' ? ['point.view'] : ['product.view']
+  kind === 'orders' ? ['order.view'] : kind === 'customers' ? ['customer.view'] : kind === 'prices' ? ['product.view', 'product.cost'] : kind === 'points' || kind === 'redemptions' ? ['point.view'] : kind === 'affiliate_transactions' || kind === 'affiliate_payouts' ? ['affiliate.view'] : ['product.view']
 
 // Pages by path, for the sidebar and the section tabs. A menu shows when one of its pages does.
 const PAGES: Record<string, RouteAccess> = {

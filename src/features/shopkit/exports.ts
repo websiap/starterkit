@@ -12,13 +12,15 @@ import type { OrderPreOrder } from './order'
 import { TABS } from './order-admin'
 import type { Group, Opts } from './pricing'
 import { getProduct } from './products'
+import { AFFILIATE_ENTRY_LABELS, formatPayoutMonths, formatShortDate, PAYOUT_STATUS_LABELS, type PayoutStatus } from './affiliate-contract'
 import { maskBankNumber } from './rewards'
 import type { Cell, Table } from './table-file'
 
-export type ExportKind = 'orders' | 'products' | 'prices' | 'stocks' | 'weights' | 'customers' | 'points' | 'redemptions'
+export type ExportKind = 'orders' | 'products' | 'prices' | 'stocks' | 'weights' | 'customers' | 'points' | 'redemptions' | 'affiliate_transactions' | 'affiliate_payouts'
 export const EXPORT_KINDS: Record<ExportKind, string> = {
   orders: 'Order', products: 'Produk Baru', prices: 'Update Harga', stocks: 'Update Stok', weights: 'Update Berat', customers: 'Pelanggan',
   points: 'Poin', redemptions: 'Penukaran Hadiah',
+  affiliate_transactions: 'Transaksi Afiliasi', affiliate_payouts: 'Pencairan Afiliasi',
 }
 /** Orders: the order list's tab and period (store dates). */
 export type ExportFilter = { tab: string; from: string; to: string; label: number | null; preorder?: boolean; fullBank?: boolean }
@@ -99,7 +101,71 @@ export function exportRedemptionsPage(sql: SqlStorage, afterId = 0, limit = EXPO
   return { header: REDEMPTIONS_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
 }
 
-export function exportTable(sql: SqlStorage, kind: Exclude<ExportKind, 'points' | 'redemptions'>, origin: string, filter: ExportFilter): Table {
+const AFFILIATE_TX_HEADER = ['ID', 'Waktu', 'Kode Afiliasi', 'Nama Afiliasi', 'Jenis', 'Nomor Order', 'Jumlah', 'Saldo Setelah', 'Hari Efektif', 'Alasan', 'Oleh']
+const AFFILIATE_PAYOUT_HEADER = ['ID', 'Tanggal Cair', 'Status', 'Kode Afiliasi', 'Nama Afiliasi', 'Metode', 'Bulan', 'Komisi', 'Potongan Pajak', 'Ditransfer', 'Bank', 'Nomor Rekening', 'Pemilik Rekening', 'Catatan', 'Alasan Batal', 'Oleh', 'Dibatalkan Oleh']
+
+export function exportAffiliateTransactionsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const time = timeFormat(timeZone)
+  const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
+  const items = sql.exec<{
+    id: number; at: number; affiliate_code: string; affiliate_name: string | null; kind: string
+    order_number: string | null; delta: number; after: number; effective_day: string; reason: string; actor: string | null
+  }>(
+    `SELECT e.id, e.at, a.code AS affiliate_code,
+            CASE WHEN c.id IS NULL THEN NULL ELSE trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) END AS affiliate_name,
+            e.kind, o.number AS order_number, e.delta, e.after, e.effective_day, e.reason, u.username AS actor
+     FROM shopkit_commission_entries e
+     JOIN shopkit_affiliates a ON a.id = e.affiliate_id
+     LEFT JOIN shopkit_customers c ON c.id = a.customer_id
+     LEFT JOIN shopkit_orders o ON o.id = e.order_id
+     LEFT JOIN users u ON u.id = e.actor_id
+     WHERE e.id > ? ORDER BY e.id ASC LIMIT ?`,
+    afterId, size,
+  ).toArray()
+  const rows: Cell[][] = items.map((r) => [
+    r.id, time.format(new Date(r.at)), r.affiliate_code, r.affiliate_name ?? '',
+    AFFILIATE_ENTRY_LABELS[r.kind as keyof typeof AFFILIATE_ENTRY_LABELS] ?? r.kind,
+    r.order_number ?? '', r.delta, r.after, r.effective_day, r.reason, r.actor ?? '',
+  ])
+  return { header: AFFILIATE_TX_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
+}
+
+export function exportAffiliatePayoutsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE, fullBank = false): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
+  const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
+  const items = sql.exec<{
+    id: number; paid_date: string; status: PayoutStatus; affiliate_code: string; affiliate_name: string | null
+    method: 'bank' | 'balance'; months: string; gross_amount: number; tax_amount: number; net_amount: number
+    bank_name: string | null; bank_number: string | null; bank_owner: string | null
+    note: string; cancel_reason: string | null; actor: string | null; cancelled_by: string | null
+  }>(
+    `SELECT p.id, p.paid_date, p.status, a.code AS affiliate_code,
+            CASE WHEN c.id IS NULL THEN NULL ELSE trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) END AS affiliate_name,
+            p.method, p.months, p.gross_amount, p.tax_amount, p.net_amount,
+            p.bank_name, p.bank_number, p.bank_owner, p.note, p.cancel_reason, u1.username AS actor, u2.username AS cancelled_by
+     FROM shopkit_affiliate_payouts p
+     JOIN shopkit_affiliates a ON a.id = p.affiliate_id
+     LEFT JOIN shopkit_customers c ON c.id = a.customer_id
+     LEFT JOIN users u1 ON u1.id = p.actor_id
+     LEFT JOIN users u2 ON u2.id = p.cancelled_by
+     WHERE p.id > ? ORDER BY p.id ASC LIMIT ?`,
+    afterId, size,
+  ).toArray()
+  const rows: Cell[][] = items.map((r) => [
+    r.id, formatShortDate(r.paid_date), PAYOUT_STATUS_LABELS[r.status] ?? r.status,
+    r.affiliate_code, r.affiliate_name ?? '',
+    r.method === 'balance' ? 'Saldo' : 'Transfer bank',
+    formatPayoutMonths(r.months ? r.months.split(',').filter(Boolean) : []),
+    r.gross_amount, r.tax_amount, r.net_amount,
+    r.bank_name ?? '',
+    r.bank_number ? (fullBank ? r.bank_number : maskBankNumber(r.bank_number)) : '',
+    fullBank ? (r.bank_owner ?? '') : '',
+    r.note, r.cancel_reason ?? '', r.actor ?? '', r.cancelled_by ?? '',
+  ])
+  return { header: AFFILIATE_PAYOUT_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
+}
+
+export function exportTable(sql: SqlStorage, kind: Exclude<ExportKind, 'points' | 'redemptions' | 'affiliate_transactions' | 'affiliate_payouts'>, origin: string, filter: ExportFilter): Table {
   if (kind === 'orders') return ordersTable(sql, filter)
   if (kind === 'customers') return customersTable(sql)
   const products = sql.exec<{ code: string }>('SELECT code FROM shopkit_products WHERE archived_at IS NULL ORDER BY id').toArray().map((r) => getProduct(sql, r.code)!)

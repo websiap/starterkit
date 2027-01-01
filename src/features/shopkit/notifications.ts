@@ -184,6 +184,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     points_amount: '10', usable_until: '31 Jan 2027', redeem_note: 'Tukarkan paling lambat 31 Jan 2027.', points_link: `${notify.origin}/akun/poin`,
     balance_amount: 'Rp50.000', balance_after: 'Rp120.000', balance_valid_until: '31 Jan 2027', balance_reason: 'Hadiah promo', balance_link: `${notify.origin}/akun/saldo`,
     affiliate_code: 'MITRA2027', affiliate_link: `${notify.origin}/akun/afiliasi`, reject_reason: 'Data belum lengkap', signup_link: `${notify.origin}/daftar-afiliasi`, application_link: `${notify.origin}/admin/affiliate/list`,
+    payout_months: 'Des 2026', payout_date: '1 Jan 2027', payout_amount_lines: 'Komisi: Rp100.000\nPotongan pajak: Rp10.000\nDitransfer: Rp90.000', payout_target: 'BCA ••••7890',
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')
