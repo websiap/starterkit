@@ -11,16 +11,16 @@ Stage 1 of improving the shared UI components in `src/ui/` is complete on branch
      - Dark `--input`: `#38433b` → `#5f7165` (3.24:1 on `--card` `#1a1e1b`, 3.53:1 on `--background` `#121513`, 3.00:1 on `--muted` `#1f2521`).
      - Decorative `--border` unchanged (`#e0e6dc` light, `#2c352f` dark).
    - Updated `dark:bg-input/30` → `dark:bg-input/15` (and `dark:hover:bg-input/50` → `dark:hover:bg-input/25`) in `button.tsx`, `input.tsx`, `textarea.tsx`, `select.tsx`, `checkbox.tsx`, `Combobox.tsx`, and `NumberInput.tsx` so dark control fills stay close to their previous shade.
-   - `switch.tsx`: unchecked track uses solid `bg-input` in both themes (removing `dark:data-[state=unchecked]:bg-input/80`, which fell to 2.54:1 on `--card`).
+   - `switch.tsx`: unchecked track uses a light/recessed track with a `border-input` border (`>= 3.2:1` on card and background in both themes) and a visible `bg-muted-foreground` knob (`4.55–5.01:1` light, `5.91–6.96:1` dark); checked state is unchanged.
 2. **Badge `success` and `warning` light-mode contrast (`>= 4.5:1`)**:
    - Light `--success`: `#18794e` → `#146641` (5.55:1 on `/15` card, 5.38:1 on `/15` bg, 4.72:1 on `/25` hover card).
    - Light `--warning`: `#a35a00` → `#8a4a00` (5.46:1 on `/15` card, 5.25:1 on `/15` bg, 4.64:1 on `/25` hover card).
    - Dark tokens unchanged (already > 6.6:1).
 3. **Touch sizing (`pointer: coarse` only)**:
    - Added `--control-h` (`2.25rem` default, `2.75rem` inside `@media (pointer: coarse)`).
-   - Applied `h-(--control-h)` / `size-(--control-h)` to default `Button`, icon `Button`, `Input`, default `SelectTrigger`, `Combobox`, `NumberInput`, and `NoteEditor`'s native `<select>`.
-   - Because `tailwind-merge` resolves `h-*`/`size-*` against `h-(--control-h)`/`size-(--control-h)`, explicit caller heights always win.
-   - Expanded coarse-pointer hit areas via `:where(...)::after` for compact buttons (`sm`, `xs`, `icon-sm`, `icon-xs`, `.size-8`, `.h-8`, `.h-9`), checkboxes, and switches, and raised `sidebar-menu-button` default `min-height` to `2.75rem` outside collapsed icon mode.
+   - Applied `h-[var(--control-h,2.25rem)]` / `size-[var(--control-h,2.25rem)]` (with a `2.25rem` fallback for standalone stylesheets that scan `src/ui/components` without importing `src/ui/style.css`, such as `origin/usecase/infaqlink`'s `infaq.css`) to default `Button`, icon `Button`, `Input`, default `SelectTrigger`, `Combobox`, `NumberInput`, and `NoteEditor`'s native `<select>`.
+   - Because `tailwind-merge` resolves `h-*`/`size-*` against `h-[var(--control-h,2.25rem)]`/`size-[var(--control-h,2.25rem)]`, explicit caller heights always win.
+   - Coarse-pointer hit-area rules live inside `@layer components` (verified before `@layer utilities` in the built CSS) so Tailwind utilities (`sticky`, `sm:absolute`, `after:*`) always win. `table-head` buttons cap vertical `::after` inset at `-0.25rem` to avoid vertical scroll overflow inside `overflow-x-auto` table containers, and `xs`/`icon-xs` horizontal inset is `-0.125rem` to avoid overlapping `gap-1` neighbors.
 4. **`DataTable` richer empty state**:
    - Added optional `emptyState?: ReactNode` prop to `src/ui/data-table/DataTable.tsx`. When unfiltered and empty, `emptyState` replaces the table box (avoiding a double border around `EmptyState`). Existing `empty?: string` prop stays unchanged.
 
@@ -36,6 +36,7 @@ Stage 1 of improving the shared UI components in `src/ui/` is complete on branch
    - Wired into `ConfirmDialog`, `FormSheet`, `FormPage`, `PasteImport`, `FormDialog` (`UserDialogs.tsx`), and `NoteEditor.tsx`. `FormDialog` keeps `busyLabel?: string` optional for backward compatibility.
 3. **`src/ui/CopyButton.tsx`** (`CopyButton`, `clipboardErrorMessage`):
    - Copies text (or lazy async getter), displays `Tersalin` briefly with a `Check` icon, announces status via a polite `role="status"` live region (plus optional toast), and gives actionable guidance when clipboard access fails (non-HTTPS vs denied permission).
+   - Never disables itself while copying so keyboard focus stays on the button: plain string copies have no loading state, and async getters guard against repeat clicks with a ref and set `aria-busy`/`data-loading` while fetching.
    - Reused in `src/features/mcp/app/CopyText.tsx` and `src/features/mcp/admin/McpGuide.tsx`.
 4. **Starter adoption & docs/tests**:
    - `NoteEditor.tsx` uses `Field`, `--control-h` on its native `<select>`, and `Button loading`.
