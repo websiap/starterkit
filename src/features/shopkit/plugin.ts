@@ -22,6 +22,8 @@ import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
 import * as affiliates from './affiliates'
+import * as commissions from './commissions'
+import type { CommissionAdjustInput } from './affiliate-contract'
 import type { AffiliateAction, AffiliateJoinInput } from './affiliate-contract'
 import * as balance from './balance'
 import type { AdjustBalanceInput } from './balance-contract'
@@ -316,6 +318,11 @@ const plugin = definePlugin({
     shopkitStoreAffiliateView: read(({ sql }: RpcContext, sessionHash: string | null) => affiliates.storeAffiliateView(sql, sessionHash)),
     shopkitAgreeAffiliateTerms: write(({ sql }: RpcContext, sessionHash: string | null, version: number) => affiliates.agreeAffiliateTerms(sql, sessionHash, version)),
     shopkitUpdateAffiliatePayout: write(({ sql }: RpcContext, sessionHash: string | null, raw: unknown) => affiliates.updateAffiliatePayout(sql, sessionHash, raw)),
+    // Paket B Stage 3 (16m Part 1): commissions, refusal, Ubah Komisi.
+    shopkitListCommissions: read(({ sql }: RpcContext, opts: { state?: string; affiliateCode?: string; page?: number; includeBuyer: boolean }) => commissions.listCommissions(sql, opts)),
+    shopkitAffiliateCommissions: read(({ sql }: RpcContext, id: number, page = 1) => commissions.affiliateCommissionEntries(sql, id, page)),
+    shopkitRefuseCommission: write((ctx: RpcContext, orderId: number, actorId: number, reason: unknown) => expiry.rescheduled(ctx, commissions.refuseCommission(ctx.storage.sql, orderId, actorId, reason))),
+    shopkitAdjustCommission: write(({ sql }: RpcContext, affiliateId: number, actorId: number, input: CommissionAdjustInput) => commissions.adjustCommission(sql, affiliateId, actorId, input)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

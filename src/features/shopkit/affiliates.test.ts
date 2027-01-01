@@ -156,9 +156,29 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
       const c3 = measure(sql, () => paymentAction(storage, 1, number, { action: 'paid' }, null))
       const c4 = measure(sql, () => shippingAction(storage, 1, number, { action: 'ship', courier: 'JNE', resi: 'R1', items: null }, null))
       const c5 = measure(sql, () => shippingAction(storage, 1, number, { action: 'delivered' }, null))
-      return { read: c1.read + c2.read + c3.read + c4.read + c5.read, written: c1.written + c2.written + c3.written + c4.written + c5.written }
+      // Warm second order on the same DO with a fresh customer (after one-time cold hasAnyOrderAffiliate check): exact 112/67!
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (2, 'C-LIFE2', 'Sari', 'Uji', 'sari@example.com', '081234567891', 0, 'login', ?, ?)", t0, t0)
+      const h2 = 'f'.repeat(64)
+      sql.exec('INSERT INTO shopkit_customer_sessions (hash, customer_id, created_at, expires_at, staff_id) VALUES (?, 2, ?, ?, NULL)', h2, t0, t0 + 86_400_000 * 30)
+      const w1 = measure(sql, () => createOrder(storage, {
+        email: 'sari@example.com', name: 'Sari Uji', phone: '081234567891', district: '35.78.01', address: 'Jl. Melati 2', postalCode: '60221',
+        dropshipper: null, note: '', newsletter: false, coupon: '', lines: [{ code: 'P-LIFE1', combo: [], qty: 1 }],
+        shipping: 'courier:1', payment: 'transfer', expectedTotal: 60_000,
+      }, 'ip:203.0.113.11', h2, null, t0))
+      if (!('created' in w1.result)) throw new Error('warm order failed')
+      const wn = w1.result.created.number, ws = w1.result.created.secret
+      const wt = sql.exec<{ total: number }>('SELECT total FROM shopkit_orders WHERE number = ?', wn).one().total
+      const w2 = measure(sql, () => reportPayment(storage, wn, ws, { transferDate: dayIn(t0, 'Asia/Jakarta'), accountId: 1, fromBank: 'BCA', fromName: 'Sari Uji', amount: wt }, 'media/p2.png', 'ip:203.0.113.11', null))
+      const w3 = measure(sql, () => paymentAction(storage, 1, wn, { action: 'paid' }, null))
+      const w4 = measure(sql, () => shippingAction(storage, 1, wn, { action: 'ship', courier: 'JNE', resi: 'R2', items: null }, null))
+      const w5 = measure(sql, () => shippingAction(storage, 1, wn, { action: 'delivered' }, null))
+      return {
+        cold: { read: c1.read + c2.read + c3.read + c4.read + c5.read, written: c1.written + c2.written + c3.written + c4.written + c5.written },
+        warm: { read: w1.read + w2.read + w3.read + w4.read + w5.read, written: w1.written + w2.written + w3.written + w4.written + w5.written },
+      }
     })
-    expect(life).toEqual({ read: 112, written: 67 })
+    expect(life.cold).toEqual({ read: 113, written: 67 }) // +1 one-time cold boot check for shopkit_order_affiliates
+    expect(life.warm).toEqual({ read: 112, written: 67 }) // exact 0.4.0 steady-state!
   })
 
   it('validates settings: refuses every reserved Query Code, empty terms when enabling, and Saldo mode while balance off', async () => {
@@ -361,7 +381,7 @@ describe('Paket B Stage 3 (16k): Affiliates program and members', () => {
     expect(budiCode).toMatch(/^[A-Z0-9]{8}$/)
 
     // Migrations check: 0055 runs cleanly on top of released 0.4.0 (0054)
-    const migs040 = migrations.filter((m) => m.name !== 'shopkit_0055_affiliates' && m.name !== 'shopkit_0056_order_affiliates')
+    const migs040 = migrations.filter((m) => m.name !== 'shopkit_0055_affiliates' && m.name !== 'shopkit_0056_order_affiliates' && m.name !== 'shopkit_0057_commissions')
     await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_i, { storage }) => {
       await storage.deleteAll()
       applyMigrations(storage, migs040)

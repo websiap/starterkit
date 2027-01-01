@@ -157,6 +157,8 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitJoinAffiliate',
   'shopkitAgreeAffiliateTerms',
   'shopkitUpdateAffiliatePayout',
+  'shopkitRefuseCommission',
+  'shopkitAdjustCommission',
 ])
 
 // Writes about orders, buyers, and prices for some of them. They clear the storefront cache (stock may change), but not
@@ -176,6 +178,7 @@ const NON_DISCOVERY_WRITES = new Set([
   'shopkitSaveBalanceSettings', 'shopkitAdjustBalance',
   'shopkitSaveAffiliateSettings', 'shopkitAddAffiliateByStaff', 'shopkitActAffiliate',
   'shopkitJoinAffiliate', 'shopkitAgreeAffiliateTerms', 'shopkitUpdateAffiliatePayout',
+  'shopkitRefuseCommission', 'shopkitAdjustCommission',
 ])
 
 /** What search engines and product catalogs fetch, apart from the storefront's cache: orders do not clear it. */

@@ -1293,4 +1293,75 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   );
   CREATE INDEX shopkit_order_affiliates_aff ON shopkit_order_affiliates(affiliate_id, order_id DESC);`,
   },
+  {
+    // Paket B Stage 3 (16m Part 1): affiliate commissions, append-only ledger, trigger-maintained counts, balances, and alarm pacing.
+    name: 'shopkit_0057_commissions',
+    sql: `CREATE TABLE shopkit_commissions (
+    order_id INTEGER PRIMARY KEY REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id),
+    rate REAL NOT NULL,
+    source TEXT NOT NULL CHECK(source IN ('link', 'coupon')),
+    coupon_code TEXT,
+    net INTEGER NOT NULL DEFAULT 0,
+    amount INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL CHECK(state IN ('waiting_payment', 'pending', 'ready', 'paid', 'cancelled')),
+    staff_cancelled INTEGER NOT NULL DEFAULT 0,
+    cancel_reason TEXT,
+    ready_at INTEGER,
+    ready_day TEXT,
+    paid_payout_id INTEGER,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_commissions_aff_state ON shopkit_commissions(affiliate_id, state, order_id DESC);
+  CREATE INDEX shopkit_commissions_state_order ON shopkit_commissions(state, order_id DESC);
+  CREATE INDEX shopkit_commissions_pending_ready ON shopkit_commissions(ready_at) WHERE state = 'pending' AND ready_at IS NOT NULL;
+  CREATE INDEX shopkit_commissions_ready_day ON shopkit_commissions(ready_day, affiliate_id) WHERE state = 'ready';
+  CREATE TABLE shopkit_commission_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id),
+    order_id INTEGER REFERENCES shopkit_orders(id) ON DELETE SET NULL,
+    delta INTEGER NOT NULL CHECK(delta <> 0),
+    after INTEGER NOT NULL CHECK(typeof(after) = 'integer'),
+    kind TEXT NOT NULL CHECK(kind IN ('order', 'order_adjust', 'staff', 'payout', 'payout_cancel')),
+    effective_day TEXT NOT NULL,
+    base_day TEXT,
+    reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    idempotency_key TEXT UNIQUE,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_commission_entries_aff ON shopkit_commission_entries(affiliate_id, id DESC);
+  CREATE INDEX shopkit_commission_entries_order ON shopkit_commission_entries(order_id, id ASC) WHERE order_id IS NOT NULL;
+  CREATE INDEX shopkit_commission_entries_eff ON shopkit_commission_entries(affiliate_id, effective_day);
+  CREATE TABLE shopkit_commission_counts (
+    state TEXT PRIMARY KEY,
+    n INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  INSERT INTO shopkit_commission_counts (state, n) VALUES
+    ('waiting_payment', 0), ('pending', 0), ('ready', 0), ('paid', 0), ('cancelled', 0);
+  CREATE TRIGGER shopkit_commissions_ai AFTER INSERT ON shopkit_commissions BEGIN
+    UPDATE shopkit_commission_counts SET n = n + 1 WHERE state = NEW.state;
+  END;
+  CREATE TRIGGER shopkit_commissions_ad AFTER DELETE ON shopkit_commissions BEGIN
+    UPDATE shopkit_commission_counts SET n = n - 1 WHERE state = OLD.state;
+  END;
+  CREATE TRIGGER shopkit_commissions_au AFTER UPDATE OF state ON shopkit_commissions WHEN OLD.state <> NEW.state BEGIN
+    UPDATE shopkit_commission_counts SET n = n - 1 WHERE state = OLD.state;
+    UPDATE shopkit_commission_counts SET n = n + 1 WHERE state = NEW.state;
+  END;
+  CREATE TABLE shopkit_affiliate_balances (
+    affiliate_id INTEGER PRIMARY KEY REFERENCES shopkit_affiliates(id),
+    total_balance INTEGER NOT NULL DEFAULT 0,
+    ready_unpaid INTEGER NOT NULL DEFAULT 0,
+    pending_amount INTEGER NOT NULL DEFAULT 0,
+    paid_total INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE shopkit_commission_jobs (
+    kind TEXT PRIMARY KEY,
+    day TEXT,
+    done_today INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER
+  ) WITHOUT ROWID;`,
+  },
 ]

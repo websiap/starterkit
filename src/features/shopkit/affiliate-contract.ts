@@ -396,3 +396,139 @@ export type StoreAffiliateView = {
   latestTerms: AffiliateTermsVersion | null
   needsAgreement: boolean
 }
+
+// --- 16m Part 1: commissions, states, integer math, and Ubah Komisi ---
+
+export type CommissionState = 'waiting_payment' | 'pending' | 'ready' | 'paid' | 'cancelled'
+export type CommissionEntryKind = 'order' | 'order_adjust' | 'staff' | 'payout' | 'payout_cancel'
+
+export const COMMISSION_STATE_LABELS: Record<CommissionState, string> = {
+  waiting_payment: 'Menunggu pembayaran',
+  pending: 'Tertunda',
+  ready: 'Siap Dicairkan',
+  paid: 'Dicairkan',
+  cancelled: 'Batal',
+}
+
+export const COMMISSION_ENTRY_KIND_LABELS: Record<CommissionEntryKind, string> = {
+  order: 'Komisi order',
+  order_adjust: 'Perubahan order',
+  staff: 'Penyesuaian',
+  payout: 'Pencairan',
+  payout_cancel: 'Batal pencairan',
+}
+
+export const COMMISSION_ADJUST_MAX = 10_000_000
+
+/** Computes commission = floor(net * rate / 100) using integer tenths (zero floating point drift). */
+export function commissionAmountOf(net: number, ratePercent: number): number {
+  if (!Number.isFinite(net) || net <= 0 || !Number.isFinite(ratePercent) || ratePercent <= 0) return 0
+  const tenths = Math.round(ratePercent * 10)
+  if (tenths <= 0) return 0
+  return Math.floor((Math.trunc(net) * tenths) / 1000)
+}
+
+const UNPAID_CLOSED = new Set(['cancelled', 'expired', 'rejected', 'failed'])
+
+/** Single pure function deriving a commission's state and cancel reason from order facts. */
+export function commissionStateOf(facts: {
+  noCommissionReason: AffiliateNoCommissionReason | null
+  staffCancelled: boolean
+  staffCancelReason: string | null
+  paidAt: number | null
+  paymentStatus: string
+  paidPayoutId: number | null
+  ready: boolean
+  everReady: boolean
+  net: number
+}): { state: CommissionState; cancelReason: string | null } {
+  if (facts.noCommissionReason === 'own_purchase') return { state: 'cancelled', cancelReason: 'Pembelian sendiri' }
+  if (facts.noCommissionReason === 'reseller') return { state: 'cancelled', cancelReason: 'Pembelian reseller' }
+  if (facts.staffCancelled) return { state: 'cancelled', cancelReason: facts.staffCancelReason ?? 'Ditolak staf' }
+  if (facts.paidAt === null) {
+    if (UNPAID_CLOSED.has(facts.paymentStatus)) return { state: 'cancelled', cancelReason: 'Pesanan dibatalkan' }
+    return { state: 'waiting_payment', cancelReason: null }
+  }
+  if (facts.paidPayoutId !== null) return { state: 'paid', cancelReason: null }
+  if (facts.paymentStatus === 'refunded' && facts.net <= 0) {
+    return { state: 'cancelled', cancelReason: 'Pesanan direfund penuh' }
+  }
+  if (facts.ready || facts.everReady) return { state: 'ready', cancelReason: null }
+  return { state: 'pending', cancelReason: null }
+}
+
+export type CommissionAdjustInput = {
+  delta: number
+  reason: string
+  seenBalance: number
+  idempotencyKey?: string
+}
+
+export function parseCommissionAdjust(value: unknown): { value: CommissionAdjustInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const delta = v.delta
+  if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > COMMISSION_ADJUST_MAX) {
+    errors.delta = `Isi perubahan bukan nol, maksimal Rp${COMMISSION_ADJUST_MAX.toLocaleString('id-ID')}.`
+  }
+  const reason = typeof v.reason === 'string' ? v.reason.trim() : ''
+  if (reason.length < AFFILIATE_REASON_MIN || reason.length > AFFILIATE_REASON_MAX) {
+    errors.reason = `Isi alasan (${AFFILIATE_REASON_MIN}–${AFFILIATE_REASON_MAX} karakter).`
+  }
+  const seenBalance = v.seenBalance
+  if (typeof seenBalance !== 'number' || !Number.isInteger(seenBalance)) return null
+  const idempotencyKey = typeof v.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(v.idempotencyKey)
+    ? v.idempotencyKey
+    : undefined
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      delta: delta as number,
+      reason,
+      seenBalance,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    },
+  }
+}
+
+export type CommissionBalanceView = {
+  total: number
+  pending: number
+  paid: number
+}
+
+export type CommissionItemView = {
+  orderId: number
+  orderNumber: string
+  affiliateId: number
+  affiliateCode: string
+  affiliateName: string | null
+  rate: number
+  source: 'link' | 'coupon'
+  couponCode: string | null
+  net: number
+  amount: number
+  state: CommissionState
+  cancelReason: string | null
+  readyDay: string | null
+  updatedAt: number
+  /** Included ONLY when caller also has `order.view`. */
+  buyerName?: string
+  /** Included ONLY when caller also has `order.view`. */
+  buyerRegion?: string
+}
+
+export type CommissionEntryView = {
+  id: number
+  orderId: number | null
+  orderNumber: string | null
+  delta: number
+  after: number
+  kind: CommissionEntryKind
+  effectiveDay: string
+  baseDay: string | null
+  reason: string
+  actor: string | null
+  at: number
+}

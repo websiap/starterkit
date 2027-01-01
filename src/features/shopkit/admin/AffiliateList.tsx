@@ -4,7 +4,16 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { AFFILIATE_STATUS_LABELS, type AffiliateStatus, type AffiliateSummaryView } from '@/features/shopkit/affiliate-contract'
+import {
+  AFFILIATE_STATUS_LABELS,
+  COMMISSION_ENTRY_KIND_LABELS,
+  type AffiliateStatus,
+  type AffiliateSummaryView,
+  type CommissionBalanceView,
+  type CommissionEntryView,
+} from '@/features/shopkit/affiliate-contract'
+import { rupiah, signedRupiah } from '@/features/shopkit/format'
+import { NumberInput } from './NumberInput'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -133,10 +142,45 @@ function AddAffiliateDialog({ onClose, onAdded }: { onClose: () => void; onAdded
 function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
   const canPayout = allowed('affiliate.payout')
   const { data, isLoading, refetch } = useQuery<AffiliateSummaryView>({ queryKey: [`${API}/${id}`], gcTime: 0 })
+  const commQuery = useQuery<{ balance: CommissionBalanceView; items: CommissionEntryView[] }>({ queryKey: [`${API}/${id}/commissions`], gcTime: 0 })
   const [reason, setReason] = useState('')
   const [newCode, setNewCode] = useState('')
+  const [adjDelta, setAdjDelta] = useState<number | null>(null)
+  const [adjSign, setAdjSign] = useState<'plus' | 'minus'>('plus')
+  const [adjReason, setAdjReason] = useState('')
+  const [adjKey, setAdjKey] = useState(() => crypto.randomUUID())
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  async function submitAdjust() {
+    if (busy || !commQuery.data) return
+    setBusy(true); setFieldErrors({})
+    const raw = adjDelta ?? 0
+    const delta = adjSign === 'minus' ? -Math.abs(raw) : Math.abs(raw)
+    try {
+      await request(`${API}/${id}/commission`, 'POST', {
+        delta,
+        reason: adjReason,
+        seenBalance: commQuery.data.balance.total,
+        idempotencyKey: adjKey,
+      })
+      toast.success('Komisi diperbarui.')
+      setAdjDelta(null); setAdjReason(''); setAdjKey(crypto.randomUUID())
+      await commQuery.refetch()
+      onChanged()
+    } catch (failure) {
+      const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
+      if (fields) setFieldErrors(fields)
+      else setFieldErrors({ adj: failure instanceof Error ? failure.message : 'Gagal mengubah komisi.' })
+      if (failure instanceof RequestError && failure.status === 409) {
+        await commQuery.refetch()
+        setAdjKey(crypto.randomUUID())
+      }
+      toast.error(fields?.delta ?? fields?.reason ?? (failure instanceof Error ? failure.message : 'Gagal mengubah komisi.'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function act(body: Record<string, unknown>, okMsg: string) {
     if (busy) return
@@ -178,6 +222,44 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
           {!canPayout && data.payoutMethod === 'bank' && <p className="text-xs text-muted-foreground">Nomor rekening lengkap dan nama pemilik hanya tampil untuk staf dengan izin Cairkan komisi.</p>}
           {data.reason && <p className="wrap-anywhere pt-1 text-xs">Alasan: {data.reason}</p>}
         </div>
+
+        {commQuery.data && <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-medium">Komisi</p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              Belum cair <span className="font-semibold text-foreground">{rupiah(commQuery.data.balance.total)}</span>
+              {' · '}Tertunda {rupiah(commQuery.data.balance.pending)}
+            </p>
+          </div>
+          {canManage && <div className="space-y-2 border-t pt-2">
+            <p className="text-xs font-medium">Ubah Komisi</p>
+            <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
+              <Select id="aff-adj-sign" aria-label="Jenis penyesuaian" value={adjSign} onChange={(v) => { setAdjSign(v === 'minus' ? 'minus' : 'plus'); setAdjKey(crypto.randomUUID()) }} options={[
+                { value: 'plus', label: 'Tambah (+)' },
+                { value: 'minus', label: 'Kurangi (−)' },
+              ]} />
+              <NumberInput id="aff-adj-delta" strict value={adjDelta} onChange={(v) => { setAdjDelta(v); setAdjKey(crypto.randomUUID()); if (fieldErrors.delta) setFieldErrors(({ delta: _, ...r }) => r) }} placeholder="Nominal (Rp)" aria-invalid={!!fieldErrors.delta || undefined} />
+            </div>
+            {fieldErrors.delta && <p className="text-xs text-destructive" role="alert">{fieldErrors.delta}</p>}
+            <Field id="aff-adj-reason" label="Alasan" error={fieldErrors.reason ?? fieldErrors.adj} hint="5–200 karakter. Alasan ini dibaca afiliasi. Jangan tulis nama atau kontak pembeli.">
+              <Textarea id="aff-adj-reason" className="field-sizing-fixed" rows={2} maxLength={200} value={adjReason} onChange={(e) => { setAdjReason(e.target.value); setAdjKey(crypto.randomUUID()); setFieldErrors(({ reason: _, adj: __, ...r }) => r) }} aria-invalid={!!(fieldErrors.reason || fieldErrors.adj) || undefined} />
+            </Field>
+            <Button type="button" size="sm" disabled={busy || !adjDelta} onClick={() => void submitAdjust()}>Simpan Komisi</Button>
+          </div>}
+          {commQuery.data.items.length > 0 && <ul className="divide-y border-t pt-1 text-xs">
+            {commQuery.data.items.slice(0, 5).map((e) => <li key={e.id} className="flex items-start justify-between gap-2 py-1.5">
+              <div className="min-w-0">
+                <p className="wrap-anywhere font-medium">{COMMISSION_ENTRY_KIND_LABELS[e.kind]}{e.orderNumber ? ` · #${e.orderNumber}` : ''}</p>
+                {e.reason && <p className="wrap-anywhere text-muted-foreground">{e.reason}</p>}
+                <p className="text-muted-foreground">{e.effectiveDay}{e.actor ? ` · ${e.actor}` : ''}</p>
+              </div>
+              <div className="shrink-0 text-right tabular-nums">
+                <p className={e.delta >= 0 ? 'font-medium text-primary' : 'font-medium text-destructive'}>{signedRupiah(e.delta)}</p>
+                <p className="text-muted-foreground">Sisa {rupiah(e.after)}</p>
+              </div>
+            </li>)}
+          </ul>}
+        </div>}
 
         {canManage && <>
           <div className="space-y-2 rounded-lg border p-3">

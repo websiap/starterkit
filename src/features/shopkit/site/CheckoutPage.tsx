@@ -74,7 +74,7 @@ function readAffiliateClicks(): AffiliateClick[] {
     }
     return mergeAffiliateClicks(readRaw(localStorage), readRaw(sessionStorage), now)
   } catch {
-    return mergeAffiliateClicks([], readRaw(sessionStorage), now)
+    try { return mergeAffiliateClicks([], readRaw(sessionStorage), now) } catch { return [] }
   }
 }
 

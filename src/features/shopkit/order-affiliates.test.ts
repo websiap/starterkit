@@ -683,8 +683,18 @@ describe('16l: TC-54 attribution, TC-55 coupons, TC-56 own purchase, TC-68 priva
     const affOrd = await (await adminCall(`orders/${oRinaEmail.body.number}`, 'GET', undefined, staffCookie)).json<AdminOrder>()
     expect(affOrd.affiliate?.code).toBe(rina.code)
 
-    // Delete Rina's customer account: order stays with name = null
+    // Delete Rina's customer account: blocked by TC-63 while waiting commissions exist, allowed once refused
     const rinaCustCode = fullOrd.affiliate!.customerCode!
+    expect((await adminCall(`customers/${rinaCustCode}`, 'DELETE')).status).toBe(409)
+    const waitingOrderIds = await inMain((sql) =>
+      sql.exec<{ order_id: number }>(
+        "SELECT mc.order_id FROM shopkit_commissions mc JOIN shopkit_affiliates a ON a.id = mc.affiliate_id WHERE a.code = ? AND mc.state IN ('waiting_payment', 'pending', 'ready')",
+        rina.code,
+      ).toArray().map((r) => r.order_id),
+    )
+    for (const oid of waitingOrderIds) {
+      expect((await adminCall(`commissions/${oid}/refuse`, 'POST', { reason: 'Uji hapus akun pelanggan' })).status).toBe(200)
+    }
     expect((await adminCall(`customers/${rinaCustCode}`, 'DELETE')).status).toBe(200)
     const afterDel = await (await adminCall(`orders/${oRinaEmail.body.number}`)).json<AdminOrder>()
     expect(afterDel.affiliate?.name).toBeNull()
@@ -779,7 +789,7 @@ describe('16l: cost (Free Plan)', () => {
     const onWithCoupon = await runLifecycle('on-coupon')
     console.log('AFF_16L_COSTS', JSON.stringify({ offCost, onNoCode, onWithLink, onWithCoupon }))
 
-    expect(offCost).toEqual({ read: 112, written: 67 })
+    expect(offCost).toEqual({ read: 113, written: 67 }) // +1 one-time cold boot check for shopkit_order_affiliates
     expect(onNoCode.written).toBe(67)
     expect(onNoCode.read).toBeLessThanOrEqual(112 + 2)
     expect(onWithLink.written).toBeGreaterThan(67)

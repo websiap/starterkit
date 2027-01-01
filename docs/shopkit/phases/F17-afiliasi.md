@@ -161,6 +161,25 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
   - On, affiliate coupon: **124 read / 71 written**.
 - **Tests:** `src/features/shopkit/order-affiliates.test.ts` (TC-53..TC-56, TC-68, script unit tests, backup restore, cost) + Chromium TC-57 HAR check (port `5198`, 1280 & 360 px). Note: 3 same-origin preloaded assets (`site.css`, `tracking.js`, `main.js`) sent the initial document `Referer` before the inline script ran; all 3 external tracking requests sent origin-only `Referer` and no affiliate code.
 
+## 7. Step 16m Part 1: Commission ledger, refusal, Ubah Komisi, alarm (`shopkit_0057_commissions`)
+
+- **Tables (no tax field; Part 2 payouts pending review):**
+  - `shopkit_commissions` (`order_id` PK, `affiliate_id`, `rate`, `source`, `coupon_code`, `net`, `amount`, `state`, `staff_cancelled`, `cancel_reason`, `ready_at`, `ready_day`, `paid_payout_id`, `updated_at`) + indexes `aff_state`, `state_order`, partial `pending_ready`, partial `ready_day`.
+  - `shopkit_commission_entries` (append-only; `id`, `affiliate_id`, `order_id`, `delta`, `after`, `kind`, `effective_day`, `base_day`, `reason`, `actor_id`, `idempotency_key` UNIQUE, `at`).
+    - `base_day`: order's own `ready_day` for `'order'`/`'order_adjust'` (so a refund on 4 Jan of an order ready on 3 Jan never lowers December's payout), `'0000-01-01'` for staff minus (lowers next payout immediately), `effective_day` for staff plus (month after).
+  - `shopkit_commission_counts` (5-row `WITHOUT ROWID`, trigger-maintained for O(1) tab counts).
+  - `shopkit_affiliate_balances` (per-affiliate `total_balance`, `ready_unpaid`, `pending_amount`, `paid_total`).
+  - `shopkit_commission_jobs` (alarm pacing: 200/step, 1 min apart, 3,000/day).
+- **Rules & findings:**
+  - `settleOrder` previously returned early when `paid_at === null` or `customer_id === null`; both now call `settleCommission` (guarded by `hasAnyOrderAffiliate` `WeakMap` cache).
+  - `pointsWhen === 'paid'` applies only when `earns === 1`; commission always waits for arrival + `Masa tunggu`.
+  - Math uses integer tenths: `Math.floor((net * Math.round(rate * 10)) / 1000)`.
+  - Staff refusal (`affiliate.manage`) allowed only on `'waiting_payment'`/`'pending'` (reconciles against `now` first); sets `staff_cancelled = 1` permanently.
+  - `Ubah Komisi` (`affiliate.manage`): non-zero integer `|delta| <= 10_000_000`, reason 5–200 chars, idempotency key, `seenBalance` 409 check, floor `>= 0` (`"Komisi yang belum dicairkan tidak cukup."`); works for stopped members and while program is off.
+  - `tab Komisi` sends `buyerName`/`buyerRegion` only when caller also holds `order.view`.
+  - `deleteCustomer` refused while any commission is `waiting_payment`/`pending`/`ready` or `total_balance !== 0` (TC-63).
+- **Measured (`COMM_16M_COSTS`):** off cold **113/67** (+1 one-time DO check), off warm **112/67**, affiliate link order **158/87** + alarm **20/14**, 5,000-commission `tab Komisi` **85 read** (`all` and `pending`).
+
 ## 5. Files
 
 - **New:**

@@ -28,6 +28,7 @@ import {
 } from './affiliate-contract'
 import { balanceEnabled } from './balance'
 import { storefrontCacheOf } from './cache'
+import { markOrderAffiliatePresent } from './commissions'
 import type { FieldErrors } from './contract'
 import { queueCustomerMail } from './notifications'
 import { customerSessionOf, maskBankNumber } from './rewards'
@@ -668,6 +669,7 @@ export function recordOrderAffiliate(
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     orderId, attr.affiliateId, attr.rate, attr.source, attr.couponCode, attr.noCommissionReason, now,
   )
+  markOrderAffiliatePresent(sql)
 }
 
 /** Reads an order's affiliate attribution for admin detail (`orderFor` strips it without `affiliate.view`). */

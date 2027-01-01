@@ -993,9 +993,15 @@ changed; a mistake is put right with the opposite one. Lists and the export show
 **Payout** (tab Pencairan), as in Berdu, is for the months before: what became ready up to the last day of last month, minus what was
 taken back since, once it reaches Pembayaran Minimal; less waits for the next month. On the Tanggal Pencairan Home shows how many wait.
 Staff transfer the money themselves, then press **Tandai Dibayar** (date, note), or **Masukkan ke Saldo**; for one affiliate or several.
-The payout keeps amount, months, and bank account of that time. **Batalkan Pencairan** with a reason adds the opposite rows, for one
-into the balance only while it is still there. The app pays nothing by itself. Tax on commission and rewards is the store's own matter;
-the app computes none.
+The payout keeps amount, months, and bank account of that time. For **Tandai Dibayar** (bank transfer), staff get an optional field
+**Potongan pajak (Rp)** (per affiliate when paying several at once): whole rupiah, empty or `0` by default, at least `0` and less than
+the payout; **Masukkan ke Saldo** has no such field (the same amount leaves one ledger and enters the other). The app computes no tax
+and suggests no amount; the help text says so. The commission ledger goes down by the full payout, **Pembayaran Minimal** checks the
+gross commission before the deduction, the payout stores **Komisi**, **Potongan pajak**, and **Ditransfer** (= Komisi minus Potongan
+pajak), and staff and the affiliate see all three when there is a deduction (otherwise only the amount). Export and **Komisi Dicairkan**
+email include it in 16n. **Batalkan Pencairan** with a reason adds the opposite rows (giving back the full commission), for one into
+the balance only while it is still there. The app pays nothing by itself. Tax on commission and rewards is the store's own matter; the
+app computes none.
 
 **What an affiliate sees** (`/akun/afiliasi`): code, link maker, coupons to use, terms, bank account or Saldo, totals per state,
 payouts, and per commission the date, net value, commission, and state, with the reason when it is Batal. **Never anything of the
@@ -1151,6 +1157,12 @@ Added the same day:
     every positive balance at least 30 more days. Email **Saldo Akan Hangus** is ON by default, ~30 days before, once per date (never
     on the credit day). *(16g note: a balance held by an order does not expire while held; returning it gets a new date; re-taking
     it for a late payment follows `"tidak cukup lagi"` if expired since.)*
+24. **Optional tax deduction field on affiliate bank payouts** (the user, 2027-01-01): **Tandai Dibayar** (bank transfer) accepts an
+    optional **Potongan pajak (Rp)** per affiliate (whole rupiah, default empty/`0`, `0 <= tax < payout`). The app computes no tax and
+    suggests no amount (help text states this). **Pembayaran Minimal**, the commission ledger, and **Batalkan Pencairan** all use the
+    full gross commission; the payout stores **Komisi**, **Potongan pajak**, and **Ditransfer** (`Komisi - Potongan pajak`). **Masukkan
+    ke Saldo** has no tax field. Shown as all three amounts when there is a deduction (otherwise only the amount); added to exports and
+    **Komisi Dicairkan** email in 16n.
 
 ### Open questions
 

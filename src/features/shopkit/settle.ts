@@ -2,6 +2,7 @@
 // each order. Runs synchronously inside the Durable Object transaction of the change that caused it; never starts its
 // own transaction and never awaits.
 import { getSetting } from '@/features/settings/server'
+import { hasAnyOrderAffiliate, settleCommission } from './commissions'
 import type { PaymentStatus, ShippingStatus } from './order'
 import { refundableTotalOf } from './payment'
 import { closeCustomerPeriod, findOrCreatePeriod, isPeriodPastClosing, periodOf, settlePoints, shouldEarnPoints } from './points'
@@ -50,15 +51,21 @@ export function settleOrder(sql: SqlStorage, orderId: number, now = Date.now(), 
      FROM shopkit_orders WHERE id = ?`,
     orderId,
   ).toArray()[0]
-  if (!order || order.paid_at === null) return false
+  if (!order) return false
+  // Unpaid orders still update their affiliate commission row (Menunggu pembayaran / Batal).
+  if (order.paid_at === null) {
+    return hasAnyOrderAffiliate(sql) ? settleCommission(sql, orderId, now) : false
+  }
 
   let existing = sql.exec<TurnoverRow>(
     `SELECT order_id, customer_id, group_id, paid_day, net, earns, period_id, ready_at, ready
      FROM shopkit_turnover WHERE order_id = ?`,
     orderId,
   ).toArray()[0]
-  // No customer and no prior row: nothing to track. A row whose customer was deleted keeps following its order.
-  if (order.customer_id === null && !existing) return false
+  // No customer and no prior turnover row: still settle affiliate commission for guests with customer_id = NULL.
+  if (order.customer_id === null && !existing) {
+    return hasAnyOrderAffiliate(sql) ? settleCommission(sql, orderId, now) : false
+  }
 
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
@@ -192,6 +199,7 @@ export function settleOrder(sql: SqlStorage, orderId: number, now = Date.now(), 
   if (earns === 1 && periodId !== null && activeCustomer !== null) {
     settlePoints(sql, activeCustomer, periodId, orderId, now)
   }
+  if (hasAnyOrderAffiliate(sql) && settleCommission(sql, orderId, now, { precomputedNet: net })) wrote = true
 
   return wrote
 }

@@ -60,9 +60,10 @@ export const CUSTOMER_LINKS: SectionLink[] = [
   { to: '/admin/affiliate/list', label: 'Afiliasi', when: () => affiliateOpen() },
 ]
 
-/** Pelanggan > Afiliasi tabs (Komisi and Pencairan join in 16m/16n). */
+/** Pelanggan > Afiliasi tabs (Pencairan joins in 16m Part 2). */
 export const AFFILIATE_LINKS: SectionLink[] = [
   { to: '/admin/affiliate/list', label: 'Anggota' },
+  { to: '/admin/affiliate/commission', label: 'Komisi' },
   { to: '/admin/affiliate/program', label: 'Program' },
 ]
 

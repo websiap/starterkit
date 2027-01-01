@@ -6,6 +6,7 @@ import type { FieldErrors } from './contract'
 import type { CustomerDeleteInfo } from './points-contract'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { anonymizeCustomerAffiliate } from './affiliates'
+import { affiliateDeleteBlockReason } from './commissions'
 import { balanceDeleteBlockReason, expireCustomerBalanceIfNeeded } from './balance'
 import { customerPointsLost, parsePointsFor } from './points'
 import { validEmail, type Customer, type CustomerAddress, type CustomerAddressInput, type CustomerEvent, type CustomerInput, type ResellerGroup, type ResellerGroupInput, type CustomerOrder, type CustomerSummary, type CustomerType } from './customer'
@@ -118,6 +119,8 @@ function deleteBlockReason(sql: SqlStorage, code: string): { reason: string | nu
   if (customer) {
     const balanceReason = balanceDeleteBlockReason(sql, customer.id)
     if (balanceReason) return { reason: balanceReason, waitingRedemptions }
+    const affiliateReason = affiliateDeleteBlockReason(sql, customer.id)
+    if (affiliateReason) return { reason: affiliateReason, waitingRedemptions }
   }
   if (running) return { reason: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.`, waitingRedemptions }
   const openRedemption = sql.exec<{ code: string }>(`SELECT r.code FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
