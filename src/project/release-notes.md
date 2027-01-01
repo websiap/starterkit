@@ -4,7 +4,7 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 Tampilan tabel lebih nyaman di ponsel.
 - Daftar Siswa, Tagihan, Kas, Guru, dan Log audit kini tampil sebagai kartu di ponsel, sehingga semua data dan tombol aksi bisa dibaca tanpa menggeser ke samping.
 - Di ponsel, pilihan urutan muncul di atas kartu dan pesan kosong tampil di tengah layar.
-- Pada kartu Kas, nama kategori berada di atas, dan angka pemasukan serta pengeluaran tetap jelas di mode gelap.
+- Laporan Kas tidak lagi melebar keluar layar di ponsel.
 - Tombol, kotak isian, sakelar, dan halaman Logo & aplikasi kini lebih jelas dan mudah disentuh di ponsel.
 - Nama aplikasi di panduan Koneksi MCP diperbarui menjadi Grok Build (dulu Cursor).
 - Halaman yang tidak ada tidak lagi menandai menu lain sebagai aktif.

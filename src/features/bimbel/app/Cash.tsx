@@ -126,10 +126,10 @@ function Report({ month }: { month: string }) {
   const income = report.categories.filter(row => row.type === 'masuk'); const expense = report.categories.filter(row => row.type === 'keluar')
   const csv = `/api/bimbel/cash/export?bulan=${month}${branchParam(branchId, false)}`
   const section = (title: string, rows: typeof income, total: number) => (
-    <section className="space-y-2">
+    <section className="min-w-0 space-y-2">
       <h3 className="text-sm font-semibold">{title}</h3>
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada.</p> : (
-        <div className="rounded-lg border"><Table><TableBody>{rows.map(row => <TableRow key={row.category}><TableCell>{row.category} <span className="text-xs text-muted-foreground">({row.count})</span></TableCell><TableCell className="text-right tabular-nums">{rupiah(row.total)}</TableCell></TableRow>)}</TableBody>
+        <div className="overflow-x-auto rounded-lg border"><Table><TableBody>{rows.map(row => <TableRow key={row.category}><TableCell>{row.category} <span className="text-xs text-muted-foreground">({row.count})</span></TableCell><TableCell className="text-right tabular-nums">{rupiah(row.total)}</TableCell></TableRow>)}</TableBody>
           <TableFooter><TableRow><TableCell className="font-semibold">Total</TableCell><TableCell className="text-right font-semibold tabular-nums">{rupiah(total)}</TableCell></TableRow></TableFooter></Table></div>
       )}
     </section>
