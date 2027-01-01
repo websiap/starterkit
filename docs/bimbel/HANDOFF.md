@@ -2,24 +2,21 @@
 
 ## Where the work stands (2027-01-01)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A), `v0.4.0` (phase B), and **`bimbel/v0.5.0` (2026-12-24, phase C, commit `d1804c9a5e`)**. All phases of PLAN are done.
-- **Release `0.5.1` is prepared locally (not tagged yet)** on top of starter `main` `6b4ecd1ac` (merged at `6594a40ea`), plus the local test fix commit:
-  - `src/features/bimbel/upgrade.test.ts` verifies the upgrade from `bimbel/v0.5.0` across all 40 persistent tables (plus `mcp_grants`) and the 3 new starter migrations (`auth_0006_verified_emails`, `auth_0007_google_waiting`, `mcp_0004_token_names`).
-  - `src/features/bimbel/seed.test.ts` handles month-end merging: `Reguler` SPP is due on day 31, so on the last day of a month the two past months and current month share one due date and merge into 40 invoices (56 total instead of 96+); the test checks `bimbel_invoice_lines > 120` and `bimbel_invoices > 55` on month-end (`> 60` otherwise).
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A), `v0.4.0` (phase B), `bimbel/v0.5.0` (2026-12-24, phase C, commit `d1804c9a5e`), and **`bimbel/v0.5.1` (2026-12-31, commit `75bbff3d9`, in the catalog)**. All phases of PLAN are done.
+- **Unreleased work after `bimbel/v0.5.1`**:
+  - Starter `main` merge at `6594a40ea` (`6b4ecd1ac`).
   - `src/features/bimbel/students.test.ts` (`ends the programs of a student who leaves`) now uses `dueDay: 15` instead of `28` for the `Paket` instalment program so it does not collide with `billed()`'s recurring `SPP` (`dueDay: 31`) when clamped to `28 February` in non-leap years. The app behaviour on merged invoices (keeping the invoice open and naming it) matches SPEC §6.2–§6.4.
-  - `src/project/release-notes.md` has section `## 0.5.1` for the installer catalog.
-  - `src/project/installer.json` (`title`, `description`) was reviewed and left unchanged.
 - Nothing is half-done.
 - `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=3` pass (113 test files, 1091 passed, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are released and append only; ask before adding another.
 
 ## Next
 
-Wait for the user to tag `bimbel/v0.5.1` (after confirming the release notes in `src/project/release-notes.md`). No further phase is planned; PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
+Wait for the user's next task; the work after `bimbel/v0.5.1` (starter merges and the `students.test.ts` fix) is unreleased. No further phase is planned; PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
-Not done, each needs its own request: tagging/pushing `bimbel/v0.5.1`, a GitHub Release, publishing to the installer catalog, a deployment.
+Not done, each needs its own request: a release after `bimbel/v0.5.1`, a GitHub Release, publishing to the installer catalog, a deployment.
 
 ## What exists
 
