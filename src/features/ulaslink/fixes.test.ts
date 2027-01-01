@@ -231,4 +231,16 @@ describe('public pages', () => {
   it('read an amount only from a price text that is one', () => {
     expect(['Rp49.000', 'Rp 1.250.000', '49000', 'mulai Rp49.000', 'Rp49rb', ''].map(rupiah)).toEqual(['49000', '1250000', '49000', null, null, null])
   })
+
+  it('do not load Google Fonts from any public page', async () => {
+    for (const path of ['/', '/faq', '/tidak-ada']) {
+      const page = await text(path)
+      expect(page, path).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+    }
+    await save('card-shop', { 'ulaslink.tokopediaUrl': TOKOPEDIA })
+    for (const path of ['/', '/faq', '/pesan']) {
+      const page = await text(path)
+      expect(page, path).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+    }
+  })
 })

@@ -55,13 +55,6 @@ export function PublicShell({
         />
       )}
 
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      <link
-        href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Work+Sans:wght@400;500;600&display=swap"
-        rel="stylesheet"
-      />
-
       <a class="skip-link" href="#main">Lompat ke konten</a>
       <header class="topbar">
         <a class="wordmark" href="/">{name}</a>
