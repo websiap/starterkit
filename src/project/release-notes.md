@@ -1,5 +1,14 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.5.2
+Tampilan tabel lebih nyaman di ponsel.
+- Daftar Siswa, Tagihan, Kas, Guru, dan Log audit kini tampil sebagai kartu di ponsel, sehingga semua data dan tombol aksi bisa dibaca tanpa menggeser ke samping.
+- Di ponsel, pilihan urutan muncul di atas kartu dan pesan kosong tampil di tengah layar.
+- Pada kartu Kas, nama kategori berada di atas, dan angka pemasukan serta pengeluaran tetap jelas di mode gelap.
+- Tombol, kotak isian, sakelar, dan halaman Logo & aplikasi kini lebih jelas dan mudah disentuh di ponsel.
+- Nama aplikasi di panduan Koneksi MCP diperbarui menjadi Grok Build (dulu Cursor).
+- Halaman yang tidak ada tidak lagi menandai menu lain sebagai aktif.
+
 ## 0.5.1
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.5.0.
 - Menambah Admin Pusat, menjadikan seseorang Admin Pusat, atau mengganti kata sandi Admin Pusat lain sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun Admin Pusat.
