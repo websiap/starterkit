@@ -1,5 +1,15 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.3
+Perbaikan pencarian Google Maps, pengaturan akun, dan tampilan layar. Data bisnis, kode QR, hitungan scan, dan akun Anda tidak berubah.
+
+- Pencarian lokasi di halaman Aktifkan QR Code kini memakai pencarian Google Maps yang baru.
+- Tanpa kunci Google Maps atau saat pencarian gagal, Anda tetap bisa mengisi Nama Bisnis dan Link Google Review sendiri.
+- Pilihan Minta kata sandi saat mengubah akun Super admin di Pengaturan bagian Akun & Login disembunyikan karena tidak terpakai di aplikasi ini.
+- Tulisan di halaman Pengaturan, Backup, Masuk, dan Koneksi MCP kini memakai sebutan Super admin dan Pemilik.
+- Panduan izin tulis di Pengaturan bagian Akses MCP tidak lagi menyebut catatan.
+- Isi halaman yang lebar tidak lagi melebar melewati tepi layar.
+
 ## 0.1.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
 
