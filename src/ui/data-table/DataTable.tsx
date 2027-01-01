@@ -93,9 +93,11 @@ type Props<T> = {
   /** Last cell of each row, e.g. the ⋯ menu. */
   actions?: (row: T) => ReactNode
   empty?: string
+  /** Shown instead of the table when there are no rows and no active search or filter (reuse `<EmptyState />`). */
+  emptyState?: ReactNode
 }
 
-export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, searchPlaceholder, actions, empty = t('Tidak ada data.') }: Props<T>) {
+export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, searchPlaceholder, actions, empty = t('Tidak ada data.'), emptyState }: Props<T>) {
   const { state, effectiveSort, data, loading, error, update } = table
   // A new search box per reset: text typed but not sent yet goes too.
   const [resets, setResets] = useState(0)
@@ -111,6 +113,8 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
   const from = total === 0 ? 0 : (state.page - 1) * state.size + 1
   const to = Math.min(total, state.page * state.size)
 
+  const showEmptyState = Boolean(emptyState && data && data.items.length === 0 && !filtered)
+
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox key={resets} value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
@@ -119,7 +123,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
       {filtered && <Button variant="ghost" size="sm" onClick={() => { setResets((count) => count + 1); update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) }) }}>{t('Atur ulang')}</Button>}
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-    <div className={`rounded-md border transition-opacity ${data && loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+    {showEmptyState ? emptyState : <div className={`rounded-md border transition-opacity ${data && loading ? 'opacity-60' : ''}`} aria-busy={loading}>
       <Table>
         <TableHeader><TableRow>
           {columns.map((column) => <TableHead key={column.id} className={column.className} aria-sort={column.sortable && sortKey === column.id ? (descending ? 'descending' : 'ascending') : undefined}>
@@ -138,7 +142,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
           {data && data.items.length === 0 && <TableRow><TableCell colSpan={columns.length + (actions ? 1 : 0)} className="h-24 text-center text-muted-foreground">{filtered ? t('Tidak ada hasil yang cocok.') : empty}</TableCell></TableRow>}
         </TableBody>
       </Table>
-    </div>
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <div className="flex items-center gap-2">
         <label htmlFor="page-size">{t('Baris per halaman')}</label>
