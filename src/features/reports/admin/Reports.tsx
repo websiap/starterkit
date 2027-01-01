@@ -57,11 +57,11 @@ function ReportsTable({ settings, period, today }: { settings: Settings; period:
     { id: 'duration', header: 'Durasi', cell: (r) => <span className="tabular-nums text-muted-foreground">{r.check_out_at ? duration(r.check_in_at, r.check_out_at) : '–'}</span> },
     { id: 'overtime', header: 'Telat / lembur', cell: (r) => <span className="flex flex-col text-xs tabular-nums text-muted-foreground"><span>Telat {formatMinutes(r.late_min)}</span>{r.early_min > 0 && <span>Pulang cepat {formatMinutes(r.early_min)}</span>}<span className={r.overtime_min > 0 ? 'font-medium text-foreground' : ''}>Lembur {formatMinutes(r.overtime_min)}</span></span> },
     { id: 'late', header: 'Status', sortable: true, cell: (r) => <Badge variant={r.late ? 'destructive' : 'outline'}>{r.late ? 'Terlambat' : 'Tepat waktu'}</Badge> },
-    { id: 'evidence', header: 'Bukti', cell: (r) => <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+    { id: 'evidence', header: 'Bukti', cell: (r) => r.check_in_photo || r.check_out_photo || r.report_start || r.report_end || r.corrected ? <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
       {(r.check_in_photo || r.check_out_photo) && <span title="Ada foto selfie" className="inline-flex items-center gap-1"><ImageIcon className="size-4" /><span className="sr-only">Foto selfie</span></span>}
       {(r.report_start || r.report_end) && <span title="Ada laporan kerja" className="inline-flex items-center gap-1"><FileText className="size-4" /><span className="sr-only">Laporan kerja</span></span>}
       {r.corrected && <Badge variant="secondary">Dikoreksi</Badge>}
-    </span> },
+    </span> : <span className="text-muted-foreground">–</span> },
   ]
 
   const ready = Boolean(employees.data)
@@ -78,7 +78,7 @@ function ReportsTable({ settings, period, today }: { settings: Settings; period:
       </div>
     </div>
 
-    <DataTable table={table} columns={columns} facets={[shiftFacet, ...FACETS]} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau username…" empty="Tidak ada absensi pada rentang ini."
+    <DataTable table={table} columns={columns} facets={[shiftFacet, ...FACETS]} mobileCards rowKey={(r) => r.id} searchPlaceholder="Cari nama atau username…" empty="Tidak ada absensi pada rentang ini."
       toolbar={<><PeriodFilter value={period} today={today} endDay={settings.period_end_day} onChange={table.setExtra} />{picked && <EmployeeChip name={pickedName} onClear={() => table.setExtra({ employee: '' })} />}</>}
       actions={(r) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk absensi ${r.name} ${r.date}`}><MoreHorizontal /></Button></DropdownMenuTrigger>

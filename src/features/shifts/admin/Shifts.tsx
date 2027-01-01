@@ -23,7 +23,7 @@ const columns: Column<Shift>[] = [
   { id: 'name', header: 'Nama', sortable: true, cell: (s) => <span className="font-medium">{s.name}</span> },
   { id: 'start_time', header: 'Masuk', sortable: true, cell: (s) => <span className="tabular-nums">{s.start_time}</span> },
   { id: 'end_time', header: 'Pulang', sortable: true, cell: (s) => <span className="tabular-nums">{s.end_time}{s.end_time < s.start_time && <span className="ml-1 text-xs text-muted-foreground">(+1 hari)</span>}</span> },
-  { id: 'work_days', header: 'Hari kerja', cell: (s) => <span className="whitespace-nowrap">{workDaysLabel(s.work_days)}</span> },
+  { id: 'work_days', header: 'Hari kerja', cell: (s) => <span className="sm:whitespace-nowrap">{workDaysLabel(s.work_days)}</span> },
   { id: 'employee_count', header: 'Karyawan', sortable: true, cell: (s) => <span className="tabular-nums text-muted-foreground">{s.employee_count}</span> },
 ]
 
@@ -138,7 +138,7 @@ export default function Shifts() {
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah shift</Button>
     </div>
 
-    <DataTable table={table} columns={columns} rowKey={(s) => s.id} searchPlaceholder="Cari shift…" empty="Belum ada shift."
+    <DataTable table={table} columns={columns} mobileCards rowKey={(s) => s.id} searchPlaceholder="Cari shift…" empty="Belum ada shift."
       actions={(s) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${s.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">

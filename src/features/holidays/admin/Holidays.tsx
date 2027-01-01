@@ -55,7 +55,7 @@ export default function Holidays() {
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah hari libur</Button>
     </div>
 
-    <DataTable table={table} columns={columns} rowKey={(h) => h.date} searchPlaceholder="Cari hari libur…" empty="Belum ada hari libur."
+    <DataTable table={table} columns={columns} mobileCards rowKey={(h) => h.date} searchPlaceholder="Cari hari libur…" empty="Belum ada hari libur."
       actions={(h) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${h.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">

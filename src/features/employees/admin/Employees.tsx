@@ -129,7 +129,7 @@ export default function Employees() {
       <Button onClick={() => setDialog({ kind: 'form' })} disabled={!shifts.data || !locations.data}><Plus />Tambah karyawan</Button>
     </div>
 
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(e) => e.id} searchPlaceholder="Cari nama atau username…" empty="Belum ada karyawan."
+    <DataTable table={table} columns={columns} facets={FACETS} mobileCards rowKey={(e) => e.id} searchPlaceholder="Cari nama atau username…" empty="Belum ada karyawan."
       actions={(e) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${e.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">

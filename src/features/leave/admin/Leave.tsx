@@ -20,8 +20,8 @@ const FACET_IDS = FACETS.map((facet) => facet.id)
 const columns: Column<AdminLeaveRequest>[] = [
   { id: 'name', header: 'Karyawan', sortable: true, cell: (l) => <span className="flex flex-col"><span className="font-medium">{l.name}</span><span className="text-xs text-muted-foreground">@{l.username}</span></span> },
   { id: 'type', header: 'Jenis', sortable: true, cell: (l) => leaveTypeLabel(l.type) },
-  { id: 'start_date', header: 'Tanggal', sortable: true, cell: (l) => <span className="whitespace-nowrap">{period(l.start_date, l.end_date)}</span> },
-  { id: 'reason', header: 'Alasan', className: 'max-w-64', cell: (l) => <span className="line-clamp-2 break-words" title={l.reason}>{l.reason}</span> },
+  { id: 'start_date', header: 'Tanggal', sortable: true, cell: (l) => <span className="sm:whitespace-nowrap">{period(l.start_date, l.end_date)}</span> },
+  { id: 'reason', header: 'Alasan', className: 'max-w-64', cell: (l) => <span className="break-words sm:line-clamp-2" title={l.reason}>{l.reason}</span> },
   { id: 'status', header: 'Status', sortable: true, cell: (l) => <StatusBadge status={l.status} /> },
   { id: 'created_at', header: 'Diajukan', sortable: true, cell: (l) => <span className="text-muted-foreground">{date.format(new Date(l.created_at))}</span> },
 ]
@@ -51,7 +51,7 @@ export default function Leave() {
 
   return <div className="space-y-6">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Izin</h1><p className="text-sm text-muted-foreground">Tinjau pengajuan cuti dan izin. Pengajuan yang disetujui memblokir check-in karyawan pada tanggal tersebut. Persetujuan yang keliru bisa dibatalkan.</p></div>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(l) => l.id} searchPlaceholder="Cari nama atau username…" empty="Belum ada pengajuan izin."
+    <DataTable table={table} columns={columns} facets={FACETS} mobileCards rowKey={(l) => l.id} searchPlaceholder="Cari nama atau username…" empty="Belum ada pengajuan izin."
       actions={(l) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk izin ${l.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">

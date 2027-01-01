@@ -84,7 +84,7 @@ export default function Locations() {
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah lokasi</Button>
     </div>
 
-    <DataTable table={table} columns={columns} rowKey={(l) => l.id} searchPlaceholder="Cari lokasi…" empty="Belum ada lokasi kerja."
+    <DataTable table={table} columns={columns} mobileCards rowKey={(l) => l.id} searchPlaceholder="Cari lokasi…" empty="Belum ada lokasi kerja."
       actions={(l) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${l.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
