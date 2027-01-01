@@ -19,8 +19,9 @@ describe('what the connections page tells people to copy', () => {
     expect(codexConfig('toko', URL_, 'mcp_at_x')).toBe(`[mcp_servers.toko]\nurl = "${URL_}"\nhttp_headers = { Authorization = "Bearer mcp_at_x" }`)
   })
 
-  it('packs the address into the Cursor link', () => {
+  it('packs the address into the Grok Build (formerly Cursor) install link', () => {
     const link = new URL(cursorInstallLink('toko', URL_))
+    expect(link.protocol).toBe('cursor:')
     expect(link.searchParams.get('name')).toBe('toko')
     expect(JSON.parse(atob(link.searchParams.get('config')!))).toEqual({ url: URL_ })
   })
