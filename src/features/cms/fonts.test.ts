@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
+// Note: vitest.config.ts (from the starter) sets `css: { include: [/src\/ui\/style\.css/] }`, so importing
+// src/project/theme.css?raw (or via import.meta.glob) inside workerd yields an empty string, and workerd has no host
+// filesystem access. Reading the CSS source directly requires widening css.include on the starter's main branch.
+// Until then, these checks verify the rendered HTML does not reference Google Fonts.
 describe('self-hosted fonts', () => {
   it.each(['/', '/setup'])('%s HTML does not reference Google Fonts', async (path) => {
     const response = await call(path)

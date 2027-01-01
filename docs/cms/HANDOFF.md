@@ -9,8 +9,8 @@ Branch: `usecase/cms`
 
 Every step of the plan (Phases 1 to 5) is done, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest tagged release is `cms/v0.2.2`; nothing is deployed. Version `0.2.3` is prepared locally (not pushed, not tagged):
 
-- Public pages no longer load fonts from Google Fonts. `src/project/theme.css` serves DM Sans from the starter's `src/ui/fonts/` and Manrope (variable woff2, latin and latin-ext subsets, OFL) from `src/project/fonts/`, with `src/features/cms/fonts.test.ts` checking that public and login HTML do not reference Google Fonts.
-- Starter merges since `cms/v0.2.2` are on this branch (up to `db9dbfd15`, merged at `ce80e7255`), with no new database migrations.
+- Public pages no longer load fonts from Google Fonts. `src/project/theme.css` serves DM Sans from the starter's `src/ui/fonts/` and Manrope (variable woff2, latin and latin-ext subsets, OFL) from `src/project/fonts/`, with `src/features/cms/fonts.test.ts` checking that rendered HTML does not reference Google Fonts (reading `src/project/theme.css?raw` inside workerd is currently blocked because the starter's `vitest.config.ts` only includes `src/ui/style.css` in `css.include`).
+- Starter merges since `cms/v0.2.2` are on this branch (up to `02e4e47414` / shared UI stage 1, merged via `origin/usecase/cms` at `9cc7ec0950`), with no new database migrations.
 - `src/project/release-notes.md` carries the `## 0.2.3` section at the top.
 
 What exists:
