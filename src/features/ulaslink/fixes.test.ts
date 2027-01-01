@@ -49,6 +49,35 @@ describe('values in hand-written HTML', () => {
     expect(page).not.toContain('<script>alert')
   })
 
+  it('uses PlaceAutocompleteElement with async loading and fallbacks on /q/<code>', async () => {
+    await save('integrations', { 'ulaslink.googleMapsApiKey': 'kunci-contoh' })
+    const page = await text(`/q/${await signQrCode('12345678', env.QR_SECRET)}`, admin)
+    expect(page).toContain('https://maps.googleapis.com/maps/api/js?key=kunci-contoh&amp;loading=async&amp;v=weekly&amp;callback=__gmapsReady')
+    expect(page).not.toContain('libraries=places')
+    expect(page).not.toContain('places.Autocomplete')
+    expect(page).toContain("importLibrary('places')")
+    expect(page).toContain('PlaceAutocompleteElement')
+    expect(page).toContain("includedRegionCodes: ['id']")
+    expect(page).toContain('gmp-select')
+    expect(page).toContain('gmp-error')
+    expect(page).toContain("fields: ['displayName', 'formattedAddress', 'id']")
+    expect(page).toContain('gm_authFailure')
+    expect(page).toContain('onerror=')
+    expect(page.indexOf('window.__gmapsReady')).toBeLessThan(page.indexOf('maps.googleapis.com/maps/api/js'))
+    expect(page).toContain('id="name"')
+    expect(page).toContain('id="review-url"')
+    expect(page).toContain('id="wa"')
+  })
+
+  it('keeps the blank code activation form usable without a Google Maps key', async () => {
+    const page = await text(`/q/${await signQrCode('12345678', env.QR_SECRET)}`, admin)
+    expect(page).not.toContain('maps.googleapis.com')
+    expect(page).not.toContain('id="places-box"')
+    expect(page).toContain('id="name"')
+    expect(page).toContain('id="review-url"')
+    expect(page).toContain('id="wa"')
+  })
+
   it('escapes the site name in the data for search engines', async () => {
     await save('site', { 'site.title': '</script><script>alert(1)</script>' })
     for (const path of ['/', '/faq']) expect(await text(path)).not.toContain('<script>alert')
@@ -122,6 +151,25 @@ describe('Google Maps key', () => {
     expect(await key()).toBeNull()
     await save('integrations', { 'ulaslink.googleMapsApiKey': 'kunci-contoh' })
     expect(await key()).toBe('kunci-contoh')
+  })
+})
+
+describe('auth.confirmAdminChanges', () => {
+  it('is hidden and ignores a previously saved false value', async () => {
+    expect((await call('/api/admin/users/1', { method: 'PUT', cookie: admin, body: { role: 'admin' } })).status).toBe(404)
+    expect((await call('/api/admin/users/1', { method: 'DELETE', cookie: admin })).status).toBe(404)
+
+    const listing = await (await call('/api/admin/settings', { cookie: admin })).json<{ settings: Record<string, unknown> }>()
+    expect(listing.settings).not.toHaveProperty('auth.confirmAdminChanges')
+    expect((await save('auth', { 'auth.confirmAdminChanges': false })).status).toBe(422)
+
+    await runInDurableObject(database(env), (_, state) => {
+      state.storage.sql.exec("INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('auth.confirmAdminChanges', 'false', '2026-01-01T00:00:00.000Z', 1)")
+    })
+    const publicValues = await (await call('/api/auth/settings')).json<Record<string, unknown>>()
+    expect(publicValues['auth.confirmAdminChanges']).toBe(true)
+    const after = await (await call('/api/admin/settings', { cookie: admin })).json<{ settings: Record<string, unknown> }>()
+    expect(after.settings).not.toHaveProperty('auth.confirmAdminChanges')
   })
 })
 
