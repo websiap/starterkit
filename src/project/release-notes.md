@@ -1,5 +1,13 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.2.5
+- Daftar kampanye di HP sekarang tampil sebagai kartu. Nama, kategori, status, target, dan batas waktu terlihat sekaligus.
+- Daftar rekening di halaman Pembayaran juga tampil sebagai kartu di HP. Nomor rekening tidak terpotong dan halaman tidak lagi bergeser ke samping.
+- Tabel Laporan menjaga kolom pertama tetap di kiri saat digeser ke samping di HP, jadi angka donasi tetap mudah dibandingkan.
+- Daftar Pengguna dan rincian tabel Backup di HP kini lebih rapi dan tidak melebar keluar layar.
+- Kotak unggah logo dan ikon di halaman Logo & aplikasi kini mendukung tarik-lepas dan pratinjau file.
+- Tombol dan isian di layar sentuh lebih besar dan lebih mudah ditekan.
+
 ## 0.2.4
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.3.
 - Menambah Admin, menjadikan akun lain Admin, atau mengganti kata sandi Admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Begitu juga saat mematikan aturan ini di Pengaturan. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun Admin.

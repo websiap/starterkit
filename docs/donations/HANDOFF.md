@@ -2,27 +2,33 @@
 
 RuangDerma ("Donasi" until 0.2.2) is the app of `usecase/donations`, worktree `../websiap-starterkit-donations`.
 
-## Where the work stands (2026-12-31)
+## Where the work stands (2027-01-01)
 
-Version **0.2.4 is prepared locally** (not tagged or pushed yet), on starter `main` `38c03d5139`. Latest released version on origin is `donations/v0.2.3` (`19d4fb4628`).
+Version **0.2.5 is prepared locally** (not tagged or pushed yet), on starter `main` `0c7c0a8823`. Latest released version on origin is `donations/v0.2.4`.
 
-Prepared for 0.2.4:
+Prepared for 0.2.5:
 
-- **Starter migrations**: `auth_0007_google_waiting` and `mcp_0004_token_names`. Verified with [upgrade.test.ts](../../src/features/donations/upgrade.test.ts) from the exact 0.2.3 schema across accounts, settings, starter data tables, `mcp_grants`, and all 19 `donations_*` data tables.
-- **Starter features now in RuangDerma**: admin password confirmation when adding an Admin, promoting a CS to Admin, resetting an Admin password, or turning off `auth.confirmAdminChanges`; per-session rate limit on wrong current passwords when changing a password; adding a CS by Google email in Google-only mode (`google_<hex>` internal username, taken over on first Google login); Google guide no longer mentions hidden `Pendaftaran publik`; Backup page reminds that uploaded R2 files are not inside the backup file; `Koneksi MCP` install guide tabs and named/expiring manual tokens (7/30/90 days, or 1 year read-only); overlapping search/filter fix in `Pengguna` and `Kampanye` tables.
-- **Release notes**: `## 0.2.4` added at the top of `src/project/release-notes.md`.
+- **Mobile tables at 360 px**:
+  - `src/features/donations/admin/Kampanye.tsx`: enabled `mobileCards` with a custom `CampaignCard` showing title, category, status badges (`Tidak di daftar` when unlisted or private category), target, deadline, and chevron link into the workspace. `open` column marked `cardHidden`. Note: `CampaignRow` does not include collected amount yet.
+  - `src/features/donations/admin/Pembayaran.tsx`: added a mobile card list (`sm:hidden`) inside the card with `min-w-0`, fixing severe 360 px page-level overflow (`1046 px` down to `360 px`). Bank name, status badge, full unclipped account number (`break-all`), holder name, and `Ubah`/`Hapus` buttons are all visible.
+  - `src/features/donations/app/Report.tsx`: kept both `Sumber (UTM)` and `Per kampanye` as tables on mobile so numbers stay comparable across rows; made the first column sticky (`max-sm:sticky`) with a right divider and readable wrapping widths while leaving desktop unchanged.
+- **Starter changes since `donations/v0.2.4`**: no new migrations. Includes `DataTable` `mobileCards` (enabled in `Users.tsx`), `FileUpload` (used in `Brand.tsx`), `StatusBadge` + `info` tone, touch-sized controls and stronger field borders, `Backup.tsx` table wrapping at 360 px, and 404 active nav highlight fix in `Shell.tsx`.
+- **Release notes**: `## 0.2.5` added at the top of `src/project/release-notes.md`.
 
 ## Next
 
-1. Review, push, and tag `donations/v0.2.4` when ready.
-2. Check whether the app's page in the installer still describes older versions (e.g. `esm.sh`, Google Fonts, or `Pendaftaran publik`).
-3. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
-4. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
+1. Review and tag `donations/v0.2.5` when ready.
+2. Check whether `CampaignRow` / `/api/admin/kampanye` should include collected amount so mobile campaign cards can show collected vs target.
+3. Check whether `admin/Pembayaran.tsx` needs wrapping/compact layout on 1280 px when bank names and account holders are very long (currently the `Hapus` button scrolls inside the card at 1280 px).
+4. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
+5. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
 
 ## Known, not fixed
 
 - No screen makes a new donor link; the floating WhatsApp button covers the donation box on a laptop; the tab Kedaluwarsa is empty.
 - Days-left note (`daysLeft` in `public/Listing.tsx`) and the default date of a campaign update (`content.ts`) take "today" from the UTC date, so between 00:00 and 07:00 WIB they are a day behind.
+- `admin/Kampanye.tsx` defaults sort to `-updated_at`, which is not a `sortable` column, so the mobile sort dropdown displays the disabled `Urutkan…` placeholder until the user picks a sortable column.
+- `admin/Pembayaran.tsx` table can scroll horizontally inside its card at 1280 px when bank names, account numbers, and holders are all unusually long, hiding `Hapus` until scrolled.
 
 ## What the app is
 
@@ -49,9 +55,8 @@ Migration `donations_0025_scope` dropped the tables of the features removed on 2
 ## Good to know
 
 - `scripts/release.ts` deletes `dist/` and its smoke test opens this folder's `.wrangler/state`: build a package in a fresh clone of the commit.
-- Isolated browser-check state: `rm -rf /tmp/donations-ephemeral-state`, then `bunx vite --config vite.ephemeral.ts --port 5193`, then `bun run seed -- --url http://localhost:5193 --yes`. Never seed or reset the shared `.wrangler/state` (the user tests there).
+- Isolated browser-check state: `rm -rf /tmp/donations-ephemeral-state`, then `AUTH_PEPPER=... SETTINGS_KEY=... bunx vite --config vite.ephemeral.ts --port 5242 --strictPort`, then `bun run seed -- --url http://localhost:5242 --yes`. Never seed or reset the shared `.wrangler/state` (the user tests there).
 - `bun run seed` makes the admin (named "Admin Donasi"), two CS accounts (`6281200000002`, `6281200000003`), three bank accounts, categories, 15 campaigns (all eight variants, IDR and MYR, every lifecycle state) and about 90 guest checkouts that are left pending, reported, given a proof, confirmed or reversed. Every donation is dated today: no API accepts a past date since imports went away.
-- chrome-devtools-axi: `resize` does not change the viewport; use `emulate --viewport "1440x900x1"`. `screenshot` may print BROWSER_ERROR and still save the file. Element refs go stale after every action: re-snapshot before each click. Logging in through the form is fiddly; `eval` a `fetch('/api/auth/login', …)` instead.
 - Form editor (`admin/FormEditor.tsx`): the preview sits beside the editor and is sticky once the section itself is at least 48rem wide (container query `@3xl`, reached by a 1440px window); narrower, the "Pratinjau" button opens it in a sheet.
 - The QR (`uqr`) and Excel (`write-excel-file`) writers are dependencies with exact versions, each a chunk loaded only when used.
 - Job tests: the object's real alarm fires during a test when work is due now, so tests enqueue in the future and run `runJobs` with a clock an hour ahead.
