@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertCircle, CheckCircle2, ClipboardPaste, Copy, Loader2 } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ClipboardPaste, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -212,8 +212,8 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
         <div className="flex gap-2">
           {step !== 'done' && <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>{t('Batal')}</Button>}
           {step === 'paste' && <Button type="button" disabled={!cells.length} onClick={toMap}><ClipboardPaste />{t('Lanjut')}</Button>}
-          {step === 'map' && <Button type="button" disabled={busy || missing.length > 0} title={missing.length ? t('Belum dipilih: {fields}', { fields: missing.map((f) => f.label).join(', ') }) : undefined} onClick={() => check()}>
-            {busy && <Loader2 className="animate-spin" />}{t('Periksa')}
+          {step === 'map' && <Button type="button" loading={busy} disabled={missing.length > 0} title={missing.length ? t('Belum dipilih: {fields}', { fields: missing.map((f) => f.label).join(', ') }) : undefined} onClick={() => check()}>
+            {t('Periksa')}
           </Button>}
           {step === 'preview' && <>
             {blocking.length > 0 && <Button type="button" variant="outline" disabled={busy} onClick={() => {
@@ -221,7 +221,7 @@ export function PasteImport({ open, onOpenChange, title, description, fields, ex
               setExcluded(next)
               void check(next)
             }}>{t('Lewati baris bermasalah')}</Button>}
-            <Button type="button" disabled={busy || blocking.length > 0 || !included.length} onClick={save}>{busy && <Loader2 className="animate-spin" />}{t('Simpan {count} baris', { count: included.length })}</Button>
+            <Button type="button" loading={busy} disabled={blocking.length > 0 || !included.length} onClick={save}>{t('Simpan {count} baris', { count: included.length })}</Button>
           </>}
           {step === 'done' && <>
             <Button type="button" variant="outline" onClick={reset}>{t('Impor lagi')}</Button>

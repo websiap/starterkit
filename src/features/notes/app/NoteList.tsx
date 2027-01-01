@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { NoteSummary } from '@/features/notes/contract'
 import { Badge } from '@/ui/components/badge'
@@ -9,7 +9,7 @@ import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
-import { PageHeader } from '@/ui/page'
+import { EmptyState, PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { date, request } from '@/ui/shared'
 import { t } from '@/locale'
@@ -37,6 +37,7 @@ export default function NoteList() {
       actions={<Button asChild><Link to="/app/notes/new"><Plus />{t('Catatan baru')}</Link></Button>} />
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(note) => note.id} searchPlaceholder={t('Cari judul…')} empty={t('Belum ada catatan. Mulai dari satu ide kecil.')}
+      emptyState={<EmptyState icon={FileText} title={t('Belum ada catatan.')} description={t('Mulai dari satu ide kecil.')} action={<Button asChild><Link to="/app/notes/new"><Plus />{t('Catatan baru')}</Link></Button>} />}
       actions={(note) => <RowActions label={t('Aksi untuk {title}', { title: note.title })}
         actions={[
           { label: t('Edit'), icon: Pencil, to: `/app/notes/${note.id}/edit` },
