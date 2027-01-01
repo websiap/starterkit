@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { ArrowLeftRight, ChevronsUpDown, Ellipsis, ExternalLink, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, Link, NavLink, Outlet, useLocation, useMatches, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
 import { usePublicSettings, useSiteTitle } from '@/ui/site'
 import { brandOf } from '@/features/brand/brand'
 import { BrandLogo } from '@/features/brand/Logo'
@@ -30,7 +30,7 @@ import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
 import { clientModules, clients } from '@/ui/clients'
-import { accountRoleLabel, areaLayout, areaLink, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, otherAreaRoutes, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, areaLink, currentNavItem, focusPage, isNotFoundRoute, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, otherAreaRoutes, type AreaLayoutProps, type NavGroup, type NavItem } from '@/ui/pages'
 import { t } from '@/locale'
 
 type Area = {
@@ -66,13 +66,10 @@ const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
 const isProfilePath = (pathname: string) => pathname === '/admin/profile' || pathname === '/app/profile'
 
-/** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
-function useCurrentItem(area: Area, user: AuthUser | undefined) {
+/** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". None on 404 pages. */
+function useCurrentItem(area: Area, user: AuthUser | undefined, notFound: boolean) {
   const { pathname } = useLocation()
-  if (isProfilePath(pathname)) return undefined
-  return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
-    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
-    .sort((a, b) => b.href.length - a.href.length)[0]
+  return currentNavItem(pathname, user ? groupsOf(area, user) : [], notFound)
 }
 
 /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in. */
@@ -132,7 +129,7 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
  * The bottom bar of a phone (`mobileNav` in ProjectConfig): the primary entries as buttons, and "Lainnya", which opens a
  * drawer with the other entries, the help links, and the account (profile, theme, sign out). Hidden from `md` up.
  */
-function MobileNav({ area, user, groups, links, cross }: { area: Area; user: AuthUser; groups: NavGroup[]; links: ReturnType<typeof linksOf>; cross: { href: string; label: string } | null | undefined }) {
+function MobileNav({ area, user, groups, links, cross, notFound }: { area: Area; user: AuthUser; groups: NavGroup[]; links: ReturnType<typeof linksOf>; cross: { href: string; label: string } | null | undefined; notFound: boolean }) {
   const { tabs, more } = mobileNavSplit(groups, PROJECT.mobileNav?.primary ?? [])
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
@@ -148,10 +145,11 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
     const label = short ? item.shortLabel ?? item.label : item.label
     const named = label === item.label ? {} : { 'aria-label': item.label }
     const content = <><item.icon className="size-5 shrink-0" /><span className="max-w-full truncate">{label}</span></>
-    // A page of the other area is in the other bundle: a full page load.
-    return inArea(area, item.href)
-      ? <NavLink to={item.href} end={item.href === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
-      : <a href={item.href} className={className} {...named}>{content}</a>
+    // A page of the other area is in the other bundle: a full page load. On 404 pages, use Link so no item gets aria-current.
+    if (!inArea(area, item.href)) return <a href={item.href} className={className} {...named}>{content}</a>
+    return notFound
+      ? <Link to={item.href} className={className} {...named}>{content}</Link>
+      : <NavLink to={item.href} end={item.href === area.base} className={({ isActive }) => cn(className, isActive && activeClass)} {...named}>{content}</NavLink>
   }
   return <>
     <nav aria-label={t('Navigasi utama')} className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -199,7 +197,8 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
 function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType<AreaLayoutProps> | null; head: ComponentType<SidebarHeaderProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
-  const current = useCurrentItem(area, data?.user)
+  const notFound = isNotFoundRoute(useMatches())
+  const current = useCurrentItem(area, data?.user, notFound)
   const title = useSiteTitle()
   const brand = brandOf(usePublicSettings())
   const { pathname } = useLocation()
@@ -245,10 +244,12 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
           <SidebarMenu aria-label={t('Navigasi {group}', { group: group.label === t('Menu') ? area.label : group.label })}>
             {group.items.map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
-                {/* A page of the other area is in the other bundle: a full page load. */}
-                {inArea(area, item.href)
-                  ? <NavLink to={item.href} end={item.href === area.base}><item.icon />{item.label}</NavLink>
-                  : <a href={item.href}><item.icon />{item.label}</a>}
+                {/* A page of the other area is in the other bundle: a full page load. On 404 pages, use Link so no item gets aria-current. */}
+                {!inArea(area, item.href)
+                  ? <a href={item.href}><item.icon />{item.label}</a>
+                  : notFound
+                    ? <Link to={item.href}><item.icon />{item.label}</Link>
+                    : <NavLink to={item.href} end={item.href === area.base}><item.icon />{item.label}</NavLink>}
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
@@ -283,7 +284,7 @@ function Layout({ area, own: Own, head: Head }: { area: Area; own: ComponentType
       </header>
       <div className={cn('w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8', mobileNav && 'pb-28 md:pb-12')}>{outlet}</div>
     </SidebarInset>
-    {mobileNav && <MobileNav area={area} user={data.user} groups={groups} links={links} cross={cross} />}
+    {mobileNav && <MobileNav area={area} user={data.user} groups={groups} links={links} cross={cross} notFound={notFound} />}
     {palette}
     {updateBanner}
     <Toaster />
