@@ -5,6 +5,8 @@ import { t } from "@/locale"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
+const SheetCloseContext = React.createContext(false)
+
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
 }
@@ -72,7 +74,9 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
+        <SheetCloseContext.Provider value={showCloseButton}>
+          {children}
+        </SheetCloseContext.Provider>
         {showCloseButton && (
           <SheetPrimitive.Close className="absolute top-2 right-2 flex size-11 items-center justify-center rounded-md opacity-70 ring-offset-background transition-opacity hover:bg-accent hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
             <XIcon className="size-4" />
@@ -85,10 +89,11 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
+  const hasCloseButton = React.useContext(SheetCloseContext)
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 p-4", className)}
+      className={cn("flex flex-col gap-1.5 p-4", hasCloseButton && "pr-14", className)}
       {...props}
     />
   )
