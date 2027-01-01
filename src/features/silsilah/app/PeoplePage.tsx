@@ -23,7 +23,7 @@ const FACETS: Facet[] = [
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
 const columns: Column<PersonListRow>[] = [
-  { id: 'name', header: 'Nama', sortable: true, className: 'max-w-80', cell: (row) => <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/app/orang/${row.id}`}>{row.name}</Link> },
+  { id: 'name', header: 'Nama', sortable: true, className: 'max-w-80', cell: (row) => <Link className="block font-medium hover:text-primary hover:underline sm:truncate" to={`/app/orang/${row.id}`}>{row.name}</Link> },
   { id: 'gender', header: 'Jenis kelamin', cell: (row) => <span className="text-muted-foreground">{GENDERS[row.gender]}</span> },
   { id: 'birth_date', header: 'Lahir', sortable: true, cell: (row) => <span className="text-muted-foreground">{row.birth_date ? dateText(row.birth_date, row.birth_date_precision) : '—'}</span> },
   { id: 'status', header: 'Status', cell: (row) => <Badge variant={row.deceased ? 'secondary' : 'default'}>{row.deceased ? 'Wafat' : 'Hidup'}</Badge> },
@@ -42,6 +42,6 @@ export default function PeoplePage() {
     <PageHeader title="Orang" description="Semua orang di silsilah. Pilih satu untuk melihat profilnya."
       actions={canEdit ? <Button onClick={() => setAdding(true)}><UserRoundPlus />Tambah orang</Button> : undefined} />
     <PersonEditor onOpenChange={setAdding} onSaved={(id) => navigate(`/app/orang/${id}`)} open={adding} />
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(row) => row.id} searchPlaceholder="Cari nama…" empty="Belum ada orang di silsilah ini." />
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(row) => row.id} searchPlaceholder="Cari nama…" empty="Belum ada orang di silsilah ini." mobileCards />
   </div>
 }
