@@ -12,6 +12,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { FileUpload } from '@/ui/FileUpload'
 import { request, send, RequestError, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings, usePublicSettings, useSiteTitle } from '@/ui/site'
 import { brandOf } from '../brand'
@@ -110,10 +111,12 @@ function useObjectUrl(blob: Blob | null) {
 const VERSION_KEY = { logo: 'brand.logoVersion', 'logo-dark': 'brand.logoDarkVersion', icon: 'brand.iconVersion' } as const
 
 /** A file field with "Unggah" and "Hapus". `onSave` throws an Indonesian message when the file cannot be used. */
-function UploadCard({ title, description, current, onSave, onRemove, removeText, onPending, children }: {
+function UploadCard({ title, description, current, currentPreviewUrl, previewClassName, onSave, onRemove, removeText, onPending, children }: {
   title: string
   description: ReactNode
   current: boolean
+  currentPreviewUrl?: string | null
+  previewClassName?: string
   onSave: (file: File) => Promise<void>
   onRemove: () => Promise<void>
   removeText: string
@@ -124,16 +127,11 @@ function UploadCard({ title, description, current, onSave, onRemove, removeText,
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [key, setKey] = useState(0)
   useEffect(() => onPending(!!file || busy), [file, busy, onPending])
-  function choose(chosen: File | undefined) {
-    if (chosen && chosen.size > MAX_SOURCE) { toast.error(t('Gambar lebih besar dari 5 MB.')); setKey(value => value + 1); return }
-    setFile(chosen ?? null)
-  }
   async function save() {
     if (!file) return
     setBusy(true)
-    try { await onSave(file); setFile(null); setKey(value => value + 1) }
+    try { await onSave(file); setFile(null) }
     catch (error) { const message = error instanceof Error ? error.message : t('Gagal menyimpan.'); toast.error(message, { id: message }) }
     finally { setBusy(false) }
   }
@@ -141,11 +139,22 @@ function UploadCard({ title, description, current, onSave, onRemove, removeText,
     <CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {children?.(file)}
-      <Input key={key} type="file" accept={ACCEPT} aria-label={t('Pilih {title}', { title: title.toLowerCase() })} disabled={busy} onChange={event => choose(event.target.files?.[0])} />
+      <FileUpload
+        file={file}
+        onChange={setFile}
+        accept={ACCEPT}
+        maxSize={MAX_SOURCE}
+        busy={busy}
+        aria-label={t('Pilih {title}', { title: title.toLowerCase() })}
+        currentPreviewUrl={currentPreviewUrl}
+        currentPreviewAlt={t('Logo sekarang')}
+        previewClassName={previewClassName}
+        hint={t('PNG, JPG, WebP, atau SVG (maks. 5 MB).')}
+      />
     </CardContent>
     <CardFooter className="justify-end gap-2">
       {current && <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}><Trash2 />{t('Hapus')}</Button>}
-      <Button type="button" disabled={!file || busy} onClick={save}><ImageUp />{busy ? t('Menyimpan…') : t('Unggah')}</Button>
+      <Button type="button" disabled={!file || busy} loading={busy} onClick={save}><ImageUp />{t('Unggah')}</Button>
     </CardFooter>
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t('Hapus {title}?', { title: title.toLowerCase() })} description={removeText} confirmLabel={t('Hapus')} destructive onConfirm={onRemove} />
   </Card>
@@ -233,15 +242,11 @@ export default function Brand() {
     </div>
     <Alert><Info /><AlertDescription>{t('Nama dan ikon ini menjadi nama dan ikon aplikasi saat situs dipasang. Atur sebelum orang mulai memasangnya: di Android perubahan baru muncul setelah beberapa hari, dan di iPhone/iPad aplikasi yang sudah terpasang tidak ikut berubah (harus dipasang ulang).')}</AlertDescription></Alert>
 
-    <UploadCard title={t('Logo')} current={!!brand.logo} description={t('Bentuk bebas. PNG, JPG, WebP, atau SVG; paling besar 256 KB setelah diproses. SVG diubah menjadi PNG.')}
-      onSave={file => saveLogo('logo', file)} onRemove={() => remove('logo', t('Logo dihapus.'))} removeText={t('Menu samping dan halaman masuk kembali menampilkan nama situs.')} onPending={pendingOf.logo!}>
-      {file => <PendingLogo file={file} current={brand.logo?.light ?? null} />}
-    </UploadCard>
+    <UploadCard title={t('Logo')} current={!!brand.logo} currentPreviewUrl={brand.logo?.light ?? null} previewClassName="bg-white" description={t('Bentuk bebas. PNG, JPG, WebP, atau SVG; paling besar 256 KB setelah diproses. SVG diubah menjadi PNG.')}
+      onSave={file => saveLogo('logo', file)} onRemove={() => remove('logo', t('Logo dihapus.'))} removeText={t('Menu samping dan halaman masuk kembali menampilkan nama situs.')} onPending={pendingOf.logo!} />
 
-    <UploadCard title={t('Logo mode gelap')} current={settings['brand.logoDarkVersion'] ? true : false} description={t('Opsional. Dipakai saat tema gelap; tanpa ini logo biasa yang dipakai.')}
-      onSave={file => saveLogo('logo-dark', file)} onRemove={() => remove('logo-dark', t('Logo mode gelap dihapus.'))} removeText={t('Tema gelap kembali memakai logo biasa.')} onPending={pendingOf['logo-dark']!}>
-      {file => <PendingLogo file={file} current={settings['brand.logoDarkVersion'] ? brand.logo?.dark ?? null : null} dark />}
-    </UploadCard>
+    <UploadCard title={t('Logo mode gelap')} current={settings['brand.logoDarkVersion'] ? true : false} currentPreviewUrl={settings['brand.logoDarkVersion'] ? brand.logo?.dark ?? null : null} previewClassName="border-neutral-800 bg-neutral-900" description={t('Opsional. Dipakai saat tema gelap; tanpa ini logo biasa yang dipakai.')}
+      onSave={file => saveLogo('logo-dark', file)} onRemove={() => remove('logo-dark', t('Logo mode gelap dihapus.'))} removeText={t('Tema gelap kembali memakai logo biasa.')} onPending={pendingOf['logo-dark']!} />
 
     <UploadCard title={t('Ikon')} current={!!brand.icon} description={t('Persegi, paling kecil {iconMinSize}×{iconMinSize} piksel (SVG boleh ukuran berapa saja). PNG, JPG, WebP, atau SVG.', { iconMinSize: ICON_MIN_SIZE })}
       onSave={saveIcon} onRemove={() => remove('icon', t('Ikon dihapus. Situs tidak lagi bisa dipasang sebagai aplikasi.'))} removeText={t('Favicon kembali ke bawaan, dan situs tidak lagi bisa dipasang sebagai aplikasi.')} onPending={pendingOf.icon!}>
@@ -278,16 +283,6 @@ export default function Brand() {
         <Button type="button" disabled={!dirty || busy} onClick={submitOptions}>{busy ? t('Menyimpan…') : t('Simpan')}</Button>
       </CardFooter>
     </Card>
-  </div>
-}
-
-/** The chosen logo before it is saved, or the current one. */
-function PendingLogo({ file, current, dark = false }: { file: File | null; current: string | null; dark?: boolean }) {
-  const url = useObjectUrl(file)
-  const src = url ?? current
-  if (!src) return null
-  return <div className={dark ? 'rounded-lg bg-neutral-900 p-4' : 'rounded-lg border bg-white p-4'}>
-    <img src={src} alt={file ? t('Pratinjau logo baru') : t('Logo sekarang')} className="h-12 w-auto max-w-full object-contain" />
   </div>
 }
 
