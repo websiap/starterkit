@@ -80,9 +80,17 @@ Rules for every step:
 - [x] Unified `purgeRecordings` alarm path for both daily 90-day purge and admin deletions: bounded to 40 R2 ops per run, retry backoff on R2 errors, and a 5-minute second sweep for recently ended sessions so late relay flushes never remain in R2; clear 404 message in `recording.ts` when a restored backup lacks R2 files.
 - [x] UI (`SessionHistory.tsx`, `PlayerPage.tsx`): single delete button on finished rows and player toolbar, **Hapus riwayat** dialog with exact count, skipped count, permanent/backup/secret warnings, re-auth prompt, and small read-only **Riwayat penghapusan** log below the list.
 - [x] Server card metrics (`format.ts`, `Metrics.tsx`, `ServerList.tsx`): RAM and main disk show used/total and percentage with unit once when matching, `Disk utama:` for `/` and preserved paths for other mounts, truncating long mounts at 360 px with `min-w-0` and zero horizontal scroll.
-- [x] Tests (`history-delete.test.ts`, `format.test.ts`, `upgrade.test.ts` from `0.4.1`), Chromium desktop/360 px light/dark check on an isolated state copy, and `0.5.0` release notes.
+- [x] Tests (`history-delete.test.ts`, `format.test.ts`, `upgrade.test.ts` from `0.4.1`), Chromium desktop/360 px light/dark check on an isolated state copy, and `0.5.0` release notes. Released as `server-manager/v0.5.0`.
+
+### 10. Remote agent uninstall on server delete (0.6.0)
+- [x] Shared Go removal (`agent/uninstall.go`, `agent/main.go`, `agent/conn.go`, `agent/frames.go`, `agent/VERSION` `0.4.0`), rebuilt `public/agent/` binaries and `src/features/servers/agent-version.ts`.
+- [x] Protocol (`FRAME.uninstall = 11`, `CAP_SELF_UNINSTALL = 'self_uninstall'`), `ServerRelay` hibernation-safe correlation (`serverId` + `connId` + `requestId`) and race guards, `Db` read guard (`serversCheckUninstall`, no migration), `DELETE /api/admin/servers/:id?uninstall=1`, `update-agent` conflict check.
+- [x] UI (`ServerActions.tsx`): single **Hapus server** entry, default-on **Copot juga agent dari server** checkbox when online & supported, honest uncertain/failure states with **Coba lagi** and **Hapus dari aplikasi saja**, SSH `sudo websiap-agent uninstall` copy command for offline/old agents, and `KillMode=control-group` warning.
+- [x] Tests (`agent/uninstall_test.go`, `agent/frames_test.go`, `src/features/servers/uninstall.test.ts`, `agent/test/install.sh`), `SPEC.md`, and `0.6.0` release notes.
 
 ## Log
+
+- 2027-01-01: Prepared `0.6.0` locally with agent `0.4.0` (no new migrations): remote agent uninstall inside **Hapus server** with shared Go removal, `FRAME.uninstall` + `self_uninstall` cap, hibernation-safe relay matching, race guards, and SSH fallback for offline/older agents.
 
 - 2027-01-01: Prepared `0.5.0` locally (no agent Go changes, stays `0.3.0`): admin deletion of session history (single and bulk with `all`/7/30/90 days, exact server counts, active-session guards, `srv_reauth`, immutable `srv_history_deletions` audit log, unified `srv_recording_deletes` alarm queue with backoff and late-chunk re-sweep) and RAM/disk used/total sizes on server cards.
 

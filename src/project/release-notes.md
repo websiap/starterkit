@@ -1,5 +1,13 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.6.0
+- Saat memilih "Hapus server" pada server online dengan agent terbaru, opsi "Copot juga agent dari server" langsung tercentang.
+- Agent menghapus berkas dan layanannya sendiri lalu mengirim konfirmasi. Server baru dihapus setelah konfirmasi diterima.
+- Jika pencopotan gagal atau konfirmasi tidak tiba, server tetap di daftar. Anda bisa memilih "Coba lagi" atau "Hapus dari aplikasi saja".
+- Untuk server offline atau agent lama, dialog menampilkan perintah sudo websiap-agent uninstall untuk dijalankan lewat SSH.
+- Perbarui agent sekali lewat "Perbarui agent" sebelum bisa mencopotnya dari aplikasi.
+- Pastikan akses SSH masih siap. Program dari terminal web bisa ikut berhenti, tetapi akun Linux dan data lain tetap aman.
+
 ## 0.5.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.1.
 
