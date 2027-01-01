@@ -20,8 +20,8 @@ type Done = (message: string) => void
 const ownPassword = (data: FormData) => data.has('current_password') ? { current_password: data.get('current_password') } : {}
 
 /** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. Plugins may use it. */
-export function FormDialog({ title, description, submit, busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
-  title: string; description: ReactNode; submit: string; busyLabel: string; destructive?: boolean; canSubmit?: boolean
+export function FormDialog({ title, description, submit, busyLabel: _busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
+  title: string; description: ReactNode; submit: string; busyLabel?: string; destructive?: boolean; canSubmit?: boolean
   onClose: () => void; onSubmit: (data: FormData) => Promise<void>; children: ReactNode
 }) {
   const [busy, setBusy] = useState(false)
@@ -43,7 +43,7 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('Batal')}</Button>
-          <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy || !canSubmit}>{busy ? busyLabel : submit}</Button>
+          <Button type="submit" variant={destructive ? 'destructive' : 'default'} loading={busy} disabled={!canSubmit}>{submit}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
