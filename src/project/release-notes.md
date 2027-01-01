@@ -2,7 +2,7 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 
 ## 0.3.3
 Perbaikan untuk menambah staf dan tampilan nama.
-- Di tab Staf dan langkah Staf pada Siapkan outlet, Anda bisa menambahkan akun yang sudah ada memakai email atau username. Halaman Perusahaan restoran juga memakai cara yang sama untuk admin pertama.
+- Di tab Staf dan langkah Staf pada Siapkan outlet, Anda bisa menambahkan akun yang sudah ada memakai email atau username. Halaman Perusahaan restoran juga memakai cara yang sama untuk admin pertama. Kalau emailnya tidak ditemukan, pakai username.
 - Bila login Google-only aktif, kolom kata sandi sementara tidak tampil lagi. Pesan di layar menjelaskan agar admin aplikasi menambahkan email Google orang itu di halaman Pengguna dulu, lalu emailnya bisa dimasukkan di sini.
 - Daftar staf di tab Staf dan bagian Staf dapur kini menampilkan nama akun bila ada, dengan username di bawah atau di sampingnya.
 - Halaman dengan tabel lebar tidak lagi membuat seluruh layar bergeser ke samping.
