@@ -1,0 +1,12 @@
+Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
+
+## 0.1.4
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.3.
+
+Data merchant, koneksi GoBiz, tagihan, dan callback Anda tetap ada.
+
+- Daftar tagihan dan callback kini tampil sebagai kartu di HP. Nominal dan status bayar langsung terlihat.
+- Daftar merchant, halaman koneksi GoBiz, dan tabel kode error di Panduan tidak lagi terpotong atau geser ke samping di HP.
+- Tombol dan kolom isian di HP lebih mudah disentuh dengan garis batas yang lebih jelas.
+- Admin kini bisa memasang logo dan ikon aplikasi di menu Logo & aplikasi.
+- Halaman Pengguna kini punya konfirmasi kata sandi sendiri saat menambah atau mengubah Admin.
