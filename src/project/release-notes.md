@@ -3,12 +3,11 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 ## 0.6.8
 Tampilan tabel lebih nyaman di ponsel.
 - Daftar Anggota kini tampil sebagai kartu di layar kecil, dengan pilihan urut.
-- Rangkuman tugas di Laporan dan tampilan Tabel di papan tugas kini tampil sebagai kartu, sehingga status dan tenggat langsung terlihat.
-- Tabel Laporan Tim tetap menyamping agar angka mudah dibandingkan, dengan kolom Nama tetap terlihat saat digeser.
+- Daftar tugas di Laporan dan tampilan Tabel di papan tugas kini tampil sebagai kartu, sehingga status dan tenggat langsung terlihat.
+- Tabel Tim di Laporan tetap bisa digeser ke samping agar angka mudah dibandingkan, dengan kolom Nama tetap terlihat saat digeser.
 - Tombol cari di bilah atas ponsel tidak lagi terhimpit, dan halaman Semua ruang tidak lagi melebar.
 - Batas kolom isian dan tombol sentuh di ponsel kini lebih jelas.
-- Pada panduan Koneksi MCP, Cursor kini disebut Grok Build (dulu Cursor).
-- Halaman yang tidak ditemukan tidak lagi menyorot menu samping.
+- Di panduan Koneksi MCP, nama Cursor kini diganti menjadi Grok Build.
 
 ## 0.6.7
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.6.6.
