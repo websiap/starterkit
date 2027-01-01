@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { findTag, listQuestions, questionPage, search, similar, sitemap } from './queries'
 import { clearCache } from './cache'
 import { adminSummary, moderationCounts } from './moderation'
+import { unreadCount } from './notifications'
 import { community, db } from './test-helpers'
 
 // Rows read by what the public pages ask, uncached (SPEC, section 11). The Free Plan counts them per day, so a query that
@@ -54,6 +55,10 @@ it('reads a bounded number of rows for every public page', async () => {
     within('a search with a short word', 1200, s => search(s, 'zz', 1))
     within('similar questions', 400, s => similar(s, 'Bagaimana cara memakai kata142'))
     within('moderation counts', 20, s => moderationCounts(s, adminId))
+    within('unread count, none', 10, s => unreadCount(s, adminId))
+    sql.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+      INSERT INTO uj_notifications (user_id, kind, post_id, created_at) SELECT ?, 'answer', i, '2026-01-01' FROM n`, adminId)
+    within('unread count, 100 unread', 450, s => unreadCount(s, adminId))
   })
 })
 

@@ -225,7 +225,7 @@ The header of the public pages links admins to `/admin` ("Panel admin") and othe
 
 Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle, and the levels with their rights; "Bio paling banyak 300 karakter."), then, under `Moderasi`, `Antrean & laporan` and `Tag` for moderators. Admins also see `Pengelolaan` (`Ringkasan`, `Moderator`, `Pengguna`) and `Sistem` (`Pengaturan`, `Logo & aplikasi`, `Backup`).
 
-- Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.
+- Opening `Notifikasi` marks what it lists as read. What the person can no longer open (a deleted post or comment, an unlisted question) is left out of both the list and the unread count, and stays unread if a moderator restores the post. Nobody is notified of their own action.
 - The top bar shows the number of unread notifications and, for moderators, the number of waiting posts and open reports. These load with each page; nothing polls.
 - `/admin` shows members, questions, posts waiting, open reports, and what setup still lacks: Google login that is off, public signup that is closed, signup with a password that is still open (members sign up with Google only), and "Turnstile belum diisi." While there is no tag it says how to make the first ones: by asking a question with tags, or by editing one.
 

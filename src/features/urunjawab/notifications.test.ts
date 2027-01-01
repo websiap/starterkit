@@ -59,4 +59,51 @@ describe('notifications', () => {
     await api(sari, 'POST', `posts/${id}/comments`, { body: '@orang-1 @orang-1 @orang-2 @orang-3 @orang-4 @orang-5 @orang-6' })
     expect(await db(sql => sql.exec("SELECT 1 FROM uj_notifications n JOIN uj_profiles p USING (user_id) WHERE p.handle LIKE 'orang-%'").toArray().length)).toBe(5)
   })
+
+  it('keeps the unread count equal to what the list shows across delete, hide, restore, and markRead', async () => {
+    const { admin } = await community()
+    const budi = await person(admin, 'budi'), sari = await person(admin, 'sari'), tono = await person(admin, 'tono')
+    const unread = async (who: Member) => (await api(who, 'GET', 'counts')).body.unread as number
+
+    // Deleted answer: hidden from the list, not counted, and restored with both back.
+    const q1 = await ask(budi)
+    const a1 = await answer(sari, q1)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 1])
+    await api(admin, 'DELETE', `posts/${a1}`)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([0, 0])
+    await api(admin, 'POST', `mod/posts/${a1}/restore`)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 1])
+
+    // Hidden unread notification below a newer visible one stays unread when reading what is listed,
+    // so restoring the post brings it back unread and counted again.
+    await api(admin, 'DELETE', `posts/${a1}`)
+    const q2 = await ask(budi, { title: 'Pertanyaan kedua untuk uji notifikasi' })
+    await answer(tono, q2)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 1])
+    const [visible] = await inbox(budi)
+    await api(budi, 'PUT', 'notifications', { last_id: visible!.id })
+    expect([await unread(budi), (await inbox(budi)).every(item => !item.unread)]).toEqual([0, true])
+    await api(admin, 'POST', `mod/posts/${a1}/restore`)
+    expect([await unread(budi), (await inbox(budi)).map(item => item.unread)]).toEqual([1, [false, true]])
+
+    // Deleted comment: hidden from the list and not counted.
+    const c1 = (await api(sari, 'POST', `posts/${q2}/comments`, { body: 'Komentar sementara.' })).body.id as number
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([2, 3])
+    await api(sari, 'DELETE', `comments/${c1}`)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 2])
+
+    // Unlisted question: its answer notification is hidden from the asker and not counted.
+    await api(admin, 'DELETE', `posts/${q2}`)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 1])
+    await api(admin, 'POST', `mod/posts/${q2}/restore`)
+    expect([await unread(budi), (await inbox(budi)).length]).toEqual([1, 2])
+
+    // A notification read before deletion stays read after restore.
+    const [restored] = (await inbox(budi)).filter(item => item.unread)
+    await api(budi, 'PUT', 'notifications', { last_id: restored!.id })
+    expect(await unread(budi)).toBe(0)
+    await api(admin, 'DELETE', `posts/${a1}`)
+    await api(admin, 'POST', `mod/posts/${a1}/restore`)
+    expect([await unread(budi), (await inbox(budi)).every(item => !item.unread)]).toEqual([0, true])
+  })
 })
