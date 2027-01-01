@@ -35,6 +35,8 @@ Stage 1 (`feat/ui-forms`) and stage 2 (`feat/ui-tables`) of improving the shared
    - Added pure helpers `isNotFoundRoute()` and `currentNavItem()`.
    - On 404 pages under `/app` or `/admin`, no entry is highlighted or given `aria-current="page"` in the sidebar, phone bottom bar (`MobileNav`), or breadcrumb. Real subpages keep highlighting their parent.
 
+6. **Backup table at 360 px** (`src/features/backup/admin/Backup.tsx`): moved the `Di file backup` badge under the wrapped table name below `sm`, hid the third column header/cell below `sm`, and added `shrink-0` to the details chevron so long table names wrap with no sideways scroll while desktop stays unchanged.
+
 ## Stage 1 — Summary
 
 - Control border `--input` contrast >= 3:1; `success`/`warning` badge light-mode contrast >= 4.5:1; `--control-h` touch sizing (`2.25rem` default, `2.75rem` on `pointer: coarse`); coarse hit-area rules inside `@layer components`.
