@@ -8,7 +8,7 @@
   - `callbacks/app/CallbackList.tsx` uses the default `mobileCards` layout; the delivery/invoice ID wraps inside cards and stays truncated on laptop screens. Failed rows keep their `Kirim ulang` action.
 - `guide/public/Guide.tsx` (`src/project/theme.css`) stacks `.guide-table` rows below 640 px so error codes no longer break mid-word.
 - Fixed 360 px horizontal overflow in `merchants/app/MerchantList.tsx` (added `min-w-0` on grid card `<Link>`) and `gobiz/admin/Connection.tsx` (used `NativeSelect`, added `min-w-0` on cards, stacked outlet picker controls on phones).
-- Added upgrade test (`src/features/gb/upgrade.test.ts`) verifying all 14 starter migrations added since `qris-bridge/v0.1.3` apply cleanly without losing bridge data, and `src/features/gb/invoice-card.test.tsx` for `InvoiceCard` rendering.
+- Added upgrade test (`src/features/gb/upgrade.test.ts`) verifying all 14 starter migrations added since `qris-bridge/v0.1.3` apply cleanly without losing bridge data, and `src/features/gb/invoice-card.test.ts` for `InvoiceCard` rendering.
 - Added `src/project/release-notes.md` with `## 0.1.4` (including the migration backup warning).
 
 ## Next steps

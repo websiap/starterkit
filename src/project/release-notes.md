@@ -9,4 +9,6 @@ Data merchant, koneksi GoBiz, tagihan, dan callback Anda tetap ada.
 - Daftar merchant, halaman koneksi GoBiz, dan tabel kode error di Panduan tidak lagi terpotong atau geser ke samping di HP.
 - Tombol dan kolom isian di HP lebih mudah disentuh dengan garis batas yang lebih jelas.
 - Admin kini bisa memasang logo dan ikon aplikasi di menu Logo & aplikasi.
-- Halaman Pengguna kini punya konfirmasi kata sandi sendiri saat menambah atau mengubah Admin.
+- Tersedia login Google (awal mati sampai diatur), pengaturan email (SMTP), dan Koneksi MCP untuk menyambungkan asisten AI.
+- Unduhan backup diperbarui dan kini memakai tautan unduhan bertiket.
+- Menambah Admin lain atau mengganti kata sandinya sekarang meminta kata sandi Anda sendiri.
