@@ -126,6 +126,8 @@ function total(set: Discount[], ctx: DiscountContext, couponCodeOverride?: Map<n
 }
 
 export type AffiliateCouponLookup = {
+  /** True for PO List checkouts, where affiliate coupons are refused while the program is on. */
+  po?: boolean
   /** Resolves the store's affiliate settings only when an affiliate coupon is actually encountered. */
   resolve: (affCode: string) =>
     | { ok: true; separator: string }
@@ -160,7 +162,7 @@ export function applyDiscounts(
       if (!error) chosen = exact
     } else if (exact?.affiliate) {
       const on = affiliate?.config().enabled ?? false
-      coupon = { code: exact.code, error: on ? 'Kupon ini dipakai bersama kode afiliasi.' : 'Kode kupon tidak ditemukan.' }
+      coupon = { code: exact.code, error: !on ? 'Kode kupon tidak ditemukan.' : affiliate?.po ? 'Kupon afiliasi tidak berlaku untuk PO List.' : 'Kupon ini dipakai bersama kode afiliasi.' }
     } else {
       const cfg = affiliate?.config()
       const idx = cfg?.enabled ? typed.lastIndexOf(cfg.separator) : -1
@@ -168,15 +170,19 @@ export function applyDiscounts(
       const affCode = idx > 0 && idx < typed.length - 1 ? typed.slice(idx + cfg!.separator.length) : ''
       const affDiscount = baseCode ? discounts.find((d) => d.code !== '' && d.affiliate && d.code === baseCode) : undefined
       if (affDiscount && affiliate) {
-        const checked = affiliate.resolve(affCode)
-        if (!checked.ok) {
-          coupon = { code: typed, error: checked.error }
+        if (affiliate.po) {
+          coupon = { code: typed, error: 'Kupon afiliasi tidak berlaku untuk PO List.' }
         } else {
-          const error = whyNot(affDiscount, ctx)
-          coupon = { code: typed, error }
-          if (!error) {
-            chosen = affDiscount
-            couponCodeOverride.set(affDiscount.id, typed)
+          const checked = affiliate.resolve(affCode)
+          if (!checked.ok) {
+            coupon = { code: typed, error: checked.error }
+          } else {
+            const error = whyNot(affDiscount, ctx)
+            coupon = { code: typed, error }
+            if (!error) {
+              chosen = affDiscount
+              couponCodeOverride.set(affDiscount.id, typed)
+            }
           }
         }
       } else {

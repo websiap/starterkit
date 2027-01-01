@@ -24,7 +24,7 @@ import { campaignSearch, parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart, type CartLine } from './cart'
 import { DistrictSearch } from './DistrictSearch'
 import { itemId, CHOICE_KEY, readChoice } from '../tracking'
-import { AFFILIATE_STORAGE_KEY, COUPON_INPUT_MAX, parseAffiliateClicks, type AffiliateClick } from '../affiliate-contract'
+import { AFFILIATE_STORAGE_KEY, COUPON_INPUT_MAX, mergeAffiliateClicks, type AffiliateClick } from '../affiliate-contract'
 import { isLeaving, leave, track } from './track'
 import { useTurnstile } from './turnstile'
 
@@ -60,22 +60,21 @@ export function RecoverCart({ data }: { data: { token: string; lines: CartLine[]
 /** What is in the cart, as the tracking tags are told. */
 const bought = (cart: PricedCart) => cart.lines.filter((l) => !l.problem).map((l) => ({ id: itemId(l.code, l.combo), name: l.name, quantity: l.qty, price: l.price }))
 
-/** Reads recent affiliate link clicks from browser storage (never throws, respects Tolak consent). */
+/** Reads recent affiliate link clicks from browser storage (never throws, respects Tolak consent, keeps last 3 by time). */
 function readAffiliateClicks(): AffiliateClick[] {
-  const mapEntries = (store: Storage) => {
-    const arr = JSON.parse(store.getItem(AFFILIATE_STORAGE_KEY) ?? '[]') as unknown
-    if (!Array.isArray(arr)) return []
-    return arr.map((x) => (x && typeof x === 'object' ? { code: (x as { c?: unknown }).c, at: (x as { t?: unknown }).t } : null))
+  const readRaw = (store: Storage): unknown => {
+    try { return JSON.parse(store.getItem(AFFILIATE_STORAGE_KEY) ?? '[]') } catch { return [] }
   }
+  const now = Date.now()
   try {
-    const choice = readChoice(localStorage.getItem(CHOICE_KEY), Date.now())
+    const choice = readChoice(localStorage.getItem(CHOICE_KEY), now)
     if (choice === 'no') {
       localStorage.removeItem(AFFILIATE_STORAGE_KEY)
-      return parseAffiliateClicks(mapEntries(sessionStorage))
+      return mergeAffiliateClicks([], readRaw(sessionStorage), now)
     }
-    return parseAffiliateClicks([...mapEntries(localStorage), ...mapEntries(sessionStorage)])
+    return mergeAffiliateClicks(readRaw(localStorage), readRaw(sessionStorage), now)
   } catch {
-    try { return parseAffiliateClicks(mapEntries(sessionStorage)) } catch { return [] }
+    return mergeAffiliateClicks([], readRaw(sessionStorage), now)
   }
 }
 

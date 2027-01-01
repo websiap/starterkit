@@ -1,6 +1,6 @@
 // Paket B Stage 3 (16l): Whose order — link parameter, consent, coupon splitting, own purchase privacy,
 // reseller switch, admin visibility, deletion, cost. Tests: TC-53..TC-57 (script logic), TC-68.
-import { runInDurableObject } from 'cloudflare:test'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
@@ -15,7 +15,10 @@ import { createOrder, reportPayment } from './orders'
 import { paymentAction, shippingAction } from './order-admin'
 import { dayIn } from './report'
 import { buildCheckoutLink, parseCheckoutLink } from './checkout-link'
-import { AFFILIATE_STORAGE_KEY, affiliateHeadScript, normalizePhoneId, parseAffiliateClicks } from './affiliate-contract'
+import { AFFILIATE_STORAGE_KEY, affiliateHeadScript, mergeAffiliateClicks, normalizePhoneId, parseAffiliateClicks } from './affiliate-contract'
+import { dayOf } from './po.sample'
+import type { GeneralSettings } from './contract'
+import type { PoPeriod } from './po'
 import { CHOICE_KEY, choiceText } from './tracking'
 
 const TERMS = 'Syarat afiliasi versi 1.'
@@ -214,9 +217,30 @@ describe('16l: pure helpers (phone, untrusted clicks, head script)', () => {
         now,
       ),
     ).toEqual([
-      { code: 'TWO', at: now },
       { code: 'THREE', at: now - 1_000 },
       { code: 'FOUR', at: now - 500 },
+      { code: 'TWO', at: now },
+    ])
+
+    // N1: mergeAffiliateClicks deduplicates keeping latest time, then keeps last 3 BY TIME (not position)
+    expect(
+      mergeAffiliateClicks(
+        [
+          { c: 'OLD1', t: now - 40_000 },
+          { c: 'NEWEST', t: now - 1_000 },
+          { c: 'MID1', t: now - 20_000 },
+        ],
+        [
+          { c: 'OLD2', t: now - 30_000 },
+          { c: 'MID2', t: now - 10_000 },
+          { c: 'MID1', t: now - 5_000 }, // newer duplicate of MID1
+        ],
+        now,
+      ),
+    ).toEqual([
+      { code: 'MID2', at: now - 10_000 },
+      { code: 'MID1', at: now - 5_000 },
+      { code: 'NEWEST', at: now - 1_000 },
     ])
   })
 
@@ -279,6 +303,10 @@ describe('16l: pure helpers (phone, untrusted clicks, head script)', () => {
     const saved1 = JSON.parse(r1.local[AFFILIATE_STORAGE_KEY]!) as { c: string; t: number }[]
     expect(saved1).toHaveLength(1)
     expect(saved1[0]!.c).toBe('RINA27')
+    // N1: always written to sessionStorage too so pressing Tolak on this page keeps this visit's code
+    const sess1 = JSON.parse(r1.session[AFFILIATE_STORAGE_KEY]!) as { c: string; t: number }[]
+    expect(sess1).toHaveLength(1)
+    expect(sess1[0]!.c).toBe('RINA27')
 
     // Deduplicates and keeps last 3
     const existing = JSON.stringify([
@@ -756,5 +784,135 @@ describe('16l: cost (Free Plan)', () => {
     expect(onNoCode.read).toBeLessThanOrEqual(112 + 2)
     expect(onWithLink.written).toBeGreaterThan(67)
     expect(onWithCoupon.written).toBeGreaterThan(67)
+  })
+})
+
+describe('16l review N2: PO List checkout refuses affiliate coupons and skips link attribution', () => {
+  it('refuses affiliate coupons on PO List (preview and checkout) without counting a use, and skips links', async () => {
+    await saveAffSettings({ autoApprove: true })
+    const rina = await signupAndJoin('Rina', 'rina@example.com', '081211111111', '1111111111')
+    const disc = await makeDiscount({ name: 'Aff PO', code: 'HEMAT', value: 5_000, affiliate: true, maxUses: 1 })
+    expect(disc.status).toBe(201)
+
+    const gen = await (await adminCall('general')).json<GeneralSettings>()
+    expect((await adminCall('general', 'PUT', { ...gen, poList: true })).status).toBe(200)
+    const grp = await (await adminCall('resellers', 'POST', { name: 'PO Grup', notes: '' })).json<{ id: number }>()
+    const now = Date.now()
+    const poRes = await adminCall('po', 'POST', {
+      name: 'PO Test',
+      visibility: 'groups',
+      groupIds: [grp.id],
+      opensAt: now - 3_600_000,
+      closesAt: now + 86_400_000,
+      payFrom: dayOf(now + 2 * 86_400_000),
+      payUntil: dayOf(now + 10 * 86_400_000),
+      readyOn: null,
+      reducePercent: 20,
+      graceDays: 5,
+      items: [{ productId: store.product.id, quota: 50, maxPerPartner: null }],
+    })
+    expect(poRes.status).toBe(201)
+    const poCode = (await poRes.json<PoPeriod>()).code
+    expect((await adminCall(`po/${poCode}/action`, 'POST', { action: 'publish' })).status).toBe(200)
+
+    const buyerSu = await call('/api/shopkit/account/signup', {
+      method: 'POST',
+      body: { name: 'Partner', email: 'partner@example.com', password: 'Password123!', phone: '081399990000' },
+    })
+    const buyerCookie = buyerSu.headers.get('Set-Cookie')!.split(';')[0]!
+    await inMain((sql) => sql.exec('UPDATE shopkit_customers SET reseller_group_id = ? WHERE email = ?', grp.id, 'partner@example.com'))
+    expect(
+      (await call(`/api/shopkit/po/${poCode}/fill`, {
+        method: 'POST',
+        cookie: buyerCookie,
+        body: { lines: [{ code: store.product.code, combo: [], from: 0, qty: 1 }] },
+      })).status,
+    ).toBe(200)
+    // Move closes_at and pay_from to the past and run alarm so payment window is open
+    await inMain((sql) => { sql.exec('UPDATE shopkit_po_periods SET closes_at = ?, pay_from = ? WHERE code = ?', now - 1_000, dayOf(now - 3_600_000), poCode) })
+    await runDurableObjectAlarm(env.DB.get(env.DB.idFromName('main')))
+    expect((await adminCall(`po/${poCode}/action`, 'POST', { action: 'pay', payUntil: dayOf(now + 10 * 86_400_000) })).status).toBe(200)
+
+    // Preview refuses both combined and bare affiliate coupons on PO List
+    for (const coupon of [`HEMAT-${rina.code}`, 'HEMAT']) {
+      const pv = await call('/api/shopkit/checkout/preview', {
+        method: 'POST',
+        cookie: buyerCookie,
+        body: {
+          lines: [{ code: store.product.code, combo: [], qty: 1 }],
+          district: BUYER.district,
+          shipping: `courier:${store.courier.id}`,
+          payment: 'transfer',
+          coupon,
+          email: 'partner@example.com',
+          po: poCode,
+        },
+      })
+      expect(pv.status).toBe(200)
+      const body = await pv.json<CheckoutPreview>()
+      expect(body.discounts.coupon?.error).toBe('Kupon afiliasi tidak berlaku untuk PO List.')
+      expect(body.discounts.products).toBe(0)
+    }
+
+    // Checkout also refuses affiliate coupon on PO List
+    const refused = await call('/api/shopkit/checkout', {
+      method: 'POST',
+      cookie: buyerCookie,
+      ip: '203.0.113.80',
+      body: {
+        ...BUYER,
+        email: 'partner@example.com',
+        phone: '081399990000',
+        lines: [{ code: store.product.code, combo: [], qty: 1 }],
+        shipping: `courier:${store.courier.id}`,
+        payment: 'transfer',
+        expectedTotal: 55_000,
+        coupon: `HEMAT-${rina.code}`,
+        po: poCode,
+      },
+    })
+    expect(refused.status).toBe(422)
+    expect((await refused.json<{ errors: Record<string, string> }>()).errors.coupon).toBe('Kupon afiliasi tidak berlaku untuk PO List.')
+
+    // With program off, PO List answers like an unknown coupon
+    await saveAffSettings({ enabled: false })
+    const pvOff = await call('/api/shopkit/checkout/preview', {
+      method: 'POST',
+      cookie: buyerCookie,
+      body: {
+        lines: [{ code: store.product.code, combo: [], qty: 1 }],
+        district: BUYER.district,
+        shipping: `courier:${store.courier.id}`,
+        payment: 'transfer',
+        coupon: `HEMAT-${rina.code}`,
+        email: 'partner@example.com',
+        po: poCode,
+      },
+    })
+    expect((await pvOff.json<CheckoutPreview>()).discounts.coupon?.error).toBe('Kode kupon tidak ditemukan.')
+
+    // Program back on: PO List checkout with affiliate link succeeds with NO affiliate row and 0 discount uses
+    await saveAffSettings({ enabled: true, autoApprove: true })
+    const okPo = await call('/api/shopkit/checkout', {
+      method: 'POST',
+      cookie: buyerCookie,
+      ip: '203.0.113.81',
+      body: {
+        ...BUYER,
+        email: 'partner@example.com',
+        phone: '081399990000',
+        lines: [{ code: store.product.code, combo: [], qty: 1 }],
+        shipping: `courier:${store.courier.id}`,
+        payment: 'transfer',
+        expectedTotal: 60_000,
+        coupon: '',
+        po: poCode,
+        affiliateClicks: [{ code: rina.code, at: now }],
+      },
+    })
+    expect(okPo.status).toBe(201)
+    expect(await orderAffRow((await okPo.json<OrderCreated>()).number)).toBeNull()
+    const discUses = await inMain((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_order_discounts').one().n)
+    expect(discUses).toBe(0)
   })
 })

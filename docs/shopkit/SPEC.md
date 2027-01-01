@@ -956,8 +956,9 @@ product.
 - Checkout sends them, and the server takes **the last click** within Masa Aktif whose code is active. All orders in that time count. An
   unknown code never pushes out a good one. No row is written for a click, so there are no click counts.
 - **Consent.** The code says nothing about the visitor, goes to no other service, and is not part of Pelacakan's question. Still, after
-  **Tolak** it is kept only for this visit (sessionStorage), and what was kept is removed. The help text offers a sentence about it for
-  the store's own privacy page.
+  **Tolak** it is kept only for this visit (sessionStorage), and what was kept is removed. (The 3 same-origin preloaded static assets
+  — stylesheet and scripts — may carry the initial address in `Referer` to the store's own server before the inline `<head>` script runs;
+  accepted because they never go to external hosts.) The help text offers a sentence about it for the store's own privacy page.
 
 **Affiliate coupon.** A discount gets the tick **Afiliasi** (Berdu's), only with a Kode Kupon. The buyer types code + separator +
 affiliate code: `HEMAT-RINA2027`. A coupon with exactly the typed text wins; else the text is split at the last separator. The coupon

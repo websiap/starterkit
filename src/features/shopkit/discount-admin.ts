@@ -110,7 +110,7 @@ export type Pricing = {
  * The discounts this cart gets (`applyDiscounts`) and the coupons it could use. Lines that are gone or sold out do not
  * count. Uses are counted from orders that still stand; this buyer's by customer, or by email for a guest.
  */
-export function priceDiscounts(sql: SqlStorage, cart: PricedCart, shippingCost: number | null, payment: DiscountContext['payment'], buyer: Buyer, coupon: string, now = Date.now()): Pricing {
+export function priceDiscounts(sql: SqlStorage, cart: PricedCart, shippingCost: number | null, payment: DiscountContext['payment'], buyer: Buyer, coupon: string, now = Date.now(), opts?: { po?: boolean }): Pricing {
   const discounts = sql.exec<Row>(`SELECT d.*, 0 AS uses FROM shopkit_discounts d WHERE d.active = 1 ORDER BY d.id`).toArray().map(stored)
   const empty: DiscountResult = { applied: [], products: 0, shipping: 0, free: [], coupon: coupon.trim() ? { code: coupon.trim().toUpperCase(), error: 'Kode kupon tidak ditemukan.' } : null }
   if (!discounts.length) return { result: empty, choices: [] }
@@ -135,6 +135,7 @@ export function priceDiscounts(sql: SqlStorage, cart: PricedCart, shippingCost: 
   let cachedAffCfg: { enabled: boolean; separator: string } | null = null
   let matchedAff: AffiliateForAttribution | null = null
   const affLookup: AffiliateCouponLookup = {
+    po: opts?.po === true,
     config: () => {
       if (!cachedAffCfg) {
         const enabled = affiliateEnabled(sql)

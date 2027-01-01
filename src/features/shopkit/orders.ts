@@ -93,7 +93,7 @@ export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], distric
   const options = cart.digitalOnly ? [DIGITAL_OPTION] : district && isDistrict(sql, district) ? quoteShipping(sql, district, cart.grams) : []
   const option = optionFor(options, choice.shipping)
   const discountPayment: PaymentMethod | null = choice.payment === 'balance' ? null : choice.payment
-  const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, discountPayment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
+  const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, discountPayment, discountBuyer(sql, customerHash, choice.email), choice.coupon, Date.now(), { po: !!po })
   const payments = paymentsOffered(sql)
   let balance: CheckoutPreview['balance'] = null
   if (balanceEnabled(sql)) {
@@ -187,7 +187,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     const option = optionFor(options, input.shipping)
     if (district && !option) errors.shipping = digitalOnly || input.shipping === 'digital' ? 'Keranjang berubah. Muat ulang halaman checkout.' : 'Pilih metode pengiriman yang tersedia untuk alamat ini.'
     const discountPayment: PaymentMethod | null = chosenMethod
-    const pricing = option ? priceDiscounts(sql, cart, option.cost, discountPayment, discountBuyer(sql, customerHash, input.email), input.coupon, now)
+    const pricing = option ? priceDiscounts(sql, cart, option.cost, discountPayment, discountBuyer(sql, customerHash, input.email), input.coupon, now, { po: !!po })
       : { result: null, couponAffiliate: undefined }
     const discounts = pricing.result
     if (discounts?.coupon?.error) errors.coupon = discounts.coupon.error

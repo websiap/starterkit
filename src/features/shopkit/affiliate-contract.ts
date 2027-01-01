@@ -109,26 +109,41 @@ export function normalizePhoneId(phone: string): string {
 
 /**
  * Parses untrusted browser-submitted affiliate clicks. Invalid entries are silently ignored, future timestamps are
- * clamped to `now`, and at most the last 3 valid clicks are returned. Never throws.
+ * clamped to `now`, duplicates keep their latest time, and at most the last 3 clicks BY TIME are returned. Never throws.
  */
 export function parseAffiliateClicks(raw: unknown, now = Date.now()): AffiliateClick[] {
   if (!Array.isArray(raw)) return []
-  const out: AffiliateClick[] = []
-  for (const item of raw.slice(-10)) {
+  const latest = new Map<string, number>()
+  for (const item of raw.slice(-20)) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
     const rec = item as Record<string, unknown>
     const code = normalizeAffiliateCode(rec.code)
     const at = rec.at
     if (!code || typeof at !== 'number' || !Number.isFinite(at) || at < 0) continue
-    out.push({ code, at: Math.min(at, now) })
+    const clamped = Math.min(at, now)
+    const prev = latest.get(code)
+    if (prev === undefined || clamped > prev) latest.set(code, clamped)
   }
-  return out.slice(-AFFILIATE_CLICKS_MAX)
+  return [...latest.entries()]
+    .map(([code, at]) => ({ code, at }))
+    .sort((a, b) => a.at - b.at)
+    .slice(-AFFILIATE_CLICKS_MAX)
+}
+
+/** Merges raw stored entries (`{ c, t }`) from `localStorage` and `sessionStorage` by latest time per code (max 3). */
+export function mergeAffiliateClicks(localRaw: unknown, sessionRaw: unknown, now = Date.now()): AffiliateClick[] {
+  const toWire = (raw: unknown) =>
+    Array.isArray(raw)
+      ? raw.map((x) => (x && typeof x === 'object' ? { code: (x as { c?: unknown }).c, at: (x as { t?: unknown }).t } : null))
+      : []
+  return parseAffiliateClicks([...toWire(localRaw), ...toWire(sessionRaw)], now)
 }
 
 /**
  * Classic synchronous `<head>` script emitted only while affiliates are enabled. Captures the query parameter into
- * `localStorage` (or `sessionStorage` when Pelacakan consent was refused, also removing any kept `localStorage` value),
- * keeps the last 3 deduplicated codes, and strips the parameter via `history.replaceState` before any tag runs.
+ * `sessionStorage` (always, so pressing Tolak on this page keeps this visit's code) and `localStorage` (unless
+ * Pelacakan consent was refused, in which case any kept `localStorage` value is removed), keeps the last 3
+ * deduplicated codes by time, and strips the parameter via `history.replaceState` before any tag runs.
  */
 export function affiliateHeadScript(queryCode: string): string {
   const q = JSON.stringify(queryCode.toLowerCase())
@@ -146,9 +161,10 @@ export function affiliateHeadScript(queryCode: string): string {
     `if(code===null)return;` +
     `try{history.replaceState(history.state,'',location.pathname+(keep.length?'?'+keep.join('&'):'')+location.hash);}catch(e){}` +
     `var c=String(code).trim().toUpperCase();if(!/^[A-Z0-9]{3,20}$/.test(c))return;` +
-    `try{var st=no?sessionStorage:localStorage,arr=[];try{arr=JSON.parse(st.getItem(k)||'[]');}catch(e){}if(!Array.isArray(arr))arr=[];` +
+    `var targets=no?[sessionStorage]:[sessionStorage,localStorage];` +
+    `for(var ti=0;ti<targets.length;ti++){try{var st=targets[ti],arr=[];try{arr=JSON.parse(st.getItem(k)||'[]');}catch(e){}if(!Array.isArray(arr))arr=[];` +
     `var out=[];for(var j=0;j<arr.length;j++){var x=arr[j];if(x&&typeof x.c==='string'&&/^[A-Z0-9]{3,20}$/.test(x.c)&&typeof x.t==='number'&&isFinite(x.t)&&x.t>=0&&x.c!==c)out.push({c:x.c,t:x.t});}` +
-    `out.push({c:c,t:now});st.setItem(k,JSON.stringify(out.slice(-${AFFILIATE_CLICKS_MAX})));}catch(e){}` +
+    `out.push({c:c,t:now});out.sort(function(a,b){return a.t-b.t;});st.setItem(k,JSON.stringify(out.slice(-${AFFILIATE_CLICKS_MAX})));}catch(e){}}` +
     `})();`
 }
 
