@@ -375,7 +375,6 @@ const catalog: Catalog = {
   'belum ada klien yang diizinkan': 'belum ada klien yang dibenarkan',
   'klien yang dipilih hanya untuk pengembangan lokal, sedangkan URL dasar bukan localhost': 'klien yang dipilih hanya untuk pembangunan setempat, sedangkan URL asas bukan localhost',
   'Alamat disalin.': 'Alamat disalin.',
-  'Tidak bisa menyalin. Salin alamat secara manual.': 'Tidak dapat menyalin. Salin alamat secara manual.',
   'Tidak ada koneksi yang aktif.': 'Tiada sambungan yang aktif.',
   '{revoked} koneksi dicabut.': '{revoked} sambungan ditarik balik.',
   'Cabut semua koneksi': 'Tarik balik semua sambungan',
@@ -402,7 +401,6 @@ const catalog: Catalog = {
   'Tulis': 'Tulis',
   'Alamat MCP': 'Alamat MCP',
   'Disalin.': 'Telah disalin.',
-  'Tidak bisa menyalin. Pilih teksnya, lalu salin sendiri.': 'Tidak dapat menyalin. Pilih teksnya, kemudian salin sendiri.',
   'Halaman persetujuan terbuka di browser. Masuk dengan akun Anda, lalu setujui.': 'Halaman kebenaran dibuka dalam pelayar. Log masuk dengan akaun anda, kemudian luluskan.',
   'Pada paket Team dan Enterprise, pemilik organisasi harus menambahkan alamat ini lebih dulu.': 'Bagi pelan Team dan Enterprise, pemilik organisasi perlu menambah alamat ini terlebih dahulu.',
   'Di sana aplikasi ini disebut {name}.': 'Di sana aplikasi ini dinamakan {name}.',
@@ -862,5 +860,12 @@ const catalog: Catalog = {
   'email': 'e-mel',
   'tulis': 'tulis',
   'buat': 'cipta',
+  'wajib': 'wajib',
+  'opsional': 'pilihan',
+  'Tersalin': 'Disalin',
+  'Belum ada catatan.': 'Belum ada nota.',
+  'Mulai dari satu ide kecil.': 'Mulakan dengan satu idea kecil.',
+  'Gagal menyalin. Izinkan akses papan klip di browser, atau pilih teksnya lalu salin sendiri.': 'Gagal menyalin. Benarkan akses papan keratan dalam pelayar, atau pilih teksnya kemudian salin sendiri.',
+  'Tidak bisa menyalin di halaman non-HTTPS. Pilih teksnya, lalu salin sendiri.': 'Tidak dapat menyalin pada halaman bukan HTTPS. Pilih teksnya, kemudian salin sendiri.',
 }
 export default catalog
