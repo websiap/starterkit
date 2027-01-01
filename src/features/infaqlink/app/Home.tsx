@@ -9,7 +9,7 @@ export default function Home() {
   const { user } = useOutletContext<Workspace>()
   if (user.role === 'admin') return <Dashboard />
   return <div className="space-y-6">
-    <h1 className="text-3xl font-semibold tracking-tight">Halo, {user.username}.</h1>
+    <h1 className="text-3xl font-semibold tracking-tight">Halo, {user.display_name?.trim() || user.username}.</h1>
     <Card><CardContent><p className="text-sm text-muted-foreground">Infaq dikelola oleh admin. Akun ini tidak punya halaman pengelolaan.</p></CardContent></Card>
   </div>
 }

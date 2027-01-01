@@ -23,6 +23,26 @@ export function listAudit(sql: Sql, f: { limit?: number; offset?: number; event?
   const where = f.event ? 'WHERE l.event LIKE ?' : ''
   const args = f.event ? [`${f.event}%`] : []
   const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM audit_log l ${where}`, ...args).one().n
-  const data = sql.exec<AuditItem>(`SELECT l.id, l.at, a.username AS admin_name, l.event, l.detail FROM audit_log l LEFT JOIN users a ON a.id = l.admin_id ${where} ORDER BY l.at DESC, l.id DESC LIMIT ? OFFSET ?`, ...args, limit, offset).toArray()
+  const data = sql.exec<AuditItem>(
+    `SELECT l.id, l.at,
+       CASE
+         WHEN a.id IS NULL THEN NULL
+         WHEN NULLIF(TRIM(a.display_name), '') IS NOT NULL AND EXISTS (
+           SELECT 1 FROM users b
+           WHERE b.id != a.id
+             AND lower(COALESCE(NULLIF(TRIM(b.display_name), ''), b.username)) = lower(TRIM(a.display_name))
+         ) THEN TRIM(a.display_name) || ' (' || a.username || ')'
+         ELSE COALESCE(NULLIF(TRIM(a.display_name), ''), a.username)
+       END AS admin_name,
+       l.event, l.detail
+     FROM audit_log l
+     LEFT JOIN users a ON a.id = l.admin_id
+     ${where}
+     ORDER BY l.at DESC, l.id DESC
+     LIMIT ? OFFSET ?`,
+    ...args,
+    limit,
+    offset,
+  ).toArray()
   return { data, total, limit, offset }
 }

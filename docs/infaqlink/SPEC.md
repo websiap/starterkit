@@ -27,6 +27,10 @@ No Waku runtime or RSC. No copying source secrets, local databases, deployment t
 - **Email to Duitku**: only POP sends one. Without one, POP is refused (503) and QRIS works; no default address is ever sent for a new install.
 - **Limits** (`limits.ts`, the starter's attempts table, 15-minute window, per IPv4 address or IPv6 /64): 200 created payments, 20 wrong voucher codes. Not limited: the webhook, the payment status.
 
+## Rules since 0.1.3
+
+- **Account names** (`app/Home.tsx`, `audit.ts`): the greeting for non-admin accounts and the `Admin` column in the audit log show the trimmed `display_name` when set, otherwise `username`. In the audit log, when another account shares the same effective name (case-insensitive), `display_name (username)` is shown so entries stay distinct even across pages or event filters. Deleted accounts still show `—` (`null`). Donor data is not stored in `transactions` and is not affected (`brand.donorEmail` is the institution's email sent to Duitku for POP).
+
 ## Verification
 
 Typecheck and production build; focused existing/adapted payment, settings, reporting, auth/access and deployment checks. Exercise real local Hono routes in workerd for setup/login, links, vouchers, payment creation errors, webhook rejection, reports/export, branding and import. Browser proof for public gate, skip/link navigation, status and authenticated admin surfaces. Gateway network calls use isolated deterministic test doubles only in checks; no fake payment fallback in application code. Live Duitku settlement and production deployment remain unverified unless credentials and authorization are supplied.
