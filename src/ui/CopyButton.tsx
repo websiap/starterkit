@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { t } from '@/locale'
@@ -28,7 +28,10 @@ type Props = {
   onCopied?: () => void
 }
 
-/** Copies text to the clipboard, shows transient "Tersalin" feedback, announces it, and guides users when refused. */
+/**
+ * Copies text to the clipboard, shows transient "Tersalin" feedback, announces it, and guides users when refused.
+ * Never disables itself while copying so keyboard focus stays on the button.
+ */
 export function CopyButton({
   text,
   label = t('Salin'),
@@ -44,19 +47,22 @@ export function CopyButton({
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [announcement, setAnnouncement] = useState('')
+  const busyRef = useRef(false)
   const timer = useRef<number | null>(null)
   const iconOnly = size?.startsWith('icon') ?? false
+  const isAsync = typeof text === 'function'
 
   useEffect(() => () => {
     if (timer.current !== null) window.clearTimeout(timer.current)
   }, [])
 
   async function copy() {
-    if (busy) return
-    setBusy(true)
+    if (busyRef.current || disabled) return
+    busyRef.current = true
+    if (isAsync) setBusy(true)
     setAnnouncement('')
     try {
-      const value = typeof text === 'function' ? await text() : text
+      const value = isAsync ? await text() : text
       if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
         throw new Error('clipboard-unavailable')
       }
@@ -76,11 +82,13 @@ export function CopyButton({
       setAnnouncement(message)
       toast.error(message)
     } finally {
-      setBusy(false)
+      busyRef.current = false
+      if (isAsync) setBusy(false)
     }
   }
 
   const accessibleName = copied ? copiedLabel : label
+  const icon = busy ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : copied ? <Check className="text-success" /> : <Copy />
   return <>
     <Button
       type="button"
@@ -88,7 +96,8 @@ export function CopyButton({
       size={size}
       className={className}
       disabled={disabled}
-      loading={busy}
+      aria-busy={isAsync && busy ? true : undefined}
+      data-loading={isAsync && busy ? 'true' : undefined}
       aria-label={iconOnly ? accessibleName : undefined}
       title={iconOnly ? accessibleName : undefined}
       onClick={(event) => {
@@ -96,7 +105,7 @@ export function CopyButton({
         void copy()
       }}
     >
-      {copied ? <Check className="text-success" /> : <Copy />}
+      {icon}
       {!iconOnly && (copied ? copiedLabel : label)}
     </Button>
     <span role="status" aria-live="polite" className="sr-only">{announcement}</span>

@@ -6,6 +6,7 @@ import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Field, FieldError } from '@/ui/Field'
 import { CopyButton, clipboardErrorMessage } from '@/ui/CopyButton'
+import { Switch } from '@/ui/components/switch'
 import { cn } from '@/ui/utils'
 
 const IS_STARTER = Object.keys(import.meta.glob('/src/project/**')).length === 0
@@ -83,9 +84,18 @@ describe.skipIf(!IS_STARTER)('theme token contrast', () => {
     expect(contrast(parseHex(light['--warning']!), blend(parseHex(light['--warning']!), parseHex(light['--card']!), 0.25))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('defines touch control height token and coarse pointer rule', () => {
+  it('defines touch control height token and puts coarse hit-area rules inside @layer components', () => {
     expect(light['--control-h']).toBe('2.25rem')
-    expect(style).toMatch(/@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*--control-h:\s*2\.75rem/)
+    expect(style).toMatch(/@media\s*\(pointer:\s*coarse\)\s*\{\s*:root\s*\{\s*--control-h:\s*2\.75rem/)
+    expect(style).toMatch(/@layer components\s*\{\s*@media\s*\(pointer:\s*coarse\)/)
+  })
+
+  it('gives unchecked Switch a bordered light track and visible thumb in both themes', () => {
+    const html = renderToStaticMarkup(createElement(Switch, { checked: false }))
+    expect(html).toContain('data-[state=unchecked]:border-input')
+    expect(html).toContain('data-[state=unchecked]:bg-muted')
+    expect(html).toContain('dark:data-[state=unchecked]:bg-background')
+    expect(html).toContain('data-[state=unchecked]:bg-muted-foreground')
   })
 })
 
@@ -155,7 +165,7 @@ describe('Button loading state and touch override', () => {
     expect(html).not.toContain('aria-busy')
     expect(html).not.toContain('data-loading')
     expect(html).not.toContain('data-slot="button-content"')
-    expect(html).toContain('h-(--control-h)')
+    expect(html).toContain('h-[var(--control-h,2.25rem)]')
   })
 
   it('shows a reduced-motion spinner, keeps text for width/name, and blocks clicks while loading', () => {
@@ -177,24 +187,30 @@ describe('Button loading state and touch override', () => {
     expect(busy).not.toContain('data-slot="button-content"')
   })
 
-  it('lets explicit height and size utilities override --control-h', () => {
-    expect(cn('h-(--control-h)', 'h-8')).toBe('h-8')
-    expect(cn('size-(--control-h)', 'size-8')).toBe('size-8')
+  it('lets explicit height and size utilities override --control-h fallback classes', () => {
+    expect(cn('h-[var(--control-h,2.25rem)]', 'h-8')).toBe('h-8')
+    expect(cn('h-[var(--control-h,2.25rem)]', 'h-10')).toBe('h-10')
+    expect(cn('h-[var(--control-h,2.25rem)]', 'h-auto')).toBe('h-auto')
+    expect(cn('h-[var(--control-h,2.25rem)]', 'h-[30px]')).toBe('h-[30px]')
+    expect(cn('size-[var(--control-h,2.25rem)]', 'size-8')).toBe('size-8')
+    expect(cn('size-[var(--control-h,2.25rem)]', 'size-6')).toBe('size-6')
   })
 })
 
 describe('CopyButton', () => {
-  it('renders button and polite announcement region', () => {
+  it('renders button without disabling and with polite announcement region', () => {
     const html = renderToStaticMarkup(createElement(CopyButton, { text: 'hello' }))
     expect(html).toContain('Salin')
     expect(html).toContain('role="status"')
     expect(html).toContain('aria-live="polite"')
+    expect(html).not.toContain('disabled=""')
+    expect(html).not.toContain('aria-busy')
   })
 
-  it('uses aria-label for icon-only buttons', () => {
+  it('uses aria-label for icon-only buttons with fallback size', () => {
     const html = renderToStaticMarkup(createElement(CopyButton, { text: 'hello', size: 'icon', label: 'Salin alamat' }))
     expect(html).toContain('aria-label="Salin alamat"')
-    expect(html).toContain('size-(--control-h)')
+    expect(html).toContain('size-[var(--control-h,2.25rem)]')
   })
 
   it('gives actionable guidance when clipboard fails', () => {
