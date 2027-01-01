@@ -25,7 +25,21 @@ export default function Incidents() {
     <PageHeader title="Kejadian" description="Catat tindakan sampai kejadian selesai." />
     <div className="flex flex-wrap gap-3"><ShowTabs label="Tampilkan" value={table.extra.show || 'open'} onChange={(show) => table.setExtra({ show: show === 'open' ? '' : show })} options={[{ value: 'open', label: 'Belum selesai' }, { value: 'closed', label: 'Selesai' }, { value: 'all', label: 'Semua' }]} />
       <ListFilters extra={table.extra} setExtra={table.setExtra} /></div>
-    <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari lokasi atau kejadian" empty="Tidak ada kejadian yang cocok." />
+    <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari lokasi atau kejadian" empty="Tidak ada kejadian yang cocok."
+      mobileCards={(row) => <div className="space-y-3 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <button type="button" className="min-w-0 flex-1 break-words text-left text-sm font-medium underline-offset-4 hover:underline" onClick={() => view.open(row.id)}>{row.description}</button>
+          <StatusBadge status={row.status} />
+        </div>
+        <dl className="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          <dt className="text-xs text-muted-foreground">Lokasi</dt>
+          <dd className="min-w-0 break-words">{row.place}</dd>
+          <dt className="text-xs text-muted-foreground">Petugas</dt>
+          <dd className="min-w-0 break-words">{row.officer}</dd>
+          <dt className="text-xs text-muted-foreground">Waktu</dt>
+          <dd className="min-w-0 tabular-nums">{dateTime(row.occurred_at)}</dd>
+        </dl>
+      </div>} />
     <IncidentDrawer id={view.id} known={table.data?.items.find((item) => item.id === view.id)} onClose={view.close} />
   </div>
 }

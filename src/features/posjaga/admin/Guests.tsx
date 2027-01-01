@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
@@ -30,6 +31,23 @@ export default function Guests() {
     <div className="flex flex-wrap gap-3"><ShowTabs label="Tampilkan" value={table.extra.show || 'inside'} onChange={(show) => table.setExtra({ show: show === 'inside' ? '' : show })} options={[{ value: 'inside', label: 'Di dalam' }, { value: 'left', label: 'Sudah keluar' }, { value: 'all', label: 'Semua' }]} />
       <ListFilters extra={table.extra} setExtra={table.setExtra} /></div>
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} facets={TYPES} searchPlaceholder="Cari nama tamu" empty="Tidak ada tamu yang cocok."
+      mobileCards={(row, { actions }) => <div className="space-y-3 p-4">
+        <div className="space-y-1.5">
+          <button type="button" className="block text-left text-sm font-medium break-words underline-offset-4 hover:underline" onClick={() => setOpen({ kind: 'detail', id: row.id })}>{row.name}</button>
+          <Badge variant={row.remaining > 0 ? 'info' : 'secondary'} className="tabular-nums">
+            {row.remaining > 0 ? `${row.remaining} dari ${row.people} di dalam` : `${row.people}, sudah keluar`}
+          </Badge>
+        </div>
+        <dl className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          <dt className="text-xs text-muted-foreground">Jenis</dt>
+          <dd className="min-w-0 break-words">{GUEST_TYPES[row.type]}</dd>
+          <dt className="text-xs text-muted-foreground">Menginap</dt>
+          <dd className="min-w-0">{row.overnight ? 'Ya' : 'Tidak'}</dd>
+          <dt className="text-xs text-muted-foreground">Datang</dt>
+          <dd className="min-w-0 tabular-nums">{dateTime(row.arrived_at)}</dd>
+        </dl>
+        {actions && <div className="pt-0.5">{actions}</div>}
+      </div>}
       actions={(row) => row.remaining > 0 && <Button size="sm" variant="outline" onClick={() => setOpen({ kind: 'exit', id: row.id })}>Catat keluar</Button>} />
     <GuestDetail guest={open?.kind === 'detail' ? guest : null} onClose={() => setOpen(null)} onExit={(item) => setOpen({ kind: 'exit', id: item.id })} setOvernight={(item, overnight) => request(`/api/admin/posjaga/guests/${item.id}/overnight`, 'POST', { overnight })} />
     {open?.kind === 'exit' && guest && <ExitForm guest={guest} save={(exit) => request(`/api/admin/posjaga/guests/${guest.id}/exit`, 'POST', exit)} onClose={() => setOpen(null)} />}

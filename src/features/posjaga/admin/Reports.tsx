@@ -17,7 +17,7 @@ const EXTRA = ['from', 'to', 'officer', 'slot'] as const
 const COLUMNS: Column<ReportSummary>[] = [
   { id: 'started_at', header: 'Shift', sortable: true, cell: (row) => <Link to={`/admin/reports/${row.id}`} className="font-medium underline-offset-4 hover:underline">{row.slot_name}, {fullDate(row.started_at)}</Link> },
   { id: 'officer', header: 'Petugas', sortable: true, cell: (row) => row.officer },
-  { id: 'content', header: 'Isi', cell: (row) => <span className="flex items-center gap-2">{reportLine(row)}{row.problems && <Badge variant="outline">Ada temuan</Badge>}</span> },
+  { id: 'content', header: 'Isi', cell: (row) => <span className="flex flex-wrap items-center gap-2">{reportLine(row)}{row.problems && <Badge variant="outline">Ada temuan</Badge>}</span> },
   { id: 'submitted_at', header: 'Dikirim', sortable: true, cell: (row) => <span className="tabular-nums">{dateTime(row.submitted_at)}</span> },
 ]
 
@@ -27,7 +27,7 @@ export default function Reports() {
   return <div className="space-y-6">
     <PageHeader title="Laporan shift" description="Laporan yang sudah dikirim petugas." />
     <ListFilters extra={table.extra} setExtra={table.setExtra} withSlot />
-    <DataTable table={table} columns={COLUMNS} rowKey={(row) => row.id} searchPlaceholder="Cari nama petugas" empty="Belum ada laporan yang cocok."
+    <DataTable table={table} columns={COLUMNS} rowKey={(row) => row.id} mobileCards searchPlaceholder="Cari nama petugas" empty="Belum ada laporan yang cocok."
       actions={(row) => <Button variant="ghost" size="icon" aria-label={`Hapus laporan ${row.officer}, ${dateTime(row.submitted_at)}`} onClick={() => setDeleting(row)}><Trash2 /></Button>} />
     <DeleteReport report={deleting} onClose={() => setDeleting(null)} />
   </div>
