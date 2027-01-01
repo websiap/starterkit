@@ -222,17 +222,31 @@ function CardTable({ report, tab, onTab, onOpen, timeZone }: { report: PersonRep
       {TABS.map(key => <TabsTrigger key={key} value={key}>{TAB_LABELS[key]} <span className="tabular-nums text-muted-foreground">{count(key)}</span></TabsTrigger>)}
     </TabsList></Tabs></div>
     {rows.length === 0 ? <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">Tidak ada tugas di sini.</p>
-      : <div className="overflow-x-auto rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Tugas</TableHead><TableHead>Ruang · list</TableHead><TableHead>Status</TableHead><TableHead>Tenggat</TableHead><TableHead>Selesai</TableHead><TableHead><span className="sr-only">Tindak lanjuti</span></TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row => <TableRow key={row.id} className="cursor-pointer" onClick={() => onOpen(row.id)}>
-          <TableCell className="max-w-72"><button type="button" className="text-left font-medium break-words hover:underline" onClick={event => { event.stopPropagation(); onOpen(row.id) }}>{row.name}</button></TableCell>
-          <TableCell className="text-muted-foreground">{row.roomName} · {row.listName}</TableCell>
-          <TableCell className={STATUS_STYLES[row.status]}>{STATUS_LABELS[row.status]}</TableCell>
-          <TableCell className="tabular-nums">{row.dueAt === null ? '–' : date.format(row.dueAt)}</TableCell>
-          <TableCell className="tabular-nums">{row.doneAt === null ? '–' : date.format(row.doneAt)}{row.doneAt !== null && row.dueAt !== null && row.doneAt > row.dueAt && <span className="ml-1 text-xs text-destructive">telat</span>}</TableCell>
-          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 px-2" onClick={event => { event.stopPropagation(); onOpen(row.id, true) }}><MessageSquarePlus />Tindak lanjuti</Button></TableCell>
-        </TableRow>)}</TableBody>
-      </Table></div>}
+      : <div className="rounded-lg border">
+        <ul role="list" className="divide-y sm:hidden">{rows.map(row => <li key={row.id} className="cursor-pointer space-y-2 p-3.5 hover:bg-muted/30" onClick={() => onOpen(row.id)}>
+          <button type="button" className="block w-full text-left text-sm leading-snug font-medium break-words hover:underline" onClick={event => { event.stopPropagation(); onOpen(row.id) }}>{row.name}</button>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className={cn('font-medium', STATUS_STYLES[row.status])}>{STATUS_LABELS[row.status]}</span>
+            <span className="text-muted-foreground tabular-nums">Tenggat: {row.dueAt === null ? '–' : date.format(row.dueAt)}</span>
+          </div>
+          <p className="text-xs break-words text-muted-foreground">{row.roomName} · {row.listName}</p>
+          {row.doneAt !== null && <p className="text-xs text-muted-foreground tabular-nums">
+            Selesai: {date.format(row.doneAt)}{row.dueAt !== null && row.doneAt > row.dueAt && <span className="ml-1 text-destructive">telat</span>}
+          </p>}
+          <Button variant="outline" size="sm" onClick={event => { event.stopPropagation(); onOpen(row.id, true) }}><MessageSquarePlus />Tindak lanjuti</Button>
+        </li>)}</ul>
+        <div className="hidden overflow-x-auto sm:block"><Table>
+          <TableHeader><TableRow><TableHead>Tugas</TableHead><TableHead>Ruang · list</TableHead><TableHead>Status</TableHead><TableHead>Tenggat</TableHead><TableHead>Selesai</TableHead><TableHead><span className="sr-only">Tindak lanjuti</span></TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map(row => <TableRow key={row.id} className="cursor-pointer" onClick={() => onOpen(row.id)}>
+            <TableCell className="max-w-72"><button type="button" className="text-left font-medium break-words hover:underline" onClick={event => { event.stopPropagation(); onOpen(row.id) }}>{row.name}</button></TableCell>
+            <TableCell className="text-muted-foreground">{row.roomName} · {row.listName}</TableCell>
+            <TableCell className={STATUS_STYLES[row.status]}>{STATUS_LABELS[row.status]}</TableCell>
+            <TableCell className="tabular-nums">{row.dueAt === null ? '–' : date.format(row.dueAt)}</TableCell>
+            <TableCell className="tabular-nums">{row.doneAt === null ? '–' : date.format(row.doneAt)}{row.doneAt !== null && row.dueAt !== null && row.doneAt > row.dueAt && <span className="ml-1 text-xs text-destructive">telat</span>}</TableCell>
+            <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 px-2" onClick={event => { event.stopPropagation(); onOpen(row.id, true) }}><MessageSquarePlus />Tindak lanjuti</Button></TableCell>
+          </TableRow>)}</TableBody>
+        </Table></div>
+      </div>}
     {report.more && <p className="text-xs text-muted-foreground">Hanya 1.000 tugas pertama yang ditampilkan.</p>}
   </section>
 }
@@ -284,12 +298,12 @@ function TeamView({ choices }: { choices: Choices }) {
     </div>
     <div className="overflow-x-auto rounded-lg border"><Table>
       <TableHeader><TableRow>
-        <TableHead>Nama</TableHead><TableHead className="text-right">Selesai</TableHead><TableHead className="text-right">Terlambat</TableHead>
+        <TableHead className="sticky left-0 z-10 max-w-[9.5rem] bg-background shadow-[1px_0_0_var(--border)] sm:static sm:max-w-none sm:shadow-none">Nama</TableHead><TableHead className="text-right">Selesai</TableHead><TableHead className="text-right">Terlambat</TableHead>
         <TableHead className="text-right">Sesuai jadwal</TableHead><TableHead className="text-right">Tanpa tenggat</TableHead><TableHead className="text-right">Batal</TableHead><TableHead>Penilaian</TableHead>
       </TableRow></TableHeader>
       <TableBody>{rows.map(row => <TableRow key={row.person.id} className="cursor-pointer" onClick={() => choices.set({ tampilan: null, orang: String(row.person.id), status: null })}>
-        <TableCell><span className="flex items-center gap-2"><PersonAvatar id={row.person.id} name={row.person.fullName} className="size-7" />
-          <span><button type="button" className="font-medium hover:underline" onClick={event => { event.stopPropagation(); choices.set({ tampilan: null, orang: String(row.person.id), status: null }) }}>{row.person.fullName}</button>
+        <TableCell className="sticky left-0 z-10 max-w-[9.5rem] bg-background shadow-[1px_0_0_var(--border)] sm:static sm:max-w-none sm:shadow-none"><span className="flex items-center gap-2"><PersonAvatar id={row.person.id} name={row.person.fullName} className="size-7 shrink-0" />
+          <span className="min-w-0"><button type="button" className="text-left leading-tight font-medium break-words hover:underline" onClick={event => { event.stopPropagation(); choices.set({ tampilan: null, orang: String(row.person.id), status: null }) }}>{row.person.fullName}</button>
             <span className="block text-xs text-muted-foreground">{ROLE_LABELS[row.person.role]}</span></span></span></TableCell>
         <TableCell className="text-right tabular-nums">{row.counts.done}{row.counts.total > 0 && <span className="ml-1 text-xs text-muted-foreground">{percent(row.counts.done, row.counts.total)}</span>}</TableCell>
         <TableCell className={cn('text-right tabular-nums', row.counts.late > 0 && 'text-destructive')}>{row.counts.late}</TableCell>

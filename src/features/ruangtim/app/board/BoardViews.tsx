@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, GripVertical, MoveRight 
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { NativeSelect } from '@/ui/components/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { cn } from '@/ui/utils'
@@ -250,19 +251,53 @@ export function TableView({ board, cards, people, labels, timeZone, selected, on
     </button>
   </TableHead>
   const lists = new Map(board.lists.map(list => [list.id, list.name]))
-  return <div data-continuity-key="table" className="overflow-x-auto rounded-lg border">
-    <Table>
-      <TableHeader><TableRow>{header('name', 'Nama')}{header('list', 'Status')}{header('due', 'Tenggat')}<TableHead>Anggota</TableHead><TableHead>Label</TableHead>{header('checklist', 'Ceklis')}</TableRow></TableHeader>
-      <TableBody>{sorted.map(card => <TableRow key={card.id} data-card-id={card.id} data-state={selected === card.id ? 'selected' : undefined} className="cursor-pointer" onClick={() => onOpen(card.id)}>
-        <TableCell className="max-w-80"><button type="button" data-card-id={card.id} className="truncate text-left font-medium">{card.name}</button></TableCell>
-        <TableCell><Badge variant="outline">{lists.get(card.listId)}</Badge></TableCell>
-        <TableCell><DueBadge dueAt={card.dueAt} open={card.completeType === 'todo'} timeZone={timeZone} /></TableCell>
-        <TableCell><Avatars ids={card.members} people={people} /></TableCell>
-        <TableCell><span className="flex flex-wrap gap-1">{card.labels.map(id => labels.get(id)).filter((label): label is Label => !!label).map(label => <LabelChip key={label.id} label={label} />)}</span></TableCell>
-        <TableCell className="text-sm text-muted-foreground">{card.checklist.total ? `${card.checklist.completed}/${card.checklist.total}` : '—'}</TableCell>
-      </TableRow>)}</TableBody>
-    </Table>
-    {sorted.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Tidak ada tugas.</p>}
+  return <div data-continuity-key="table" className="space-y-3">
+    <div className="flex items-center gap-2 sm:hidden">
+      <label className="sr-only" htmlFor="board-table-sort">Urutkan berdasarkan</label>
+      <NativeSelect id="board-table-sort" value={sort.key} onChange={event => setSort(current => ({ ...current, key: event.target.value as SortKey }))}>
+        <option value="list">Status</option>
+        <option value="name">Nama</option>
+        <option value="due">Tenggat</option>
+        <option value="checklist">Ceklis</option>
+      </NativeSelect>
+      <Button type="button" variant="outline" size="icon" className="shrink-0"
+        aria-label={sort.descending ? 'Urut naik (saat ini turun)' : 'Urut turun (saat ini naik)'}
+        onClick={() => setSort(current => ({ ...current, descending: !current.descending }))}>
+        {sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+      </Button>
+    </div>
+    <div className="rounded-lg border">
+      <ul role="list" className="divide-y sm:hidden">{sorted.map(card => {
+        const cardLabels = card.labels.map(id => labels.get(id)).filter((label): label is Label => !!label)
+        return <li key={card.id} data-card-id={card.id} data-state={selected === card.id ? 'selected' : undefined}
+          className={cn('cursor-pointer space-y-2 p-3.5 hover:bg-muted/30', selected === card.id && 'bg-accent/50')}
+          onClick={() => onOpen(card.id)}>
+          <button type="button" data-card-id={card.id} className="block w-full text-left text-sm leading-snug font-medium break-words hover:underline"
+            onClick={event => { event.stopPropagation(); onOpen(card.id) }}>{card.name}</button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{lists.get(card.listId)}</Badge>
+            <DueBadge dueAt={card.dueAt} open={card.completeType === 'todo'} timeZone={timeZone} />
+          </div>
+          {cardLabels.length > 0 && <div className="flex flex-wrap gap-1">{cardLabels.map(label => <LabelChip key={label.id} label={label} />)}</div>}
+          {(card.members.length > 0 || card.checklist.total > 0) && <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{card.checklist.total ? `Ceklis ${card.checklist.completed}/${card.checklist.total}` : ''}</span>
+            <Avatars ids={card.members} people={people} />
+          </div>}
+        </li>
+      })}</ul>
+      <div className="hidden overflow-x-auto sm:block"><Table>
+        <TableHeader><TableRow>{header('name', 'Nama')}{header('list', 'Status')}{header('due', 'Tenggat')}<TableHead>Anggota</TableHead><TableHead>Label</TableHead>{header('checklist', 'Ceklis')}</TableRow></TableHeader>
+        <TableBody>{sorted.map(card => <TableRow key={card.id} data-card-id={card.id} data-state={selected === card.id ? 'selected' : undefined} className="cursor-pointer" onClick={() => onOpen(card.id)}>
+          <TableCell className="max-w-80"><button type="button" data-card-id={card.id} className="truncate text-left font-medium">{card.name}</button></TableCell>
+          <TableCell><Badge variant="outline">{lists.get(card.listId)}</Badge></TableCell>
+          <TableCell><DueBadge dueAt={card.dueAt} open={card.completeType === 'todo'} timeZone={timeZone} /></TableCell>
+          <TableCell><Avatars ids={card.members} people={people} /></TableCell>
+          <TableCell><span className="flex flex-wrap gap-1">{card.labels.map(id => labels.get(id)).filter((label): label is Label => !!label).map(label => <LabelChip key={label.id} label={label} />)}</span></TableCell>
+          <TableCell className="text-sm text-muted-foreground">{card.checklist.total ? `${card.checklist.completed}/${card.checklist.total}` : '—'}</TableCell>
+        </TableRow>)}</TableBody>
+      </Table></div>
+      {sorted.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Tidak ada tugas.</p>}
+    </div>
   </div>
 }
 

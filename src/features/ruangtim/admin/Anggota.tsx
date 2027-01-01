@@ -145,8 +145,8 @@ export default function Anggota() {
   const columns: Column<Member>[] = [
     { id: 'name', header: 'Nama', sortable: true, cell: m => <span className="flex min-w-0 items-center gap-2.5">
       <PersonAvatar id={m.id} name={m.fullName} />
-      <span className="min-w-0"><span className="flex items-center gap-1.5 truncate font-medium">{m.fullName}{m.id === me.id && <Badge variant="outline">Kamu</Badge>}</span>
-        <span className="block truncate text-xs text-muted-foreground">{m.email}</span></span>
+      <span className="min-w-0"><span className="flex flex-wrap items-center gap-1.5 font-medium break-words sm:flex-nowrap sm:truncate">{m.fullName}{m.id === me.id && <Badge variant="outline">Kamu</Badge>}</span>
+        <span className="block text-xs break-all text-muted-foreground sm:truncate">{m.email}</span></span>
     </span> },
     { id: 'role', header: 'Peran', sortable: true, cell: m => <RoleBadge role={m.role} /> },
     { id: 'status', header: 'Status', cell: m => activating === m.id ? <span role="status" className="text-muted-foreground">Memproses…</span> : m.active ? <Badge variant="outline">Aktif</Badge> : <Badge variant="destructive">Nonaktif</Badge> },
@@ -160,7 +160,7 @@ export default function Anggota() {
     <Tabs defaultValue="people">
       <TabsList><TabsTrigger value="people">Orang</TabsTrigger><TabsTrigger value="invitations">Undangan</TabsTrigger></TabsList>
       <TabsContent value="people" className="pt-4">
-        <DataTable table={table} columns={columns} facets={FACETS} rowKey={m => m.id} searchPlaceholder="Cari nama atau email…" empty="Belum ada orang."
+        <DataTable table={table} columns={columns} facets={FACETS} rowKey={m => m.id} mobileCards searchPlaceholder="Cari nama atau email…" empty="Belum ada orang."
           actions={m => <RowActions label={`Aksi untuk ${m.fullName}`}
             actions={[
               { label: 'Ubah peran', icon: Shield, hidden: m.role === 'owner' || m.id === me.id, onSelect: () => setDialog({ kind: 'role', member: m }) },
