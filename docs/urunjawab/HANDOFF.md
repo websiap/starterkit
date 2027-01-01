@@ -2,28 +2,22 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-30)
+## Where the work stands (2027-01-01)
 
-- Branch `usecase/urunjawab`. Released: 0.1.2 (`urunjawab/v0.1.2` at `c579c950f8`, 2026-12-30), built for the installer catalog by the release workflow.
-- New in 0.1.2 (`src/project/release-notes.md`):
-  - Moderators erase an old version of a post in Riwayat; its author asks through a report (TC-29).
-  - Restoring a deleted post brings back its status from before (TC-30).
-  - Members ask without a tag while the community has none; the overview says how to make the first ones (TC-31).
-  - Moderators erase deleted posts and comments for good from the tab `Dihapus`, where deleted comments now show too (TC-32).
-  - The overview says exactly what signup with Google lacks; the role "member" shows as "Anggota".
-- `origin/usecase/urunjawab` is merged up to `95d8cdfbcb` (PR #42 of the starter: an admin's own password for changes to admin accounts).
-- Three new migrations: `urunjawab_0008_removed_versions`, `urunjawab_0009_deleted_from`, and `urunjawab_0010_erased`. `upgrade.test.ts` upgrades data of 0.1.1.
-- Checks: `bun run check`, `bun run test` (in two shards), and `bun run init-project --check` pass. The new screens were looked at in the browser, at 360 and 1280 px.
+- Branch `usecase/urunjawab`. Latest released tag: `urunjawab/v0.1.2` (`c579c950f8`, 2026-12-30).
+- Version `0.1.3` is prepared locally (not tagged yet) with notes at the top of `src/project/release-notes.md`:
+  - `src/features/urunjawab/notifications.ts` now uses one shared `VISIBLE` condition across `listNotifications`, `unreadCount`, and `markRead`, so deleted posts, deleted comments, and hidden notifications under unlisted questions are excluded from both the list and the unread badge, stay unread if hidden when `Notifikasi` is opened, and come back with their count when a moderator restores the post. `rows.test.ts` checks `unreadCount` for 0 and 100 unread rows.
+  - Starter changes merged into `usecase/urunjawab` since `urunjawab/v0.1.2` (`ef167d759`): PR #46 (`cd942ee10`, starter texts respect `roleLabels` so `member` renders as `Anggota`) and `763c5470f` (`min-w-0` on `SidebarInset` to stop horizontal overflow). Starter `mcp`, `home`, and `notes` remain disabled, and UrunJawab has no fallback route.
+- No new migrations since `urunjawab/v0.1.2` (latest are still `urunjawab_0008_removed_versions`, `urunjawab_0009_deleted_from`, and `urunjawab_0010_erased`).
+- `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` pass.
 
 ## Next
 
-1. Fixes from here on go into 0.1.3; tag only when asked (skill `websiap-release`).
+1. Release `0.1.3` (`urunjawab/v0.1.3`) when asked (skill `websiap-release`).
 2. By hand on a real install: a Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
-3. Known, not fixed, for the user to decide:
-   - Somebody who deletes an answer and writes a new one has two when a moderator restores the first.
-   - The unread badge counts notifications about deleted posts, which the list leaves out (erasing removes them).
+3. Known, not fixed:
+   - Somebody who deletes an answer and writes a new one has two when a moderator restores the first (user decided on 2027-01-01 to leave this as it is).
    - Tags are made only by asking or editing a question; `/app/moderasi/tag` has no button to add one (user: not now).
-   - Some sentences of the starter still say "member" (the users page, the login settings); they change on `main`.
 
 ## What exists
 

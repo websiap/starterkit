@@ -1,6 +1,16 @@
 Release notes of UrunJawab, newest first. The installer catalog shows the section of each version as plain text
 (`scripts/lib/release-notes.ts`): simple Indonesian, what to do before upgrading first. Text above the first version is ignored.
 
+## 0.1.3
+
+Perbaikan jumlah notifikasi dan tampilan:
+- Angka notifikasi belum dibaca sekarang selalu sama dengan isi halaman Notifikasi.
+- Tulisan atau komentar yang dihapus tidak lagi ikut dihitung.
+- Kalau moderator memulihkan tulisan, notifikasinya kembali muncul dan kembali dihitung.
+- Notifikasi yang sedang tersembunyi tidak ikut ditandai sudah dibaca saat kamu membuka Notifikasi. Saat tulisannya dipulihkan, notifikasi itu tetap tampil sebagai belum dibaca.
+- Teks pada halaman Pengguna, Pengaturan, Panduan login Google, serta halaman masuk dan daftar sekarang memakai kata Anggota, bukan member.
+- Halaman dengan menu samping tidak lagi melebar melebihi layar saat isinya lebar.
+
 ## 0.1.2
 
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
