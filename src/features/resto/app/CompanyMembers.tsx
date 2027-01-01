@@ -15,10 +15,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
-import { OUTLET_ROLES, ROLE_LABELS, type Member, type Outlet, type OutletRole } from '../contract'
+import { usePublicSettings } from '@/ui/site'
+import { ACCOUNT_IDENTIFIER_PATTERN, OUTLET_ROLES, ROLE_LABELS, type Member, type Outlet, type OutletRole } from '../contract'
 
 const NONE = 'none'
 const fail = (error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.')
+const memberLabel = (m: Pick<Member, 'username' | 'displayName'>) => m.displayName || m.username
 
 /** Reusable staff & access panel for both Pengaturan → Staf tab and the standalone company members page. */
 export function MembersPanel({ companyId, hideHeading = false, showOutletsLink = false }: {
@@ -27,6 +29,7 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
   showOutletsLink?: boolean
 }) {
   const base = `/api/resto/companies/${companyId}`
+  const googleOnly = usePublicSettings()['auth.loginMode'] === 'google-only'
   const members = useQuery<{ members: Member[] }>({ queryKey: [`${base}/members`] })
   const outlets = useQuery<{ outlets: Outlet[] }>({ queryKey: [`${base}/outlets`] })
   const [adding, setAdding] = useState(false)
@@ -38,7 +41,7 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
     try {
       if (value === NONE) await request(`${base}/members/${member.userId}/outlets/${outlet.id}`, 'DELETE')
       else await request(`${base}/members/${member.userId}/outlets/${outlet.id}`, 'PUT', { role: value })
-      toast.success(`Akses ${member.username} di ${outlet.code} disimpan.`)
+      toast.success(`Akses ${memberLabel(member)} di ${outlet.code} disimpan.`)
     } catch (error) { fail(error) }
   }
 
@@ -60,7 +63,10 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
       <TableHeader><TableRow><TableHead>Staf</TableHead><TableHead>Status</TableHead><TableHead>Peran per outlet</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
       <TableBody>
         {members.data.members.map((m) => <TableRow key={m.userId}>
-          <TableCell className="font-medium">{m.username}</TableCell>
+          <TableCell className="font-medium">
+            <div>{memberLabel(m)}</div>
+            {m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}
+          </TableCell>
           <TableCell><span className="flex flex-wrap gap-1.5">
             {m.admin && <Badge>Admin perusahaan</Badge>}
             <Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge>
@@ -72,7 +78,7 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
                 return <li key={o.id} className="flex items-center gap-2">
                   <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-16 shrink-0 font-mono text-xs">{o.code}</Label>
                   <Select value={role ?? NONE} onValueChange={(value) => void setRole(m, o, value)}>
-                    <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-40" aria-label={`Peran ${m.username} di ${o.name}`}><SelectValue /></SelectTrigger>
+                    <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-40" aria-label={`Peran ${memberLabel(m)} di ${o.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Tidak ada akses</SelectItem>
                       {OUTLET_ROLES.filter((r) => r !== 'kitchen' || r === role).map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
@@ -83,15 +89,15 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
           </TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10" aria-label={`Aksi untuk ${m.username}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10" aria-label={`Aksi untuk ${memberLabel(m)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel>{m.username}</DropdownMenuLabel>
+                <DropdownMenuLabel>{m.displayName ? `${m.displayName} (${m.username})` : m.username}</DropdownMenuLabel>
                 {m.admin
-                  ? <DropdownMenuItem onSelect={() => void change(m, { admin: false }, `${m.username} bukan admin perusahaan lagi.`)}><ShieldOff />Cabut admin perusahaan</DropdownMenuItem>
-                  : <DropdownMenuItem onSelect={() => void change(m, { admin: true }, `${m.username} menjadi admin perusahaan.`)}><Shield />Jadikan admin perusahaan</DropdownMenuItem>}
+                  ? <DropdownMenuItem onSelect={() => void change(m, { admin: false }, `${memberLabel(m)} bukan admin perusahaan lagi.`)}><ShieldOff />Cabut admin perusahaan</DropdownMenuItem>
+                  : <DropdownMenuItem onSelect={() => void change(m, { admin: true }, `${memberLabel(m)} menjadi admin perusahaan.`)}><Shield />Jadikan admin perusahaan</DropdownMenuItem>}
                 {m.active
-                  ? <DropdownMenuItem onSelect={() => void change(m, { active: false }, `${m.username} dinonaktifkan.`)}><UserX />Nonaktifkan</DropdownMenuItem>
-                  : <DropdownMenuItem onSelect={() => void change(m, { active: true }, `${m.username} diaktifkan kembali.`)}><UserCheck />Aktifkan kembali</DropdownMenuItem>}
+                  ? <DropdownMenuItem onSelect={() => void change(m, { active: false }, `${memberLabel(m)} dinonaktifkan.`)}><UserX />Nonaktifkan</DropdownMenuItem>
+                  : <DropdownMenuItem onSelect={() => void change(m, { active: true }, `${memberLabel(m)} diaktifkan kembali.`)}><UserCheck />Aktifkan kembali</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           </TableCell>
@@ -99,22 +105,29 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
       </TableBody>
     </Table>}
 
-    {adding && <FormDialog title="Tambah staf" description="Isi username akun yang sudah ada, atau isi juga kata sandi sementara untuk membuat akun baru. Kata sandi akun yang sudah ada tidak pernah terlihat atau berubah."
+    {adding && <FormDialog title="Tambah staf"
+      description={googleOnly
+        ? 'Masukkan email Google atau username akun yang sudah ada. Pada mode login Google-only, akun baru tidak memakai kata sandi: admin aplikasi menambahkan email Google orang tersebut di halaman Pengguna terlebih dahulu, lalu masukkan email itu di sini.'
+        : 'Isi username atau email akun yang sudah ada, atau isi username dan kata sandi sementara untuk membuat akun baru. Kata sandi akun yang sudah ada tidak pernah terlihat atau berubah.'}
       submit="Tambah staf" busyLabel="Menambah…" onClose={() => setAdding(false)}
       onSubmit={async (data) => {
-        const password = String(data.get('password') ?? '')
-        await request(`${base}/members`, 'POST', password ? { username: data.get('username'), password } : { username: data.get('username') })
-        toast.success(`${data.get('username')} ditambahkan.`); setAdding(false)
+        const username = String(data.get('username') ?? '').trim()
+        const password = googleOnly ? '' : String(data.get('password') ?? '')
+        const { member } = await request<{ member: Member }>(`${base}/members`, 'POST', password ? { username, password } : { username })
+        toast.success(`${memberLabel(member)} ditambahkan.`); setAdding(false)
       }}>
       <div className="grid gap-2">
-        <Label htmlFor="member-username">Nama pengguna</Label>
-        <Input id="member-username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" />
+        <Label htmlFor="member-username">Username atau email</Label>
+        <Input id="member-username" name="username" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} autoComplete="off" aria-describedby="member-username-help" />
+        <p id="member-username-help" className="text-xs text-muted-foreground">{googleOnly
+          ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada.'
+          : 'Gunakan email atau username untuk akun yang sudah ada. Untuk membuat akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -).'}</p>
       </div>
-      <div className="grid gap-2">
+      {!googleOnly && <div className="grid gap-2">
         <Label htmlFor="member-password">Kata sandi sementara (akun baru saja)</Label>
         <Input id="member-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="member-password-help" />
         <p id="member-password-help" className="text-xs text-muted-foreground">Kosongkan bila akun sudah ada. Akun baru wajib menggantinya saat masuk pertama kali.</p>
-      </div>
+      </div>}
     </FormDialog>}
   </section>
 }

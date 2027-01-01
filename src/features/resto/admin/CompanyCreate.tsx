@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
-import type { Company } from '../contract'
+import { ACCOUNT_IDENTIFIER_PATTERN, type Company } from '../contract'
 
 /** Only starter admins create companies, and every company starts with an existing account as its first admin. */
 export default function CompanyCreate() {
@@ -22,8 +22,9 @@ export default function CompanyCreate() {
     const data = new FormData(form)
     setBusy(true); setError('')
     try {
-      const { company } = await request<{ company: Company }>('/api/admin/resto/companies', 'POST', { name: data.get('name'), adminUsername: data.get('adminUsername') })
-      setCreated((list) => [...list, { company, admin: String(data.get('adminUsername')) }])
+      const adminUsername = String(data.get('adminUsername') ?? '').trim()
+      const { company } = await request<{ company: Company }>('/api/admin/resto/companies', 'POST', { name: data.get('name'), adminUsername })
+      setCreated((list) => [...list, { company, admin: adminUsername }])
       toast.success(`Perusahaan ${company.name} dibuat.`)
       form.reset()
     } catch (e) { setError(e instanceof Error ? e.message : 'Gagal membuat perusahaan.') }
@@ -42,9 +43,9 @@ export default function CompanyCreate() {
           <fieldset disabled={busy} className="grid gap-4">
             <div className="space-y-2"><Label htmlFor="company-name">Nama perusahaan</Label><Input id="company-name" name="name" required maxLength={100} autoComplete="off" /></div>
             <div className="space-y-2">
-              <Label htmlFor="company-admin">Username admin pertama</Label>
-              <Input id="company-admin" name="adminUsername" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" aria-describedby="company-admin-help" />
-              <p id="company-admin-help" className="text-xs text-muted-foreground">Akun harus sudah ada dan aktif. Boleh akun Anda sendiri.</p>
+              <Label htmlFor="company-admin">Username atau email admin pertama</Label>
+              <Input id="company-admin" name="adminUsername" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} autoComplete="off" aria-describedby="company-admin-help" />
+              <p id="company-admin-help" className="text-xs text-muted-foreground">Akun harus sudah ada dan aktif. Isi username atau email yang terverifikasi (termasuk email Google yang menunggu masuk pertama kali). Boleh akun Anda sendiri.</p>
             </div>
           </fieldset>
           {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}

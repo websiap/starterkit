@@ -14,7 +14,8 @@ import { Separator } from '@/ui/components/separator'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import { batchLabels, MAX_TABLE_BATCH, OUTLET_ROLES, ROLE_LABELS, type MeCompany, type Member, type MeOutlet, type OutletRole, type Table } from '../contract'
+import { usePublicSettings } from '@/ui/site'
+import { ACCOUNT_IDENTIFIER_PATTERN, batchLabels, MAX_TABLE_BATCH, OUTLET_ROLES, ROLE_LABELS, type MeCompany, type Member, type MeOutlet, type OutletRole, type Table } from '../contract'
 import { rupiah } from './format'
 import MoneyInput from './MoneyInput'
 import { screenPath } from './navState'
@@ -238,6 +239,7 @@ function TablesStepForm({ base, tables, onDone }: { base: string; tables: Table[
 
 function StaffStep({ company, outlet, onDone }: { company: MeCompany; outlet: MeOutlet; onDone: () => void }) {
   const base = `/api/resto/companies/${company.id}`
+  const googleOnly = usePublicSettings()['auth.loginMode'] === 'google-only'
   const members = useQuery<{ members: Member[] }>({ queryKey: [`${base}/members`], enabled: company.admin })
   const [role, setRole] = useState<OutletRole>('cashier')
   const [busy, setBusy] = useState(false)
@@ -248,15 +250,13 @@ function StaffStep({ company, outlet, onDone }: { company: MeCompany; outlet: Me
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const username = String(data.get('username') ?? '').trim().toLowerCase()
-    const password = String(data.get('password') ?? '')
+    const password = googleOnly ? '' : String(data.get('password') ?? '')
     setBusy(true)
     try {
       const existing = !password ? members.data?.members.find((m) => m.username.toLowerCase() === username) : undefined
-      const userId = existing
-        ? existing.userId
-        : (await request<{ member: Member }>(`${base}/members`, 'POST', password ? { username, password } : { username })).member.userId
-      await request(`${base}/members/${userId}/outlets/${outlet.id}`, 'PUT', { role })
-      toast.success(`${username} ditambahkan sebagai ${ROLE_LABELS[role].toLowerCase()} di ${outlet.name}.`)
+      const added = existing ?? (await request<{ member: Member }>(`${base}/members`, 'POST', password ? { username, password } : { username })).member
+      await request(`${base}/members/${added.userId}/outlets/${outlet.id}`, 'PUT', { role })
+      toast.success(`${added.displayName || added.username} ditambahkan sebagai ${ROLE_LABELS[role].toLowerCase()} di ${outlet.name}.`)
       onDone()
     } catch (error) {
       fail(error, 'Gagal menambahkan staf.')
@@ -266,16 +266,19 @@ function StaffStep({ company, outlet, onDone }: { company: MeCompany; outlet: Me
   }
 
   return <form onSubmit={submit} className="space-y-4">
+    {googleOnly && <p className="text-sm text-muted-foreground">Pada mode login Google-only, akun baru tidak memakai kata sandi. Admin aplikasi menambahkan email Google orang tersebut di halaman Pengguna terlebih dahulu, lalu masukkan email itu di sini.</p>}
     <div className="space-y-2">
-      <Label htmlFor="sheet-staff-username">Nama pengguna</Label>
-      <Input id="sheet-staff-username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" placeholder="mis. kasir1" autoComplete="off" />
-      <p className="text-xs text-muted-foreground">Huruf kecil, angka, garis bawah, atau tanda hubung (3–40 karakter).</p>
+      <Label htmlFor="sheet-staff-username">Username atau email</Label>
+      <Input id="sheet-staff-username" name="username" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} placeholder={googleOnly ? 'mis. kasir@gmail.com' : 'mis. kasir1 atau kasir@gmail.com'} autoComplete="off" />
+      <p className="text-xs text-muted-foreground">{googleOnly
+        ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada.'
+        : 'Gunakan email atau username untuk akun yang sudah ada. Untuk akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -).'}</p>
     </div>
-    <div className="space-y-2">
+    {!googleOnly && <div className="space-y-2">
       <Label htmlFor="sheet-staff-password">Kata sandi sementara (akun baru saja)</Label>
       <Input id="sheet-staff-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" />
       <p className="text-xs text-muted-foreground">Kosongkan bila akun sudah ada. Akun baru wajib menggantinya saat masuk pertama kali.</p>
-    </div>
+    </div>}
     <div className="space-y-2">
       <Label htmlFor="sheet-staff-role">Peran di {outlet.name}</Label>
       <Select value={role} onValueChange={(value) => setRole(value as OutletRole)}>

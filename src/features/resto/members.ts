@@ -1,22 +1,54 @@
-import { hashPassword, insertAccount, usernameValue, validPassword } from '@/features/auth/server'
+import { NO_PASSWORD, emailValue, hashPassword, insertAccount, usernameValue, validPassword } from '@/features/auth/server'
 import { parseMemberEdit, parseOutletRole, type Member, type OutletRole, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { authorize, notFound } from './scope'
 import { clearStationAssignments } from './setup'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type MemberRow = { user_id: number; username: string; is_admin: number; active: number }
+type MemberRow = { user_id: number; username: string; display_name: string; is_admin: number; active: number }
+export type AccountIdentifier = { kind: 'username' | 'email'; value: string }
 
 // Memberships and outlet roles are managed by company admins only. Supervisors cannot create memberships or
 // grant roles (SPEC). Nothing here reads, returns, or resets another account's credentials: a new account gets a
 // temporary password that must be changed at first login, and an existing account is only linked.
 
+/** Parses a username or email using the starter's normalizers, or null when neither is valid. */
+export function parseAccountIdentifier(value: unknown): AccountIdentifier | null {
+  const username = usernameValue(value)
+  if (username) return { kind: 'username', value: username }
+  const email = emailValue(value)
+  if (email) return { kind: 'email', value: email }
+  return null
+}
+
+/** Finds the single active account matching a username or verified/Google email. Call inside `transactionSync`. */
+export function findActiveAccountId(sql: SqlStorage, identifier: AccountIdentifier): number | null {
+  if (identifier.kind === 'username') {
+    return sql.exec<{ id: number }>('SELECT id FROM users WHERE username = ? AND active = 1', identifier.value).toArray()[0]?.id ?? null
+  }
+  const verified = sql.exec<{ id: number }>(`SELECT DISTINCT u.id FROM auth_verified_emails e
+    JOIN users u ON u.id = e.user_id WHERE e.email = ? AND u.active = 1 LIMIT 2`, identifier.value).toArray()
+  if (verified.length) return verified.length === 1 ? verified[0].id : null
+  // Same guard as waitingAccount in features/auth/server.ts: only an unclaimed member account without a password.
+  const waiting = sql.exec<{ id: number }>(`SELECT u.id FROM auth_google_waiting w
+    JOIN users u ON u.id = w.user_id
+    WHERE w.email = ? AND u.active = 1 AND u.role = 'member' AND u.password_hash = ?
+      AND NOT EXISTS (SELECT 1 FROM auth_google_identities WHERE user_id = u.id)`, identifier.value, NO_PASSWORD).toArray()
+  if (waiting.length) return waiting[0].id
+  // Resto does not enable accountPerEmail, so googleLogin removes auth_google_waiting and stores Google's
+  // email_verified address only in users.profile_email. Require auth_google_identities so bare profile_email never matches.
+  const google = sql.exec<{ id: number }>(`SELECT u.id FROM users u
+    WHERE u.profile_email = ? AND u.active = 1
+      AND EXISTS (SELECT 1 FROM auth_google_identities WHERE user_id = u.id) LIMIT 2`, identifier.value).toArray()
+  return google.length === 1 ? google[0].id : null
+}
+
 function memberOf(sql: SqlStorage, companyId: number, userId: number): Member | null {
-  const row = sql.exec<MemberRow>(`SELECT m.user_id, u.username, m.is_admin, m.active FROM resto_members m JOIN users u ON u.id = m.user_id
+  const row = sql.exec<MemberRow>(`SELECT m.user_id, u.username, u.display_name, m.is_admin, m.active FROM resto_members m JOIN users u ON u.id = m.user_id
     WHERE m.company_id = ? AND m.user_id = ?`, companyId, userId).toArray()[0]
   if (!row) return null
   const outlets = sql.exec<{ outlet_id: number; role: OutletRole }>('SELECT outlet_id, role FROM resto_outlet_staff WHERE company_id = ? AND user_id = ? ORDER BY outlet_id', companyId, userId).toArray()
-  return { userId: row.user_id, username: row.username, admin: row.is_admin === 1, active: row.active === 1, outlets: outlets.map(o => ({ outletId: o.outlet_id, role: o.role })) }
+  return { userId: row.user_id, username: row.username, ...(row.display_name ? { displayName: row.display_name } : {}), admin: row.is_admin === 1, active: row.active === 1, outlets: outlets.map(o => ({ outletId: o.outlet_id, role: o.role })) }
 }
 
 export function listMembers(sql: SqlStorage, userId: number, companyId: number): { members: Member[] } | RestoError {
@@ -26,13 +58,13 @@ export function listMembers(sql: SqlStorage, userId: number, companyId: number):
   return { members: ids.map(row => memberOf(sql, companyId, row.user_id)!) }
 }
 
-/** Adds `{ username }` (existing account) or `{ username, password }` (new account, temporary password). */
+/** Adds `{ username }` (username or email of an existing account) or `{ username, password }` (new account by username). */
 export async function addMember(storage: Storage, pepper: string, userId: number, companyId: number, value: unknown): Promise<{ member: Member } | RestoError> {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-  const username = usernameValue(input?.username)
   const creating = input !== null && 'password' in input
-  if (!input || !username || Object.keys(input).some(key => key !== 'username' && key !== 'password') || (creating && !validPassword(input.password))) {
-    return { error: 'Isi username yang valid, dan password 12–128 karakter bila membuat akun baru.', status: 400 }
+  const identifier = creating ? (usernameValue(input?.username) ? { kind: 'username' as const, value: usernameValue(input?.username)! } : null) : parseAccountIdentifier(input?.username)
+  if (!input || !identifier || Object.keys(input).some(key => key !== 'username' && key !== 'password') || (creating && !validPassword(input.password))) {
+    return { error: creating ? 'Isi username yang valid, dan password 12–128 karakter bila membuat akun baru.' : 'Isi username atau email yang valid.', status: 400 }
   }
   const first = authorize(storage.sql, userId, { companyId }, 'company_admin')
   if ('error' in first) return first
@@ -42,13 +74,13 @@ export async function addMember(storage: Storage, pepper: string, userId: number
     if ('error' in scope) return scope
     let target: number
     if (hash) {
-      const account = insertAccount(storage.sql, username, hash, 'member')
+      const account = insertAccount(storage.sql, identifier.value, hash, 'member')
       if ('error' in account) return account
       target = account.user.id
     } else {
-      const existing = storage.sql.exec<{ id: number }>('SELECT id FROM users WHERE username = ? AND active = 1', username).toArray()[0]
-      if (!existing) return { error: 'Akun tidak ditemukan.', status: 404 }
-      target = existing.id
+      const existing = findActiveAccountId(storage.sql, identifier)
+      if (existing === null) return { error: 'Akun tidak ditemukan.', status: 404 }
+      target = existing
     }
     if (storage.sql.exec('SELECT 1 FROM resto_members WHERE company_id = ? AND user_id = ?', companyId, target).toArray().length) return { error: 'Sudah menjadi anggota perusahaan.', status: 409 }
     storage.sql.exec('INSERT INTO resto_members (company_id, user_id, is_admin, active) VALUES (?, ?, 0, 1)', companyId, target)
@@ -65,7 +97,7 @@ export function updateMember(storage: Storage, userId: number, companyId: number
   return storage.transactionSync(() => {
     const scope = authorize(storage.sql, userId, { companyId }, 'company_admin')
     if ('error' in scope) return scope
-    const current = storage.sql.exec<MemberRow>('SELECT user_id, "" AS username, is_admin, active FROM resto_members WHERE company_id = ? AND user_id = ?', companyId, memberId).toArray()[0]
+    const current = storage.sql.exec<MemberRow>('SELECT user_id, "" AS username, "" AS display_name, is_admin, active FROM resto_members WHERE company_id = ? AND user_id = ?', companyId, memberId).toArray()[0]
     if (!current) return notFound
     const admin = input.admin ?? current.is_admin === 1
     const active = input.active ?? current.active === 1

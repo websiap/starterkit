@@ -4,7 +4,7 @@ import { api, inMain, member, setupCompany } from './test-helpers'
 type World = Awaited<ReturnType<typeof setupCompany>>
 type Station = { id: number; name: string; active: boolean }
 type Table = { id: number; label: string; area: string; capacity: number | null; active: boolean }
-type StaffRow = { userId: number; username: string; role: string; stationIds: number[] }
+type StaffRow = { userId: number; username: string; displayName?: string; role: string; stationIds: number[] }
 
 const base = (outletId: number) => `/api/resto/outlets/${outletId}`
 const audit = () => inMain(sql => sql.exec<{ action: string; entity: string; entity_id: string | null; outlet_id: number | null; detail: string | null }>('SELECT action, entity, entity_id, outlet_id, detail FROM resto_audit ORDER BY id').toArray())
@@ -140,10 +140,13 @@ describe('tables', () => {
 describe('kitchen station assignments', () => {
   it('lists the outlet staff with their stations, for supervisors and admins only', async () => {
     const w = await setupCompany()
+    await inMain(sql => { sql.exec('UPDATE users SET display_name = ? WHERE id = ?', 'Siti Kasir', w.staff.cashier.id) })
     const result = await api<{ staff: StaffRow[] }>(`${base(w.a)}/staff`, w.staff.supervisor.cookie)
     expect(result.body.staff.map(s => [s.username, s.role, s.stationIds]).sort()).toEqual([
       ['cashier', 'cashier', []], ['kitchen', 'kitchen', []], ['supervisor', 'supervisor', []], ['waiter', 'waiter', []],
     ])
+    expect(result.body.staff.find(s => s.userId === w.staff.cashier.id)).toMatchObject({ displayName: 'Siti Kasir' })
+    expect(result.body.staff.find(s => s.userId === w.staff.kitchen.id)).not.toHaveProperty('displayName')
     expect((await api(`${base(w.a)}/staff`, w.staff.cashier.cookie)).status).toBe(403)
     expect((await api(`${base(w.b)}/staff`, w.staff.supervisor.cookie)).status).toBe(404)
     expect((await api<{ staff: StaffRow[] }>(`${base(w.b)}/staff`, w.boss.cookie)).body.staff).toEqual([])

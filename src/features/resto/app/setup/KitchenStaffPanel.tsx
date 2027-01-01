@@ -22,7 +22,7 @@ export default function KitchenStaffPanel({ outletId }: { outletId: number }) {
   async function toggle(member: StaffAssignment, stationId: number, on: boolean) {
     const stationIds = on ? [...member.stationIds, stationId] : member.stationIds.filter((id) => id !== stationId)
     setBusy(member.userId)
-    try { await request(`${base}/staff/${member.userId}/stations`, 'PUT', { stationIds }); toast.success(`Stasiun ${member.username} disimpan.`) }
+    try { await request(`${base}/staff/${member.userId}/stations`, 'PUT', { stationIds }); toast.success(`Stasiun ${member.displayName || member.username} disimpan.`) }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Gagal menyimpan perubahan.') }
     finally { setBusy(null) }
   }
@@ -36,7 +36,7 @@ export default function KitchenStaffPanel({ outletId }: { outletId: number }) {
       : <ul className="grid gap-3">{kitchen.map((member) => {
         const shown = stations.data.stations.filter((s) => s.active || member.stationIds.includes(s.id))
         return <li key={member.userId} className="rounded-lg border p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-medium">{member.username}</span>{!member.active && <Badge variant="destructive">Nonaktif</Badge>}{!member.stationIds.length && <Badge variant="secondary">Belum ada stasiun</Badge>}</div>
+          <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-medium">{member.displayName || member.username}</span>{member.displayName && <span className="text-xs text-muted-foreground">{member.username}</span>}{!member.active && <Badge variant="destructive">Nonaktif</Badge>}{!member.stationIds.length && <Badge variant="secondary">Belum ada stasiun</Badge>}</div>
           {!shown.length ? <p className="text-sm text-muted-foreground">Belum ada stasiun aktif.</p> :
             <ul className="flex flex-wrap gap-x-5 gap-y-2">{shown.map((s) => <li key={s.id} className="flex items-center gap-2">
               <Checkbox id={`ks-${member.userId}-${s.id}`} checked={member.stationIds.includes(s.id)} disabled={busy === member.userId} onCheckedChange={(on) => void toggle(member, s.id, on === true)} />

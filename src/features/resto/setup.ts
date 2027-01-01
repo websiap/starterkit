@@ -110,16 +110,16 @@ export function updateTable(storage: Storage, userId: number, outletId: number, 
 
 // ---- Kitchen staff and their stations ----
 
-type StaffRow = { user_id: number; username: string; role: StaffAssignment['role']; active: number }
+type StaffRow = { user_id: number; username: string; display_name: string; role: StaffAssignment['role']; active: number }
 
 function staffOf(sql: SqlStorage, outletId: number, userId?: number): StaffAssignment[] {
-  const rows = sql.exec<StaffRow>(`SELECT s.user_id, u.username, s.role, (m.active = 1 AND u.active = 1) AS active
+  const rows = sql.exec<StaffRow>(`SELECT s.user_id, u.username, u.display_name, s.role, (m.active = 1 AND u.active = 1) AS active
       FROM resto_outlet_staff s
       JOIN users u ON u.id = s.user_id
       JOIN resto_members m ON m.company_id = s.company_id AND m.user_id = s.user_id
       WHERE s.outlet_id = ?1 AND (?2 IS NULL OR s.user_id = ?2) ORDER BY u.username`, outletId, userId ?? null).toArray()
   const links = sql.exec<{ user_id: number; station_id: number }>('SELECT user_id, station_id FROM resto_station_staff WHERE outlet_id = ? ORDER BY station_id', outletId).toArray()
-  return rows.map(row => ({ userId: row.user_id, username: row.username, role: row.role, active: row.active === 1, stationIds: links.filter(l => l.user_id === row.user_id).map(l => l.station_id) }))
+  return rows.map(row => ({ userId: row.user_id, username: row.username, ...(row.display_name ? { displayName: row.display_name } : {}), role: row.role, active: row.active === 1, stationIds: links.filter(l => l.user_id === row.user_id).map(l => l.station_id) }))
 }
 
 export function listStaff(sql: SqlStorage, userId: number, outletId: number): { staff: StaffAssignment[] } | RestoError {

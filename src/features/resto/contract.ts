@@ -114,9 +114,11 @@ export function parseDiscount(value: unknown): BillDiscount | null {
 
 export type Station = { id: number; name: string; active: boolean }
 export type Table = { id: number; label: string; area: string; capacity: number | null; active: boolean }
+/** HTML `pattern` allowing a username or an email address (valid in both JS `u` and HTML `v` regex modes). */
+export const ACCOUNT_IDENTIFIER_PATTERN = '[a-zA-Z0-9_\\-]{3,40}|[^\\s@]+@[^\\s@]+\\.[^\\s@]+'
 /** An outlet's role assignment; `stationIds` is only ever non-empty for kitchen staff. */
-export type StaffAssignment = { userId: number; username: string; role: OutletRole; active: boolean; stationIds: number[] }
-export type Member = { userId: number; username: string; admin: boolean; active: boolean; outlets: { outletId: number; role: OutletRole }[] }
+export type StaffAssignment = { userId: number; username: string; displayName?: string; role: OutletRole; active: boolean; stationIds: number[] }
+export type Member = { userId: number; username: string; displayName?: string; admin: boolean; active: boolean; outlets: { outletId: number; role: OutletRole }[] }
 
 export const parseCompanyName = (value: unknown) => text(value, 1, 100)
 

@@ -49,7 +49,10 @@ function OutletStaffReadOnly({ outletId }: { outletId: number }) {
       <TableBody>
         {!staff.data.staff.length && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Belum ada staf terdaftar di outlet ini.</TableCell></TableRow>}
         {staff.data.staff.map((m) => <TableRow key={m.userId}>
-          <TableCell className="font-medium">{m.username}</TableCell>
+          <TableCell className="font-medium">
+            <div>{m.displayName || m.username}</div>
+            {m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}
+          </TableCell>
           <TableCell>{ROLE_LABELS[m.role]}</TableCell>
           <TableCell><Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
         </TableRow>)}

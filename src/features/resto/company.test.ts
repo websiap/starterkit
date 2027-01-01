@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { invalidatePublicSettings } from '@/features/settings/read'
+import { database } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 import { api, createCompany, createOutlet, inMain, member, setupCompany } from './test-helpers'
 
 type Me = { companies: { id: number; name: string; admin: boolean; outlets: { id: number; code: string; role: string }[] }[] }
-type MemberRow = { userId: number; username: string; admin: boolean; active: boolean; outlets: { outletId: number; role: string }[] }
+type MemberRow = { userId: number; username: string; displayName?: string; admin: boolean; active: boolean; outlets: { outletId: number; role: string }[] }
 const members = async (cookie: string, companyId: number) => (await api<{ members: MemberRow[] }>(`/api/resto/companies/${companyId}/members`, cookie)).body.members
 const auditActions = () => inMain(sql => sql.exec<{ action: string }>('SELECT action FROM resto_audit ORDER BY id').toArray().map(r => r.action))
+const setSetting = (key: string, value: unknown) => inMain(sql => {
+  sql.exec("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 'now')", key, JSON.stringify(value))
+  invalidatePublicSettings(sql)
+})
+const addGoogleWaiting = async (admin: string, google_email: string, display_name = '') => {
+  await setSetting('auth.loginMode', 'google-only')
+  const created = await api<{ user: { id: number; username: string } }>('/api/admin/users', admin, 'POST', { google_email, display_name })
+  expect(created.status).toBe(201)
+  await setSetting('auth.loginMode', 'password')
+  return created.body.user
+}
 
 describe('company creation', () => {
   it('is done by a starter admin, who names the first company admin; nobody else can', async () => {
@@ -49,6 +63,32 @@ describe('company creation', () => {
     const { cookie: admin } = await bootstrapAdmin()
     expect((await createCompany(admin, 'Solo', 'owner')).status).toBe(201)
     expect((await api<Me>('/api/resto/me', admin)).body.companies).toMatchObject([{ name: 'Solo', admin: true }])
+  })
+
+  it('finds the first company admin by verified, waiting Google, or Google-signed-in email, never unverified or inactive', async () => {
+    const { cookie: admin } = await bootstrapAdmin()
+    await addGoogleWaiting(admin, 'Calon.Bos@gmail.com', 'Calon Bos')
+    const verified = await member(admin, 'verified_bos')
+    const google = await member(admin, 'google_bos')
+    const unverified = await member(admin, 'unverified_bos')
+    const inactive = await member(admin, 'inactive_bos')
+    await inMain(sql => {
+      sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)', 'verif@example.test', verified.id)
+      sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', 'sub-google-bos', google.id)
+      sql.exec('UPDATE users SET profile_email = ? WHERE id = ?', 'gbos@gmail.com', google.id)
+      sql.exec('UPDATE users SET profile_email = ? WHERE id = ?', 'fake@gmail.com', unverified.id)
+      sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)', 'off@example.test', inactive.id)
+      sql.exec('UPDATE users SET active = 0 WHERE id = ?', inactive.id)
+    })
+
+    expect((await createCompany(admin, 'W', '  CALON.BOS@GMAIL.COM ')).status).toBe(201)
+    expect((await createCompany(admin, 'V', 'VERIF@example.test')).status).toBe(201)
+    expect((await createCompany(admin, 'G', 'GBOS@gmail.com')).status).toBe(201)
+    const missing = await createCompany(admin, 'U', 'tidakada@gmail.com')
+    expect(missing.status).toBe(404)
+    expect(await createCompany(admin, 'F', 'fake@gmail.com')).toEqual(missing)
+    expect(await createCompany(admin, 'I', 'off@example.test')).toEqual(missing)
+    expect((await api<Me>('/api/resto/me', verified.cookie)).body.companies).toMatchObject([{ name: 'V', admin: true }])
   })
 })
 
@@ -114,6 +154,83 @@ describe('members', () => {
     const gone = await member(admin, 'gone')
     await api(`/api/admin/users/${gone.id}`, admin, 'PUT', { active: false })
     expect((await post({ username: 'gone' })).status).toBe(404)
+  })
+
+  it('adds an existing active account by verified, waiting Google, or Google-signed-in email without returning the email', async () => {
+    const { admin, boss, companyId, staff } = await setupCompany()
+    const post = (body: unknown, cookie = boss.cookie) => api<{ member: MemberRow }>(`/api/resto/companies/${companyId}/members`, cookie, 'POST', body)
+
+    const waiting = await addGoogleWaiting(admin, 'Ani.Lestari@gmail.com', 'Ani Lestari')
+    const verified = await member(admin, 'budi_verif')
+    const google = await member(admin, 'citra_google')
+    const unverified = await member(admin, 'unverified_u')
+    const inactive = await member(admin, 'inactive_u')
+    const spoiled = await member(admin, 'spoiled_wait')
+    const dupA = await member(admin, 'dup_a')
+    const dupB = await member(admin, 'dup_b')
+    await inMain(sql => {
+      sql.exec('UPDATE users SET display_name = ? WHERE id = ?', 'Budi Verified', verified.id)
+      sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)', 'budi@example.test', verified.id)
+      sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', 'sub-citra', google.id)
+      sql.exec('UPDATE users SET profile_email = ?, display_name = ? WHERE id = ?', 'citra@gmail.com', 'Citra Google', google.id)
+      sql.exec('UPDATE users SET profile_email = ? WHERE id = ?', 'unverif@gmail.com', unverified.id)
+      sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)', 'off@example.test', inactive.id)
+      sql.exec('UPDATE users SET active = 0 WHERE id = ?', inactive.id)
+      // Tampered waiting row that already has a password must not match.
+      sql.exec('INSERT INTO auth_google_waiting (email, user_id) VALUES (?, ?)', 'spoiled@gmail.com', spoiled.id)
+      // Ambiguous Google profile email across two active accounts must not match.
+      sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', 'sub-dup-a', dupA.id)
+      sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', 'sub-dup-b', dupB.id)
+      sql.exec('UPDATE users SET profile_email = ? WHERE id IN (?, ?)', 'dup@gmail.com', dupA.id, dupB.id)
+    })
+
+    const addedWaiting = await post({ username: '  ANI.LESTARI@GMAIL.COM ' })
+    expect(addedWaiting.status).toBe(201)
+    expect(addedWaiting.body.member).toMatchObject({ userId: waiting.id, username: waiting.username, displayName: 'Ani Lestari' })
+    expect(JSON.stringify(addedWaiting.body)).not.toContain('@')
+
+    const addedVerified = await post({ username: 'BUDI@example.test' })
+    expect(addedVerified.status).toBe(201)
+    expect(addedVerified.body.member).toMatchObject({ userId: verified.id, username: 'budi_verif', displayName: 'Budi Verified' })
+
+    const addedGoogle = await post({ username: 'citra@gmail.com' })
+    expect(addedGoogle.status).toBe(201)
+    expect(addedGoogle.body.member).toMatchObject({ userId: google.id, username: 'citra_google', displayName: 'Citra Google' })
+
+    // End-to-end starter flow: waiting Google account signs in via Google (deletes auth_google_waiting, leaves auth_verified_emails empty).
+    const signedInWaiting = await addGoogleWaiting(admin, 'dewi.google@gmail.com', 'Dewi Google')
+    const loggedIn = await database(env).authGoogleLogin('sub-dewi', 'dewi.google@gmail.com', 'Dewi Google')
+    expect('user' in loggedIn).toBe(true)
+    expect(await inMain(sql => sql.exec('SELECT 1 FROM auth_google_waiting WHERE user_id = ?', signedInWaiting.id).toArray().length)).toBe(0)
+    expect(await inMain(sql => sql.exec('SELECT 1 FROM auth_verified_emails WHERE user_id = ?', signedInWaiting.id).toArray().length)).toBe(0)
+    const addedAfterLogin = await post({ username: 'dewi.google@gmail.com' })
+    expect(addedAfterLogin.status).toBe(201)
+    expect(addedAfterLogin.body.member).toMatchObject({ userId: signedInWaiting.id, username: signedInWaiting.username, displayName: 'Dewi Google' })
+
+    // Already joined by email gives 409.
+    expect((await post({ username: 'citra@gmail.com' })).status).toBe(409)
+    // Supervisor still gets 403.
+    expect((await post({ username: 'unverif@gmail.com' }, staff.supervisor.cookie)).status).toBe(403)
+    // Unknown, inactive, unverified, tampered waiting, and ambiguous all return the exact same 404.
+    const notFound = await post({ username: 'ghost@gmail.com' })
+    expect(notFound.status).toBe(404)
+    for (const email of ['off@example.test', 'unverif@gmail.com', 'spoiled@gmail.com', 'dup@gmail.com']) {
+      expect(await post({ username: email }), email).toEqual(notFound)
+    }
+    // New account creation with temporary password stays by username only.
+    expect((await post({ username: 'baru@gmail.com', password: 'Temporary-pass-123!' })).status).toBe(400)
+    // Member list includes displayName when set, omits it when empty, and never includes email.
+    const list = await members(boss.cookie, companyId)
+    expect(list.find(m => m.userId === waiting.id)).toMatchObject({ displayName: 'Ani Lestari' })
+    expect(list.find(m => m.userId === staff.cashier.id)).not.toHaveProperty('displayName')
+    expect(JSON.stringify(list)).not.toContain('@')
+  })
+
+  it('refuses creating a password staff account in Google-only login mode', async () => {
+    const { boss, companyId } = await setupCompany()
+    await setSetting('auth.loginMode', 'google-only')
+    const res = await api(`/api/resto/companies/${companyId}/members`, boss.cookie, 'POST', { username: 'newgoogle', password: 'Temporary-pass-123!' })
+    expect(res.status).toBe(403)
   })
 
   it('are managed by company admins only; supervisors cannot touch memberships or roles', async () => {
