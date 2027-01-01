@@ -627,7 +627,7 @@ Never take a user ID from the arguments: `user` is the live account behind the t
 
 ## Testing
 
-`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`. The tests in `tests/` also run on every project branch, so they check only the starter's plugins and migrations, never exact lists; a plugin's own tests sit in its folder.
+`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. On a busy machine, pass `--maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` (they override `vitest.config.ts`), and rerun any test that times out alone before changing it. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`. The tests in `tests/` also run on every project branch, so they check only the starter's plugins and migrations, never exact lists; a plugin's own tests sit in its folder.
 
 The test pool runs the same local runtime as `wrangler dev`, so it cannot catch production-only limits like the PBKDF2 cap. Test those with a short-lived deployed Worker.
 
