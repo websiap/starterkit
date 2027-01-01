@@ -1,5 +1,13 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.3
+Perbaikan tampilan nama akun dan beberapa petunjuk di layar admin. Data infaq, tautan, kode QR, materi, voucher, dan pengaturan Anda tidak berubah.
+
+- Sapaan di Beranda untuk akun bukan admin kini memakai nama yang dipilih pada akun, termasuk untuk akun Google.
+- Kolom Admin di halaman Audit log kini memakai nama yang dipilih pada akun. Jika dua akun memakai nama yang sama, nama masuk akunnya ikut ditampilkan agar tetap jelas.
+- Tampilan halaman dengan tabel lebar tidak lagi melebar melewati tepi layar.
+- Petunjuk di Koneksi MCP, Pengguna, dan Pengaturan sistem kini menyebut Pengaturan sistem sesuai nama menu. Penjelasan izin aplikasi AI di Pengaturan sistem tidak lagi menyebut fitur catatan yang tidak ada di aplikasi ini.
+
 ## 0.1.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
 
