@@ -52,7 +52,7 @@ export function FormSheet({ open, onOpenChange, title, description, dirty, busy 
             <div>{footer}</div>
             <div className="flex gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => requestClose(false)}>{t('Batal')}</Button>
-              <Button type="submit" disabled={busy}>{submitLabel}</Button>
+              <Button type="submit" loading={busy}>{submitLabel}</Button>
             </div>
           </SheetFooter>
         </form>
