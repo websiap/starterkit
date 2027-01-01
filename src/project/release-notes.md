@@ -1,5 +1,15 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.6.8
+Tampilan tabel lebih nyaman di ponsel.
+- Daftar Anggota kini tampil sebagai kartu di layar kecil, dengan pilihan urut.
+- Rangkuman tugas di Laporan dan tampilan Tabel di papan tugas kini tampil sebagai kartu, sehingga status dan tenggat langsung terlihat.
+- Tabel Laporan Tim tetap menyamping agar angka mudah dibandingkan, dengan kolom Nama tetap terlihat saat digeser.
+- Tombol cari di bilah atas ponsel tidak lagi terhimpit, dan halaman Semua ruang tidak lagi melebar.
+- Batas kolom isian dan tombol sentuh di ponsel kini lebih jelas.
+- Pada panduan Koneksi MCP, Cursor kini disebut Grok Build (dulu Cursor).
+- Halaman yang tidak ditemukan tidak lagi menyorot menu samping.
+
 ## 0.6.7
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.6.6.
 - Mengundang Pengelola, menjadikan seseorang Pengelola, mengatur ulang kata sandi Pengelola, atau menyerahkan Super User ke orang yang belum menjadi Pengelola sekarang meminta kata sandimu sendiri. Jadi, orang yang memakai perangkatmu tidak bisa mengambil alih akun Pengelola.
