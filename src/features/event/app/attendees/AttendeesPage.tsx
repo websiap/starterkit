@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, ListPlus, UserPlus, Users } from 'lucide-react'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
@@ -54,7 +55,8 @@ function Attendees() {
     {event.kind === 'recurring' && <DateFilter event={event} value={table.extra.tanggal ?? ''} onChange={(tanggal) => table.setExtra({ tanggal })} />}
     {empty ? <EmptyState icon={Users} title="Belum ada peserta" description="Peserta muncul di sini setelah pembeli mengisi data pesanan, atau saat Anda menambahkannya sendiri."
       action={canManage && <Button onClick={() => setAdding(true)}><UserPlus />Tambah peserta</Button>} />
-      : <DataTable table={table} columns={columns} facets={facets} rowKey={(a) => a.id} searchPlaceholder="Cari nama, email, atau no. pesanan…" empty="Belum ada peserta." />}
+      : <DataTable table={table} columns={columns} facets={facets} rowKey={(a) => a.id} searchPlaceholder="Cari nama, email, atau no. pesanan…" empty="Belum ada peserta."
+        mobileCards={(a) => <AttendeeCard attendee={a} event={event} onOpenAttendee={setAttendeeId} onOpenOrder={setOrderId} />} />}
 
     <AttendeeSheet event={event} attendeeId={attendeeId} onClose={() => setAttendeeId(null)} onOpenOrder={(id) => { setAttendeeId(null); setOrderId(id) }} />
     <OrderSheet event={event} orderId={orderId} onOpenChange={(open) => { if (!open) setOrderId(null) }} onOpenAttendee={(id) => { setOrderId(null); setAttendeeId(id) }} />
@@ -80,4 +82,38 @@ function attendeeColumns(event: EventDetail, openAttendee: (id: number) => void,
       ? <span className="text-sm">{formatShortDay(a.checked_in_at, tz)}, {formatTime(a.checked_in_at, tz)}</span> : <span className="text-sm text-muted-foreground">Belum</span> },
     { id: 'created_at', header: 'Terdaftar', sortable: true, cell: (a) => <span className="text-sm text-muted-foreground">{formatShortDay(a.created_at, tz)}</span> },
   ]
+}
+
+function AttendeeCard({ attendee: a, event, onOpenAttendee, onOpenOrder }: {
+  attendee: AttendeeSummary
+  event: EventDetail
+  onOpenAttendee: (id: number) => void
+  onOpenOrder: (id: number) => void
+}) {
+  const tz = event.timezone
+  return <div className="space-y-3 p-4">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <button type="button" className="block max-w-full break-words text-left text-sm font-medium hover:underline" onClick={() => onOpenAttendee(a.id)}>{a.name}</button>
+        {a.email && <p className="break-all text-xs text-muted-foreground">{a.email}</p>}
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+        <Badge variant={a.checked_in_at ? 'success' : 'outline'}>{a.checked_in_at ? 'Sudah masuk' : 'Belum masuk'}</Badge>
+        {a.checked_in_at && <span className="text-xs text-muted-foreground">{formatShortDay(a.checked_in_at, tz)}, {formatTime(a.checked_in_at, tz)}</span>}
+      </div>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <AttendeeStatusBadge status={a.status} />
+      <span className="min-w-0 break-words text-sm">{a.ticket}</span>
+    </div>
+    <dl className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+      <dt className="text-xs text-muted-foreground">Pesanan</dt>
+      <dd className="min-w-0 break-words text-xs text-muted-foreground">
+        <button type="button" className="font-mono font-medium text-foreground hover:underline" onClick={() => onOpenOrder(a.order_id)}>{a.order_code}</button>
+        {event.kind === 'recurring' && ` · ${formatShortDay(a.date_starts_at, tz)}, ${formatTime(a.date_starts_at, tz)}`}
+      </dd>
+      <dt className="text-xs text-muted-foreground">Terdaftar</dt>
+      <dd className="min-w-0 text-xs text-muted-foreground">{formatShortDay(a.created_at, tz)}</dd>
+    </dl>
+  </div>
 }

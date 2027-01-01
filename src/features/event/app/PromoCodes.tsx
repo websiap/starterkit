@@ -53,17 +53,33 @@ function PromoCodes() {
     {data?.length === 0 && <EmptyState icon={BadgePercent} title="Belum ada kode promo" description="Misalnya EARLYBIRD untuk diskon 20%, atau kode khusus sponsor untuk membuka tiket undangan." action={add} />}
     {data && data.length > 0 && <div className="overflow-x-auto rounded-xl border bg-card">
       <Table>
-        <TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Diskon</TableHead><TableHead>Berlaku untuk</TableHead><TableHead className="text-right">Dipakai</TableHead><TableHead>Kedaluwarsa</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Kode</TableHead><TableHead className="hidden sm:table-cell">Diskon</TableHead><TableHead className="hidden sm:table-cell">Berlaku untuk</TableHead><TableHead className="hidden text-right sm:table-cell">Dipakai</TableHead><TableHead className="hidden sm:table-cell">Kedaluwarsa</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
         <TableBody>{data.map((promo) => {
           const expired = promo.expires_at !== null && promo.expires_at <= now
           const used = promo.max_uses !== null && promo.uses >= promo.max_uses
+          const appliesTo = promo.ticket_type_ids ? promo.ticket_type_ids.map((id) => names.get(id) ?? 'Tiket dihapus').join(', ') : 'Semua tiket'
+          const expiryLabel = promo.expires_at ? `${formatDay(promo.expires_at, event.timezone)} ${formatTime(promo.expires_at, event.timezone)}` : 'Tidak ada'
           return <TableRow key={promo.id}>
-            <TableCell><button type="button" className="font-mono font-medium hover:underline" title="Salin kode" onClick={() => copy(promo.code, `Kode ${promo.code} disalin.`)}>{promo.code}</button>
-              {(expired || used) && <Badge variant="secondary" className="ml-2">{expired ? 'Kedaluwarsa' : 'Habis'}</Badge>}</TableCell>
-            <TableCell className="whitespace-normal">{describePromo(promo)}{promo.discount_total > 0 && <span className="block text-xs text-muted-foreground">{rupiah(promo.discount_total)} diberikan</span>}</TableCell>
-            <TableCell className="max-w-40 whitespace-normal">{promo.ticket_type_ids ? promo.ticket_type_ids.map((id) => names.get(id) ?? 'Tiket dihapus').join(', ') : 'Semua tiket'}</TableCell>
-            <TableCell className="text-right tabular-nums">{promo.uses}{promo.max_uses !== null ? ` / ${promo.max_uses}` : ''}</TableCell>
-            <TableCell className="min-w-28 whitespace-normal">{promo.expires_at ? `${formatDay(promo.expires_at, event.timezone)} ${formatTime(promo.expires_at, event.timezone)}` : 'Tidak ada'}</TableCell>
+            <TableCell className="whitespace-normal">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <button type="button" className="break-all text-left font-mono font-medium hover:underline sm:break-normal" title="Salin kode" onClick={() => copy(promo.code, `Kode ${promo.code} disalin.`)}>{promo.code}</button>
+                {(expired || used) && <Badge variant="secondary" className="sm:ml-2">{expired ? 'Kedaluwarsa' : 'Habis'}</Badge>}
+              </div>
+              <dl className="mt-2 grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs sm:hidden">
+                <dt className="text-muted-foreground">Diskon</dt>
+                <dd className="min-w-0 break-words">{describePromo(promo)}{promo.discount_total > 0 && <span className="block text-muted-foreground">{rupiah(promo.discount_total)} diberikan</span>}</dd>
+                <dt className="text-muted-foreground">Berlaku untuk</dt>
+                <dd className="min-w-0 break-words">{appliesTo}</dd>
+                <dt className="text-muted-foreground">Dipakai</dt>
+                <dd className="tabular-nums">{promo.uses}{promo.max_uses !== null ? ` / ${promo.max_uses}` : ''}</dd>
+                <dt className="text-muted-foreground">Kedaluwarsa</dt>
+                <dd className="min-w-0 break-words">{expiryLabel}</dd>
+              </dl>
+            </TableCell>
+            <TableCell className="hidden whitespace-normal sm:table-cell">{describePromo(promo)}{promo.discount_total > 0 && <span className="block text-xs text-muted-foreground">{rupiah(promo.discount_total)} diberikan</span>}</TableCell>
+            <TableCell className="hidden max-w-40 whitespace-normal sm:table-cell">{appliesTo}</TableCell>
+            <TableCell className="hidden text-right tabular-nums sm:table-cell">{promo.uses}{promo.max_uses !== null ? ` / ${promo.max_uses}` : ''}</TableCell>
+            <TableCell className="hidden min-w-28 whitespace-normal sm:table-cell">{expiryLabel}</TableCell>
             <TableCell><RowActions label={`Aksi untuk ${promo.code}`} actions={[
               { label: 'Salin kode', icon: Copy, onSelect: () => copy(promo.code, `Kode ${promo.code} disalin.`) },
               { label: 'Salin tautan', icon: Link2, onSelect: () => copy(url(promo.code), 'Tautan disalin. Kode langsung terpakai saat dibuka.') },

@@ -64,7 +64,7 @@ function Orders() {
     {event.kind === 'recurring' && <DateFilter event={event} value={table.extra.tanggal ?? ''} onChange={(tanggal) => table.setExtra({ tanggal })} />}
     {empty ? <EmptyState icon={ShoppingCart} title="Belum ada pesanan" description="Pesanan muncul di sini begitu pembeli memesan dari halaman acara, atau saat Anda membuatnya sendiri."
       action={canManage && <Button onClick={() => setCreating(true)}><Plus />Buat pesanan manual</Button>} />
-      : <DataTable table={table} columns={columns} facets={facets} rowKey={(o) => o.id} searchPlaceholder="Cari nama, email, atau no. pesanan…" empty="Belum ada pesanan." />}
+      : <DataTable table={table} columns={columns} facets={facets} rowKey={(o) => o.id} searchPlaceholder="Cari nama, email, atau no. pesanan…" empty="Belum ada pesanan." mobileCards />}
 
     <OrderSheet event={event} orderId={orderId} onOpenChange={(open) => { if (!open) setOrderId(null) }} onOpenAttendee={(id) => { setOrderId(null); setAttendeeId(id) }} />
     <AttendeeSheet event={event} attendeeId={attendeeId} onClose={() => setAttendeeId(null)} onOpenOrder={(id) => { setAttendeeId(null); setOrderId(id) }} />
@@ -77,8 +77,8 @@ function orderColumns(event: EventDetail, open: (id: number) => void): Column<Or
   const tz = event.timezone
   return [
     { id: 'name', header: 'Pelanggan', sortable: true, className: 'max-w-64', cell: (o) => <div className="min-w-0">
-      <p className="truncate font-medium">{o.name || <span className="text-muted-foreground">Belum diisi</span>}</p>
-      {o.email && <p className="flex items-center gap-1 text-xs text-muted-foreground"><span className="truncate">{o.email}</span>
+      <p className="break-words font-medium sm:truncate">{o.name || <span className="text-muted-foreground">Belum diisi</span>}</p>
+      {o.email && <p className="flex items-start gap-1 text-xs text-muted-foreground sm:items-center"><span className="min-w-0 break-all sm:truncate">{o.email}</span>
         <button type="button" className="shrink-0 rounded p-0.5 hover:bg-accent" aria-label={`Salin email ${o.email}`} onClick={() => void copyText(o.email, 'Email disalin.')}><Copy className="size-3" /></button></p>}
     </div> },
     { id: 'created_at', header: 'Pesanan', sortable: true, cell: (o) => <div>
