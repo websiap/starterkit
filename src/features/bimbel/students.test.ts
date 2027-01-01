@@ -156,7 +156,8 @@ describe('status, grade and archive (SPEC 4.2)', () => {
   it('ends the programs of a student who leaves: later unpaid months are voided, instalments stay unless waived', async () => {
     const { a, branch, student, invoice } = await billed()
     const ym = (await currentMonth(a)).today.slice(0, 7)
-    const course = await newProgram(a, 'Paket', [{ name: 'Paket', planType: 'installment', params: { count: 3, dueDay: 28 }, amount: 900000 }])
+    // Keep the instalment off day 28 so it never collides with SPP's dueDay 31 clamped to 28 February in non-leap years.
+    const course = await newProgram(a, 'Paket', [{ name: 'Paket', planType: 'installment', params: { count: 3, dueDay: 15 }, amount: 900000 }])
     const other = await newStudent(a, branch, { name: 'Ani', programId: course.id, startOn: `${ym}-01` })
     await enrollIn(a, student.id, course.id, { startOn: `${ym}-01` })
     await runMonth(addMonths(ym, 1))
