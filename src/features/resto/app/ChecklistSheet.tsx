@@ -271,8 +271,8 @@ function StaffStep({ company, outlet, onDone }: { company: MeCompany; outlet: Me
       <Label htmlFor="sheet-staff-username">Username atau email</Label>
       <Input id="sheet-staff-username" name="username" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} placeholder={googleOnly ? 'mis. kasir@gmail.com' : 'mis. kasir1 atau kasir@gmail.com'} autoComplete="off" />
       <p className="text-xs text-muted-foreground">{googleOnly
-        ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada.'
-        : 'Gunakan email atau username untuk akun yang sudah ada. Untuk akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -).'}</p>
+        ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada. Jika email tidak ditemukan, gunakan username dari halaman Pengguna.'
+        : 'Gunakan email atau username untuk akun yang sudah ada. Untuk akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -). Jika email tidak ditemukan, gunakan username dari halaman Pengguna.'}</p>
     </div>
     {!googleOnly && <div className="space-y-2">
       <Label htmlFor="sheet-staff-password">Kata sandi sementara (akun baru saja)</Label>

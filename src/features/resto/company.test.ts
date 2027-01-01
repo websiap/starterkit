@@ -197,7 +197,13 @@ describe('members', () => {
     expect(addedGoogle.status).toBe(201)
     expect(addedGoogle.body.member).toMatchObject({ userId: google.id, username: 'citra_google', displayName: 'Citra Google' })
 
-    // End-to-end starter flow: waiting Google account signs in via Google (deletes auth_google_waiting, leaves auth_verified_emails empty).
+    // Non-gmail Google account still waiting matches via auth_google_waiting.
+    const waitingNonGmail = await addGoogleWaiting(admin, 'staf@kantor.example', 'Staf Kantor')
+    const addedWaitingNonGmail = await post({ username: 'staf@kantor.example' })
+    expect(addedWaitingNonGmail.status).toBe(201)
+    expect(addedWaitingNonGmail.body.member).toMatchObject({ userId: waitingNonGmail.id, username: waitingNonGmail.username, displayName: 'Staf Kantor' })
+
+    // End-to-end starter flow: waiting @gmail.com account signs in via Google (deletes auth_google_waiting, leaves auth_verified_emails empty).
     const signedInWaiting = await addGoogleWaiting(admin, 'dewi.google@gmail.com', 'Dewi Google')
     const loggedIn = await database(env).authGoogleLogin('sub-dewi', 'dewi.google@gmail.com', 'Dewi Google')
     expect('user' in loggedIn).toBe(true)
@@ -207,14 +213,20 @@ describe('members', () => {
     expect(addedAfterLogin.status).toBe(201)
     expect(addedAfterLogin.body.member).toMatchObject({ userId: signedInWaiting.id, username: signedInWaiting.username, displayName: 'Dewi Google' })
 
+    // Non-gmail account AFTER Google sign-in has no auth_verified_emails (hd is not stored), so email lookup returns the same 404.
+    const nonGmailSignedIn = await addGoogleWaiting(admin, 'eka@kantor.example', 'Eka Kantor')
+    const ekaLoggedIn = await database(env).authGoogleLogin('sub-eka', 'eka@kantor.example', 'Eka Kantor', undefined, 'kantor.example')
+    expect('user' in ekaLoggedIn).toBe(true)
+    expect(await inMain(sql => sql.exec('SELECT 1 FROM auth_google_waiting WHERE user_id = ?', nonGmailSignedIn.id).toArray().length)).toBe(0)
+
     // Already joined by email gives 409.
     expect((await post({ username: 'citra@gmail.com' })).status).toBe(409)
     // Supervisor still gets 403.
     expect((await post({ username: 'unverif@gmail.com' }, staff.supervisor.cookie)).status).toBe(403)
-    // Unknown, inactive, unverified, tampered waiting, and ambiguous all return the exact same 404.
+    // Unknown, inactive, unverified, tampered waiting, ambiguous, and non-gmail signed-in all return the exact same 404.
     const notFound = await post({ username: 'ghost@gmail.com' })
     expect(notFound.status).toBe(404)
-    for (const email of ['off@example.test', 'unverif@gmail.com', 'spoiled@gmail.com', 'dup@gmail.com']) {
+    for (const email of ['off@example.test', 'unverif@gmail.com', 'spoiled@gmail.com', 'dup@gmail.com', 'eka@kantor.example']) {
       expect(await post({ username: email }), email).toEqual(notFound)
     }
     // New account creation with temporary password stays by username only.

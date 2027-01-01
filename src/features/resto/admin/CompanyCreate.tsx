@@ -45,7 +45,7 @@ export default function CompanyCreate() {
             <div className="space-y-2">
               <Label htmlFor="company-admin">Username atau email admin pertama</Label>
               <Input id="company-admin" name="adminUsername" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} autoComplete="off" aria-describedby="company-admin-help" />
-              <p id="company-admin-help" className="text-xs text-muted-foreground">Akun harus sudah ada dan aktif. Isi username atau email yang terverifikasi (termasuk email Google yang menunggu masuk pertama kali). Boleh akun Anda sendiri.</p>
+              <p id="company-admin-help" className="text-xs text-muted-foreground">Akun harus sudah ada dan aktif. Isi username atau email yang terverifikasi (termasuk email Google yang menunggu masuk pertama kali). Jika email tidak ditemukan, gunakan username dari halaman Pengguna. Boleh akun Anda sendiri.</p>
             </div>
           </fieldset>
           {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}

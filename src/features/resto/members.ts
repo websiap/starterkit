@@ -36,7 +36,9 @@ export function findActiveAccountId(sql: SqlStorage, identifier: AccountIdentifi
       AND NOT EXISTS (SELECT 1 FROM auth_google_identities WHERE user_id = u.id)`, identifier.value, NO_PASSWORD).toArray()
   if (waiting.length) return waiting[0].id
   // Resto does not enable accountPerEmail, so googleLogin removes auth_google_waiting and stores Google's
-  // email_verified address only in users.profile_email. Require auth_google_identities so bare profile_email never matches.
+  // email_verified address only in users.profile_email (without Workspace hd). Match only @gmail.com here,
+  // mirroring googleOwns in features/auth/server.ts, and require auth_google_identities so bare profile_email never matches.
+  if (!identifier.value.endsWith('@gmail.com')) return null
   const google = sql.exec<{ id: number }>(`SELECT u.id FROM users u
     WHERE u.profile_email = ? AND u.active = 1
       AND EXISTS (SELECT 1 FROM auth_google_identities WHERE user_id = u.id) LIMIT 2`, identifier.value).toArray()

@@ -120,8 +120,8 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
         <Label htmlFor="member-username">Username atau email</Label>
         <Input id="member-username" name="username" required minLength={3} maxLength={254} pattern={ACCOUNT_IDENTIFIER_PATTERN} autoComplete="off" aria-describedby="member-username-help" />
         <p id="member-username-help" className="text-xs text-muted-foreground">{googleOnly
-          ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada.'
-          : 'Gunakan email atau username untuk akun yang sudah ada. Untuk membuat akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -).'}</p>
+          ? 'Gunakan email akun yang terverifikasi, email Google yang masih menunggu masuk pertama kali, atau username akun yang sudah ada. Jika email tidak ditemukan, gunakan username dari halaman Pengguna.'
+          : 'Gunakan email atau username untuk akun yang sudah ada. Untuk membuat akun baru, gunakan username (3–40 karakter: huruf kecil, angka, _ atau -). Jika email tidak ditemukan, gunakan username dari halaman Pengguna.'}</p>
       </div>
       {!googleOnly && <div className="grid gap-2">
         <Label htmlFor="member-password">Kata sandi sementara (akun baru saja)</Label>
