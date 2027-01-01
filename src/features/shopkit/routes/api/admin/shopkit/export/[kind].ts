@@ -42,14 +42,13 @@ export const GET: Handler<Env> = async (c) => {
   }
   if (kind === 'affiliate_transactions' || kind === 'affiliate_payouts') {
     if (!await db.shopkitAffiliateEnabled() && !await db.shopkitHasAnyAffiliate()) return notFound(c, EXPORT_KINDS[kind])
-    const fullBank = kind === 'affiliate_payouts' ? can(await accessOf(c), 'affiliate.payout') : false
     let header: string[] = []
     const rows: Cell[][] = []
     let afterId: number | null = 0
     while (afterId !== null && rows.length < MAX_EXPORT_ROWS) {
       const page: { header: string[]; rows: Cell[][]; nextAfterId: number | null } = kind === 'affiliate_transactions'
         ? await db.shopkitExportAffiliateTransactionsPage(afterId, EXPORT_PAGE_SIZE)
-        : await db.shopkitExportAffiliatePayoutsPage(afterId, EXPORT_PAGE_SIZE, fullBank)
+        : await db.shopkitExportAffiliatePayoutsPage(afterId, EXPORT_PAGE_SIZE)
       header = page.header
       rows.push(...page.rows)
       afterId = page.nextAfterId

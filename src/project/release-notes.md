@@ -9,7 +9,7 @@ Program Afiliasi membantu orang lain mempromosikan toko Anda dan mendapat komisi
 - Komisi mengikuti nilai bersih pesanan (refund menurunkan komisi). Staf bisa menolak komisi yang belum siap atau menyesuaikan lewat Ubah Komisi dengan alasan.
 - Di Pelanggan > Afiliasi, tab Pencairan menampilkan komisi siap bayar dari bulan sebelumnya. Staf menandai transfer (kolom Potongan pajak opsional, tidak dihitung otomatis) atau memasukkannya ke Saldo Pelanggan.
 - Di /akun/afiliasi, afiliasi melihat kode, pembuat tautan, kupon, komisi, penyesuaian, dan pencairan tanpa data pembeli, nomor pesanan, atau produk.
-- Tersedia ekspor Transaksi Afiliasi dan Pencairan Afiliasi (rekening lengkap hanya untuk izin Cairkan komisi) serta 4 email afiliasi termasuk Komisi Dicairkan (batal pencairan tidak mengirim email).
+- Tersedia ekspor Transaksi Afiliasi dan Pencairan Afiliasi (khusus izin Cairkan komisi) serta 4 email afiliasi termasuk Komisi Dicairkan (batal pencairan tidak mengirim email).
 - Hak Akses menambah izin lihat afiliasi, atur afiliasi, dan cairkan komisi. Staf terbatas tidak otomatis mendapat izin baru.
 - Belum dicoba di toko sungguhan: email afiliasi ke kotak masuk asli, pencairan nyata ke bank/Saldo, dan iPhone asli.
 

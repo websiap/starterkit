@@ -206,10 +206,10 @@ Keeping `shopkit.affiliate` non-public (`hidden: true`) ensures zero change to p
 
 - **Exports (`exports.ts`, `routes/api/admin/shopkit/export/[kind].ts`, `permissions.ts`, `plugin.ts`):**
   - `affiliate_transactions` (`Transaksi Afiliasi`, `<ExportMenu>` in `CommissionList.tsx`): keyset-paged (`EXPORT_PAGE_SIZE = 500`, max `50,000`), includes `Penyesuaian` rows (`AFFILIATE_ENTRY_LABELS`), formula-safe via `table-file.ts` `safeText`.
-  - `affiliate_payouts` (`Pencairan Afiliasi`, `<ExportMenu>` in `PayoutList.tsx`): keyset-paged, includes `Komisi`, `Potongan Pajak`, and `Ditransfer`. Masked bank number and empty owner unless caller holds `affiliate.payout`.
-  - Both require `data.export` + `affiliate.view` and return `404` while program is off and no members exist.
+  - `affiliate_payouts` (`Pencairan Afiliasi`, `<ExportMenu>` in `PayoutList.tsx`): keyset-paged, includes `Komisi`, `Potongan Pajak`, and `Ditransfer`, with full bank account & owner.
+  - `affiliate_transactions` requires `data.export` + `affiliate.view`; `affiliate_payouts` requires `data.export` + `affiliate.payout`. Both return `404` while program is off and no members exist.
 - **Email `affiliate_paid` (`Komisi Dicairkan`, `email-templates.ts`, `notifications.ts`, `payouts.ts`):**
-  - Queued once per succeeded payout in `createPayoutBatch(..., origin)`: variables `payout_months`, `payout_date`, `payout_amount_lines` (3 lines when `tax > 0`, single `Jumlah:` line when `tax === 0`), `payout_target` (masked bank or `Saldo toko`).
+  - Queued once per succeeded payout in `createPayoutBatch(..., origin)`; `affiliate-payouts/index.ts` calls `mailDeliverSoon(c)` whenever at least one payout succeeds so delivery starts immediately and schedules retry alarms. Variables: `payout_months`, `payout_date`, `payout_amount_lines` (3 lines when `tax > 0`, single `Jumlah:` line when `tax === 0`), `payout_target` (masked bank or `Saldo toko`).
   - Not queued for duplicate idempotency keys, refused payouts, or deleted customers.
   - **`Batalkan Pencairan` sends NO email** (SPEC does not ask for one; verified in `stage3-proof.test.ts` and documented in `SPEC.md`).
 - **Stage 3 Proof (`src/features/shopkit/stage3-proof.test.ts`):**

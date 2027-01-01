@@ -176,16 +176,15 @@ describe('16n part 2: exports, Komisi Dicairkan email, TC-62 matrix & TC-63 dele
     expect(txCsv).toContain("'=SUM(1+1) bonus")
     expect(txCsv).toContain('Pencairan')
 
-    // Pencairan CSV with affiliate.view (no affiliate.payout): masked bank, NO owner, tax columns present, formula defused
-    const payViewCsv = await (await adminCall('export/affiliate_payouts?format=csv', 'GET', undefined, cExpView)).text()
-    expect(payViewCsv).toContain('Komisi;Potongan Pajak;Ditransfer')
-    expect(payViewCsv).toContain('100000;10000;90000')
-    expect(payViewCsv).toContain("'@cmd note")
-    expect(payViewCsv).not.toContain('5566778899')
-    expect(payViewCsv).toContain('8899')
+    // R2: Pencairan Afiliasi requires affiliate.payout (plus data.export); affiliate.view alone is refused (403)
+    expect((await adminCall('export/affiliate_payouts?format=csv', 'GET', undefined, cExpView)).status).toBe(403)
+    expect((await adminCall('export/affiliate_payouts?format=xlsx', 'GET', undefined, cExpView)).status).toBe(403)
 
-    // Pencairan CSV with affiliate.payout: full bank account & owner
+    // Pencairan CSV with affiliate.payout: full bank account & owner, tax columns, formula defused
     const payFullCsv = await (await adminCall('export/affiliate_payouts?format=csv', 'GET', undefined, cExpPay)).text()
+    expect(payFullCsv).toContain('Komisi;Potongan Pajak;Ditransfer')
+    expect(payFullCsv).toContain('100000;10000;90000')
+    expect(payFullCsv).toContain("'@cmd note")
     expect(payFullCsv).toContain('5566778899')
     expect(payFullCsv).toContain('Rina Exp')
 
@@ -211,6 +210,10 @@ describe('16n part 2: exports, Komisi Dicairkan email, TC-62 matrix & TC-63 dele
       adjustCommission(sql, budi.id, 1, { delta: 60_000, reason: 'Komisi Desember', seenBalance: 0 }, Date.parse('2026-12-10T03:00:00Z'))
     })
 
+    // R1: ensure no alarm is set before payout so we prove the route triggers mailDeliverSoon + alarm scheduling
+    await inMain((_sql, storage) => storage.deleteAlarm())
+    expect(await inMain((_sql, storage) => storage.getAlarm())).toBeNull()
+
     // Payout Rina (with tax 10k) and Budi (Saldo)
     const payRes = await adminCall('affiliate-payouts', 'POST', {
       items: [
@@ -224,6 +227,21 @@ describe('16n part 2: exports, Komisi Dicairkan email, TC-62 matrix & TC-63 dele
     expect(payRes.status).toBe(200)
     const payData = await payRes.json<{ results: { affiliateId: number; payoutId: number; ok: boolean }[] }>()
     const rinaPayoutId = payData.results.find((r) => r.affiliateId === rina.id)!.payoutId
+
+    // R1: wait briefly for waitUntil(mailDeliverSoon) — mails must have been tried OR alarm scheduled for retry
+    let delivered = false
+    for (let i = 0; i < 40; i++) {
+      const state = await inMain(async (sql, storage) => ({
+        attempts: sql.exec<{ attempts: number }>("SELECT attempts FROM mail_outbox WHERE ref LIKE '%affiliate_paid%'").toArray().map((r) => r.attempts),
+        alarm: await storage.getAlarm(),
+      }))
+      if (state.attempts.length === 2 && (state.attempts.every((a) => a > 0) || state.alarm !== null)) {
+        delivered = true
+        break
+      }
+      await new Promise((r) => setTimeout(r, 25))
+    }
+    expect(delivered, 'R1: affiliate_paid mail must be tried or alarm scheduled after POST /affiliate-payouts').toBe(true)
 
     // Repeat same idempotencyKey -> NO second email!
     await adminCall('affiliate-payouts', 'POST', {

@@ -131,7 +131,7 @@ export function exportAffiliateTransactionsPage(sql: SqlStorage, afterId = 0, li
   return { header: AFFILIATE_TX_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }
 }
 
-export function exportAffiliatePayoutsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE, fullBank = false): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
+export function exportAffiliatePayoutsPage(sql: SqlStorage, afterId = 0, limit = EXPORT_PAGE_SIZE): { rows: Cell[][]; nextAfterId: number | null; header: string[] } {
   const size = Math.min(EXPORT_PAGE_SIZE, Math.max(1, Math.floor(limit)))
   const items = sql.exec<{
     id: number; paid_date: string; status: PayoutStatus; affiliate_code: string; affiliate_name: string | null
@@ -158,8 +158,8 @@ export function exportAffiliatePayoutsPage(sql: SqlStorage, afterId = 0, limit =
     formatPayoutMonths(r.months ? r.months.split(',').filter(Boolean) : []),
     r.gross_amount, r.tax_amount, r.net_amount,
     r.bank_name ?? '',
-    r.bank_number ? (fullBank ? r.bank_number : maskBankNumber(r.bank_number)) : '',
-    fullBank ? (r.bank_owner ?? '') : '',
+    r.bank_number ?? '',
+    r.bank_owner ?? '',
     r.note, r.cancel_reason ?? '', r.actor ?? '', r.cancelled_by ?? '',
   ])
   return { header: AFFILIATE_PAYOUT_HEADER, rows, nextAfterId: items.length === size ? items.at(-1)!.id : null }

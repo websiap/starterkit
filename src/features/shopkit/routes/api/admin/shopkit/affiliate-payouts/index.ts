@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
 import { parseAffiliatePage, parsePayoutBatch } from '@/features/shopkit/affiliate-contract'
-import { invalidRequest } from '@/features/shopkit/http'
+import { invalidRequest, mailDeliverSoon } from '@/features/shopkit/http'
 import { dayIn } from '@/features/shopkit/report'
 import { database } from '@/server/db'
 
@@ -25,5 +25,6 @@ export const POST: Handler<Env> = async (c) => {
   if (!parsed) return invalidRequest(c)
   if ('errors' in parsed) return c.json(parsed, 422)
   const result = await db.shopkitCreatePayoutBatch(c.get('user').id, parsed.value, new URL(c.req.url).origin)
+  if (result.results.some((r) => r.ok)) mailDeliverSoon(c)
   return c.json(result)
 }

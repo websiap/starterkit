@@ -234,7 +234,7 @@ const plugin = definePlugin({
     shopkitExportTable: read(({ sql }: RpcContext, kind: Exclude<ExportKind, 'points' | 'redemptions' | 'affiliate_transactions' | 'affiliate_payouts'>, origin: string, filter: ExportFilter) => exports.exportTable(sql, kind, origin, filter)),
     shopkitExportPointsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE) => exports.exportPointsPage(sql, afterId, limit)),
     shopkitExportAffiliateTransactionsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE) => exports.exportAffiliateTransactionsPage(sql, afterId, limit)),
-    shopkitExportAffiliatePayoutsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE, fullBank = false) => exports.exportAffiliatePayoutsPage(sql, afterId, limit, fullBank)),
+    shopkitExportAffiliatePayoutsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE) => exports.exportAffiliatePayoutsPage(sql, afterId, limit)),
     shopkitExportRedemptionsPage: read(({ sql }: RpcContext, afterId = 0, limit = exports.EXPORT_PAGE_SIZE, fullBank = false) => exports.exportRedemptionsPage(sql, afterId, limit, fullBank)),
     shopkitToday: read(({ sql }: RpcContext) => reports.today(sql)),
     shopkitListDrafts: read(({ sql }: RpcContext) => drafts.listDrafts(sql)),
