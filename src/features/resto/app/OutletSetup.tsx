@@ -5,12 +5,12 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ROLE_LABELS, type StaffAssignment } from '../contract'
 import { useMe, useOutletId } from './ActiveOutlet'
 import { MembersPanel } from './CompanyMembers'
 import { OutletsPanel } from './CompanyOutlets'
+import { ResponsiveTable } from './MobileCards'
 import { FlowOptionCard, flowSummary, useOutletFlow } from './setup/FlowPanel'
 import ChargesPanel from './setup/ChargesPanel'
 import ReceiptPanel from './setup/ReceiptPanel'
@@ -44,20 +44,25 @@ function OutletStaffReadOnly({ outletId }: { outletId: number }) {
     <p className="text-sm text-muted-foreground">Staf yang ditugaskan di outlet ini. Hubungi admin perusahaan untuk menambah atau mengubah peran staf.</p>
     {staff.isPending && <Skeleton className="h-32 w-full" />}
     {staff.isError && <Alert variant="destructive" role="alert"><AlertDescription>{staff.error.message}</AlertDescription></Alert>}
-    {staff.data && <Table>
-      <TableHeader><TableRow><TableHead>Staf</TableHead><TableHead>Peran</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!staff.data.staff.length && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Belum ada staf terdaftar di outlet ini.</TableCell></TableRow>}
-        {staff.data.staff.map((m) => <TableRow key={m.userId}>
-          <TableCell className="font-medium">
-            <div>{m.displayName || m.username}</div>
-            {m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}
-          </TableCell>
-          <TableCell>{ROLE_LABELS[m.role]}</TableCell>
-          <TableCell><Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table>}
+    {staff.data && <ResponsiveTable
+      rows={staff.data.staff}
+      rowKey={(m) => m.userId}
+      empty="Belum ada staf terdaftar di outlet ini."
+      cardTitle={(m) => <div className="font-medium">{m.displayName || m.username}</div>}
+      cardSubtitle={(m) => m.displayName ? <div className="text-xs text-muted-foreground">{m.username}</div> : null}
+      cardFields={[
+        { id: 'role', label: 'Peran', cell: (m) => ROLE_LABELS[m.role] },
+        { id: 'status', label: 'Status', cell: (m) => <Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge> },
+      ]}
+      columns={[
+        {
+          id: 'staff', header: 'Staf', cellClassName: 'font-medium',
+          cell: (m) => <><div>{m.displayName || m.username}</div>{m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}</>,
+        },
+        { id: 'role', header: 'Peran', cell: (m) => ROLE_LABELS[m.role] },
+        { id: 'status', header: 'Status', cell: (m) => <Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge> },
+      ]}
+    />}
   </section>
 }
 

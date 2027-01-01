@@ -11,9 +11,9 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 import type { OutletScreen, Station } from '../../contract'
+import { ResponsiveTable } from '../MobileCards'
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; station: Station }
 
@@ -52,26 +52,37 @@ export default function StationsPanel({ outletId, hideHeading = false }: { outle
     </div>
     {stations.isPending && <Skeleton className="h-24 w-full" />}
     {stations.isError && <Alert variant="destructive" role="alert"><AlertDescription>{stations.error.message}</AlertDescription></Alert>}
-    {stations.data && <Table>
-      <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Layar terhubung</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!visibleStations.length && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">{allStations.length ? 'Semua stasiun diarsipkan.' : 'Belum ada stasiun.'}</TableCell></TableRow>}
-        {visibleStations.map((s) => {
-          const linked = screensFor(s.id)
-          return <TableRow key={s.id}>
-            <TableCell className="font-medium">{s.name}</TableCell>
-            <TableCell className="text-sm text-muted-foreground">
-              {linked.length ? linked.map((sc) => sc.name).join(', ') : 'Belum ada layar dapur'}
-            </TableCell>
-            <TableCell><Badge variant={s.active ? 'outline' : 'secondary'}>{s.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
-            <TableCell className="text-right"><span className="inline-flex gap-1">
-              <Button variant="ghost" size="icon" className="size-9" aria-label={`Ubah ${s.name}`} onClick={() => setDialog({ kind: 'edit', station: s })}><Pencil className="size-4" /></Button>
-              <Button variant="ghost" size="icon" className="size-9" aria-label={`${s.active ? 'Arsipkan' : 'Aktifkan kembali'} ${s.name}`} onClick={() => void setActive(s, !s.active)}>{s.active ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}</Button>
-            </span></TableCell>
-          </TableRow>
-        })}
-      </TableBody>
-    </Table>}
+    {stations.data && <ResponsiveTable
+      rows={visibleStations}
+      rowKey={(s) => s.id}
+      empty={allStations.length ? 'Semua stasiun diarsipkan.' : 'Belum ada stasiun.'}
+      cardTitle={(s) => <div className="font-medium">{s.name}</div>}
+      cardFields={[
+        {
+          id: 'screens', label: 'Layar', className: 'text-muted-foreground',
+          cell: (s) => {
+            const linked = screensFor(s.id)
+            return linked.length ? linked.map((sc) => sc.name).join(', ') : 'Belum ada layar dapur'
+          },
+        },
+        { id: 'status', label: 'Status', cell: (s) => <Badge variant={s.active ? 'outline' : 'secondary'}>{s.active ? 'Aktif' : 'Diarsipkan'}</Badge> },
+      ]}
+      columns={[
+        { id: 'name', header: 'Nama', cellClassName: 'font-medium', cell: (s) => s.name },
+        {
+          id: 'screens', header: 'Layar terhubung', cellClassName: 'text-sm text-muted-foreground',
+          cell: (s) => {
+            const linked = screensFor(s.id)
+            return linked.length ? linked.map((sc) => sc.name).join(', ') : 'Belum ada layar dapur'
+          },
+        },
+        { id: 'status', header: 'Status', cell: (s) => <Badge variant={s.active ? 'outline' : 'secondary'}>{s.active ? 'Aktif' : 'Diarsipkan'}</Badge> },
+      ]}
+      actions={(s) => <span className="inline-flex gap-1">
+        <Button variant="ghost" size="icon" className="size-9" aria-label={`Ubah ${s.name}`} onClick={() => setDialog({ kind: 'edit', station: s })}><Pencil className="size-4" /></Button>
+        <Button variant="ghost" size="icon" className="size-9" aria-label={`${s.active ? 'Arsipkan' : 'Aktifkan kembali'} ${s.name}`} onClick={() => void setActive(s, !s.active)}>{s.active ? <Archive className="size-4" /> : <ArchiveRestore className="size-4" />}</Button>
+      </span>}
+    />}
     {dialog?.kind === 'create' && <FormDialog title="Tambah stasiun" description="Nama stasiun dapur di outlet ini." submit="Tambah" busyLabel="Menambah…" onClose={() => setDialog(null)}
       onSubmit={async (data) => { await request(base, 'POST', { name: data.get('name') }); toast.success(`${data.get('name')} ditambahkan.`); setDialog(null) }}>
       <div className="grid gap-2"><Label htmlFor="station-name">Nama</Label><Input id="station-name" name="name" required maxLength={50} autoComplete="off" /></div>
