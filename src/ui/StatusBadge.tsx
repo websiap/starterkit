@@ -37,7 +37,19 @@ type StatusBadgeProps<T extends string> = {
  * Missing a status in `map` or passing an unknown `status` is a compile-time type error.
  */
 export function StatusBadge<T extends string>({ status, map, showIcon = false, className }: StatusBadgeProps<T>) {
-  const entry = map[status]
+  const entry = (map as Record<string, StatusMeta | undefined>)[status]
+  if (!entry) {
+    return (
+      <Badge
+        data-slot="status-badge"
+        data-tone="neutral"
+        variant="secondary"
+        className={cn(className)}
+      >
+        {status}
+      </Badge>
+    )
+  }
   const Icon = showIcon ? entry.icon : undefined
   return (
     <Badge

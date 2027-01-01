@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, PlusCircle, Search } from 'lucide-react'
 import { PAGE_SIZES } from '@/features/list/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -57,17 +57,21 @@ function SortControl<T>({ columns, sortKey, descending, onSort }: {
   descending: boolean
   onSort: (sort: string) => void
 }) {
+  const sortId = useId()
   if (columns.length === 0) return null
-  const activeColumn = columns.find((column) => column.id === sortKey) ?? columns[0]!
+  const activeColumn = columns.find((column) => column.id === sortKey)
   const DirectionIcon = descending ? ArrowDown : ArrowUp
   return <div className="flex w-full items-center gap-2">
-    <label className="sr-only" htmlFor="datatable-mobile-sort">{t('Urutkan')}</label>
+    <label className="sr-only" htmlFor={sortId}>{t('Urutkan berdasarkan')}</label>
     <NativeSelect
-      id="datatable-mobile-sort"
-      aria-label={t('Urutkan berdasarkan')}
-      value={activeColumn.id}
-      onChange={(event) => onSort(descending ? `-${event.target.value}` : event.target.value)}
+      id={sortId}
+      value={activeColumn?.id ?? ''}
+      onChange={(event) => {
+        const next = event.target.value
+        if (next) onSort(descending ? `-${next}` : next)
+      }}
     >
+      {!activeColumn && <option value="" disabled>{t('Urutkan…')}</option>}
       {columns.map((column) => <option key={column.id} value={column.id}>{columnLabel(column)}</option>)}
     </NativeSelect>
     <Button
@@ -75,8 +79,9 @@ function SortControl<T>({ columns, sortKey, descending, onSort }: {
       variant="outline"
       size="icon"
       className="shrink-0"
+      disabled={!activeColumn}
       aria-label={descending ? t('Urut naik (saat ini turun)') : t('Urut turun (saat ini naik)')}
-      onClick={() => onSort(descending ? activeColumn.id : `-${activeColumn.id}`)}
+      onClick={() => { if (activeColumn) onSort(descending ? activeColumn.id : `-${activeColumn.id}`) }}
     >
       <DirectionIcon aria-hidden="true" />
     </Button>
@@ -211,6 +216,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
   const showEmptyState = Boolean(emptyState && data && data.items.length === 0 && !filtered)
   const emptyMessage = filtered ? t('Tidak ada hasil yang cocok.') : empty
   const isEmptyList = Boolean(data && data.items.length === 0)
+  const selectColumn = columns.find((column) => column.id === 'select' && !column.cardHidden)
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
@@ -226,16 +232,22 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
         {!data && !error && <div className="divide-y">
           {Array.from({ length: 4 }, (_, i) => <div key={i} className="space-y-2.5 p-4"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-1/3" /></div>)}
         </div>}
-        {data && data.items.length > 0 && <ul role="list" className="divide-y">
-          {data.items.map((row) => {
-            const rowActions = actions?.(row)
-            return <li key={rowKey(row)} data-slot="data-table-card">
-              {typeof mobileCards === 'function'
-                ? mobileCards(row, { actions: rowActions })
-                : <DefaultMobileCard row={row} columns={columns} actions={rowActions} />}
-            </li>
-          })}
-        </ul>}
+        {data && data.items.length > 0 && <>
+          {selectColumn && <div data-slot="data-table-cards-header" className="flex items-center gap-2.5 border-b bg-muted/30 px-4 py-2.5 text-sm text-muted-foreground">
+            {selectColumn.header}
+            <span>{selectColumn.cardLabel ?? t('Pilih semua')}</span>
+          </div>}
+          <ul role="list" className="divide-y">
+            {data.items.map((row) => {
+              const rowActions = actions?.(row)
+              return <li key={rowKey(row)} data-slot="data-table-card">
+                {typeof mobileCards === 'function'
+                  ? mobileCards(row, { actions: rowActions })
+                  : <DefaultMobileCard row={row} columns={columns} actions={rowActions} />}
+              </li>
+            })}
+          </ul>
+        </>}
         {isEmptyList && <div data-slot="data-table-empty" className="px-4 py-10 text-center text-sm break-words text-muted-foreground">{emptyMessage}</div>}
       </div>
     ) : <div className={`rounded-md border transition-opacity ${data && loading ? 'opacity-60' : ''}`} aria-busy={loading}>

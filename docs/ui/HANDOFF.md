@@ -7,9 +7,9 @@ Stage 1 (`feat/ui-forms`) and stage 2 (`feat/ui-tables`) of improving the shared
 1. **`DataTable` opt-in mobile cards & 360 px empty/error fix** (`src/ui/data-table/DataTable.tsx`):
    - Added optional `mobileCards?: boolean | ((row: T, context: { actions?: ReactNode }) => ReactNode)` prop (defaults to `false`, leaving existing project tables unchanged).
    - Uses `matchMedia('(max-width: 639px)')` via `useSyncExternalStore` so mobile cards and the desktop `<table>` never mount at the same time (no duplicate IDs, focus stops, or `cell()` calls).
-   - Default card layout uses the first non-select, non-hidden column as the title, remaining columns as `<dl>` label/value pairs, and `actions(row)` top-right. A leading `select` column stays beside the title.
+   - Default card layout uses the first non-select, non-hidden column as the title, remaining columns as `<dl>` label/value pairs (wrapping long badges inside cards), and `actions(row)` top-right. A leading `select` column stays beside the title and its header (`select-all` checkbox) renders in a compact bar above the card list.
    - `Column<T>` gained optional `cardLabel?: string` and `cardHidden?: boolean`.
-   - When `mobileCards` is active below `sm` and sortable columns exist, a compact sort bar (`NativeSelect` + ascending/descending toggle button) renders in the toolbar.
+   - When `mobileCards` is active below `sm` and sortable columns exist, a compact sort bar (`NativeSelect` with `useId()` and a single `<label className="sr-only">` + ascending/descending toggle button) renders in the toolbar; when the active sort key is not in `sortableColumns`, it shows a disabled placeholder and disables the direction button instead of claiming the first column is active.
    - Cards render inside `<ul role="list">` for screen reader semantics.
    - For **all** tables (even without `mobileCards`), plain `empty` and filtered empty text now render outside the `overflow-x-auto` table container (with `break-words`) so messages never clip or scroll off-screen at 360 px. Error alert descriptions also wrap with `min-w-0 break-words`.
    - Enabled `mobileCards` in starter `Users.tsx` and `NoteList.tsx`.
@@ -20,12 +20,12 @@ Stage 1 (`feat/ui-forms`) and stage 2 (`feat/ui-tables`) of improving the shared
    - Adopted in `src/features/notes/app/NoteEditor.tsx` and in `DataTable`'s mobile sort control.
 
 3. **`FileUpload`** (`src/ui/FileUpload.tsx`):
-   - Controlled file/image picker (`file`, `onChange`) with browse button, drag-and-drop zone, image preview (object URLs automatically revoked on change and unmount), file name/size display, replace and remove buttons, client-side `accept` (MIME/wildcard/extension) and `maxSize` checks with clear Indonesian messages, optional `capture` hint for phone camera/gallery, and `busy`/`progress` indicators.
-   - Does not upload by itself or know any routes.
+   - Controlled file/image picker (`file`, `onChange`) with browse button (`tabIndex={-1}` so there is a single tab stop on the `peer sr-only` input with a `peer-focus-visible` ring on the drop zone), drag-and-drop zone, image preview (object URLs automatically revoked on change and unmount), file name/size display, replace and remove buttons (focus moves back to the input after `Hapus`), client-side `accept` (MIME/wildcard/extension) and `maxSize` checks with clear Indonesian messages, optional `capture` hint for phone camera/gallery, and `busy`/`progress` indicators.
+   - Does not upload by itself, know any routes, or submit via native form `name`: the caller sends the `File`. `required` sets `aria-required` (never native `required` on the hidden input); callers validate and pass a visible message through `error`.
    - Adopted in `src/features/brand/admin/Brand.tsx` for logo, dark-mode logo, and icon cards.
 
 4. **`StatusBadge` & `info` tone** (`src/ui/StatusBadge.tsx`, `src/ui/components/badge.tsx`, `src/ui/style.css`, `templates/project/docs/prototypes/assets/theme.js`):
-   - Typed `StatusMap<T>` (`Record<T, StatusMeta>`) ensures missing statuses or unknown keys are compile-time TypeScript errors. Always renders text alongside colour (`showIcon` optional).
+   - Typed `StatusMap<T>` (`Record<T, StatusMeta>`) ensures missing statuses or unknown keys are compile-time TypeScript errors. Always renders text alongside colour (`showIcon` optional). At runtime, an unknown status falls back to a neutral badge showing the raw status text instead of throwing.
    - Tones: `success`, `warning`, `destructive`, `neutral`, `info`.
    - Added `--info` / `--info-foreground` tokens (light `#1d568a`, dark `#7cc4fa`; >= 5.1:1 on `/15` and `/25` tinted surfaces in both themes) and `Badge` `info` variant.
    - Adopted in starter `Users.tsx` (active/inactive) and `NoteList.tsx` (draft/published).

@@ -7,7 +7,6 @@ import { LOCALE, t } from '@/locale'
 
 export type FileUploadProps = {
   id?: string
-  name?: string
   /** Currently selected file (controlled). */
   file: File | null
   /** Called with the validated file, or `null` when removed. */
@@ -23,6 +22,7 @@ export type FileUploadProps = {
   /** Shows a busy indicator and disables changing or removing the file. */
   busy?: boolean
   disabled?: boolean
+  /** Sets `aria-required` on the input; callers validate on submit and pass `error` to show a message. */
   required?: boolean
   /** Existing image URL to show before a new file is selected. */
   currentPreviewUrl?: string | null
@@ -82,13 +82,13 @@ function useObjectUrl(file: File | null) {
 }
 
 /**
- * File and image picker with button, drop area, image preview (object URLs are revoked automatically),
+ * Controlled file and image picker with button, drop area, image preview (object URLs are revoked automatically),
  * client-side type/size validation, replace/remove controls, and optional busy/progress feedback.
- * It does not upload by itself or know any routes.
+ * It does not upload by itself, know any routes, or submit via native form `name`: the caller holds and sends the `File`.
+ * When `required` is set, validate before submit and pass a visible message through `error` (or `<Field error={...}>`).
  */
 export function FileUpload({
   id,
-  name,
   file,
   onChange,
   accept,
@@ -152,6 +152,7 @@ export function FileUpload({
     setLocalError(null)
     resetInput()
     onChange(null)
+    queueMicrotask(() => inputRef.current?.focus())
   }
 
   function openPicker() {
@@ -181,17 +182,15 @@ export function FileUpload({
       <input
         ref={inputRef}
         id={inputId}
-        name={name}
         type="file"
         accept={accept}
         capture={capture}
         disabled={blocked}
-        required={required && !file && !currentPreviewUrl}
         aria-label={ariaLabel}
         aria-describedby={describedBy}
         aria-invalid={activeError ? true : ariaInvalid}
         aria-required={ariaRequired ?? (required || undefined)}
-        className="sr-only"
+        className="peer sr-only"
         onChange={(event) => selectFile(event.target.files?.[0])}
       />
 
@@ -202,7 +201,8 @@ export function FileUpload({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          'rounded-lg border border-dashed border-input bg-background/50 p-4 transition-colors dark:bg-input/10',
+          'rounded-lg border border-dashed border-input bg-background/50 p-4 transition-colors outline-none dark:bg-input/10',
+          'peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50',
           dragging && 'border-primary bg-primary/5',
           activeError && 'border-destructive',
           blocked && 'opacity-60',
@@ -247,7 +247,7 @@ export function FileUpload({
                 {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
               </div>
             </div>
-            <Button type="button" variant="outline" size="sm" disabled={blocked} onClick={openPicker}>
+            <Button type="button" variant="outline" size="sm" tabIndex={-1} disabled={blocked} onClick={openPicker}>
               {chooseLabel ?? t('Pilih file')}
             </Button>
           </div>

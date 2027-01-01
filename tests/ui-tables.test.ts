@@ -127,6 +127,14 @@ describe('StatusBadge', () => {
     }
     expect(contrast(parseHex(light['--info']!), blend(parseHex(light['--info']!), parseHex(light['--card']!), 0.25))).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('falls back to a neutral badge with raw status text when an unknown status arrives at runtime', () => {
+    const html = renderToStaticMarkup(createElement(StatusBadge, { status: 'legacy_status' as keyof typeof MAP, map: MAP }))
+    expect(html).toContain('data-slot="status-badge"')
+    expect(html).toContain('data-tone="neutral"')
+    expect(html).toContain('data-variant="secondary"')
+    expect(html).toContain('legacy_status')
+  })
 })
 
 describe('FileUpload', () => {
@@ -165,6 +173,18 @@ describe('FileUpload', () => {
     expect(html).toContain('capture="environment"')
     expect(html).toContain('role="progressbar"')
     expect(html).toContain('aria-valuenow="45"')
+    expect(html).toContain('peer-focus-visible:ring-ring/50')
+    expect(html).toContain('tabindex="-1"')
+    expect(html).not.toContain('required=""')
+  })
+
+  it('does not block form submission via native required when a file is chosen or absent', () => {
+    const file = new File(['abc'], 'logo.png', { type: 'image/png' })
+    const withFile = renderToStaticMarkup(createElement(FileUpload, { id: 'f1', file, onChange: () => {}, required: true }))
+    const withoutFile = renderToStaticMarkup(createElement(FileUpload, { id: 'f2', file: null, onChange: () => {}, required: true }))
+    expect(withFile).not.toContain('required=""')
+    expect(withoutFile).not.toContain('required=""')
+    expect(withoutFile).toContain('aria-required="true"')
   })
 })
 
