@@ -1,3 +1,10 @@
+## 0.1.1
+
+Menu lebih rapi dan ada panduan mencopot agent.
+
+- Menu samping dikelompokkan menjadi Pemantauan dan Sistem.
+- Setelah server dihapus, muncul perintah untuk mencopot agent dari server tersebut.
+
 ## 0.1.0
 
 Versi awal Pantaw.
