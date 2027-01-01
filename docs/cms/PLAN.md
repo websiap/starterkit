@@ -1,5 +1,7 @@
 # Ruang CMS implementation plan
 
+Status: Phases 1 to 5 done; Phase 6, step 6.1 next (2027-01-02).
+
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
 ## Phase 1: Generate the admin from a JSON definition
@@ -62,6 +64,74 @@ Ruang CMS has no production data, so this phase replaces the legacy feature with
   Done: `migrations.test.ts` (draft and dry run through MCP, activation, public pages, reverse migration, a stale base version, an entry saved after the dry run, the limit, and an activation at the limit), and a rename and its reverse in the browser on the dev server.
 
 **Exit:** CMS-10 passes. Activation still happens only in the browser admin.
+
+Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is the user's decision of 2027-01-02.
+
+## Phase 6: Correct the built product
+
+- [ ] **6.1 Keep the publication date.** Migration with a first-publication column, backfilled from `published_at`, and an index for public lists. Sort by it and make it bindable.
+- [ ] **6.2 Track references.** A table of the media and entries that each draft and published revision uses, backfilled by migration and written with every entry write (save, publish, unpublish, restore, clear, migrate, delete). Use it in `publicMediaObject`, `mediaUses`, and `referencesTo`. Build it for values inside text and nested fields too: Phases 7 and 9 need it.
+- [ ] **6.3 Cache public reads.** `Cache-Control`, a short Worker cache cleared by same-isolate writes, and `304` for images. Test the row targets with 1,000 entries.
+- [ ] **6.4 Refuse shadowing routes** in `createBinding`, in both directions.
+- [ ] **6.5 Page titles. Needs the starter first:** a title slot for public pages in `src/renderer.tsx`, with the site title as default. `usecase/blog` works around its absence with a script in `src/project/head.tsx`. Then sync and pass `RenderInput.title`.
+
+**Exit:** the four review findings are gone. **Tests:** CMS-11 to CMS-14.
+
+## Phase 7: Write and publish with ease
+
+- [ ] **7.1 Prototype** the editor, simple sidebar, menu and appearance screens, and block editor in `prototypes/`, and review them with the user.
+- [ ] **7.2 Visual editor.** Tiptap, with the toolbar of `src/features/siteposts/app/RichText.tsx` in `usecase/jagawp` as a model. First prove the Markdown round trip on a fixed set of documents; fall back to plain text when it would change one. Load the editor only on the entry screen.
+- [ ] **7.3 Images in text** by media ID: renderer, alt text, and reference tracking.
+- [ ] **7.4 "Terbitkan", "Pratinjau", and "Lihat di situs".** One RPC method saves and publishes atomically.
+- [ ] **7.5 Simple and advanced mode,** the owner's words, times in the history, and every type in the sidebar. Check first whether `navVisible` and `client.ts` can list types from the database; if not, this needs a slot in the starter first.
+
+**Exit:** an owner writes, previews, and publishes an illustrated article without technical words. **Tests:** CMS-15 to CMS-17.
+
+## Phase 8: Run the site without code
+
+- [ ] **8.1 Menus and home page.**
+- [ ] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo.
+- [ ] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
+- [ ] **8.4 List pages and relation archives,** with `/kategori/:slug` for new and upgraded sites. An upgrade leaves changed templates and taken addresses alone.
+- [ ] **8.5 Redirects** for changed addresses.
+
+**Exit:** an owner runs a complete content site without the advanced mode. **Tests:** CMS-18 to CMS-20.
+
+## Phase 9: Compose pages from blocks
+
+- [ ] **9.1 Nested fields.** `group`, `repeater`, and `gallery` in the definition contract, entry validation, and generated form, with limits, `public`, and row-level errors.
+- [ ] **9.2 Nested values everywhere else:** references, schema migrations, template bindings, and MCP schemas.
+- [ ] **9.3 Multiple relations, URL, email, and file fields.** Decide the allowed file types and size in SPEC first; files are never served as pages.
+- [ ] **9.4 `blocks` and the block editor** with the first half of the block catalog, usable at 360 px.
+- [ ] **9.5 The other blocks,** and the upgrade of `halaman`.
+
+**Exit:** an owner builds a landing page from blocks. **Tests:** CMS-21 and CMS-22.
+
+## Phase 10: Offer starter sites
+
+- [ ] **10.1 The starter site format and installer,** in one write, with clash reporting.
+- [ ] **10.2 Company profile and katalog produk,** with images licensed for redistribution.
+- [ ] **10.3 First-run choice, dashboard checklist, and "Hapus isi contoh".**
+- [ ] **10.4 Watch a non-technical person** set up a site. Put what blocks them into this plan before adding more starter sites.
+
+**Exit:** a new installation becomes a presentable site in one sitting. **Tests:** CMS-23 and CMS-25.
+
+## Phase 11: Make content types without JSON
+
+- [ ] **11.1 Type and field form** on the existing dry run and activation, with help text and "show only when".
+- [ ] **11.2 Automatic migrations** in plain words, asking only for values that cannot be converted.
+- [ ] **11.3 Standard list and detail pages** for a new type.
+- [ ] **11.4 Delete** unused types, templates, and migration drafts.
+
+**Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24.
+
+## Later
+
+Scheduled publishing, an editor role, a contact form, public search, image resizing, more starter sites, bulk actions, and import from WordPress.
+
+## Progress log
+
+- 2027-01-02: review of the built product on the dev server (903 tests passed, 9 skipped). SPEC §7 and Phases 6 to 11 drafted for the non-technical site owner. No code changed.
 
 ## Verification per phase
 

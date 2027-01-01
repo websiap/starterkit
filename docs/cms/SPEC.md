@@ -1,12 +1,14 @@
 # Ruang CMS: schema-driven content and templates
 
-Status: approved direction. This document defines the target behavior, not the current product.
+Status: §1 to §6 are built. §7 is a draft (2027-01-02): the user approved its audience, order, and block approach, and answered its open questions; the details marked "proposed" wait for review. Where §7 differs from an earlier section, §7 wins once its phase in [PLAN.md](PLAN.md) is done.
 
 ## Goal
 
+Ruang is for a **site owner who is not technical**. The owner fills, arranges, and publishes a complete site without seeing JSON, and benchmarks it against WordPress with ACF Pro. The JSON documents below stay as the format underneath: for import and export, for developers, and for AI clients.
+
 An administrator defines a content type in a JSON file. Ruang adds a list and editor for that type without a code change or deploy. An administrator, or an AI client acting for one through MCP, can also draft a public template without a deploy. The administrator previews it before publication.
 
-Ruang keeps Hono SSR, React admin, and SQLite in the starter's Durable Object. All CMS behavior belongs in `src/features/cms/` or project extension files. R2 stores media bytes only. Ruang does not install Payload, run a visual builder, or execute code from content or templates.
+Ruang keeps Hono SSR, React admin, and SQLite in the starter's Durable Object. All CMS behavior belongs in `src/features/cms/` or project extension files. R2 stores media bytes only. Ruang does not install Payload, offer a free-form drag-and-drop page builder, or execute code from content or templates. Owners compose pages from ready-made blocks (§7.4).
 
 ## 1. Content type definitions
 
@@ -247,6 +249,109 @@ The built-in types are `kategori`, `artikel`, and `halaman` (hierarchical), defi
 | CMS-08 | An MCP client with an administrator's write grant can save an entry or template draft. The live site does not change. No CMS tool publishes, deletes, activates a schema, or changes a binding. A read-only grant cannot save a draft, a member's grant sees no CMS tools, and a revoked connection stops working. |
 | CMS-09 | Referenced media cannot be deleted. The recovery procedure covers SQL and R2 bytes. |
 | CMS-10 | An MCP client drafts a migration that renames a field and converts text prices to integers, with values for the prices the converter cannot read. The dry run lists every failure. An administrator activates it in the browser, and published pages show the converted values. A stale or failing migration changes nothing, and no tool activates a migration. |
+
+## 7. The site owner's experience
+
+Draft, 2027-01-02. Language: Indonesian. Out of scope: a free-form page builder, raw HTML or CSS, third-party plugins and themes, and comments.
+
+### 7.1 Corrections to the built product
+
+Found in the review of 2027-01-02, on the dev server and by measuring `rowsRead`.
+
+- **Quota.** With 1,000 published articles, one visit to `/` reads 3,016 rows, one image up to 2,010, and a 20-item page of the media library 63,180. Lists use an index on the publication date. An indexed reference table, written with each entry revision change, answers which drafts and published revisions use an image or an entry. Targets with 1,000 articles, uncached (proposed): `/` at most 200 rows, one image at most 10, a library page at most 200.
+- **Caching.** Anonymous public pages are cached for at most 60 seconds, in the browser and in Worker memory, and cleared in the same isolate by a write. Previews stay `no-store`. An image answers `304` to a matching `If-None-Match`.
+- **Publication date.** The first publish sets it. Publishing again, or after an unpublish, keeps it, so fixing a typo does not move an old article to the top. Lists sort by it, and templates can bind `entry.published_at` and `item.published_at`. Databases from before this rule start from their current `published_at`.
+- **Page title.** `<title>` is "entry title · site name"; the home page shows the site name. This needs a title slot in the starter's `src/renderer.tsx`.
+- **Shadowed pages.** A route is refused when its first segment is the slug of a root entry, draft or published, of a type bound to `/*path`. Adding a `/*path` route makes the same check against existing routes. Message: "Alamat ini sudah dipakai halaman “{judul}”. Pilih alamat lain."
+
+### 7.2 Writing and publishing
+
+- **Visual editor** for Markdown fields: headings, bold, italic, lists, quotes, links, tables, and images from the media library. Ruang still stores Markdown, so MCP, migrations, and old entries keep working. An image is stored as a reference to its media ID with alt text; outside image URLs stay refused. Such images count as uses: they cannot be deleted while used and are public only through a published, public field. Markdown the editor cannot represent opens as plain text instead of being changed.
+- **One button, "Terbitkan",** saves and publishes in one write. If either check fails, neither happens. "Simpan draf" stays. After publishing, the editor links to the live page ("Lihat di situs").
+- **"Pratinjau"** saves the draft and opens the page as visitors would see it, for admins only. A type without a route explains: "Jenis konten ini belum punya halaman di situs."
+- **"Kembalikan"** in the history shows date and time. Revision numbers show only in advanced mode.
+- An error clears when its field is edited. Deletion uses a dialog that names what is removed.
+
+**Words in the simple screens:**
+
+| Concept | Owner sees |
+|---|---|
+| slug | Alamat halaman |
+| content type | Jenis konten |
+| entry | its type's label (Artikel, Produk) |
+| route binding | Alamat di situs |
+| schema version, revision number, migration | not shown |
+
+**Simple and advanced mode.** "Tipe konten" (JSON), "Template", and "Migrasi skema" are hidden unless an admin turns on "Mode lanjutan" in the settings. It is off by default, also after an upgrade. It hides screens and is not a permission: the API checks do not change. Every content type appears in the sidebar under "Konten".
+
+### 7.3 The site without code
+
+- **Menus:** header and footer. An item points to an entry, a list page, or a URL (same URL rule as templates), with one level of sub-items. An item whose entry is not published is left out of the public site. Deleting an entry removes its menu items.
+- **Home page:** a list page or one published page of the owner's choice. Unpublishing or deleting that page is refused: "Halaman ini dipakai sebagai beranda. Pilih beranda lain dulu."
+- **Appearance:** the logo from the starter's "Logo & aplikasi", plus an accent color, a font from a fixed list, footer text, contact details, and social links. Text on the accent color always keeps readable contrast. The public "Kelola konten" link goes away.
+- **SEO:** each entry has an optional description and share image; empty ones fall back to the entry's first public text and image. Pages have a canonical URL and share tags. `/sitemap.xml`, `/robots.txt`, and `/feed.xml` (articles) list published content only. An entry can be kept out of search engines.
+- **Lists:** pages of a list use `?halaman=2`, and an out-of-range page answers 404. A relation can have an archive page: a category's page lists its published articles. The built-in categories get `/kategori/:slug`.
+- **Changed address:** when a published address changes, the old one redirects (301) to the new one until another entry uses it.
+
+### 7.4 Blocks
+
+A page is a list of blocks with a finished design. The owner adds, fills, orders, duplicates, hides, and deletes blocks; layout, spacing, and colors come from the theme, so a page cannot be broken.
+
+- First blocks (proposed): hero, text, image with text, gallery, feature list, testimonials, FAQ, pricing, latest entries of a type, call to action, WhatsApp button, map link, and contact details.
+- Ordering works by drag and by "Naik"/"Turun" buttons, for keyboard and phone.
+- Underneath, the definition format gains `group` (named sub-fields), `repeater` (ordered rows of sub-fields), `gallery` (ordered images), and `blocks` (rows that each name a block), plus multiple relations, URL, email, and file fields. Nesting is at most 3 levels and 100 rows per list (proposed); the 256 KB revision limit stays.
+- Validation, `public`, reference tracking, schema migrations, templates, and MCP treat nested values by the same rules as top-level ones. Errors name the row: "Testimoni 2: Nama wajib diisi."
+- Developers add blocks in code. Owners cannot upload one.
+- `halaman` uses blocks. An existing page keeps its text as one text block, through an explicit upgrade that changes no address.
+
+### 7.5 Starter sites
+
+- On an empty site, the first admin screen offers "Pilih jenis situs": company profile, katalog produk, or "Mulai kosong". Later: sekolah, masjid, and blog (proposed).
+- A starter site installs content types, templates, routes, menu, appearance, and sample content in one write. It only adds: if an ID or address is taken, it installs nothing and says what clashes.
+- Sample content is marked. "Hapus isi contoh" removes only samples nobody edited.
+- A checklist on the dashboard leads to the first real site: name and logo, contact, home page, first content.
+
+### 7.6 Making a content type without JSON
+
+- An admin makes a type and its fields in a form: name, kind, required, shown on the site, help text, and "show only when". IDs are made from the label and then stay fixed.
+- Saving describes the effect in plain words before it happens. When existing data must change, Ruang writes the migration itself and asks only for the values it cannot convert. It runs the same dry run and activation as §1.
+- A new type can get a list page and a detail page from standard templates in the same step.
+- A type without entries, routes, or incoming relations can be deleted, with its templates. So can an unused template and a migration draft. Otherwise the message names what still uses it.
+
+### Decisions
+
+1. **The audience is the non-technical site owner** (user, 2027-01-02). Changed on 2027-01-02 from an administrator who imports JSON files.
+2. **Blocks instead of a free-form builder** (user, 2027-01-02): owners arrange finished designs.
+3. **Blocks and starter sites come before the field builder** (user, 2027-01-02): owners want to fill a site, not design data.
+4. **JSON, templates, and migrations move to an advanced mode, off by default** (user, 2027-01-02).
+5. **Markdown stays the stored text format** (proposed, not confirmed). The Tiptap editors in `alurkerja`, `jagawp`, and `ruangtim` store JSON, so only their interface can be reused.
+6. **The first starter sites are company profile and katalog produk** (user, 2027-01-02). The others follow later.
+7. **An editor role and a contact form wait** (user, 2027-01-02). Until then, a company profile uses the WhatsApp button and contact details.
+8. **Visitors may see a change up to 60 seconds late** (user, 2027-01-02), to save Free Plan quota.
+
+### Open questions
+
+None. Decision 5 and the details marked "proposed" are settled when their phase starts.
+
+### Acceptance for §7
+
+| ID | Observable result |
+|---|---|
+| CMS-11 | With 1,000 articles, `/`, one image, and one library page stay within the row targets of §7.1. |
+| CMS-12 | Publishing an old article again keeps its date and its place in the list. |
+| CMS-13 | The server-rendered HTML of each public page has its own `<title>`. |
+| CMS-14 | A route that would cover an existing page is refused, and the page keeps answering. |
+| CMS-15 | Text with an image made in the visual editor is stored as Markdown and shown publicly. The image cannot be deleted while used. An old entry opened and saved without edits keeps its text. |
+| CMS-16 | "Terbitkan" publishes unsaved edits in one step; with an invalid field, nothing is saved or published. |
+| CMS-17 | In simple mode no screen shows JSON, a schema version, or a migration. (Browser check.) |
+| CMS-18 | An owner sets menu, home page, color, and contact details, and the public site follows without a deploy. Drafts never appear in a menu, sitemap, or feed. |
+| CMS-19 | A list with more entries than one page can be browsed to its last entry, and a category page lists only its published articles. |
+| CMS-20 | The old address of a renamed published page redirects to the new one. |
+| CMS-21 | An owner builds a page from five kinds of blocks and reorders them by button at 360 px. Nested errors name the row. |
+| CMS-22 | Private nested fields and images used only in drafts never reach the public site, and a migration keeps nested values. |
+| CMS-23 | A starter site installs completely on an empty site, and installs nothing when an address is taken. Edited samples survive "Hapus isi contoh". |
+| CMS-24 | An admin makes a type with pages, then renames and converts a field, without JSON. Entries keep their values. |
+| CMS-25 | A person who is not technical goes from a new installation to a published company profile without help. (Observed with a real person.) |
 
 ## References
 

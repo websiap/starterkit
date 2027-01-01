@@ -1,13 +1,15 @@
 # Ruang CMS handoff
 
-Updated: 2027-01-01  
+Updated: 2027-01-02  
 Branch: `usecase/cms`
 
 ## Current state
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Every step of the plan (Phases 1 to 5) is done, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest tagged release is `cms/v0.2.2`; nothing is deployed. Version `0.2.3` is prepared locally (not pushed, not tagged):
+**New direction (2027-01-02):** the user made the non-technical site owner the audience. SPEC §7 and PLAN Phases 6 to 11 describe it, with the open questions answered; nothing of them is built. MCP, backup restore, and a deployed Worker were not exercised in that review.
+
+Every step of Phases 1 to 5 is done, including the Step 4.3 MCP Inspector run (results in PLAN.md). The latest tagged release is `cms/v0.2.2`; nothing is deployed. Version `0.2.3` is prepared locally (not pushed, not tagged):
 
 - Public pages no longer load fonts from Google Fonts. `src/project/theme.css` serves DM Sans from the starter's `src/ui/fonts/` and Manrope (variable woff2, latin and latin-ext subsets, OFL) from `src/project/fonts/`, with `src/features/cms/fonts.test.ts` checking that rendered HTML does not reference Google Fonts (reading `src/project/theme.css?raw` inside workerd is currently blocked because the starter's `vitest.config.ts` only includes `src/ui/style.css` in `css.include`).
 - Starter merges since `cms/v0.2.2` are on this branch (up to `02e4e47414` / shared UI stage 1, merged via `origin/usecase/cms` at `9cc7ec0950`), with no new database migrations.
@@ -32,6 +34,7 @@ What exists:
 
 ## Resume here
 
+0. Start PLAN step 6.1 when the user says so.
 1. Review the local commits preparing `0.2.3`, push `usecase/cms`, and tag `cms/v0.2.3` only when ready to release.
 2. Deploy or install the release only when asked.
 
