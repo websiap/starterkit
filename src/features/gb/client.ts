@@ -7,9 +7,9 @@ import { startLive } from './live/app/live'
 export default defineClient({
   nav: [
     { area: 'admin', path: '/admin', label: 'Beranda', icon: Home, order: 0 },
-    { area: 'admin', path: '/admin/merchants', label: 'Merchant', icon: Store, order: 1 },
-    { area: 'admin', path: '/admin/invoices', label: 'Tagihan', icon: Receipt, order: 2 },
-    { area: 'admin', path: '/admin/connection', label: 'Koneksi GoBiz', icon: Plug, order: 3 },
+    { area: 'admin', path: '/admin/merchants', label: 'Merchant', icon: Store, order: 1, group: 'Pembayaran' },
+    { area: 'admin', path: '/admin/invoices', label: 'Tagihan', icon: Receipt, order: 2, group: 'Pembayaran' },
+    { area: 'admin', path: '/admin/connection', label: 'Koneksi GoBiz', icon: Plug, order: 3, group: 'Pembayaran' },
   ],
   links: [{ area: 'admin', href: '/panduan', label: 'Panduan API', icon: BookOpen }],
   // Admins (the bridge's owners) get change notices and live in /admin: an admin who opens /app (an old bookmark) goes there.

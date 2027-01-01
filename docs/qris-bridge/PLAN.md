@@ -41,7 +41,7 @@ Rules for every step:
 - [x] 401 → one refresh, rotated pair stored compare-and-set; refresh failure marks the session expired; `gobiz_offline` until login again.
 - [x] Tests (`tests/gobiz.test.ts`) against a fake portal: login, sealed storage, outlet choice, matching rules, shared outlet, refresh, expiry, transient errors, no polling when idle, stale-poller writes dropped.
 - [x] Login form checked in a browser (render only).
-- [ ] **Not verified against the real portal.** First real login, outlet list (`hits[].name` is a guess; falls back to the id), and a real payment need the user's account.
+- [ ] **Partially verified against the real portal.** The owner has received a real payment (stated 2027-01-01); the live outlet list shape (`hits[].name` is a guess; falls back to the id) remains unverified.
 
 ### 4. Callbacks
 - [x] Queue in `gb_callbacks`, signed delivery (`sha256=` HMAC of the raw body), no redirects, 10 s timeout.
@@ -85,7 +85,7 @@ reference; examples in bash, Node.js, and PHP.
   and PHP 8.3 against a local server: credential check, create and poll until final, one/batch/cancel. Browser: manual invoice →
   sheet with QR → pay page → cancel from the dashboard → pay page switched to "dibatalkan" by itself; docs panels and the new-key
   dialog; language sync.
-- [ ] Pay page in the "paid" state not seen in a browser (needs a real payment); covered by the same template as the other states.
+- [ ] Pay page in the "paid" state not yet checked in a browser by us (the owner has received a real payment, stated 2027-01-01); covered by the same template as the other states.
 
 ### 8. Live updates (WebSocket)
 - [x] Migration `gb_0005_live_events`: triggers on invoices (insert, status), callbacks (insert, attempts/delivered), and GoBiz

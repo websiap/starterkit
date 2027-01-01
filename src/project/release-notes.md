@@ -1,5 +1,9 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.5
+- Menu samping admin kini dikelompokkan: Beranda di Menu, fitur transaksi di Pembayaran, dan pengaturan di Sistem.
+- Nama menu, ikon, alamat halaman, dan tautan Panduan API di Bantuan tetap sama.
+
 ## 0.1.4
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.3.
 
