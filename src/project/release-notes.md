@@ -1,5 +1,13 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.5
+Daftar kini nyaman dibuka di HP, dan tampilan tombol serta kolom isian lebih jelas.
+- Di halaman Peserta, setiap peserta tampil sebagai kartu. Status check-in langsung terlihat di kanan atas.
+- Di halaman Pesanan, setiap pesanan tampil sebagai kartu. Nama panjang, jumlah, dan status terbaca tanpa geser ke samping.
+- Di halaman Kode promo, rincian pindah ke bawah nama kode di layar HP. Semua aksi tetap ada di tombol menu.
+- Tombol dan kolom isian lebih mudah disentuh di HP, dengan garis batas yang lebih tegas.
+- Pesan kosong dan galat di tabel tidak lagi terpotong di layar kecil.
+
 ## 0.4.4
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.3.
 
