@@ -51,7 +51,7 @@ export function useDataTable<T>({ endpoint, facets = [], defaultSort, refresh, e
     go(withExtra(writeListState({ ...state, page: 1 }), { ...extraValues, ...patch }), false)
   }, [state, go, extraValues])
 
-  return { state, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update, extra: extraValues, setExtra, query }
+  return { state, defaultSort, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update, extra: extraValues, setExtra, query }
 }
 
 /** The URL's parameters, or those of a change still on its way there. A new history entry (its `key`) ends the wait: the change arrived, or Back took its place. */
