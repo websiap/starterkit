@@ -84,7 +84,7 @@ Page **Server** (`/admin/servers`): one card or row per server with name, status
   - 101st server: "Batas 100 server sudah tercapai."
 - **Ubah nama**: same name rules.
 - **Buat token baru**: the old token stops working, the agent is disconnected, the fingerprint is cleared, and the instructions are shown again.
-- **Hapus server** asks for confirmation; it disconnects the agent and removes the server, its history, and its alert state. Alert log entries stay.
+- **Hapus server** asks for confirmation; it disconnects the agent and removes the server, its history, and its alert state. Alert log entries stay. Afterwards a dialog shows how to uninstall the agent from that server (install script `-u`, or Docker Compose). Added on 2027-01-01 by the user.
 - A missing server answers 404: "Server tidak ditemukan."
 - Without a usable `SETTINGS_KEY` adding a server is refused: "SETTINGS_KEY belum diatur, jadi kunci hub tidak bisa disimpan."
 

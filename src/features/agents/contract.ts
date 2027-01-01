@@ -262,6 +262,12 @@ export function installScriptCommand({ hubUrl, publicKeySsh, token, port = DEFAU
   return `curl -sL https://get.beszel.dev -o /tmp/install-agent.sh && chmod +x /tmp/install-agent.sh && /tmp/install-agent.sh -p ${port} -k "${escapeDoubleQuoted(publicKeySsh)}" -t "${escapeDoubleQuoted(token)}" -url "${escapeDoubleQuoted(hubUrl)}"`
 }
 
+/** `-u` of the same script removes the service, the agent and data folders, and the `beszel` user. */
+export const UNINSTALL_SCRIPT_COMMAND = 'curl -sL https://get.beszel.dev -o /tmp/install-agent.sh && chmod +x /tmp/install-agent.sh && /tmp/install-agent.sh -u'
+
+/** For the compose file below; only touches the agent's service, in case it was added to a larger file. */
+export const UNINSTALL_COMPOSE_COMMAND = 'docker compose rm -sf beszel-agent && rm -rf ./beszel_agent_data'
+
 /** Matches Beszel official docker-compose.yml agent configuration (WebSocket HUB_URL mode). */
 export function dockerComposeYaml({ hubUrl, publicKeySsh, token, port = DEFAULT_AGENT_PORT }: {
   hubUrl: string

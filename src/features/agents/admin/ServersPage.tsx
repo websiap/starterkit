@@ -35,6 +35,7 @@ import {
   RenameServerDialog,
   ResetFingerprintDialog,
   RotateTokenDialog,
+  UninstallDialog,
 } from './ServerDialogs'
 
 function UsageBar({ label, value }: { label: string; value: number | null }) {
@@ -105,6 +106,7 @@ export default function ServersPage() {
   const [rotating, setRotating] = useState<ServerView | null>(null)
   const [resetting, setResetting] = useState<ServerView | null>(null)
   const [deleting, setDeleting] = useState<ServerView | null>(null)
+  const [uninstalling, setUninstalling] = useState<string | null>(null)
 
   const servers = data?.servers ?? []
 
@@ -219,6 +221,11 @@ export default function ServersPage() {
     {deleting && <DeleteServerDialog
       server={deleting}
       onClose={() => setDeleting(null)}
+      onDeleted={() => setUninstalling(deleting.name)}
+    />}
+    {uninstalling !== null && <UninstallDialog
+      serverName={uninstalling}
+      onClose={() => setUninstalling(null)}
     />}
   </div>
 }

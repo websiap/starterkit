@@ -5,6 +5,8 @@ import { Check, Copy } from 'lucide-react'
 import {
   dockerComposeYaml,
   installScriptCommand,
+  UNINSTALL_COMPOSE_COMMAND,
+  UNINSTALL_SCRIPT_COMMAND,
   type ServerCredentialsResponse,
   type ServerView,
 } from '@/features/agents/contract'
@@ -94,6 +96,40 @@ export function InstructionsDialog({ credentials, onClose }: {
       <div className="space-y-2 border-t pt-3">
         <CopyBlock label="TOKEN" value={credentials.token} />
       </div>
+      <DialogFooter>
+        <Button type="button" onClick={onClose}>Selesai</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+}
+
+export function UninstallDialog({ serverName, onClose }: {
+  serverName: string
+  onClose: () => void
+}) {
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <DialogContent className="sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>Copot agent dari {serverName}</DialogTitle>
+        <DialogDescription>
+          Server sudah dihapus dari Pantaw, tetapi agent di server itu masih berjalan dan terus mencoba menyambung.
+          Jalankan salah satu perintah ini di server tersebut, sesuai cara pemasangannya.
+        </DialogDescription>
+      </DialogHeader>
+      <Tabs defaultValue="script" className="w-full min-w-0">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="script">Skrip instalasi</TabsTrigger>
+          <TabsTrigger value="compose">Docker Compose</TabsTrigger>
+        </TabsList>
+        <TabsContent value="script" className="space-y-3 pt-2">
+          <CopyBlock label="Perintah Linux" value={UNINSTALL_SCRIPT_COMMAND} />
+          <p className="text-xs text-muted-foreground">Menghapus layanan agent, folder dan datanya, serta pengguna <code>beszel</code>.</p>
+        </TabsContent>
+        <TabsContent value="compose" className="space-y-3 pt-2">
+          <CopyBlock label="Perintah Docker Compose" value={UNINSTALL_COMPOSE_COMMAND} />
+          <p className="text-xs text-muted-foreground">Jalankan di folder tempat <code>docker-compose.yml</code> agent disimpan.</p>
+        </TabsContent>
+      </Tabs>
       <DialogFooter>
         <Button type="button" onClick={onClose}>Selesai</Button>
       </DialogFooter>
@@ -240,20 +276,22 @@ export function ResetFingerprintDialog({ server, onClose }: {
   />
 }
 
-export function DeleteServerDialog({ server, onClose }: {
+export function DeleteServerDialog({ server, onClose, onDeleted }: {
   server: ServerView
   onClose: () => void
+  onDeleted: () => void
 }) {
   return <ConfirmDialog
     open
     onOpenChange={(open) => { if (!open) onClose() }}
     title={`Hapus server ${server.name}?`}
-    description="Agent akan diputus dan server beserta riwayatnya akan dihapus. Log peringatan tetap disimpan."
+    description="Agent akan diputus dan server beserta riwayatnya akan dihapus. Log peringatan tetap disimpan. Setelah itu muncul panduan mencopot agent dari server."
     confirmLabel="Hapus server"
     destructive
     onConfirm={async () => {
       await request(`/api/admin/servers/${server.id}`, 'DELETE')
       toast.success(`Server ${server.name} dihapus.`)
+      onDeleted()
     }}
   />
 }

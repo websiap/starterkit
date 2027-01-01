@@ -6,6 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Branch `usecase/pantaw`, pushed. Phases 0-5 done; Phase 6 has the README only.
 - Released `0.1.0` (tag `pantaw/v0.1.0` at `0e5ec1c58`); the installer holds the package, with no catalog settings (not shown).
+- After that tag, on the branch and not released: grouped sidebar (Pemantauan, Sistem) and an "uninstall the agent" dialog after deleting a server. The uninstall commands have not been run on a real server.
 - Not deployed. Not proven: real Telegram delivery, an agent over the internet (TC-14), measured Free Plan cost (SPEC section 8 is an estimate).
 
 ## Next
@@ -16,7 +17,7 @@ Phase 6 remaining steps in `docs/pantaw/PLAN.md`:
 
 ## What exists
 
-- `src/project/config.ts`: `appName: 'Pantaw'`, `disabled: ['notes']`.
+- `src/project/config.ts`: `appName: 'Pantaw'`, `disabled: ['notes']`, sidebar groups through `nav.group` and `nav.order`.
 - `src/durable-objects.ts`, `wrangler.jsonc`, `src/project/env.d.ts`: `AgentHub` Durable Object class, `AGENT_HUB` binding, and `v2` migration.
 - `src/features/agents/`:
   - `plugin.ts`: `agents_0001_spike`, `agents_0002_systems`, `agents_0003_history` (`WITHOUT ROWID`, in `rowlessTables`), `agents_0004_alert_state` (`WITHOUT ROWID`), `serverApi` `/api/beszel`, and `Db` RPCs.
