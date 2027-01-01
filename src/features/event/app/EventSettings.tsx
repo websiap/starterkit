@@ -41,7 +41,7 @@ function EventSettings() {
       {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border px-3 py-1 text-sm hover:bg-accent">{label}</a>)}
     </nav>
     {/* A Select opens on pointer down, which a disabled fieldset does not stop: each needs `disabled` too. */}
-    <fieldset disabled={!canManage} className="space-y-6" key={event.id}>
+    <fieldset disabled={!canManage} className="min-w-0 space-y-6" key={event.id}>
       <DetailsSection event={event} />
       <LocationSection event={event} />
       <KindSection event={event} />
@@ -295,8 +295,8 @@ function SeoSection({ event }: { event: EventDetail }) {
     <Field label="Deskripsi" htmlFor="seo-description" hint="Kosongkan untuk memakai awal deskripsi acara. Maks. 200 karakter.">
       <Textarea id="seo-description" rows={2} maxLength={200} value={form.seo_description} onChange={(e) => set('seo_description', e.target.value)} />
     </Field>
-    <div className="space-y-0.5 rounded-lg border p-3" aria-label="Contoh hasil pencarian">
-      <p className="truncate text-sm text-muted-foreground">{location.host}/acara/{event.slug}</p>
+    <div className="min-w-0 space-y-0.5 rounded-lg border p-3" aria-label="Contoh hasil pencarian">
+      <p className="break-all text-sm text-muted-foreground sm:truncate">{location.host}/acara/{event.slug}</p>
       <p className="truncate font-medium text-primary">{title}</p>
       <p className="line-clamp-2 text-sm text-muted-foreground">{description || 'Belum ada deskripsi.'}</p>
     </div>

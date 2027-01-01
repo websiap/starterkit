@@ -91,6 +91,7 @@ function AttendeeCard({ attendee: a, event, onOpenAttendee, onOpenOrder }: {
   onOpenOrder: (id: number) => void
 }) {
   const tz = event.timezone
+  const blocked = !a.checked_in_at && a.status !== 'active'
   return <div className="space-y-3 p-4">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1 space-y-0.5">
@@ -98,12 +99,18 @@ function AttendeeCard({ attendee: a, event, onOpenAttendee, onOpenOrder }: {
         {a.email && <p className="break-all text-xs text-muted-foreground">{a.email}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-        <Badge variant={a.checked_in_at ? 'success' : 'outline'}>{a.checked_in_at ? 'Sudah masuk' : 'Belum masuk'}</Badge>
-        {a.checked_in_at && <span className="text-xs text-muted-foreground">{formatShortDay(a.checked_in_at, tz)}, {formatTime(a.checked_in_at, tz)}</span>}
+        {a.checked_in_at
+          ? <>
+            <Badge variant="success">Sudah masuk</Badge>
+            <span className="text-xs text-muted-foreground">{formatShortDay(a.checked_in_at, tz)}, {formatTime(a.checked_in_at, tz)}</span>
+          </>
+          : blocked
+            ? <AttendeeStatusBadge status={a.status} />
+            : <Badge variant="outline">Belum masuk</Badge>}
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <AttendeeStatusBadge status={a.status} />
+      {!blocked && <AttendeeStatusBadge status={a.status} />}
       <span className="min-w-0 break-words text-sm">{a.ticket}</span>
     </div>
     <dl className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">

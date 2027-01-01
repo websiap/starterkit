@@ -9,9 +9,10 @@ The latest release is **0.4.4** (tag `event/v0.4.4`). GelarEvent migrations up t
 
 **Not released: 0.4.5.** Prepared locally on `usecase/event`, not pushed or tagged yet. Contains the starter update up to `main` `14b732e3f7` (no new migrations since `event/v0.4.4`) plus mobile-friendly tables:
 
-- `src/features/event/app/attendees/AttendeesPage.tsx`: custom `mobileCards` card (`AttendeeCard`) so door check-in staff see `Sudah masuk` / `Belum masuk` (plus check-in timestamp) immediately at the top right, with wrapping names/emails and all actions/values preserved.
+- `src/features/event/app/attendees/AttendeesPage.tsx`: custom `mobileCards` card (`AttendeeCard`) so door check-in staff see `Sudah masuk` (with timestamp) when checked in, `AttendeeStatusBadge` (`Dibatalkan`, `Belum lunas`, ...) instead of `Belum masuk` when not checked in and status is not `active` (not repeated below), and `Belum masuk` with `Aktif` below otherwise; wraps names/emails with all actions/values preserved.
 - `src/features/event/app/orders/OrdersPage.tsx`: default `mobileCards` card; long customer names and emails wrap below `sm` (`break-words sm:truncate` / `break-all sm:truncate`) while desktop stays identical.
 - `src/features/event/app/PromoCodes.tsx`: collapses secondary columns (`Diskon`, `Berlaku untuk`, `Dipakai`, `Kedaluwarsa`) under the `Kode` cell below `sm` (`hidden sm:table-cell` / `sm:hidden`) while preserving `RowActions` and `canManage` gating.
+- `src/features/event/app/Dashboard.tsx` & `src/features/event/app/EventSettings.tsx`: fixed 360 px horizontal overflow (`[&>*]:min-w-0` on Dashboard grid; `min-w-0` on EventSettings `<fieldset>` and `break-all sm:truncate` on SEO URL preview); desktop unchanged.
 - Starter UI changes since `event/v0.4.4`: larger touch targets (`--control-h: 2.75rem`), higher-contrast input borders, `FileUpload` on `Brand`, `StatusBadge` + `info` tone, `DataTable` mobile cards and empty/error wrapping outside `overflow-x-auto`, 404 active nav fix, and immutable caching for `/assets/*`.
 - `src/project/release-notes.md` has `## 0.4.5` at the top (no database migration warning because no migrations were added).
 
@@ -29,7 +30,7 @@ Not tried in a real browser/device: a real phone, Safari or Firefox, a real SMTP
 ## Next
 
 1. The user reviews 0.4.5, then pushes and tags `event/v0.4.5` (each only when asked).
-2. Optional follow-up: fix pre-existing 360 px horizontal overflows on `Dashboard.tsx` (797/360) and `EventSettings.tsx` (661/360), and consider a mobile layout for `reports/ReportView.tsx` (820/318 at 360 px).
+2. Optional follow-up: consider a mobile layout for `reports/ReportView.tsx` (820/318 at 360 px).
 3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists

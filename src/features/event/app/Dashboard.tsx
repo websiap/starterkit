@@ -43,7 +43,7 @@ export default function Dashboard() {
     <AllRefunds />
     <Kpis kpis={KPIS} summary={data} loading={isPending} />
     {data ? <SalesChart summary={data} /> : <Skeleton className="h-72 w-full rounded-xl" />}
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
       {data ? <Upcoming dates={data.upcoming} /> : <Skeleton className="h-64 rounded-xl" />}
       {data ? <RecentOrders title="Pesanan terbaru" orders={data.recent} showEvent /> : <Skeleton className="h-64 rounded-xl" />}
     </div>
