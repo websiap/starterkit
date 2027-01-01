@@ -13,10 +13,10 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 import { usePublicSettings } from '@/ui/site'
 import { ACCOUNT_IDENTIFIER_PATTERN, OUTLET_ROLES, ROLE_LABELS, type Member, type Outlet, type OutletRole } from '../contract'
+import { ResponsiveTable } from './MobileCards'
 
 const NONE = 'none'
 const fail = (error: unknown) => toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.')
@@ -59,51 +59,58 @@ export function MembersPanel({ companyId, hideHeading = false, showOutletsLink =
     </div>
     {(members.isPending || outlets.isPending) && !error && <Skeleton className="h-40 w-full" />}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {members.data && outlets.data && <Table>
-      <TableHeader><TableRow><TableHead>Staf</TableHead><TableHead>Status</TableHead><TableHead>Peran per outlet</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
-      <TableBody>
-        {members.data.members.map((m) => <TableRow key={m.userId}>
-          <TableCell className="font-medium">
-            <div>{memberLabel(m)}</div>
-            {m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}
-          </TableCell>
-          <TableCell><span className="flex flex-wrap gap-1.5">
-            {m.admin && <Badge>Admin perusahaan</Badge>}
-            <Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge>
-          </span></TableCell>
-          <TableCell>
-            {m.admin ? <span className="text-sm text-muted-foreground">Semua outlet</span> : !outlets.data.outlets.length ? <span className="text-sm text-muted-foreground">Belum ada outlet.</span> :
-              <ul className="grid gap-2">{outlets.data.outlets.map((o) => {
-                const role = m.outlets.find((x) => x.outletId === o.id)?.role
-                return <li key={o.id} className="flex items-center gap-2">
-                  <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-16 shrink-0 font-mono text-xs">{o.code}</Label>
-                  <Select value={role ?? NONE} onValueChange={(value) => void setRole(m, o, value)}>
-                    <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-40" aria-label={`Peran ${memberLabel(m)} di ${o.name}`}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Tidak ada akses</SelectItem>
-                      {OUTLET_ROLES.filter((r) => r !== 'kitchen' || r === role).map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </li>
-              })}</ul>}
-          </TableCell>
-          <TableCell className="text-right">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10" aria-label={`Aksi untuk ${memberLabel(m)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel>{m.displayName ? `${m.displayName} (${m.username})` : m.username}</DropdownMenuLabel>
-                {m.admin
-                  ? <DropdownMenuItem onSelect={() => void change(m, { admin: false }, `${memberLabel(m)} bukan admin perusahaan lagi.`)}><ShieldOff />Cabut admin perusahaan</DropdownMenuItem>
-                  : <DropdownMenuItem onSelect={() => void change(m, { admin: true }, `${memberLabel(m)} menjadi admin perusahaan.`)}><Shield />Jadikan admin perusahaan</DropdownMenuItem>}
-                {m.active
-                  ? <DropdownMenuItem onSelect={() => void change(m, { active: false }, `${memberLabel(m)} dinonaktifkan.`)}><UserX />Nonaktifkan</DropdownMenuItem>
-                  : <DropdownMenuItem onSelect={() => void change(m, { active: true }, `${memberLabel(m)} diaktifkan kembali.`)}><UserCheck />Aktifkan kembali</DropdownMenuItem>}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table>}
+    {members.data && outlets.data && (() => {
+      const outletList = outlets.data.outlets
+      const renderStatus = (m: Member) => <span className="flex flex-wrap gap-1.5">
+        {m.admin && <Badge>Admin perusahaan</Badge>}
+        <Badge variant={m.active ? 'outline' : 'destructive'}>{m.active ? 'Aktif' : 'Nonaktif'}</Badge>
+      </span>
+      const renderRoles = (m: Member) => m.admin ? <span className="text-sm text-muted-foreground">Semua outlet</span> : !outletList.length ? <span className="text-sm text-muted-foreground">Belum ada outlet.</span> :
+        <ul className="grid gap-2">{outletList.map((o) => {
+          const role = m.outlets.find((x) => x.outletId === o.id)?.role
+          return <li key={o.id} className="flex items-center gap-2">
+            <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-16 shrink-0 font-mono text-xs">{o.code}</Label>
+            <Select value={role ?? NONE} onValueChange={(value) => void setRole(m, o, value)}>
+              <SelectTrigger id={`role-${m.userId}-${o.id}`} className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={`Peran ${memberLabel(m)} di ${o.name}`}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Tidak ada akses</SelectItem>
+                {OUTLET_ROLES.filter((r) => r !== 'kitchen' || r === role).map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </li>
+        })}</ul>
+      return <ResponsiveTable
+        rows={members.data.members}
+        rowKey={(m) => m.userId}
+        empty="Belum ada staf."
+        cardTitle={(m) => <div className="font-medium">{memberLabel(m)}</div>}
+        cardSubtitle={(m) => m.displayName ? <div className="text-xs text-muted-foreground">{m.username}</div> : null}
+        cardFields={[
+          { id: 'status', label: 'Status', cell: renderStatus },
+          { id: 'roles', label: 'Peran', cell: renderRoles },
+        ]}
+        columns={[
+          {
+            id: 'staff', header: 'Staf', cellClassName: 'font-medium',
+            cell: (m) => <><div>{memberLabel(m)}</div>{m.displayName && <div className="text-xs font-normal text-muted-foreground">{m.username}</div>}</>,
+          },
+          { id: 'status', header: 'Status', cell: renderStatus },
+          { id: 'roles', header: 'Peran per outlet', cell: renderRoles },
+        ]}
+        actions={(m) => <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10" aria-label={`Aksi untuk ${memberLabel(m)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>{m.displayName ? `${m.displayName} (${m.username})` : m.username}</DropdownMenuLabel>
+            {m.admin
+              ? <DropdownMenuItem onSelect={() => void change(m, { admin: false }, `${memberLabel(m)} bukan admin perusahaan lagi.`)}><ShieldOff />Cabut admin perusahaan</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={() => void change(m, { admin: true }, `${memberLabel(m)} menjadi admin perusahaan.`)}><Shield />Jadikan admin perusahaan</DropdownMenuItem>}
+            {m.active
+              ? <DropdownMenuItem onSelect={() => void change(m, { active: false }, `${memberLabel(m)} dinonaktifkan.`)}><UserX />Nonaktifkan</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={() => void change(m, { active: true }, `${memberLabel(m)} diaktifkan kembali.`)}><UserCheck />Aktifkan kembali</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>}
+      />
+    })()}
 
     {adding && <FormDialog title="Tambah staf"
       description={googleOnly
