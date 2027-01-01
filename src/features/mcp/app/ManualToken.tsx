@@ -101,7 +101,7 @@ export function ManualToken({ open, onOpenChange, opener, endpoint, time }: {
             <TabsList><TabsTrigger value="claude-code">Claude Code</TabsTrigger><TabsTrigger value="codex">Codex</TabsTrigger><TabsTrigger value="json">{t('Aplikasi lain')}</TabsTrigger></TabsList>
             <TabsContent value="claude-code" className="space-y-2"><p>{t('Jalankan perintah ini di terminal.')}</p><CopyText text={claudeCodeCommand(server, endpoint, issued.token)} label={t('Salin perintah')} /></TabsContent>
             <TabsContent value="codex" className="space-y-2"><p>{rich('Tambahkan teks ini di akhir file {file}.', { file: <code>~/.codex/config.toml</code> })}</p><CopyText text={codexConfig(server, endpoint, issued.token)} label={t('Salin konfigurasi')} /></TabsContent>
-            <TabsContent value="json" className="space-y-2"><p>{t('Konfigurasi JSON untuk Cursor dan banyak aplikasi lain.')}</p><CopyText text={jsonConfig(server, endpoint, issued.token)} label={t('Salin konfigurasi')} /></TabsContent>
+            <TabsContent value="json" className="space-y-2"><p>{t('Konfigurasi JSON untuk Grok Build (dulu Cursor) dan banyak aplikasi lain.')}</p><CopyText text={jsonConfig(server, endpoint, issued.token)} label={t('Salin konfigurasi')} /></TabsContent>
           </Tabs>
         </div>
         <DialogFooter><Button type="button" onClick={() => onOpenChange(false)}>{t('Saya sudah menyalin token')}</Button></DialogFooter>

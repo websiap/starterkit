@@ -15,7 +15,7 @@ Starter `main` is the base for `feat/mcp-coding-agents`. Tasks 1–7 are impleme
 - `bun run check`: passed.
 - `bun run test -- src/features/mcp tests/locale.test.ts tests/backup-lock.test.ts tests/disabled-plugins.test.ts tests/plugins.test.ts`: 12 files, 217 tests passed. Full suite and all downstream branches were not run for Task 8.
 - Local Chromium: Admin setting save; connections view at 1200 px and 360 px; read-only token creation, copy-success toast (clipboard read permission denied, so contents were not independently read), the token disappears after closing, real `/mcp` tool list returns 200 (`auth.me`, `notes.get`, `notes.list`), revocation UI returns the same token to 401. Restored existing local MCP settings and stopped the dev server.
-- Real MCP Inspector 2.16.0 passed in Task 7. Claude Code 2.1.358 and Codex 0.175.0 connected to a local server on 2026-12-30, by consent and with a manual token, using the commands of `/app/mcp`. Real Claude, ChatGPT, Gemini, Cursor and Google-only login sessions against this server remain unverified. See the PLAN execution log for earlier verification and evidence.
+- Real MCP Inspector 2.16.0 passed in Task 7. Claude Code 2.1.358 and Codex 0.175.0 connected to a local server on 2026-12-30, by consent and with a manual token, using the commands of `/app/mcp`. Real Claude, ChatGPT, Gemini, Grok Build (formerly Cursor) and Google-only login sessions against this server remain unverified. See the PLAN execution log for earlier verification and evidence.
 
 ## Next
 
