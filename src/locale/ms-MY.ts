@@ -875,7 +875,7 @@ const catalog: Catalog = {
   'Mengunggah…': 'Memuat naik…',
   'PNG, JPG, WebP, atau SVG (maks. 5 MB).': 'PNG, JPG, WebP, atau SVG (maks. 5 MB).',
   'Urutkan berdasarkan': 'Isih mengikut',
-  'Urutkan…': 'Isih…',
+  'Urutan bawaan': 'Susunan asal',
   'Pilih semua': 'Pilih semua',
   'Urut naik (saat ini turun)': 'Isih menaik (kini menurun)',
   'Urut turun (saat ini naik)': 'Isih menurun (kini menaik)',
