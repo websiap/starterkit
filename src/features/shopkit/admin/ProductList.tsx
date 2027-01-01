@@ -32,17 +32,17 @@ const TABS = [{ value: '', label: 'Semua' }, { value: 'public', label: 'Aktif' }
 
 const columns: Column<ProductSummary>[] = [
   {
-    id: 'name', header: 'Produk', sortable: true, className: 'max-w-96', cell: (product) => <div className="flex items-center gap-3">
+    id: 'name', header: 'Produk', sortable: true, className: 'max-w-96', cell: (product) => <div className="flex items-start gap-3 sm:items-center">
       {product.image
         ? <img src={`/media/${product.image}`} alt="" className="size-10 shrink-0 rounded-md border object-cover" loading="lazy" />
         : <span className="grid size-10 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
       <div className="min-w-0">
-        <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${product.code}`}>{product.name}</Link>
-        <p className="truncate text-xs text-muted-foreground">{product.code}{product.category ? ` · ${product.category}` : ''}</p>
+        <Link className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/product/edit/${product.code}`}>{product.name}</Link>
+        <p className="break-words text-xs text-muted-foreground sm:truncate">{product.code}{product.category ? ` · ${product.category}` : ''}</p>
       </div>
     </div>,
   },
-  { id: 'price_min', header: 'Harga', sortable: true, cell: (product) => <span className="whitespace-nowrap tabular-nums">{priceRange(product.price_min, product.price_max)}</span> },
+  { id: 'price_min', header: 'Harga', sortable: true, cell: (product) => <span className="tabular-nums sm:whitespace-nowrap">{priceRange(product.price_min, product.price_max)}</span> },
   {
     id: 'stock_total', header: 'Stok', sortable: true, cell: (product) => product.track_stock
       ? <span className={cn('tabular-nums', product.stock_total <= 0 && 'font-medium text-destructive')}>{formatNumber(product.stock_total)}</span>
@@ -86,7 +86,7 @@ export default function ProductList() {
         onClick={() => setParams(item.value === 'archived' ? { archived: '1' } : item.value ? { visibility: item.value } : {})}>{item.label}</Button>)}
     </div>
 
-    <DataTable table={table} columns={columns} rowKey={(product) => product.id} searchPlaceholder="Cari nama produk…"
+    <DataTable table={table} columns={columns} rowKey={(product) => product.id} mobileCards searchPlaceholder="Cari nama produk…"
       empty={archive ? 'Arsip kosong. Produk yang sudah pernah dipesan masuk ke sini saat dihapus.' : 'Belum ada produk. Mulai dengan Tambah Produk.'}
       actions={(product) => archive ? <RowActions label={`Aksi untuk ${product.name}`} actions={[
           { label: 'Pulihkan', icon: ArchiveRestore, hidden: !allowed('product.edit'), onSelect: () => void restore(product) },

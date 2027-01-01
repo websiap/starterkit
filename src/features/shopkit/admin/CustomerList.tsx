@@ -17,13 +17,13 @@ import { CUSTOMER_LINKS, SectionNav } from './SectionNav'
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
 const columns: Column<CustomerSummary>[] = [
   { id: 'name', header: 'Pelanggan', sortable: true, className: 'max-w-80', cell: (c) => <div className="min-w-0">
-    <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/customer/${c.code}/detail`}>{c.name}</Link>
-    <p className="truncate text-xs text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(' · ') || '–'}</p>
+    <Link className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/customer/${c.code}/detail`}>{c.name}</Link>
+    <p className="break-words text-xs text-muted-foreground sm:truncate">{[c.email, c.phone].filter(Boolean).join(' · ') || '–'}</p>
   </div> },
   { id: 'type', header: 'Tipe', cell: (c) => <Badge variant={c.type === 'login' ? 'default' : 'secondary'}>{CUSTOMER_TYPE_LABELS[c.type]}</Badge> },
   { id: 'order_count', header: 'Order', sortable: true, cell: (c) => <span className="tabular-nums">{c.order_count}</span> },
-  { id: 'total_spent', header: 'Total Belanja', sortable: true, cell: (c) => <span className="whitespace-nowrap tabular-nums">{rupiah(c.total_spent)}</span> },
-  { id: 'created_at', header: 'Terdaftar', sortable: true, cell: (c) => <span className="whitespace-nowrap text-muted-foreground">{date.format(new Date(c.created_at))}</span> },
+  { id: 'total_spent', header: 'Total Belanja', sortable: true, cell: (c) => <span className="tabular-nums sm:whitespace-nowrap">{rupiah(c.total_spent)}</span> },
+  { id: 'created_at', header: 'Terdaftar', sortable: true, cell: (c) => <span className="text-muted-foreground sm:whitespace-nowrap">{date.format(new Date(c.created_at))}</span> },
 ]
 
 export default function CustomerList() {
@@ -43,7 +43,7 @@ export default function CustomerList() {
       {CUSTOMER_TABS.map((t) => <Button key={t.value} role="tab" aria-selected={type === t.value} size="sm" className="shrink-0"
         variant={type === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ type: t.value })}>{t.label}</Button>)}
     </div>
-    <DataTable table={table} columns={columns} rowKey={(c) => c.id} searchPlaceholder="Cari nama, email, telepon, tag…" empty="Belum ada pelanggan di sini."
+    <DataTable table={table} columns={columns} rowKey={(c) => c.id} mobileCards searchPlaceholder="Cari nama, email, telepon, tag…" empty="Belum ada pelanggan di sini."
       actions={(c) => <RowActions label={`Aksi untuk ${c.name}`} actions={[
         { label: 'Lihat detail', icon: Eye, to: `/admin/customer/${c.code}/detail` }, { label: 'Edit', icon: Pencil, hidden: !allowed('customer.edit'), to: `/admin/customer/${c.code}/edit` }]} />} />
   </div>

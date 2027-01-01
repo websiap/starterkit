@@ -47,11 +47,11 @@ export default function DiscountList() {
   const now = Date.now()
   const columns: Column<StoredDiscount>[] = [
     { id: 'name', header: 'Diskon', sortable: true, className: 'max-w-80', cell: (d) => <div className="min-w-0">
-      <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/discount/edit/${d.publicId}`}>{d.name}</Link>
-      <p className="truncate text-xs text-muted-foreground">{d.code ? <>Kupon <span className="font-mono">{d.code}</span></> : 'Otomatis'} · {DISCOUNT_TYPE_LABELS[d.type]}</p>
+      <Link className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/discount/edit/${d.publicId}`}>{d.name}</Link>
+      <p className="break-words text-xs text-muted-foreground sm:truncate">{d.code ? <>Kupon <span className="font-mono">{d.code}</span></> : 'Otomatis'} · {DISCOUNT_TYPE_LABELS[d.type]}</p>
     </div> },
-    { id: 'value', header: 'Nilai', cell: (d) => <span className="whitespace-nowrap">{discountValue(d)}</span> },
-    { id: 'period', header: 'Periode', cell: (d) => <span className="whitespace-nowrap text-xs text-muted-foreground">
+    { id: 'value', header: 'Nilai', cell: (d) => <span className="sm:whitespace-nowrap">{discountValue(d)}</span> },
+    { id: 'period', header: 'Periode', cell: (d) => <span className="text-xs text-muted-foreground sm:whitespace-nowrap">
       {d.startsAt === null && d.endsAt === null ? 'Selalu' : `${d.startsAt === null ? '…' : date.format(d.startsAt)} – ${d.endsAt === null ? '…' : date.format(d.endsAt)}`}</span> },
     { id: 'uses', header: 'Dipakai', cell: (d) => <span className="tabular-nums">{formatNumber(d.uses)}{d.maxUses !== null && ` / ${formatNumber(d.maxUses)}`}</span> },
     { id: 'status', header: 'Status', cell: (d) => { const s = discountStatus(d, now); return <Badge variant={s.variant}>{s.label}</Badge> } },
@@ -59,7 +59,7 @@ export default function DiscountList() {
   return <div className="space-y-6">
     <PageHeader title="Diskon" description="Kupon dengan kode, dan diskon otomatis yang berlaku sendiri saat syaratnya terpenuhi."
       actions={allowed('discount.edit') && <Button asChild><Link to="/admin/discount/new"><Plus />Tambah Diskon</Link></Button>} />
-    <DataTable table={table} columns={columns} rowKey={(d) => d.id} searchPlaceholder="Cari nama, kode kupon, tag…" empty="Belum ada diskon."
+    <DataTable table={table} columns={columns} rowKey={(d) => d.id} mobileCards searchPlaceholder="Cari nama, kode kupon, tag…" empty="Belum ada diskon."
       actions={(d) => <RowActions label={`Aksi untuk ${d.name}`} actions={[{ label: allowed('discount.edit') ? 'Edit' : 'Lihat', icon: Pencil, to: `/admin/discount/edit/${d.publicId}` }]}
         danger={[{ label: 'Hapus', icon: Trash2, hidden: !allowed('discount.delete'), onSelect: () => setDeleting(d) }]} />} />
     <ConfirmDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null) }} destructive confirmLabel="Hapus"

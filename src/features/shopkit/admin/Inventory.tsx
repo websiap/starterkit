@@ -27,8 +27,8 @@ export default function Inventory() {
   const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const columns: Column<StockRow>[] = [
     { id: 'product_name', header: 'Produk', sortable: true, className: 'max-w-80', cell: (row) => <div className="min-w-0">
-      <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</Link>
-      {(variationsOn || row.rule !== '*') && <p className="truncate text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
+      <Link className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</Link>
+      {(variationsOn || row.rule !== '*') && <p className="break-words text-xs text-muted-foreground sm:truncate">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
     </div> },
     { id: 'sku', header: 'SKU', cell: (row) => row.sku || <span className="text-muted-foreground">–</span> },
     { id: 'stock', header: 'Stok', sortable: true, cell: (row) => <span className={cn('tabular-nums', row.stock <= 0 && 'font-medium text-destructive')}>{formatNumber(row.stock)}</span> },
@@ -38,6 +38,22 @@ export default function Inventory() {
       actions={allowed('report.stock') && <Button variant="outline" asChild><Link to="/admin/report/stock"><History />Riwayat Stok</Link></Button>} />
     <SectionNav links={PRODUCT_LINKS} label="Menu produk" />
     <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari produk atau SKU…" empty="Belum ada produk yang dilacak stoknya."
+      mobileCards={(row) => <div className="space-y-3 p-4">
+        <div className="min-w-0 text-sm">
+          <Link className="block break-words font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</Link>
+          {(variationsOn || row.rule !== '*') && <p className="break-words text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
+        </div>
+        <dl className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          <dt className="text-xs text-muted-foreground">SKU</dt>
+          <dd className="min-w-0 break-words">{row.sku || <span className="text-muted-foreground">–</span>}</dd>
+          <dt className="text-xs text-muted-foreground">Stok</dt>
+          <dd className={cn('tabular-nums', row.stock <= 0 && 'font-medium text-destructive')}>{formatNumber(row.stock)}</dd>
+        </dl>
+        {allowed('product.stock') && <div className="flex gap-2 pt-1">
+          <Button size="sm" variant="outline" onClick={() => setAdjusting({ row, mode: 'add' })}>Tambah</Button>
+          <Button size="sm" variant="ghost" onClick={() => setAdjusting({ row, mode: 'set' })}>Setel</Button>
+        </div>}
+      </div>}
       actions={(row) => <div className="flex justify-end gap-1">
         {allowed('product.stock') && <><Button size="sm" variant="outline" onClick={() => setAdjusting({ row, mode: 'add' })}>Tambah</Button>
         <Button size="sm" variant="ghost" onClick={() => setAdjusting({ row, mode: 'set' })}>Setel</Button></>}

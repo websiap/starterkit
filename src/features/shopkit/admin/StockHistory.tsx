@@ -16,12 +16,12 @@ export default function StockHistory() {
   const table = useDataTable<StockHistoryRow>({ endpoint: '/api/admin/shopkit/stock-history', defaultSort: '-id' })
   const variationsOn = usePublicSettings()['shopkit.variations'] !== false
   const columns: Column<StockHistoryRow>[] = [
-    { id: 'at', header: 'Waktu', cell: (row) => <span className="whitespace-nowrap text-muted-foreground">{time.format(new Date(row.at))}</span> },
+    { id: 'at', header: 'Waktu', cell: (row) => <span className="text-muted-foreground sm:whitespace-nowrap">{time.format(new Date(row.at))}</span> },
     { id: 'product', header: 'Produk', className: 'max-w-72', cell: (row) => <div className="min-w-0">
       {row.product_code
-        ? <AdminLink className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</AdminLink>
-        : <span className="block truncate font-medium">{row.product_name} <span className="font-normal text-muted-foreground">(dihapus)</span></span>}
-      {(variationsOn || row.rule !== '*') && <p className="truncate text-xs text-muted-foreground">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
+        ? <AdminLink className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/product/edit/${row.product_code}`}>{row.product_name}</AdminLink>
+        : <span className="block break-words font-medium sm:truncate">{row.product_name} <span className="font-normal text-muted-foreground">(dihapus)</span></span>}
+      {(variationsOn || row.rule !== '*') && <p className="break-words text-xs text-muted-foreground sm:truncate">{row.rule === '*' ? 'Semua variasi' : row.rule}</p>}
     </div> },
     { id: 'change', header: 'Perubahan', cell: (row) => <span className={cn('tabular-nums font-medium', row.change > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive')}>{row.change > 0 ? '+' : ''}{formatNumber(row.change)}</span> },
     { id: 'final', header: 'Stok akhir', cell: (row) => <span className="tabular-nums">{formatNumber(row.final)}</span> },
@@ -30,6 +30,6 @@ export default function StockHistory() {
   return <div className="space-y-6">
     <PageHeader title="Riwayat Stok" description="Setiap perubahan stok: siapa, kapan, dan mengapa." />
     <SectionNav links={REPORT_LINKS} label="Laporan" />
-    <DataTable table={table} columns={columns} rowKey={(row) => row.id} searchPlaceholder="Cari nama produk…" empty="Belum ada perubahan stok." />
+    <DataTable table={table} columns={columns} rowKey={(row) => row.id} mobileCards searchPlaceholder="Cari nama produk…" empty="Belum ada perubahan stok." />
   </div>
 }

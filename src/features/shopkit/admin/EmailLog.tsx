@@ -28,13 +28,13 @@ export default function EmailLog() {
   const status = table.extra.status ?? ''
   const [open, setOpen] = useState<number | null>(null)
   const columns: Column<EmailLogRow>[] = [
-    { id: 'to', header: 'Penerima', className: 'max-w-64', cell: (m) => <div className="flex min-w-0 items-center gap-2">
-      <span className="truncate">{m.to}</span>{KIND[m.kind] && <Badge variant="outline" className="shrink-0">{KIND[m.kind]}</Badge>}</div> },
+    { id: 'to', header: 'Penerima', className: 'max-w-64', cell: (m) => <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="break-words sm:truncate">{m.to}</span>{KIND[m.kind] && <Badge variant="outline" className="shrink-0">{KIND[m.kind]}</Badge>}</div> },
     { id: 'subject', header: 'Subjek', className: 'max-w-96', cell: (m) => <div className="min-w-0">
-      <button type="button" className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline" onClick={() => setOpen(m.id)}>{m.subject}</button>
-      <p className="truncate text-xs text-muted-foreground">{[m.template, m.order && `#${m.order}`].filter(Boolean).join(' · ') || '–'}</p></div> },
+      <button type="button" className="block max-w-full break-words text-left font-medium hover:text-primary hover:underline sm:truncate" onClick={() => setOpen(m.id)}>{m.subject}</button>
+      <p className="break-words text-xs text-muted-foreground sm:truncate">{[m.template, m.order && `#${m.order}`].filter(Boolean).join(' · ') || '–'}</p></div> },
     { id: 'status', header: 'Status', cell: (m) => <Badge variant={STATUS[m.status].variant}>{STATUS[m.status].label}</Badge> },
-    { id: 'created_at', header: 'Waktu', sortable: true, cell: (m) => <span className="whitespace-nowrap text-muted-foreground">{date.format(m.sentAt ?? m.createdAt)}</span> },
+    { id: 'created_at', header: 'Waktu', sortable: true, cell: (m) => <span className="text-muted-foreground sm:whitespace-nowrap">{date.format(m.sentAt ?? m.createdAt)}</span> },
   ]
   return <div className="space-y-6">
     <PageHeader title="Riwayat Email" description="Email yang dikirim toko dalam 30 hari terakhir." />
@@ -43,7 +43,7 @@ export default function EmailLog() {
       {TABS.map((t) => <Button key={t.value} role="tab" aria-selected={status === t.value} size="sm" className="shrink-0"
         variant={status === t.value ? 'secondary' : 'ghost'} onClick={() => table.setExtra({ status: t.value })}>{t.label}</Button>)}
     </div>
-    <DataTable table={table} columns={columns} rowKey={(m) => m.id} searchPlaceholder="Cari penerima atau subjek…" empty="Belum ada email di sini."
+    <DataTable table={table} columns={columns} rowKey={(m) => m.id} mobileCards searchPlaceholder="Cari penerima atau subjek…" empty="Belum ada email di sini."
       actions={(m) => <Button variant="ghost" size="icon" aria-label={`Lihat email ke ${m.to}`} onClick={() => setOpen(m.id)}><Eye /></Button>} />
     <Sheet open={open !== null} onOpenChange={(next) => { if (!next) setOpen(null) }}>
       <SheetContent className="w-full sm:max-w-xl">{open !== null && <Detail id={open} />}</SheetContent>

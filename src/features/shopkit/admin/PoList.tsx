@@ -28,12 +28,12 @@ export default function PoList() {
   const now = Date.now()
   const columns: Column<PoSummary>[] = [
     { id: 'name', header: 'Periode', sortable: true, className: 'max-w-80', cell: (p) => <div className="min-w-0">
-      <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/po/${p.status === 'draft' ? 'edit' : 'detail'}/${p.code}`}>{p.name}</Link>
-      <p className="truncate text-xs text-muted-foreground">{p.products} produk{p.visibility === 'store' && ' · tampil di toko'}</p>
+      <Link className="block break-words font-medium hover:text-primary hover:underline sm:truncate" to={`/admin/po/${p.status === 'draft' ? 'edit' : 'detail'}/${p.code}`}>{p.name}</Link>
+      <p className="break-words text-xs text-muted-foreground sm:truncate">{p.products} produk{p.visibility === 'store' && ' · tampil di toko'}</p>
     </div> },
     { id: 'groups', header: 'Grup', cell: (p) => <span className="text-sm">{p.groups.join(', ') || '–'}</span> },
     { id: 'filled', header: 'Komitmen', className: 'text-right', cell: (p) => <span className="tabular-nums">{formatNumber(p.filled)}</span> },
-    { id: 'opens_at', header: 'Pengisian dibuka', sortable: true, cell: (p) => <span className="whitespace-nowrap text-xs text-muted-foreground">
+    { id: 'opens_at', header: 'Pengisian dibuka', sortable: true, cell: (p) => <span className="text-xs text-muted-foreground sm:whitespace-nowrap">
       {p.opensAt === null && p.closesAt === null ? 'Belum diatur' : `${p.opensAt === null ? '…' : date.format(p.opensAt)} – ${p.closesAt === null ? '…' : date.format(p.closesAt)}`}</span> },
     { id: 'status', header: 'Status', cell: (p) => <PoBadge phase={poPhase(p, now)} /> },
   ]
@@ -41,7 +41,7 @@ export default function PoList() {
     <PageHeader title="PO List" description="Reseller mengisi jumlah dulu, lalu membayar menjelang barang siap."
       actions={allowed('po.manage') && <Button asChild><Link to="/admin/po/new"><Plus />Buat Periode</Link></Button>} />
     <SectionNav links={PO_LINKS} label="PO List" />
-    <DataTable table={table} columns={columns} rowKey={(p) => p.code} searchPlaceholder="Cari nama periode…" empty="Belum ada periode PO."
+    <DataTable table={table} columns={columns} rowKey={(p) => p.code} mobileCards searchPlaceholder="Cari nama periode…" empty="Belum ada periode PO."
       actions={(p) => <RowActions label={`Aksi untuk ${p.name}`} actions={[{ label: 'Rekap', icon: ClipboardList, to: `/admin/po/detail/${p.code}`, hidden: p.status === 'draft' }, { label: allowed('po.manage') ? 'Edit' : 'Lihat', icon: Pencil, to: `/admin/po/edit/${p.code}` }]}
         danger={[{ label: 'Hapus', icon: Trash2, hidden: p.status !== 'draft' || !allowed('po.manage'), onSelect: () => setDeleting(p) }]} />} />
     <ConfirmDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null) }} destructive confirmLabel="Hapus"

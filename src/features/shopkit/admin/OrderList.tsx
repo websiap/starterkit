@@ -61,13 +61,14 @@ export default function OrderList() {
   const columns: Column<OrderSummary>[] = [
     {
       id: 'select',
+      cardLabel: 'Pilih semua di halaman ini',
       header: <Checkbox aria-label={allOnPage ? 'Batal pilih halaman ini' : 'Pilih semua di halaman ini'} disabled={!rows.length}
         checked={allOnPage ? true : someOnPage ? 'indeterminate' : false} onCheckedChange={toggleAll} />,
       className: 'w-8',
       cell: (order) => <Checkbox aria-label={`Pilih ${order.number}`} checked={selected.includes(order.number)} onCheckedChange={() => toggle(order.number)} />,
     },
     { id: 'created_at', header: 'Order', sortable: true, className: 'max-w-80', cell: (order) => <div className="min-w-0">
-      <button type="button" onClick={() => setViewing(order.number)} className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline">#{order.number} - {order.name}</button>
+      <button type="button" onClick={() => setViewing(order.number)} className="block max-w-full break-words text-left font-medium hover:text-primary hover:underline sm:truncate">#{order.number} - {order.name}</button>
       <p className="text-xs text-muted-foreground">{time.format(new Date(order.created_at))} · {order.item_count} barang</p>
     </div> },
     { id: 'total', header: 'Total', sortable: true, cell: (order) => {
@@ -80,14 +81,14 @@ export default function OrderList() {
           ? order.balance_state === 'returned' ? `Saldo ${rupiah(used)} dikembalikan` : `Saldo ${rupiah(used)}`
         : isAwaitingPayment(order.payment_status, order.shipping_status) && due !== null ? `Sisa ${rupiah(due)}`
         : `Saldo ${rupiah(used)}`
-      return <div className="whitespace-nowrap tabular-nums">
+      return <div className="tabular-nums sm:whitespace-nowrap">
         <span>{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</span>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
       </div>
     } },
     { id: 'status', header: 'Status', cell: (order) => <div className="flex flex-wrap gap-1"><PaymentBadge status={order.payment_status} /><ShippingBadge status={order.shipping_status} />{order.preorder && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Pre Order</span>}<OrderLabelBadges ids={order.labels} /></div> },
     { id: 'customer', header: 'Pelanggan', className: 'max-w-64', cell: (order) => <div className="min-w-0 text-sm">
-      <p className="truncate">{order.email}</p><p className="truncate text-xs text-muted-foreground">{order.phone}</p>
+      <p className="break-words sm:truncate">{order.email}</p><p className="break-words text-xs text-muted-foreground sm:truncate">{order.phone}</p>
     </div> },
   ]
   const packable = rows.filter((o) => selected.includes(o.number) && o.shipping_status === 'unshipped' && canSendPayment(o.payment_status))
@@ -143,7 +144,7 @@ export default function OrderList() {
       {allowed('order.shipping') && <Button size="sm" variant="outline" disabled={!packable.length} onClick={() => void packSelected()}>Telah Dipacking{packable.length ? ` (${packable.length})` : ''}</Button>}
       <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Hapus pilihan</Button>
     </div>}
-    <DataTable table={table} columns={columns} facets={facetOptions} rowKey={(order) => order.id}
+    <DataTable table={table} columns={columns} facets={facetOptions} rowKey={(order) => order.id} mobileCards
       toolbar={<>
         <DateRangeFilter from={table.extra.from ?? ''} to={table.extra.to ?? ''} onChange={(patch) => table.setExtra(patch)} />
         <LabelFilter className="h-9" value={table.extra.label ?? ''} onChange={(label) => table.setExtra({ label })} />
