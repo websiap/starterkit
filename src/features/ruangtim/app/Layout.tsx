@@ -210,11 +210,11 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
   const { isMobile } = useSidebar()
   return <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:px-4">
     {isMobile
-      ? <AppLink to="/app" className="truncate font-semibold">{me.company.name}</AppLink>
+      ? <AppLink to="/app" className="min-w-0 flex-1 truncate font-semibold">{me.company.name}</AppLink>
       : <SidebarTrigger className="-ml-1" />}
     <button type="button" onClick={openPalette} aria-label="Cari (/ atau Ctrl/⌘+K)"
-      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted md:max-w-sm">
-      <Search className="size-4 shrink-0" /><span className="truncate">Cari atau jalankan perintah…</span>
+      className="flex size-9 shrink-0 items-center justify-center gap-2 rounded-md border bg-muted/40 text-sm text-muted-foreground transition-colors hover:bg-muted md:h-8 md:w-auto md:min-w-0 md:flex-1 md:max-w-sm md:justify-start md:px-2.5">
+      <Search className="size-4 shrink-0" /><span className="hidden truncate md:inline">Cari atau jalankan perintah…</span>
       <kbd className="ml-auto hidden rounded border bg-background px-1.5 font-sans text-[11px] md:inline">⌘K</kbd>
     </button>
     <div className="flex items-center gap-1 md:ml-auto">

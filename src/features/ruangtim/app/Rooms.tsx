@@ -122,12 +122,12 @@ export default function Rooms() {
     <PageHeader title="Semua ruang" description="Ruang tempat tim bekerja: tugas, chat, pengumuman, dan dokumen."
       actions={creator && <Button onClick={() => setCreating(true)}><Plus />Buat ruang</Button>} />
     <div className="flex flex-wrap items-center gap-2">
-      <Tabs value={filter} onValueChange={value => setFilter(value as Filter)}>
+      <div className="max-w-full overflow-x-auto"><Tabs value={filter} onValueChange={value => setFilter(value as Filter)}>
         <TabsList>
           <TabsTrigger value="all">Semua</TabsTrigger><TabsTrigger value="hq">HQ</TabsTrigger><TabsTrigger value="team">Tim</TabsTrigger>
           <TabsTrigger value="project">Proyek</TabsTrigger><TabsTrigger value="archived">Arsip</TabsTrigger>
         </TabsList>
-      </Tabs>
+      </Tabs></div>
       <div className="relative min-w-48 flex-1 sm:max-w-xs">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={event => setQ(event.target.value)} placeholder="Cari ruang…" className="h-9 pl-8" aria-label="Cari ruang" />
@@ -141,7 +141,7 @@ export default function Rooms() {
       ? <EmptyState icon={LayoutGrid} title={q ? 'Tidak ada ruang yang cocok' : filter === 'archived' ? 'Tidak ada ruang yang diarsipkan' : 'Belum ada ruang di sini'}
         description={creator ? 'Contoh: satu ruang per divisi ("Tim Desain") atau per klien ("Renovasi Rumah Bu Sari").' : 'Ruang muncul di sini setelah kamu ditambahkan oleh pengelolanya.'}
         action={creator && !q && filter !== 'archived' ? <Button onClick={() => setCreating(true)}><Plus />Buat ruang</Button> : undefined} />
-      : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{shown.map(room => {
+      : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{shown.map(room => {
         const favorite = me.prefs.favorites.includes(room.id)
         return <Card key={room.id} className="relative h-full gap-0 py-0 transition-colors hover:bg-accent/40">
           <Link to={roomHref(room)} className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-ring" aria-label={`Buka ${room.name}`} />
