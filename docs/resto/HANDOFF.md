@@ -4,26 +4,28 @@
 
 Worktree: `websiap-starterkit-resto` on `usecase/resto`, next to the main checkout.
 
-As of 2026-12-31. Steps 0–18 of [PLAN.md](PLAN.md) are built. Merged starter `main` `38c03d5139`. `bun run check` and `bun run init-project --check` clean; tests: 98 files passed, 947 passed, 1 skipped.
+As of 2027-01-01. Steps 0–18 of [PLAN.md](PLAN.md) are built. Merged starter `main` `6b4ecd1ac9`.
 
-- **Prepared locally (not pushed, not tagged)**: `0.3.2` release prep on top of `resto/v0.3.1` (`32bb4136b7`):
-  - Two new starter migrations since `0.3.1`: `auth_0007_google_waiting` and `mcp_0004_token_names` (no new `resto` migrations).
-  - Added `src/features/resto/upgrade.test.ts` covering upgrade from the exact `resto/v0.3.1` schema across 39 data tables (7 starter tables including `mcp_grants`, plus all 32 `resto_*` data tables).
-  - Added `src/project/release-notes.md` with `## 0.3.2` (plain Indonesian, 812 chars). No MCP or R2-bucket notes (`mcp` is disabled; no R2 binding in `wrangler.jsonc`).
-  - `src/project/installer.json` (`title` and `description`) left unchanged; still accurate.
-- **Released**: `resto/v0.3.1` at `32bb4136b7` (2026-12-26), pushed: three layout fixes found after 0.3.0 (PLAN log): the kiosk screens' missing styles (files now in `app/kiosk/`), the cashier on phones from 360 px, and the restaurant's logo on the customer's screen. No new migrations. CI and the Release workflow passed, and the package is in the installer's bucket; how the installer lists 0.3.1 was not checked. No GitHub Release and no deploy.
-- Before it: `resto/v0.3.0` at `b43f075b4d` (`resto_0014` to `resto_0019`: charges, discounts, refunds, fewer rows written, one customer screen per cashier).
+- **Prepared locally (not pushed, not tagged)**: `0.3.3` release prep on top of `resto/v0.3.2` (`c3f678190d`), no new migrations:
+  - Staff & first company admin lookup (`members.ts`, `company.ts`, `CompanyMembers.tsx`, `ChecklistSheet.tsx`, `CompanyCreate.tsx`) now accepts either a username or an active account's email (`auth_verified_emails`, guarded `auth_google_waiting`, or Google-authenticated `users.profile_email` since `accountPerEmail` is not enabled in Resto; never unverified, ambiguous, or inactive accounts; same 404 message; email never returned in member data). Creating a new account with a temporary password stays by username.
+  - In Google-only login mode (`auth.loginMode === 'google-only'`), `CompanyMembers.tsx` and `ChecklistSheet.tsx` hide the temporary password field and tell the user that the starter admin adds the person's Google email on `Pengguna` first. Resto does not create Google accounts itself.
+  - Staff lists (`CompanyMembers.tsx`, `OutletSetup.tsx`, `KitchenStaffPanel.tsx`) show `display_name` with `username` below or beside it when set; receipts, bills, shifts, and reports are unchanged.
+  - Updated `docs/resto/SPEC.md` and added `## 0.3.3` in `src/project/release-notes.md` (785 chars, plain Indonesian, no backup warning because there are no new migrations).
+  - Starter merge `6b4ecd1ac9` added `min-w-0` on `SidebarInset` (fixes horizontal page overflow) and updated starter UI texts to respect `nav.rename` (`Pengaturan sistem`).
+- **Released**: `resto/v0.3.2` at `c3f678190d` (starter `auth_0007_google_waiting` and `mcp_0004_token_names`; `upgrade.test.ts` covers upgrade from `resto/v0.3.1`).
+- Before it: `resto/v0.3.1` at `32bb4136b7` (2026-12-26) and `resto/v0.3.0` at `b43f075b4d` (`resto_0014` to `resto_0019`).
 - After updating from 0.2.0: reload open cashier tabs (an old tab cannot change quantities).
 - After updating from 0.3.1 to 0.3.2: database changes cannot be rolled back to 0.3.1, so download a backup first.
 
 Built before that and already released: the sidebar and screens of revision 2, the kiosk at `/layar` (kitchen, waiter, customer), and the flat rows-read work (`rows-read.test.ts`). The plan's log has the details.
 
-Checked in a browser on 2026-12-26, on throwaway data and a production build: a full sale (choices, note, table, name, discount, cash with change, three methods, receipt) at 360, 390, 768, and 1280 px; the bar offline and without a shift; the payment windows at 480 px height, as with a phone's keyboard; pairing, the customer's screen (idle, order, thanks, dark), and the kitchen screen. Not checked: the waiter's paired screen, a real phone or its keyboard, printing, a deployed Worker.
+Checked in a browser on 2026-12-26, on throwaway data and a production build: a full sale (choices, note, table, name, discount, cash with change, three methods, receipt) at 360, 390, 768, and 1280 px; the bar offline and without a shift; the payment windows at 480 px height, as with a phone's keyboard; pairing, the customer's screen (idle, order, thanks, dark), and the kitchen screen. Not checked: the waiter's paired screen, a real phone or its keyboard, printing, a deployed Worker, and the 0.3.3 staff forms in a browser.
 
 ## Next
 
-1. Review, push, and tag `resto/v0.3.2` when ready (and verify the release package in the installer catalog).
-2. The open findings below: the user has not decided which to fix next.
+1. Review, push, and tag `resto/v0.3.3` when ready (and verify the release package in the installer catalog).
+2. Decide whether to enable `accountPerEmail: true` in `src/project/config.ts` or export a starter helper for adding waiting Google accounts from project plugins.
+3. The open findings below: the user has not decided which to fix next.
 
 Open findings:
 
