@@ -1,12 +1,12 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
 ## 0.3.4
-Tampilan daftar dan formulir kini lebih nyaman di ponsel.
-- Daftar menu, pilihan tambahan, kategori, produk, stasiun, staf, outlet, shift, transaksi, refund, void, dan riwayat tampil sebagai kartu di layar kecil.
-- Tabel perbandingan per outlet tetap menahan kolom outlet saat digeser.
-- Halaman Pengguna juga tampil sebagai kartu dengan label status yang lebih jelas.
-- Rincian tabel di halaman Backup database tidak lagi memotong nama panjang di ponsel.
-- Area unggah di Logo & aplikasi lebih mudah dipakai dan tombol serta isian lebih mudah disentuh.
+Semua daftar kini lebih nyaman dibaca di ponsel, tanpa perlu digeser ke samping.
+- Menu, produk, kategori, pilihan tambahan, stasiun, staf, dan outlet tampil sebagai kartu di layar kecil.
+- Begitu juga shift, transaksi lunas, refund, void, dan log aktivitas.
+- Tabel Per outlet di Laporan tetap bisa digeser, dan nama outletnya selalu terlihat.
+- Daftar Pengguna dan rincian isi database di halaman Backup juga lebih rapi di ponsel.
+- Tombol dan kotak isian lebih mudah disentuh, dan halaman Logo & aplikasi punya area unggah baru dengan pratinjau.
 
 ## 0.3.3
 Perbaikan untuk menambah staf dan tampilan nama.
