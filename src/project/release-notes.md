@@ -10,5 +10,4 @@ Data merchant, koneksi GoBiz, tagihan, dan callback Anda tetap ada.
 - Tombol dan kolom isian di HP lebih mudah disentuh dengan garis batas yang lebih jelas.
 - Admin kini bisa memasang logo dan ikon aplikasi di menu Logo & aplikasi.
 - Tersedia login Google (awal mati sampai diatur), pengaturan email (SMTP), dan Koneksi MCP untuk menyambungkan asisten AI.
-- Unduhan backup diperbarui dan kini memakai tautan unduhan bertiket.
 - Menambah Admin lain atau mengganti kata sandinya sekarang meminta kata sandi Anda sendiri.
