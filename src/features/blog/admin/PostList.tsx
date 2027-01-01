@@ -45,6 +45,23 @@ export default function PostList() {
     <PageHeader title="Artikel" description="Semua tulisan: draf, terjadwal, dan yang sudah terbit."
       actions={<Button asChild><Link to="/admin/posts/new"><Plus />Tulis artikel</Link></Button>} />
     <DataTable table={table} columns={columns} facets={facets} rowKey={(post) => post.id} searchPlaceholder="Cari judul…" empty="Belum ada artikel. Tulis yang pertama."
+      mobileCards={(post, { actions }) => {
+        const category = categories.find((item) => item.id === post.category_id)?.name ?? '–'
+        return <div className="space-y-2.5 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Link className="block break-words text-sm font-medium leading-snug hover:text-primary hover:underline" to={`/admin/posts/${post.id}/edit`}>{post.title}</Link>
+              <span className="block break-words text-xs text-muted-foreground">/p/{post.slug}</span>
+            </div>
+            {actions && <div className="-mt-1 -mr-2 shrink-0">{actions}</div>}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
+            <StateBadge state={post.state} />
+            <span>{post.published_at ? formatDateTime(post.published_at, timeZone) : '–'}</span>
+          </div>
+          <p className="break-words text-xs text-muted-foreground">Kategori: {category}</p>
+        </div>
+      }}
       actions={(post) => <RowActions label={`Aksi untuk ${post.title}`}
         actions={[
           { label: 'Edit', icon: Pencil, to: `/admin/posts/${post.id}/edit` },

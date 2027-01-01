@@ -30,9 +30,9 @@ export function BodyField({ value, onChange, error, busy, label = 'Isi (Markdown
   }
 
   return <div className="space-y-2">
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <label htmlFor="body" className="text-sm font-medium">{label}</label>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicking(true)}><ImagePlus />Gambar</Button>
         <Tabs value={tab} onValueChange={(next) => setTab(next as 'write' | 'preview')}>
           <TabsList><TabsTrigger value="write">Tulis</TabsTrigger><TabsTrigger value="preview">Pratinjau</TabsTrigger></TabsList>

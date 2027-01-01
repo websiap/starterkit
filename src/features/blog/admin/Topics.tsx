@@ -46,18 +46,33 @@ function Topics({ kind }: { kind: Kind }) {
       actions={<Button onClick={() => setEditing('new')}><Plus />Tambah {text.noun}</Button>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {data && !data.length && <EmptyState title={`Belum ada ${text.noun}.`} action={<Button variant="outline" onClick={() => setEditing('new')}><Plus />Tambah {text.noun}</Button>} />}
-    {data && data.length > 0 && <Card><CardContent>
-      <Table>
-        <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Alamat</TableHead><TableHead className="text-right">Artikel</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
-        <TableBody>{data.map((topic) => <TableRow key={topic.id}>
-          <TableCell className="font-medium">{topic.name}</TableCell>
-          <TableCell className="text-muted-foreground">{text.path}{topic.slug}</TableCell>
-          <TableCell className="text-right tabular-nums">{topic.post_count}</TableCell>
-          <TableCell><RowActions label={`Aksi untuk ${topic.name}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setEditing(topic) }]}
-            danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(topic) }]} /></TableCell>
-        </TableRow>)}</TableBody>
-      </Table>
-    </CardContent></Card>}
+    {data && data.length > 0 && <>
+      <ul role="list" className="divide-y rounded-md border bg-card sm:hidden">
+        {data.map((topic) => <li key={topic.id} className="space-y-1.5 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="break-words text-sm font-medium leading-snug">{topic.name}</p>
+              <p className="break-words text-xs text-muted-foreground">{text.path}{topic.slug}</p>
+            </div>
+            <div className="-mt-1 -mr-2 shrink-0"><RowActions label={`Aksi untuk ${topic.name}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setEditing(topic) }]}
+              danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(topic) }]} /></div>
+          </div>
+          <p className="text-xs tabular-nums text-muted-foreground">{topic.post_count} artikel</p>
+        </li>)}
+      </ul>
+      <Card className="hidden sm:block"><CardContent>
+        <Table>
+          <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Alamat</TableHead><TableHead className="text-right">Artikel</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
+          <TableBody>{data.map((topic) => <TableRow key={topic.id}>
+            <TableCell className="font-medium">{topic.name}</TableCell>
+            <TableCell className="text-muted-foreground">{text.path}{topic.slug}</TableCell>
+            <TableCell className="text-right tabular-nums">{topic.post_count}</TableCell>
+            <TableCell><RowActions label={`Aksi untuk ${topic.name}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setEditing(topic) }]}
+              danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => setRemoving(topic) }]} /></TableCell>
+          </TableRow>)}</TableBody>
+        </Table>
+      </CardContent></Card>
+    </>}
     {editing !== null && <TopicSheet kind={kind} topic={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus ${text.noun} “${removing?.name ?? ''}”?`}
