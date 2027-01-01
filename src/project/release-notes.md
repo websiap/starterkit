@@ -1,5 +1,14 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.4
+Halaman publik kini lebih cepat dan lebih menjaga privasi. Data bisnis, kode QR, hitungan scan, dan akun Anda tidak berubah.
+
+- Huruf di halaman depan, FAQ, dan Pesan Kartu kini dimuat dari aplikasi sendiri, bukan dari Google.
+- Kotak isian lebih jelas dan tombol lebih mudah diketuk di layar ponsel.
+- Bagian unggah logo di menu Logo & aplikasi kini menampilkan pratinjau file dengan lebih rapi.
+- Alamat yang tidak ada di area akun tidak lagi menandai menu samping seolah sedang aktif.
+- Panduan koneksi aplikasi AI kini menulis Grok Build (dulu Cursor).
+
 ## 0.1.3
 Perbaikan pencarian Google Maps, pengaturan akun, dan tampilan layar. Data bisnis, kode QR, hitungan scan, dan akun Anda tidak berubah.
 
