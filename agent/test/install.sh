@@ -8,7 +8,10 @@
 #   - (c) token command (the unused one from (b)) and update command over docker exec (like SSH) → both work; old credential 401
 #   - (d) enroll that stops before restart leaves old agent online, also after systemctl restart websiap-agent
 #   - (e) wrong checksum and non-runnable new binary leave old agent binary and service untouched
-#   - reinstall cleans stale update.json/.prev; uninstall removes all files and server goes offline
+#   - (f) self-update from the app (0.3.0 -> shipped version, built from server-manager/v0.5.0)
+#   - reinstall cleans stale update.json/.prev; CLI uninstall removes all files and server goes offline
+#   - (g) remote uninstall from the app: read-only failure keeps files and server; success removes all files, stops service,
+#         deletes server from app, and does NOT restart after restarting the container
 #
 # Uses the app at APP_URL (default http://localhost:5173) when it answers; otherwise starts `bun run dev` and stops
 # it at the end. Signs in with the local dev account (AGENTS.md), creating it on a new local database.
@@ -280,12 +283,72 @@ grep -q 'tidak bisa dijalankan' <<<"$badbin_out" || fail "non-runnable binary no
 [ "$(online)" = true ] || fail "server went offline after failed update"
 pass "(e) wrong checksum, non-runnable binary, and origin mismatch leave old agent unchanged and online"
 
-# 10. Uninstall also removes update.json and .prev.
+# 10. CLI uninstall also removes update.json and .prev.
 in_server 'echo "{}" > /etc/websiap-agent/update.json && cp /usr/local/bin/websiap-agent /usr/local/bin/websiap-agent.prev'
 in_server 'websiap-agent uninstall' >/dev/null
 [ "$(in_server 'systemctl is-active websiap-agent' || true)" != active ] || fail "service still active"
-in_server 'test ! -e /usr/local/bin/websiap-agent && test ! -e /usr/local/bin/websiap-agent.prev && test ! -e /etc/websiap-agent && test ! -e /etc/systemd/system/websiap-agent.service' \
-  || fail "files left after uninstall"
+in_server 'test ! -e /usr/local/bin/websiap-agent && test ! -e /usr/local/bin/websiap-agent.prev && test ! -e /etc/websiap-agent && test ! -e /etc/systemd/system/websiap-agent.service && test ! -e /etc/systemd/system/multi-user.target.wants/websiap-agent.service' \
+  || fail "files left after CLI uninstall"
 wait_online false
-pass "uninstall: service stopped, files (incl. update.json/.prev) removed, server offline"
+pass "uninstall (CLI): service stopped, files (incl. update.json/.prev) removed, server offline"
+
+# 11. Reinstall, then (f) self-update from 0.3.0 -> shipped version via the app API.
+ticket2=$(api POST "/api/admin/servers/$server_id/token" '{}')
+install_cmd "$ticket2"
+wait_version "$shipped_ver"
+if command -v go >/dev/null && git rev-parse --verify -q server-manager/v0.5.0 >/dev/null; then
+  mkdir -p "$work/v050"
+  git archive server-manager/v0.5.0 agent | tar -x -C "$work/v050"
+  (cd "$work/v050/agent" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=0.3.0" -o "$work/websiap-agent-0.3.0" .)
+  upd_cred_before=$(in_server 'cat /etc/websiap-agent/config.json' | jq -r .credential)
+  in_server 'systemctl stop websiap-agent'
+  docker cp "$work/websiap-agent-0.3.0" "$CONTAINER:/usr/local/bin/websiap-agent"
+  in_server 'chmod 0755 /usr/local/bin/websiap-agent && rm -f /etc/websiap-agent/update.json /usr/local/bin/websiap-agent.prev && systemctl start websiap-agent'
+  wait_version 0.3.0
+  api POST /api/servers/reauth "$(jq -nc --arg p "$PASSWORD" '{password: $p}')" >/dev/null
+  upd_resp=$(api POST "/api/admin/servers/$server_id/update-agent" '{}')
+  [ "$(jq -r '.update.to_version // empty' <<<"$upd_resp")" = "$shipped_ver" ] || fail "self-update request failed: $upd_resp"
+  wait_version "$shipped_ver"
+  [ "$upd_cred_before" = "$(in_server 'cat /etc/websiap-agent/config.json' | jq -r .credential)" ] || fail "self-update changed credential"
+  for _ in $(seq 15); do
+    in_server 'test ! -e /etc/websiap-agent/update.json' && break
+    sleep 0.5
+  done
+  in_server 'test ! -e /etc/websiap-agent/update.json' || fail "update.json was not cleared after self-update"
+  pass "(f) self-update from app (0.3.0 -> $shipped_ver): same credential, back online, update.json cleared"
+else
+  echo "skip - (f) go or tag server-manager/v0.5.0 missing"
+fi
+
+# 12. (g) Remote uninstall from the app: failure keeps server and files; success removes everything and survives container restart.
+in_server 'mount --bind /etc/websiap-agent /etc/websiap-agent && mount -o remount,bind,ro /etc/websiap-agent'
+ro_status=$(curl -sS -o "$work/ro.json" -w '%{http_code}' -b "$work/jar" -X DELETE "$APP_URL/api/admin/servers/$server_id?uninstall=1" -H "Origin: $APP_URL")
+in_server 'umount /etc/websiap-agent'
+[ "$ro_status" = 409 ] || fail "read-only uninstall answered $ro_status: $(cat "$work/ro.json")"
+[ "$(jq -r '.code // empty' "$work/ro.json")" = uninstall_failed ] || fail "expected uninstall_failed: $(cat "$work/ro.json")"
+[ "$(online)" = true ] || fail "server should still be online after failed remote uninstall"
+in_server 'test -e /usr/local/bin/websiap-agent && test -e /etc/websiap-agent/config.json && test -e /etc/systemd/system/websiap-agent.service' \
+  || fail "files were removed despite read-only pre-check failure"
+
+in_server 'echo "{}" > /etc/websiap-agent/update.json && cp /usr/local/bin/websiap-agent /usr/local/bin/websiap-agent.prev'
+ok_status=$(curl -sS -o "$work/uninst.json" -w '%{http_code}' -b "$work/jar" -X DELETE "$APP_URL/api/admin/servers/$server_id?uninstall=1" -H "Origin: $APP_URL")
+[ "$ok_status" = 200 ] || fail "remote uninstall answered $ok_status: $(cat "$work/uninst.json")"
+[ "$(jq -r '.uninstalled // false' "$work/uninst.json")" = true ] || fail "expected uninstalled=true: $(cat "$work/uninst.json")"
+[ -z "$(api GET /api/servers | jq -r --argjson id "$server_id" '.[] | select(.id == $id) | .id')" ] || fail "server still in list after remote uninstall"
+server_id=
+for _ in $(seq 20); do
+  [ "$(in_server 'systemctl is-active websiap-agent' || true)" != active ] && break
+  sleep 0.5
+done
+[ "$(in_server 'systemctl is-active websiap-agent' || true)" != active ] || fail "service still active after remote uninstall"
+in_server 'test ! -e /usr/local/bin/websiap-agent && test ! -e /usr/local/bin/websiap-agent.prev && test ! -e /etc/websiap-agent && test ! -e /etc/systemd/system/websiap-agent.service && test ! -e /etc/systemd/system/multi-user.target.wants/websiap-agent.service' \
+  || fail "files left after remote uninstall"
+
+# Restart the container and verify systemd does not start websiap-agent again.
+docker restart "$CONTAINER" >/dev/null
+for _ in $(seq 30); do docker exec "$CONTAINER" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+[ "$(in_server 'systemctl is-active websiap-agent' || true)" != active ] || fail "service restarted after container restart"
+in_server 'for c in /proc/[0-9]*/comm; do [ "$(cat "$c" 2>/dev/null || true)" = websiap-agent ] && exit 1; done; exit 0' \
+  || fail "websiap-agent process running after container restart"
+pass "(g) remote uninstall from app: failure kept files and server; success removed all files, deleted server, and stayed stopped after container restart"
 echo "All install checks passed."
