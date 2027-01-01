@@ -25,7 +25,7 @@ export type ComboboxOption = {
  * quick to use from the keyboard inside a grid. `onCreate` adds a "+ Buat «text»" row: it gets the typed text,
  * opens whatever form it needs, and resolves with the new option (selected at once) or null.
  */
-export function Combobox({ value, onChange, search, placeholder = t('Pilih…'), emptyText = t('Tidak ada yang cocok.'), createLabel = t('Buat'), onCreate, clearable = false, disabled = false, invalid = false, className, id, 'aria-label': ariaLabel }: {
+export function Combobox({ value, onChange, search, placeholder = t('Pilih…'), emptyText = t('Tidak ada yang cocok.'), createLabel = t('Buat'), onCreate, clearable = false, disabled = false, invalid = false, className, id, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, 'aria-invalid': ariaInvalid, 'aria-required': ariaRequired }: {
   /** The selected option, kept by the caller (it knows the label of what is stored). */
   value: ComboboxOption | null
   onChange: (option: ComboboxOption | null) => void
@@ -40,6 +40,9 @@ export function Combobox({ value, onChange, search, placeholder = t('Pilih…'),
   className?: string
   id?: string
   'aria-label'?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
+  'aria-required'?: boolean
 }) {
   const listId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -137,10 +140,10 @@ export function Combobox({ value, onChange, search, placeholder = t('Pilih…'),
   return <Popover open={open} onOpenChange={(next) => next ? show() : close()}>
     <PopoverAnchor asChild>
       <div className={cn('relative', className)}>
-        <button ref={trigger} id={id} type="button" role="combobox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel}
-          aria-invalid={invalid || undefined} disabled={disabled} onClick={() => open ? close() : show()} onKeyDown={onTriggerKey}
+        <button ref={trigger} id={id} type="button" role="combobox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel} aria-describedby={ariaDescribedBy}
+          aria-invalid={invalid || ariaInvalid || undefined} aria-required={ariaRequired || undefined} disabled={disabled} onClick={() => open ? close() : show()} onKeyDown={onTriggerKey}
           className={cn(
-            'flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-base shadow-xs transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30',
+            'flex h-(--control-h) w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-base shadow-xs transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/15',
             'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
             'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
             clearable && value && 'pr-14',
