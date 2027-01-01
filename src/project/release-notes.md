@@ -1,7 +1,7 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
 ## 0.1.4
-Font di halaman infaq publik sekarang dikirim langsung dari situs ini, jadi pengunjung tidak lagi menghubungi Google Fonts. Data infaq, tautan, kode QR, materi, voucher, dan pengaturan Anda tidak berubah.
+Huruf di halaman infaq sekarang disajikan langsung dari situs ini, jadi alamat internet pengunjung tidak lagi dikirim ke Google. Data infaq, tautan, kode QR, materi, voucher, dan pengaturan Anda tidak berubah.
 
 - Tampilan tulisan Arab dan kutipan tetap sama seperti sebelumnya.
 - Halaman admin dan akun kini lebih nyaman disentuh di layar ponsel, dengan batas kolom isian yang lebih jelas.
