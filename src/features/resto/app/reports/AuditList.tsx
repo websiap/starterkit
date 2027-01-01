@@ -3,9 +3,9 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 import type { AuditPage } from '../../contract'
+import { ResponsiveTable } from '../MobileCards'
 
 const when = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -83,20 +83,27 @@ export default function AuditList({ url, showOutlet }: { url: string; showOutlet
   return <div className="space-y-3">
     {audit.isPending && <Skeleton className="h-40 w-full" />}
     {audit.isError && <Alert variant="destructive" role="alert"><AlertDescription>{audit.error.message}</AlertDescription></Alert>}
-    {audit.data && <Table>
-      <TableHeader><TableRow><TableHead>Waktu</TableHead>{showOutlet && <TableHead>Outlet</TableHead>}<TableHead>Oleh</TableHead><TableHead>Aktivitas</TableHead><TableHead>Rincian</TableHead><TableHead>Alasan</TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!rows.length && <TableRow><TableCell colSpan={showOutlet ? 6 : 5} className="text-center text-muted-foreground">Belum ada aktivitas tercatat.</TableCell></TableRow>}
-        {rows.map((r) => <TableRow key={r.id}>
-          <TableCell className="whitespace-nowrap text-muted-foreground">{when.format(new Date(r.at))}</TableCell>
-          {showOutlet && <TableCell className="font-mono text-xs">{r.outletCode ?? '—'}</TableCell>}
-          <TableCell>{r.actorName}</TableCell>
-          <TableCell className="font-medium" title={r.action}>{ACTION_LABELS[r.action] ?? r.action}</TableCell>
-          <TableCell>{r.detail ?? (r.entityId ? `${r.entity} ${r.entityId}` : r.entity)}</TableCell>
-          <TableCell className="text-muted-foreground">{r.reason ?? ''}</TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table>}
+    {audit.data && <ResponsiveTable
+      rows={rows}
+      rowKey={(r) => r.id}
+      empty="Belum ada aktivitas tercatat."
+      cardTitle={(r) => <div className="font-medium" title={r.action}>{ACTION_LABELS[r.action] ?? r.action}</div>}
+      cardSubtitle={(r) => <div className="text-xs text-muted-foreground">{when.format(new Date(r.at))}</div>}
+      cardFields={[
+        { id: 'outlet', label: 'Outlet', className: 'font-mono text-xs', show: () => showOutlet, cell: (r) => r.outletCode ?? '—' },
+        { id: 'actor', label: 'Oleh', cell: (r) => r.actorName },
+        { id: 'detail', label: 'Rincian', cell: (r) => r.detail ?? (r.entityId ? `${r.entity} ${r.entityId}` : r.entity) },
+        { id: 'reason', label: 'Alasan', className: 'text-muted-foreground', show: (r) => Boolean(r.reason), cell: (r) => r.reason ?? '' },
+      ]}
+      columns={[
+        { id: 'at', header: 'Waktu', cellClassName: 'whitespace-nowrap text-muted-foreground', cell: (r) => when.format(new Date(r.at)) },
+        ...(showOutlet ? [{ id: 'outlet', header: 'Outlet', cellClassName: 'font-mono text-xs', cell: (r: AuditPage['rows'][number]) => r.outletCode ?? '—' }] : []),
+        { id: 'actor', header: 'Oleh', cell: (r) => r.actorName },
+        { id: 'action', header: 'Aktivitas', cellClassName: 'font-medium', cell: (r) => <span title={r.action}>{ACTION_LABELS[r.action] ?? r.action}</span> },
+        { id: 'detail', header: 'Rincian', cell: (r) => r.detail ?? (r.entityId ? `${r.entity} ${r.entityId}` : r.entity) },
+        { id: 'reason', header: 'Alasan', cellClassName: 'text-muted-foreground', cell: (r) => r.reason ?? '' },
+      ]}
+    />}
     {audit.hasNextPage && <Button variant="outline" disabled={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()}>{audit.isFetchingNextPage ? 'Memuat…' : 'Muat yang lebih lama'}</Button>}
   </div>
 }

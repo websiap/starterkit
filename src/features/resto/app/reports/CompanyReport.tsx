@@ -44,10 +44,10 @@ export default function CompanyReport() {
       <TotalsView totals={report.data.totals} />
       <section className="space-y-2" aria-labelledby="rp-outlets"><h2 id="rp-outlets" className="text-lg font-semibold">Per outlet</h2>
         <Table>
-          <TableHeader><TableRow><TableHead>Outlet</TableHead><TableHead className="text-right">Pesanan</TableHead><TableHead className="text-right">Penjualan</TableHead><TableHead className="text-right">Void setelah bayar</TableHead><TableHead><span className="sr-only">Rincian</span></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="sticky left-0 z-10 bg-background">Outlet</TableHead><TableHead className="text-right">Pesanan</TableHead><TableHead className="text-right">Penjualan</TableHead><TableHead className="text-right">Void setelah bayar</TableHead><TableHead><span className="sr-only">Rincian</span></TableHead></TableRow></TableHeader>
           <TableBody>{report.data.outlets.map((o) => <TableRow key={o.id}>
-            <TableCell>{o.code} · {o.name}</TableCell><TableCell className="text-right">{o.totals.billCount}</TableCell><TableCell className="text-right">{rupiah(o.totals.sales)}</TableCell>
-            <TableCell className="text-right">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>
+            <TableCell className="sticky left-0 z-10 bg-background max-w-40 whitespace-normal sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell><TableCell className="text-right tabular-nums">{o.totals.billCount}</TableCell><TableCell className="text-right tabular-nums">{rupiah(o.totals.sales)}</TableCell>
+            <TableCell className="text-right tabular-nums">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>
             <TableCell className="text-right"><Link className="underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}/report`}>Rincian</Link></TableCell>
           </TableRow>)}</TableBody>
         </Table>

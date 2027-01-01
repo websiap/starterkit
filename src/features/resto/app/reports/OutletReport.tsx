@@ -18,6 +18,7 @@ import OutletGate from '../OutletGate'
 import { ReceiptSheet } from '../cashier/ReceiptPage'
 import { METHOD_LABELS } from '../cashier/PaymentDialog'
 import { rupiah } from '../format'
+import { ResponsiveTable } from '../MobileCards'
 import { rememberOutlet } from '../navState'
 import AuditList from './AuditList'
 import { downloadCsv, RangeFields, TotalsView, useRange } from './parts'
@@ -193,41 +194,49 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
             <TotalsView totals={report.data.totals} />
             {report.data.refunds.length > 0 && <section className="space-y-2" aria-labelledby="rp-refunds">
               <h2 id="rp-refunds" className="text-base font-semibold">Refund ({report.data.refunds.length})</h2>
-              <Table>
-                <TableHeader><TableRow><TableHead>Pesanan</TableHead><TableHead>Direfund</TableHead><TableHead>Oleh</TableHead><TableHead>Alasan</TableHead><TableHead className="text-right">Jumlah</TableHead><TableHead><span className="sr-only">Struk</span></TableHead></TableRow></TableHeader>
-                <TableBody>{report.data.refunds.map((f) => <TableRow key={f.billId}>
-                  <TableCell className="font-mono">{f.billNumber}</TableCell>
-                  <TableCell className="text-muted-foreground">{when.format(new Date(f.at))}</TableCell>
-                  <TableCell>{f.actorName}</TableCell>
-                  <TableCell>{f.reason}</TableCell>
-                  <TableCell className="text-right tabular-nums">{rupiah(f.charges.total)}</TableCell>
-                  <TableCell className="text-right"><Button variant="ghost" size="sm" onClick={() => setReceiptBillId(f.billId)}><Receipt className="size-4" />Struk</Button></TableCell>
-                </TableRow>)}</TableBody>
-              </Table>
+              <ResponsiveTable
+                rows={report.data.refunds}
+                rowKey={(f) => f.billId}
+                empty="Tidak ada refund."
+                actionsHeader="Struk"
+                cardTitle={(f) => <div className="font-mono font-medium">{f.billNumber}</div>}
+                cardFields={[
+                  { id: 'amount', label: 'Jumlah', className: 'font-medium tabular-nums', cell: (f) => rupiah(f.charges.total) },
+                  { id: 'at', label: 'Direfund', className: 'text-muted-foreground', cell: (f) => when.format(new Date(f.at)) },
+                  { id: 'actor', label: 'Oleh', cell: (f) => f.actorName },
+                  { id: 'reason', label: 'Alasan', cell: (f) => f.reason },
+                ]}
+                columns={[
+                  { id: 'bill', header: 'Pesanan', cellClassName: 'font-mono', cell: (f) => f.billNumber },
+                  { id: 'at', header: 'Direfund', cellClassName: 'text-muted-foreground', cell: (f) => when.format(new Date(f.at)) },
+                  { id: 'actor', header: 'Oleh', cell: (f) => f.actorName },
+                  { id: 'reason', header: 'Alasan', cell: (f) => f.reason },
+                  { id: 'amount', header: 'Jumlah', headerClassName: 'text-right', cellClassName: 'text-right tabular-nums', cell: (f) => rupiah(f.charges.total) },
+                ]}
+                actions={(f) => <Button variant="ghost" size="sm" onClick={() => setReceiptBillId(f.billId)}><Receipt className="size-4" />Struk</Button>}
+              />
             </section>}
             <section className="space-y-2" aria-labelledby="rp-bills">
               <h2 id="rp-bills" className="text-base font-semibold">Transaksi lunas ({report.data.totals.billCount})</h2>
-              <Table>
-                <TableHeader><TableRow>
-                  <TableHead>Pesanan</TableHead>
-                  <TableHead>Dibayar</TableHead>
-                  <TableHead>Metode</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead><span className="sr-only">Struk</span></TableHead>
-                </TableRow></TableHeader>
-                <TableBody>
-                  {!report.data.bills.length && <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Tidak ada transaksi lunas pada rentang ini.</TableCell></TableRow>}
-                  {report.data.bills.map((b) => <TableRow key={b.id}>
-                    <TableCell className="font-mono">{b.number}{b.customerName ? <span className="font-sans text-muted-foreground"> · {b.customerName}</span> : null}</TableCell>
-                    <TableCell className="text-muted-foreground">{when.format(new Date(b.settledAt))}</TableCell>
-                    <TableCell>{b.payments.length ? b.payments.map((p) => `${METHOD_LABELS[p.method]} ${rupiah(p.amount)}`).join(', ') : 'Tanpa pembayaran (Rp 0)'}</TableCell>
-                    <TableCell className="text-right tabular-nums">{rupiah(b.total)}</TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" onClick={() => setReceiptBillId(b.id)}><Receipt className="size-4" />Struk</Button>
-                    </TableCell>
-                  </TableRow>)}
-                </TableBody>
-              </Table>
+              <ResponsiveTable
+                rows={report.data.bills}
+                rowKey={(b) => b.id}
+                empty="Tidak ada transaksi lunas pada rentang ini."
+                actionsHeader="Struk"
+                cardTitle={(b) => <div className="font-mono font-medium">{b.number}{b.customerName ? <span className="font-sans font-normal text-muted-foreground"> · {b.customerName}</span> : null}</div>}
+                cardFields={[
+                  { id: 'total', label: 'Total', className: 'font-medium tabular-nums', cell: (b) => rupiah(b.total) },
+                  { id: 'at', label: 'Dibayar', className: 'text-muted-foreground', cell: (b) => when.format(new Date(b.settledAt)) },
+                  { id: 'method', label: 'Metode', cell: (b) => b.payments.length ? b.payments.map((p) => `${METHOD_LABELS[p.method]} ${rupiah(p.amount)}`).join(', ') : 'Tanpa pembayaran (Rp 0)' },
+                ]}
+                columns={[
+                  { id: 'bill', header: 'Pesanan', cellClassName: 'font-mono', cell: (b) => <>{b.number}{b.customerName ? <span className="font-sans text-muted-foreground"> · {b.customerName}</span> : null}</> },
+                  { id: 'at', header: 'Dibayar', cellClassName: 'text-muted-foreground', cell: (b) => when.format(new Date(b.settledAt)) },
+                  { id: 'method', header: 'Metode', cell: (b) => b.payments.length ? b.payments.map((p) => `${METHOD_LABELS[p.method]} ${rupiah(p.amount)}`).join(', ') : 'Tanpa pembayaran (Rp 0)' },
+                  { id: 'total', header: 'Total', headerClassName: 'text-right', cellClassName: 'text-right tabular-nums', cell: (b) => rupiah(b.total) },
+                ]}
+                actions={(b) => <Button variant="ghost" size="sm" onClick={() => setReceiptBillId(b.id)}><Receipt className="size-4" />Struk</Button>}
+              />
               {report.data.nextBefore !== null && <p className="text-sm text-muted-foreground">Menampilkan {report.data.bills.length} transaksi terbaru. Unduh CSV memuat semuanya.</p>}
             </section>
           </>}
@@ -242,14 +251,14 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
               <h2 id="rp-outlets" className="text-base font-semibold">Per outlet</h2>
               <Table>
                 <TableHeader><TableRow>
-                  <TableHead>Outlet</TableHead>
+                  <TableHead className="sticky left-0 z-10 bg-background">Outlet</TableHead>
                   <TableHead className="text-right">Pesanan</TableHead>
                   <TableHead className="text-right">Penjualan</TableHead>
                   <TableHead className="text-right">Void setelah bayar</TableHead>
                   <TableHead><span className="sr-only">Rincian</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>{companyReport.data.outlets.map((o) => <TableRow key={o.id}>
-                  <TableCell className="font-medium">{o.code} · {o.name}</TableCell>
+                  <TableCell className="sticky left-0 z-10 max-w-40 whitespace-normal bg-background font-medium sm:max-w-none sm:whitespace-nowrap">{o.code} · {o.name}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.totals.billCount}</TableCell>
                   <TableCell className="text-right tabular-nums">{rupiah(o.totals.sales)}</TableCell>
                   <TableCell className="text-right tabular-nums">{o.totals.paidVoids.count} ({rupiah(o.totals.paidVoids.amount)})</TableCell>
@@ -267,27 +276,27 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
         <p className="text-sm text-muted-foreground">Item yang dibatalkan setelah pembayaran lunas pada rentang tanggal terpilih. Void tidak mengurangi angka penjualan.</p>
         {range.valid && report.isPending && <Skeleton className="h-32 w-full" />}
         {report.isError && <Alert variant="destructive" role="alert"><AlertDescription>{report.error.message}</AlertDescription></Alert>}
-        {report.data && range.valid && <Table>
-          <TableHeader><TableRow>
-            <TableHead>Item</TableHead>
-            <TableHead>Pesanan</TableHead>
-            <TableHead>Waktu</TableHead>
-            <TableHead>Oleh</TableHead>
-            <TableHead>Alasan</TableHead>
-            <TableHead className="text-right">Nilai</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {!report.data.paidVoids.length && <TableRow><TableCell colSpan={6} className="py-6 text-center text-muted-foreground">Tidak ada void pada rentang ini.</TableCell></TableRow>}
-            {report.data.paidVoids.map((v) => <TableRow key={v.itemId}>
-              <TableCell className="font-medium">{v.name} ×{v.qty}</TableCell>
-              <TableCell className="font-mono">{v.billNumber}</TableCell>
-              <TableCell className="text-muted-foreground">{when.format(new Date(v.at))}</TableCell>
-              <TableCell>{v.actorName}</TableCell>
-              <TableCell>{v.reason}</TableCell>
-              <TableCell className="text-right tabular-nums">{rupiah(v.amount)}</TableCell>
-            </TableRow>)}
-          </TableBody>
-        </Table>}
+        {report.data && range.valid && <ResponsiveTable
+          rows={report.data.paidVoids}
+          rowKey={(v) => v.itemId}
+          empty="Tidak ada void pada rentang ini."
+          cardTitle={(v) => <div className="font-medium">{v.name} ×{v.qty}</div>}
+          cardFields={[
+            { id: 'amount', label: 'Nilai', className: 'font-medium tabular-nums', cell: (v) => rupiah(v.amount) },
+            { id: 'bill', label: 'Pesanan', className: 'font-mono', cell: (v) => v.billNumber },
+            { id: 'at', label: 'Waktu', className: 'text-muted-foreground', cell: (v) => when.format(new Date(v.at)) },
+            { id: 'actor', label: 'Oleh', cell: (v) => v.actorName },
+            { id: 'reason', label: 'Alasan', cell: (v) => v.reason },
+          ]}
+          columns={[
+            { id: 'item', header: 'Item', cellClassName: 'font-medium', cell: (v) => `${v.name} ×${v.qty}` },
+            { id: 'bill', header: 'Pesanan', cellClassName: 'font-mono', cell: (v) => v.billNumber },
+            { id: 'at', header: 'Waktu', cellClassName: 'text-muted-foreground', cell: (v) => when.format(new Date(v.at)) },
+            { id: 'actor', header: 'Oleh', cell: (v) => v.actorName },
+            { id: 'reason', header: 'Alasan', cell: (v) => v.reason },
+            { id: 'amount', header: 'Nilai', headerClassName: 'text-right', cellClassName: 'text-right tabular-nums', cell: (v) => rupiah(v.amount) },
+          ]}
+        />}
       </TabsContent>}
 
       <TabsContent value="audit" className="space-y-3">

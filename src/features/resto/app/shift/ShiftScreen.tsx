@@ -11,11 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 import { satisfies, type CashKind, type MeOutlet, type Shift, type ShiftRecap } from '../../contract'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
+import { ResponsiveTable } from '../MobileCards'
 import { METHOD_LABELS } from '../cashier/PaymentDialog'
 import { CashDialog, CloseShiftDialog, differenceText, OpenShiftDialog, shiftsUrl, useCurrentShift } from './ShiftDialogs'
 
@@ -115,23 +115,36 @@ function AllShifts({ outletId, onDialog, onView }: { outletId: number; onDialog:
     </div>
     {list.isPending && <Skeleton className="h-24 w-full" />}
     {list.isError && <Alert variant="destructive" role="alert"><AlertDescription>{list.error.message}</AlertDescription></Alert>}
-    {list.data && <Table>
-      <TableHeader><TableRow><TableHead>Shift</TableHead><TableHead>Kasir</TableHead><TableHead>Dibuka</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Selisih</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!list.data.shifts.length && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Tidak ada shift.</TableCell></TableRow>}
-        {list.data.shifts.map((s) => <TableRow key={s.id}>
-          <TableCell className="font-mono">{s.number}</TableCell>
-          <TableCell>{s.userName}</TableCell>
-          <TableCell>{at(s.openedAt)}</TableCell>
-          <TableCell>{s.closedAt ? (s.forced ? 'Ditutup paksa' : 'Ditutup') : 'Terbuka'}</TableCell>
-          <TableCell className="text-right">{s.difference === null ? '—' : differenceText(s.difference)}</TableCell>
-          <TableCell className="space-x-2 text-right">
-            <Button size="sm" variant="outline" onClick={() => onView(s.id)}>Rekap</Button>
-            {!s.closedAt && <Button size="sm" variant="destructive" onClick={() => void forceClose(s)}>Tutup paksa</Button>}
-          </TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table>}
+    {list.data && (() => {
+      const renderShiftActions = (s: Shift) => <>
+        <Button size="sm" variant="outline" onClick={() => onView(s.id)}>Rekap</Button>
+        {!s.closedAt && <Button size="sm" variant="destructive" onClick={() => void forceClose(s)}>Tutup paksa</Button>}
+      </>
+      const statusText = (s: Shift) => s.closedAt ? (s.forced ? 'Ditutup paksa' : 'Ditutup') : 'Terbuka'
+      return <ResponsiveTable
+        rows={list.data.shifts}
+        rowKey={(s) => s.id}
+        empty="Tidak ada shift."
+        cardTitle={(s) => <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono font-medium">{s.number}</span>
+          <Badge variant={s.closedAt ? 'secondary' : 'default'}>{statusText(s)}</Badge>
+        </div>}
+        cardFields={[
+          { id: 'user', label: 'Kasir', cell: (s) => s.userName },
+          { id: 'opened', label: 'Dibuka', cell: (s) => at(s.openedAt) },
+          { id: 'diff', label: 'Selisih', className: 'font-medium tabular-nums', cell: (s) => s.difference === null ? '—' : differenceText(s.difference) },
+        ]}
+        cardFooter={renderShiftActions}
+        columns={[
+          { id: 'number', header: 'Shift', cellClassName: 'font-mono', cell: (s) => s.number },
+          { id: 'user', header: 'Kasir', cell: (s) => s.userName },
+          { id: 'opened', header: 'Dibuka', cell: (s) => at(s.openedAt) },
+          { id: 'status', header: 'Status', cell: statusText },
+          { id: 'diff', header: 'Selisih', headerClassName: 'text-right', cellClassName: 'text-right tabular-nums', cell: (s) => s.difference === null ? '—' : differenceText(s.difference) },
+        ]}
+        actions={(s) => <span className="space-x-2">{renderShiftActions(s)}</span>}
+      />
+    })()}
   </section>
 }
 
