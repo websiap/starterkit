@@ -180,17 +180,20 @@ export const deleteBinding = (sql: SqlStorage, id: number) => sql.exec('DELETE F
 
 // ---- Public data ---------------------------------------------------------------------------------------------------
 
-type EntryRow = { id: number; type_id: string; slug: string; parent_id: number | null; data: string; published_at: string | null; updated_at: string }
+type EntryRow = { id: number; type_id: string; slug: string; parent_id: number | null; data: string; first_published_at: string | null; updated_at: string }
 type Mode = 'published' | 'preview'
 /** What a template receives for one entry. Images and relations become objects; private fields never appear. */
 export type PublicRecord = Record<string, unknown> & { url: string | null }
 export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode }
 
+/** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), in WIB (UTC+7, no daylight saving). */
+const dayOf = (instant: string) => new Date(Date.parse(instant) + 7 * 3_600_000).toISOString().slice(0, 10)
+
 /** Entry rows with the revision a mode shows: published revisions, or drafts for an admin preview. */
 function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageValue[]): EntryRow[] {
   const [slug, parent, revision] = mode === 'published' ? ['e.published_slug', 'e.published_parent_id', 'e.published_revision'] : ['e.slug', 'e.parent_id', 'e.revision']
   return sql.exec<EntryRow>(
-    `SELECT e.id, e.type_id, ${slug} AS slug, ${parent} AS parent_id, r.data, e.published_at, e.updated_at FROM cms_entries e
+    `SELECT e.id, e.type_id, ${slug} AS slug, ${parent} AS parent_id, r.data, e.first_published_at, e.updated_at FROM cms_entries e
      JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = ${revision} WHERE ${where}`, ...params,
   ).toArray()
 }
@@ -245,6 +248,7 @@ class PublicData {
     const definition = this.definition(row.type_id)
     const data = JSON.parse(row.data) as EntryData
     const out: PublicRecord = { url: this.url(row) }
+    if (row.first_published_at) out.published_at = dayOf(row.first_published_at)
     for (const field of definition.fields) {
       const value = data[field.name]
       if (!field.public || value === undefined) continue
@@ -272,7 +276,7 @@ class PublicData {
   /** At most `limit` entries of a type, in one query, without the ones that have no URL in this mode. */
   list(type: string, limit: number, order: string): PublicRecord[] {
     const titleField = this.definition(type).titleField
-    const sort = order === 'oldest' ? 'e.published_at ASC, e.id ASC' : order === 'title' ? `json_extract(r.data, '$.${titleField}') COLLATE NOCASE, e.id` : 'e.published_at DESC, e.id DESC'
+    const sort = order === 'oldest' ? 'e.first_published_at ASC, e.id ASC' : order === 'title' ? `json_extract(r.data, '$.${titleField}') COLLATE NOCASE, e.id` : 'e.first_published_at DESC, e.id DESC'
     const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
     return rows(this.sql, this.mode, `e.type_id = ?${published} ORDER BY ${sort} LIMIT ?`, type, limit)
       .map(row => this.record(row)).filter(record => this.mode === 'preview' || record.url !== null)

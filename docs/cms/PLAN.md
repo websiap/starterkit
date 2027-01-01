@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 5 done; Phase 6, step 6.1 next (2027-01-02).
+Status: Phases 1 to 5 done; Phase 6, step 6.2 next (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -69,7 +69,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 6: Correct the built product
 
-- [ ] **6.1 Keep the publication date.** Migration with a first-publication column, backfilled from `published_at`, and an index for public lists. Sort by it and make it bindable.
+- [x] **6.1 Keep the publication date.** Migration with a first-publication column, backfilled from `published_at`, and an index for public lists. Sort by it and make it bindable.
 - [ ] **6.2 Track references.** A table of the media and entries that each draft and published revision uses, backfilled by migration and written with every entry write (save, publish, unpublish, restore, clear, migrate, delete). Use it in `publicMediaObject`, `mediaUses`, and `referencesTo`. Build it for values inside text and nested fields too: Phases 7 and 9 need it.
 - [ ] **6.3 Cache public reads.** `Cache-Control`, a short Worker cache cleared by same-isolate writes, and `304` for images. Test the row targets with 1,000 entries.
 - [ ] **6.4 Refuse shadowing routes** in `createBinding`, in both directions.

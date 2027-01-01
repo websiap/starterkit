@@ -207,6 +207,14 @@ const plugin = definePlugin({
   DROP TABLE cms_entry_revisions;
   ALTER TABLE cms_entry_revisions_next RENAME TO cms_entry_revisions;`,
     },
+    {
+      // The publication date (SPEC §7.1): the first publish sets it, nothing else changes it, and public lists sort by
+      // it. `published_at` stays: it is when the live revision was published, and the table's CHECK needs it.
+      name: 'cms_0012_publication_date',
+      sql: `ALTER TABLE cms_entries ADD COLUMN first_published_at TEXT;
+  UPDATE cms_entries SET first_published_at = published_at;
+  CREATE INDEX cms_entries_public_date ON cms_entries(type_id, first_published_at, id) WHERE published_revision IS NOT NULL;`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),

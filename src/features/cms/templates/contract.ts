@@ -53,7 +53,7 @@ export const safeUrl = (url: unknown): url is string =>
 
 /** The paths a template of `view` can bind for a type, with their kinds; `item.*` paths per list source. */
 export function bindable(definition: Definition, view: View): { paths: Record<string, Kind>; lists: Record<string, Record<string, Kind>> } {
-  const fields: Record<string, Kind> = { url: 'url' }
+  const fields: Record<string, Kind> = { url: 'url', published_at: 'date' }
   for (const field of definition.fields) if (field.public) fields[field.name] = field.type
   const crumb: Record<string, Kind> = { title: 'title', url: 'url' }
   if (view === 'list') return { paths: { items: 'list' }, lists: { items: fields } }

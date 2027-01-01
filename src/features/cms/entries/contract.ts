@@ -23,6 +23,7 @@ export type Entry = {
   status: EntryStatus
   revision: number
   publishedRevision: number | null
+  /** The publication date: when it was first published. Unpublishing keeps it; `status` says whether it is live. */
   publishedAt: string | null
   createdAt: string
   updatedAt: string

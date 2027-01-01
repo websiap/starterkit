@@ -200,3 +200,55 @@ describe('upgrade from cms/v0.2.1', () => {
     ])
   })
 })
+
+// Upgrade from cms/v0.2.3, whose CMS schema ends at cms_0011: rewinds a fresh database to it, fills entries the way
+// that version wrote them, applies the later migrations, and checks what they derive from the old rows.
+describe('upgrade from cms/v0.2.3', () => {
+  const ADDED = ['cms_0012_publication_date']
+  const published = '2026-05-01T03:00:00.000Z'
+
+  const rewind = (sql: SqlStorage) => {
+    sql.exec('DROP INDEX cms_entries_public_date')
+    sql.exec('ALTER TABLE cms_entries DROP COLUMN first_published_at')
+    sql.exec(`DELETE FROM _migrations WHERE name IN (${ADDED.map(() => '?').join(', ')})`, ...ADDED)
+  }
+
+  /** An entry as 0.2.3 stored it: `live` is the published data, `draft` a newer draft on top of it. */
+  const addEntry = (sql: SqlStorage, type: string, slug: string, draft: object, live: object | null) => {
+    const revision = live ? 2 : 1
+    const { id } = sql.exec<{ id: number }>(
+      `INSERT INTO cms_entries (type_id, revision, slug, published_revision, published_slug, published_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      type, revision, slug, live ? 1 : null, live ? slug : null, live ? published : null, published, published,
+    ).one()
+    const add = (number: number, data: object) => sql.exec(
+      "INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, data, action, created_at) VALUES (?, ?, 1, ?, ?, 'save', ?)",
+      id, number, slug, JSON.stringify(data), published)
+    if (live) add(1, live)
+    add(revision, draft)
+    return id
+  }
+
+  const upgrade = (seed: (sql: SqlStorage) => void) => runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, state) => {
+    const sql = state.storage.sql
+    rewind(sql)
+    seed(sql)
+    applyMigrations(state.storage)
+    return {
+      entries: sql.exec('SELECT slug, published_at, first_published_at FROM cms_entries ORDER BY id').toArray(),
+      migrations: recorded(sql),
+    }
+  })
+
+  it('dates published entries by their publication and leaves drafts undated', async () => {
+    const result = await upgrade((sql) => {
+      addEntry(sql, 'artikel', 'terbit', { judul: 'Terbit', isi: 'x' }, { judul: 'Terbit', isi: 'x' })
+      addEntry(sql, 'artikel', 'draf', { judul: 'Draf', isi: 'x' }, null)
+    })
+    expect(result.entries).toEqual([
+      { slug: 'terbit', published_at: published, first_published_at: published },
+      { slug: 'draf', published_at: null, first_published_at: null },
+    ])
+    expect([...result.migrations].sort()).toEqual(migrations.map(migration => migration.name).sort())
+  })
+})

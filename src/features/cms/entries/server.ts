@@ -14,7 +14,7 @@ import {
 type EntryRow = {
   id: number; type_id: string; revision: number; slug: string; parent_id: number | null
   published_revision: number | null; published_slug: string | null; published_parent_id: number | null
-  published_at: string | null; created_at: string; updated_at: string
+  first_published_at: string | null; created_at: string; updated_at: string
 }
 type RevisionRow = {
   revision: number; schema_version: number; slug: string; parent_id: number | null; data: string
@@ -53,7 +53,7 @@ export function getEntry(sql: SqlStorage, id: number): Entry | null {
   const published = row.published_revision === null ? null : toRevision(revisionRow(sql, id, row.published_revision)!)
   return {
     id: row.id, type: row.type_id, status: statusOf(row), revision: row.revision, publishedRevision: row.published_revision,
-    publishedAt: row.published_at, createdAt: row.created_at, updatedAt: row.updated_at,
+    publishedAt: row.first_published_at, createdAt: row.created_at, updatedAt: row.updated_at,
     draft: toRevision(revisionRow(sql, id, row.revision)!), published, history,
   }
 }
@@ -63,7 +63,7 @@ export function listEntries(sql: SqlStorage, typeId: string, search: string): Li
   const active = activeDefinition(sql, typeId)
   if (!active) return null
   // The title field name matches ^[a-z][a-z0-9_]*$ (parseDefinition), so it is safe inside the JSON path.
-  const table = `(SELECT e.id, e.type_id, e.slug, e.parent_id AS parent, e.revision, e.published_at AS publishedAt,
+  const table = `(SELECT e.id, e.type_id, e.slug, e.parent_id AS parent, e.revision, e.first_published_at AS publishedAt,
     e.updated_at AS updatedAt, ${STATUS} AS status, json_extract(r.data, '$.${active.definition.titleField}') AS title
     FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.revision)`
   const spec: ListSpec = {
@@ -205,8 +205,9 @@ export function publishEntry(sql: SqlStorage, id: number, expected: number): Wri
   if ('errors' in checked) return checked
   const now = new Date().toISOString()
   sql.exec(
-    'UPDATE cms_entries SET published_revision = revision, published_slug = slug, published_parent_id = parent_id, published_at = ?, updated_at = ? WHERE id = ?',
-    now, now, id,
+    `UPDATE cms_entries SET published_revision = revision, published_slug = slug, published_parent_id = parent_id, published_at = ?,
+     first_published_at = COALESCE(first_published_at, ?), updated_at = ? WHERE id = ?`,
+    now, now, now, id,
   )
   return { entry: getEntry(sql, id)! }
 }
@@ -338,7 +339,7 @@ export function findPublishedEntry(sql: SqlStorage, typeId: string, path: string
     if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND published_revision IS NOT NULL', value).toArray().length) continue
     data[field.name] = value
   }
-  return { id: row!.id, type: typeId, slug: row!.published_slug!, path, publishedAt: row!.published_at!, data }
+  return { id: row!.id, type: typeId, slug: row!.published_slug!, path, publishedAt: row!.first_published_at!, data }
 }
 
 /**
