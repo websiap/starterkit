@@ -1,5 +1,14 @@
 Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.ts`).
 
+## 0.5.1
+Tampilan tabel admin di ponsel kini tampil sebagai kartu tanpa geser ke samping.
+- Order, Produk, Pelanggan, Diskon, Kelola Stok, Riwayat Stok, PO List, dan Riwayat Email mudah dibaca di layar kecil.
+- Nama panjang, email, tanggal, dan status membungkus rapi tanpa terpotong.
+- Pilihan massal dan tombol aksi di Order tetap berjalan di ponsel.
+- Tombol Tambah dan Setel di Kelola Stok tersusun di bawah info stok.
+- Area sentuh tombol lebih lega, garis tepi isian lebih tegas, dan pesan kosong di tabel tidak terpotong.
+- Halaman Logo & aplikasi memakai kotak unggah file baru.
+
 ## 0.5.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.0.
 Program Afiliasi membantu orang lain mempromosikan toko Anda dan mendapat komisi dari pesanan berhasil. Awalnya mati; nyalakan di Apps > Afiliasi. Kalau dibiarkan mati, toko tidak berubah.
