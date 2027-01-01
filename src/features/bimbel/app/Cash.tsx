@@ -129,8 +129,8 @@ function Report({ month }: { month: string }) {
     <section className="min-w-0 space-y-2">
       <h3 className="text-sm font-semibold">{title}</h3>
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada.</p> : (
-        <div className="overflow-x-auto rounded-lg border"><Table><TableBody>{rows.map(row => <TableRow key={row.category}><TableCell>{row.category} <span className="text-xs text-muted-foreground">({row.count})</span></TableCell><TableCell className="text-right tabular-nums">{rupiah(row.total)}</TableCell></TableRow>)}</TableBody>
-          <TableFooter><TableRow><TableCell className="font-semibold">Total</TableCell><TableCell className="text-right font-semibold tabular-nums">{rupiah(total)}</TableCell></TableRow></TableFooter></Table></div>
+        <div className="overflow-x-auto rounded-lg border"><Table><TableBody>{rows.map(row => <TableRow key={row.category}><TableCell className="whitespace-normal break-words">{row.category} <span className="text-xs text-muted-foreground">({row.count})</span></TableCell><TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(row.total)}</TableCell></TableRow>)}</TableBody>
+          <TableFooter><TableRow><TableCell className="font-semibold">Total</TableCell><TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">{rupiah(total)}</TableCell></TableRow></TableFooter></Table></div>
       )}
     </section>
   )
