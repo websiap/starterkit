@@ -38,18 +38,27 @@ const (
 // errRevoked: the app no longer accepts this credential (server deleted or enrolled again). Retrying cannot help.
 var errRevoked = errors.New("the app no longer accepts this agent's credential")
 
+// errUninstalled: the agent removed its own files and service after an admin confirmed removal in the app.
+var errUninstalled = errors.New("websiap-agent removed by the app")
+
+const defaultUninstallGrace = 5 * time.Second
+
 type agent struct {
-	cfg           config
-	version       string
-	terminals     *sessions
-	updater       *updater
-	updating      atomic.Bool
-	watching      atomic.Bool
-	pendingReport atomic.Bool
-	updateState   updateState
-	updateMu      sync.Mutex
-	watchdog      *time.Timer
-	settleDelay   time.Duration
+	cfg            config
+	version        string
+	terminals      *sessions
+	updater        *updater
+	uninstaller    *uninstaller
+	uninstallGrace time.Duration
+	updating       atomic.Bool
+	uninstalling   atomic.Bool
+	uninstalled    atomic.Bool
+	watching       atomic.Bool
+	pendingReport  atomic.Bool
+	updateState    updateState
+	updateMu       sync.Mutex
+	watchdog       *time.Timer
+	settleDelay    time.Duration
 }
 
 func (a *agent) run(ctx context.Context) error {
@@ -57,6 +66,12 @@ func (a *agent) run(ctx context.Context) error {
 	defer a.terminals.stopAll()
 	if a.updater == nil {
 		a.updater = newUpdater(a.cfg, a.version)
+	}
+	if a.uninstaller == nil {
+		a.uninstaller = newDefaultUninstaller(true)
+	}
+	if a.uninstallGrace == 0 {
+		a.uninstallGrace = defaultUninstallGrace
 	}
 	if a.settleDelay == 0 {
 		a.settleDelay = verifySettle
@@ -88,7 +103,7 @@ func (a *agent) run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if errors.Is(err, errRevoked) {
+		if errors.Is(err, errRevoked) || errors.Is(err, errUninstalled) {
 			return err
 		}
 		if time.Since(started) > healthyAfter {
@@ -118,14 +133,14 @@ func wsURL(origin string) string {
 func (a *agent) hello() []byte {
 	hostname, _ := os.Hostname()
 	// `sessions` tells the relay that this agent keeps its shells when the connection drops.
-	// `caps` advertises features the relay may rely on (non-root Linux accounts and self-update).
+	// `caps` advertises features the relay may rely on (non-root Linux accounts, self-update, and self-uninstall).
 	payload, _ := json.Marshal(map[string]any{
 		"version":  a.version,
 		"os":       osName(),
 		"arch":     runtime.GOARCH,
 		"hostname": hostname,
 		"sessions": a.terminals.ids(),
-		"caps":     []string{"linux_user", "self_update"},
+		"caps":     []string{"linux_user", "self_update", "self_uninstall"},
 	})
 	return payload
 }
@@ -188,6 +203,9 @@ func (a *agent) connectOnce(ctx context.Context) error {
 	for {
 		kind, data, err := conn.Read(connCtx)
 		if err != nil {
+			if a.uninstalled.Load() {
+				return errUninstalled
+			}
 			if websocket.CloseStatus(err) == closeRevoked {
 				return errRevoked
 			}
@@ -203,6 +221,10 @@ func (a *agent) connectOnce(ctx context.Context) error {
 		if f, err := decodeFrame(data); err == nil {
 			if f.Type == frameUpdate {
 				go a.performUpdate(send)
+				continue
+			}
+			if f.Type == frameUninstall {
+				go a.performUninstall(connCtx, stop, conn, send, f.Payload)
 				continue
 			}
 			a.terminals.handle(f)
@@ -237,9 +259,17 @@ func (a *agent) settleUpdate(ctx context.Context, send func(frame) error) {
 }
 
 func (a *agent) performUpdate(send func(frame) error) {
-	if !a.updating.CompareAndSwap(false, true) {
+	a.updateMu.Lock()
+	if a.uninstalling.Load() || a.uninstalled.Load() {
+		a.updateMu.Unlock()
+		_ = send(updateStatusFrame("failed", a.version, "", "Agent sedang dicopot dari server."))
 		return
 	}
+	if !a.updating.CompareAndSwap(false, true) {
+		a.updateMu.Unlock()
+		return
+	}
+	a.updateMu.Unlock()
 	newVer, err := a.updater.stageAndSwap(send)
 	if err != nil {
 		log.Printf("update failed: %v", err)
@@ -250,6 +280,76 @@ func (a *agent) performUpdate(send func(frame) error) {
 	log.Printf("swapped agent %s -> %s; exiting for systemd restart", a.version, newVer)
 	a.terminals.stopAll()
 	a.updater.exit(1)
+}
+
+func (a *agent) performUninstall(connCtx context.Context, stop context.CancelFunc, conn *websocket.Conn, send func(frame) error, payload []byte) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(payload, &req)
+
+	a.updateMu.Lock()
+	if a.uninstalled.Load() {
+		a.updateMu.Unlock()
+		_ = send(uninstallStatusFrame(req.ID, "ok", ""))
+		return
+	}
+	if a.updating.Load() {
+		a.updateMu.Unlock()
+		_ = send(uninstallStatusFrame(req.ID, "failed", "Pembaruan agent sedang berjalan. Tunggu hingga selesai lalu coba lagi."))
+		return
+	}
+	if !a.uninstalling.CompareAndSwap(false, true) {
+		a.updateMu.Unlock()
+		_ = send(uninstallStatusFrame(req.ID, "failed", "Pencopotan agent sedang berjalan."))
+		return
+	}
+	a.updateMu.Unlock()
+
+	if a.watchdog != nil {
+		a.watching.Store(false)
+		a.watchdog.Stop()
+	}
+
+	u := a.uninstaller
+	if u == nil {
+		u = newDefaultUninstaller(true)
+	}
+	if err := removeAgentFiles(u.paths, u.ops, true); err != nil {
+		log.Printf("uninstall failed: %v", err)
+		_ = send(uninstallStatusFrame(req.ID, "failed", err.Error()))
+		a.uninstalling.Store(false)
+		return
+	}
+
+	a.uninstalled.Store(true)
+	// Send confirmation before stopping the service so systemd does not cut off the frame halfway.
+	if err := send(uninstallStatusFrame(req.ID, "ok", "")); err != nil {
+		log.Printf("uninstall confirmation not delivered: %v", err)
+	} else {
+		// Wait briefly for the relay to close this socket with 4001 after deleting the server row.
+		grace := a.uninstallGrace
+		if grace <= 0 {
+			grace = defaultUninstallGrace
+		}
+		timer := time.NewTimer(grace)
+		select {
+		case <-connCtx.Done():
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+	if a.terminals != nil {
+		a.terminals.stopAll()
+	}
+	_ = u.ops.stopService()
+	_ = u.ops.resetFailed()
+	if conn != nil {
+		_ = conn.Close(websocket.StatusNormalClosure, "Agent dicopot")
+	}
+	if stop != nil {
+		stop()
+	}
 }
 
 // keepAlive pings every 30 s and drops a connection that has been silent for 90 s (a dead network path); every 10 s

@@ -18,8 +18,20 @@ func TestFrameRoundTrip(t *testing.T) {
 	}
 }
 
+func TestFrameUninstallRoundTrip(t *testing.T) {
+	in := frame{Type: frameUninstall, Session: 0, Payload: []byte(`{"id":"req-1"}`)}
+	encoded := encodeFrame(in)
+	if !bytes.Equal(encoded[:5], []byte{11, 0, 0, 0, 0}) {
+		t.Fatalf("header = %v", encoded[:5])
+	}
+	out, err := decodeFrame(encoded)
+	if err != nil || out.Type != in.Type || out.Session != in.Session || string(out.Payload) != string(in.Payload) {
+		t.Fatalf("decoded %+v, %v", out, err)
+	}
+}
+
 func TestDecodeRefusesBadFrames(t *testing.T) {
-	for _, message := range [][]byte{nil, {4, 0, 0, 0}, {0, 0, 0, 0, 0}, {11, 0, 0, 0, 0}, {99, 0, 0, 0, 0}} {
+	for _, message := range [][]byte{nil, {4, 0, 0, 0}, {0, 0, 0, 0, 0}, {12, 0, 0, 0, 0}, {99, 0, 0, 0, 0}} {
 		if _, err := decodeFrame(message); err == nil {
 			t.Errorf("accepted %v", message)
 		}

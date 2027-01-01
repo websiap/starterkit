@@ -21,6 +21,8 @@ const (
 	frameInfo byte = 9
 	// To the agent: `{to}`. Back: `{state: "restarting"|"ok"|"failed", from, to, reason?}`.
 	frameUpdate byte = 10
+	// To the agent: `{id}` (no path, command, or URL). Back: `{id, state: "ok"|"failed", reason?}`.
+	frameUninstall byte = 11
 )
 
 const frameHeader = 5
@@ -42,7 +44,7 @@ func encodeFrame(f frame) []byte {
 }
 
 func decodeFrame(message []byte) (frame, error) {
-	if len(message) < frameHeader || message[0] < frameHello || message[0] > frameUpdate {
+	if len(message) < frameHeader || message[0] < frameHello || message[0] > frameUninstall {
 		return frame{}, errBadFrame
 	}
 	return frame{Type: message[0], Session: binary.BigEndian.Uint32(message[1:frameHeader]), Payload: message[frameHeader:]}, nil

@@ -12,9 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -101,6 +99,11 @@ func run() error {
 		log.Printf("%v; run the install command from the app to enroll again", err)
 		return nil
 	}
+	if errors.Is(err, errUninstalled) {
+		// Exit 0 so systemd does not restart it after self-uninstall.
+		log.Printf("%v", err)
+		return nil
+	}
 	return err
 }
 
@@ -112,26 +115,5 @@ const (
 // uninstall removes the files first and stops the service last: run from a web terminal, stopping the service
 // ends that terminal too.
 func uninstall() error {
-	if os.Geteuid() != 0 {
-		return errors.New("run as root (sudo websiap-agent uninstall)")
-	}
-	_ = exec.Command("systemctl", "disable", "websiap-agent").Run()
-	dir := filepath.Dir(configPath())
-	for _, path := range []string{
-		unitPath,
-		configPath(),
-		filepath.Join(dir, "update.json"),
-		filepath.Join(dir, "update.json.tmp"),
-		binaryPath,
-		binaryPath + ".prev",
-		binaryPath + ".prev.tmp",
-	} {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	_ = os.Remove("/etc/websiap-agent")
-	_ = exec.Command("systemctl", "daemon-reload").Run()
-	fmt.Println("websiap-agent removed. Delete the server in the app as well.")
-	return exec.Command("systemctl", "stop", "websiap-agent").Run()
+	return runCLIUninstall(defaultUninstallPaths(), defaultUninstallOps(false))
 }

@@ -1,2 +1,2 @@
 // Written by agent/build.sh from agent/VERSION. Do not edit.
-export const AGENT_VERSION = '0.3.0'
+export const AGENT_VERSION = '0.4.0'
