@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { KeyRound, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
+import { KeyRound, MoreHorizontal, Pencil, Plus, Shield, Trash2, UserCheck, Users as UsersIcon, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AuthRole, AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -11,6 +11,7 @@ import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
+import { EmptyState } from '@/ui/page'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { navLabel, pinOf, roleLabel, roleTitle, secretWord } from '@/app.config'
@@ -75,6 +76,7 @@ export default function Users() {
     </div>
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder={t('Cari nama, email, atau username…')} empty={t('Belum ada pengguna.')}
+      emptyState={<EmptyState icon={UsersIcon} title={t('Belum ada pengguna.')} action={<Button onClick={() => setDialog({ kind: 'create' })}><Plus />{t('Tambah pengguna')}</Button>} />}
       actions={(u) => {
         const self = u.id === me.id
         return <DropdownMenu>
