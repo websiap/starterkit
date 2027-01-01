@@ -10,6 +10,7 @@ import {
   RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
   type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
 } from './contract'
+import { entryReferences, indexEntry } from './references'
 
 type EntryRow = {
   id: number; type_id: string; revision: number; slug: string; parent_id: number | null
@@ -160,6 +161,7 @@ export function insertRevision(sql: SqlStorage, entryId: number, revision: numbe
 function writeDraft(sql: SqlStorage, row: EntryRow, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
   insertRevision(sql, row.id, row.revision + 1, schemaVersion, routing, action, userId, now)
   sql.exec('UPDATE cms_entries SET revision = ?, slug = ?, parent_id = ?, updated_at = ? WHERE id = ?', row.revision + 1, routing.slug, routing.parent, now, row.id)
+  indexEntry(sql, row.id)
 }
 
 export function createEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | { errors: FieldErrors } | null {
@@ -173,6 +175,7 @@ export function createEntry(sql: SqlStorage, typeId: string, input: EntryInput, 
     'INSERT INTO cms_entries (type_id, revision, slug, parent_id, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?) RETURNING id', typeId, slug, parent, now, now,
   ).one()
   insertRevision(sql, id, 1, active.schemaVersion, checked.revision, 'save', userId, now)
+  indexEntry(sql, id)
   return { entry: getEntry(sql, id)! }
 }
 
@@ -209,6 +212,7 @@ export function publishEntry(sql: SqlStorage, id: number, expected: number): Wri
      first_published_at = COALESCE(first_published_at, ?), updated_at = ? WHERE id = ?`,
     now, now, now, id,
   )
+  indexEntry(sql, id)
   return { entry: getEntry(sql, id)! }
 }
 
@@ -220,6 +224,7 @@ export function unpublishEntry(sql: SqlStorage, id: number, expected: number): W
     'UPDATE cms_entries SET published_revision = NULL, published_slug = NULL, published_parent_id = NULL, published_at = NULL, updated_at = ? WHERE id = ?',
     new Date().toISOString(), id,
   )
+  indexEntry(sql, id)
   return { entry: getEntry(sql, id)! }
 }
 
@@ -238,25 +243,14 @@ export function restoreEntryRevision(sql: SqlStorage, id: number, revision: numb
 
 type Reference = { id: number; field: string; onDelete: 'restrict' | 'clear'; type: string }
 
-/** Entries whose draft or published revision points at `target` through a relation field. */
+/** Entries whose draft or published revision points at `target` through a relation field, with that field's rule. */
 function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
-  const found: Reference[] = []
-  const types = sql.exec<{ id: string }>('SELECT id FROM cms_types').toArray()
-  for (const { id: typeId } of types) {
-    const { definition } = activeDefinition(sql, typeId)!
-    for (const field of definition.fields) {
-      if (field.type !== 'relation' || field.target !== target.type_id) continue
-      const rows = sql.exec<{ id: number }>(
-        `SELECT e.id FROM cms_entries e
-         JOIN cms_entry_revisions d ON d.entry_id = e.id AND d.revision = e.revision
-         LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision
-         WHERE e.type_id = ? AND e.id <> ? AND (json_extract(d.data, '$.${field.name}') = ? OR json_extract(p.data, '$.${field.name}') = ?)`,
-        typeId, target.id, target.id, target.id,
-      ).toArray()
-      for (const row of rows) found.push({ id: row.id, field: field.name, onDelete: field.onDelete ?? 'restrict', type: typeId })
-    }
-  }
-  return found
+  const definitions = new Map<string, Definition>()
+  return entryReferences(sql, target.id).flatMap(({ id, type, field: name }) => {
+    if (!definitions.has(type)) definitions.set(type, activeDefinition(sql, type)!.definition)
+    const field = definitions.get(type)!.fields.find(field => field.name === name)
+    return field?.type === 'relation' && field.target === target.type_id ? [{ id, type, field: name, onDelete: field.onDelete ?? 'restrict' }] : []
+  })
 }
 
 /**
@@ -305,7 +299,10 @@ export function deleteEntry(sql: SqlStorage, id: number, expected: number, userI
   const now = new Date().toISOString()
   const byEntry = new Map<number, string[]>()
   for (const reference of references) byEntry.set(reference.id, [...(byEntry.get(reference.id) ?? []), reference.field])
-  for (const [entryId, fields] of byEntry) clearReferences(sql, entryId, fields, id, userId, now)
+  for (const [entryId, fields] of byEntry) {
+    clearReferences(sql, entryId, fields, id, userId, now)
+    indexEntry(sql, entryId)
+  }
   sql.exec('DELETE FROM cms_entries WHERE id = ?', id)
   return { deleted: true, cleared: [...byEntry.keys()].sort((a, b) => a - b) }
 }

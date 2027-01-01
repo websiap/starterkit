@@ -204,10 +204,11 @@ describe('upgrade from cms/v0.2.1', () => {
 // Upgrade from cms/v0.2.3, whose CMS schema ends at cms_0011: rewinds a fresh database to it, fills entries the way
 // that version wrote them, applies the later migrations, and checks what they derive from the old rows.
 describe('upgrade from cms/v0.2.3', () => {
-  const ADDED = ['cms_0012_publication_date']
+  const ADDED = ['cms_0012_publication_date', 'cms_0013_references']
   const published = '2026-05-01T03:00:00.000Z'
 
   const rewind = (sql: SqlStorage) => {
+    sql.exec('DROP TABLE cms_references')
     sql.exec('DROP INDEX cms_entries_public_date')
     sql.exec('ALTER TABLE cms_entries DROP COLUMN first_published_at')
     sql.exec(`DELETE FROM _migrations WHERE name IN (${ADDED.map(() => '?').join(', ')})`, ...ADDED)
@@ -237,6 +238,9 @@ describe('upgrade from cms/v0.2.3', () => {
     return {
       entries: sql.exec('SELECT slug, published_at, first_published_at FROM cms_entries ORDER BY id').toArray(),
       migrations: recorded(sql),
+      references: sql.exec<{ row: string }>(
+        `SELECT printf('%d %s %s %s %d %d', entry_id, side, field, target_kind, target_id, public) AS row FROM cms_references ORDER BY row`,
+      ).toArray().map(found => found.row),
     }
   })
 
@@ -250,5 +254,33 @@ describe('upgrade from cms/v0.2.3', () => {
       { slug: 'draf', published_at: null, first_published_at: null },
     ])
     expect([...result.migrations].sort()).toEqual(migrations.map(migration => migration.name).sort())
+  })
+
+  it('backfills the references of draft and published revisions, public by the active definition', async () => {
+    const ids: Record<string, number> = {}
+    const result = await upgrade((sql) => {
+      // A custom type with a private image, and values that are not references.
+      sql.exec("INSERT INTO cms_types (id, schema_version, created_at, updated_at) VALUES ('produk', 2, ?, ?)", published, published)
+      const definition = (scanPublic: boolean) => JSON.stringify({
+        formatVersion: 1, id: 'produk', label: 'Produk', titleField: 'nama', fields: [
+          { name: 'nama', type: 'text', label: 'Nama' },
+          { name: 'harga', type: 'integer', label: 'Harga', public: true },
+          { name: 'foto', type: 'image', label: 'Foto', public: true },
+          { name: 'scan', type: 'image', label: 'Scan', ...(scanPublic ? { public: true } : {}) },
+        ],
+      })
+      // Version 1 showed the scan; the active version 2 does not.
+      for (const version of [1, 2]) sql.exec('INSERT INTO cms_schema_revisions (type_id, version, definition, created_at) VALUES (?, ?, ?, ?)', 'produk', version, definition(version === 1), published)
+      ids.kopi = addEntry(sql, 'produk', 'kopi', { nama: 'Kopi', harga: 5, foto: 2, scan: 3 }, { nama: 'Kopi', foto: 1, scan: 3 })
+      ids.artikel = addEntry(sql, 'artikel', 'cerita', { judul: 'Cerita', isi: 'x', kategori: 7, sampul: 4 }, null)
+    })
+    expect(result.references).toEqual([
+      `${ids.kopi} draft foto media 2 1`,
+      `${ids.kopi} draft scan media 3 0`,
+      `${ids.kopi} published foto media 1 1`,
+      `${ids.kopi} published scan media 3 0`,
+      `${ids.artikel} draft kategori entry 7 1`,
+      `${ids.artikel} draft sampul media 4 1`,
+    ].sort())
   })
 })

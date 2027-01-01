@@ -3,6 +3,7 @@
 import { activeDefinition } from '@/features/cms/content-types/server'
 import type { Definition } from '@/features/cms/content-types/contract'
 import { parseEntryData, type EntryData } from '@/features/cms/entries/contract'
+import { indexEntry, indexType, sameReferences } from '@/features/cms/entries/references'
 import { insertRevision, referenceErrors } from '@/features/cms/entries/server'
 import { checkLayout, type Node, type View } from '@/features/cms/templates/contract'
 import {
@@ -299,6 +300,9 @@ export function activateMigration(sql: SqlStorage, id: number, revision: number,
     if (!entry.shared) insertRevision(sql, entry.id, ++next, version, entry.draft, 'migrate', userId, now)
     sql.exec('UPDATE cms_entries SET revision = ?, published_revision = COALESCE(?, published_revision), updated_at = ? WHERE id = ?', next, published, now, entry.id)
   }
+  // A field that changed name, type, or public flag changes the rows of entries the migration did not rewrite too.
+  if (!sameReferences(active.definition, prepared.definition)) indexType(sql, row.type_id)
+  else for (const entry of prepared.entries) indexEntry(sql, entry.id)
 
   for (const template of prepared.templates) {
     let next = template.revision

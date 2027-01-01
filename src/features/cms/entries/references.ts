@@ -1,0 +1,75 @@
+// The reference table (docs/cms/SPEC.md §7.1): which media and entries each entry's draft and published revision uses,
+// so that "who uses this" reads a few rows instead of every entry. Every write that changes a revision, the published
+// pointer, or a reference field's type or public flag calls `indexEntry` or `indexType` in the same transaction.
+// Deleting an entry removes its rows (ON DELETE CASCADE).
+import type { Definition } from '@/features/cms/content-types/contract'
+import { activeDefinition } from '@/features/cms/content-types/server'
+import type { MediaUse } from '@/features/cms/media/contract'
+import type { EntryData } from './contract'
+
+/** `field` names the field that holds the value; a path inside text or nested values fits the same column. */
+type Reference = { field: string; kind: 'media' | 'entry'; target: number; public: boolean }
+
+function referencesIn(definition: Definition, data: EntryData): Reference[] {
+  return definition.fields.flatMap((field): Reference[] => {
+    const target = data[field.name]
+    if ((field.type !== 'image' && field.type !== 'relation') || typeof target !== 'number') return []
+    return [{ field: field.name, kind: field.type === 'image' ? 'media' : 'entry', target, public: field.public === true }]
+  })
+}
+
+/** Rewrites the rows of one entry from its draft and published revisions and the active definition. */
+export function indexEntry(sql: SqlStorage, entryId: number) {
+  sql.exec('DELETE FROM cms_references WHERE entry_id = ?', entryId)
+  const revisions = sql.exec<{ side: 'draft' | 'published'; type_id: string; data: string }>(
+    `SELECT 'draft' AS side, e.type_id, r.data FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.revision WHERE e.id = ?
+     UNION ALL SELECT 'published', e.type_id, r.data FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.published_revision WHERE e.id = ?`,
+    entryId, entryId,
+  ).toArray()
+  if (!revisions.length) return
+  const { definition } = activeDefinition(sql, revisions[0]!.type_id)!
+  for (const { side, data } of revisions) {
+    for (const reference of referencesIn(definition, JSON.parse(data) as EntryData)) {
+      sql.exec('INSERT INTO cms_references (entry_id, side, field, target_kind, target_id, public) VALUES (?, ?, ?, ?, ?, ?)',
+        entryId, side, reference.field, reference.kind, reference.target, reference.public ? 1 : 0)
+    }
+  }
+}
+
+/** Every entry of a type, after its definition changed what its data refers to, or who may see it. */
+export function indexType(sql: SqlStorage, typeId: string) {
+  for (const { id } of sql.exec<{ id: number }>('SELECT id FROM cms_entries WHERE type_id = ?', typeId).toArray()) indexEntry(sql, id)
+}
+
+const signature = (definition: Definition) => JSON.stringify(definition.fields
+  .flatMap(field => field.type === 'image' || field.type === 'relation' ? [`${field.name} ${field.type} ${field.public === true}`] : []).sort())
+
+/** Whether two definitions of a type read the same rows from the same data. */
+export const sameReferences = (before: Definition, after: Definition) => signature(before) === signature(after)
+
+/** Where a draft or published revision uses a media record. */
+export function mediaReferences(sql: SqlStorage, mediaId: number): MediaUse[] {
+  return sql.exec<{ entry: number; type: string; field: string; draft: number; published: number }>(
+    `SELECT r.entry_id AS entry, e.type_id AS type, r.field, max(r.side = 'draft') AS draft, max(r.side = 'published') AS published
+     FROM cms_references r JOIN cms_entries e ON e.id = r.entry_id WHERE r.target_kind = 'media' AND r.target_id = ?
+     GROUP BY r.entry_id, r.field ORDER BY e.type_id, r.field, r.entry_id`, mediaId,
+  ).toArray().map(row => ({ ...row, draft: row.draft === 1, published: row.published === 1 }))
+}
+
+/** How many entries use a media record. */
+export const mediaUseCount = (sql: SqlStorage, mediaId: number) => sql.exec<{ uses: number }>(
+  "SELECT count(DISTINCT entry_id) AS uses FROM cms_references WHERE target_kind = 'media' AND target_id = ?", mediaId,
+).one().uses
+
+/** Whether a published revision shows a media record through a public field. */
+export const isPublicMedia = (sql: SqlStorage, mediaId: number) => sql.exec(
+  "SELECT 1 FROM cms_references WHERE target_kind = 'media' AND target_id = ? AND side = 'published' AND public = 1 LIMIT 1", mediaId,
+).toArray().length !== 0
+
+/** The other entries, by field, whose draft or published revision points at an entry. */
+export function entryReferences(sql: SqlStorage, entryId: number): { id: number; type: string; field: string }[] {
+  return sql.exec<{ id: number; type: string; field: string }>(
+    `SELECT DISTINCT r.entry_id AS id, e.type_id AS type, r.field FROM cms_references r JOIN cms_entries e ON e.id = r.entry_id
+     WHERE r.target_kind = 'entry' AND r.target_id = ? AND r.entry_id <> ? ORDER BY e.type_id, r.field, r.entry_id`, entryId, entryId,
+  ).toArray()
+}

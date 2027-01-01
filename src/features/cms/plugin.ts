@@ -215,6 +215,38 @@ const plugin = definePlugin({
   UPDATE cms_entries SET first_published_at = published_at;
   CREATE INDEX cms_entries_public_date ON cms_entries(type_id, first_published_at, id) WHERE published_revision IS NOT NULL;`,
     },
+    {
+      // Which media and entries each draft and published revision uses (entries/references.ts keeps it), backfilled
+      // from the image and relation fields of the active definitions.
+      name: 'cms_0013_references',
+      sql: `CREATE TABLE cms_references (
+    entry_id INTEGER NOT NULL REFERENCES cms_entries(id) ON DELETE CASCADE,
+    side TEXT NOT NULL CHECK(side IN ('draft', 'published')),
+    field TEXT NOT NULL,
+    target_kind TEXT NOT NULL CHECK(target_kind IN ('media', 'entry')),
+    target_id INTEGER NOT NULL,
+    public INTEGER NOT NULL CHECK(public IN (0, 1)),
+    PRIMARY KEY (entry_id, side, field, target_kind, target_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX cms_references_target ON cms_references(target_kind, target_id, side, public);
+  INSERT INTO cms_references (entry_id, side, field, target_kind, target_id, public)
+  SELECT s.entry_id, s.side, json_extract(f.value, '$.name'),
+    CASE json_extract(f.value, '$.type') WHEN 'image' THEN 'media' ELSE 'entry' END,
+    json_extract(s.data, '$.' || json_extract(f.value, '$.name')),
+    coalesce(json_extract(f.value, '$.public'), 0)
+  FROM (
+    SELECT e.id AS entry_id, e.type_id, 'draft' AS side, v.data FROM cms_entries e
+      JOIN cms_entry_revisions v ON v.entry_id = e.id AND v.revision = e.revision
+    UNION ALL
+    SELECT e.id, e.type_id, 'published', v.data FROM cms_entries e
+      JOIN cms_entry_revisions v ON v.entry_id = e.id AND v.revision = e.published_revision
+  ) s
+  JOIN cms_types t ON t.id = s.type_id
+  JOIN cms_schema_revisions r ON r.type_id = t.id AND r.version = t.schema_version
+  JOIN json_each(r.definition, '$.fields') f
+  WHERE json_extract(f.value, '$.type') IN ('image', 'relation')
+    AND json_type(s.data, '$.' || json_extract(f.value, '$.name')) = 'integer';`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),

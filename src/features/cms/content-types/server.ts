@@ -4,6 +4,7 @@ import {
   FIELD_TYPE_LABEL, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
   type DefinitionError, type DryRun, type Field, parseDefinition,
 } from './contract'
+import { indexType, sameReferences } from '@/features/cms/entries/references'
 import { entryConflicts } from '@/features/cms/entries/server'
 import { templateConflicts } from '@/features/cms/templates/server'
 
@@ -100,6 +101,7 @@ export function activateContentType(sql: SqlStorage, value: unknown, expectedSch
   if (current) sql.exec('UPDATE cms_types SET schema_version = ?, updated_at = ? WHERE id = ?', next, now, definition.id)
   else sql.exec('INSERT INTO cms_types (id, schema_version, created_at, updated_at) VALUES (?, ?, ?, ?)', definition.id, next, now, now)
   sql.exec('INSERT INTO cms_schema_revisions (type_id, version, definition, created_by, created_at) VALUES (?, ?, ?, ?, ?)', definition.id, next, json, userId, now)
+  if (current && !sameReferences(JSON.parse(current.definition) as Definition, definition)) indexType(sql, definition.id)
   return { type: getContentType(sql, definition.id)!, changed: true }
 }
 
