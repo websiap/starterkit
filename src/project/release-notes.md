@@ -1,5 +1,11 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.2.6
+- Daftar kampanye di panel admin kini menampilkan dana terkumpul untuk setiap kampanye.
+- Kampanye bertarget juga menampilkan persentase asli dan bilah progres di tabel maupun kartu HP.
+- Kampanye tanpa target hanya menampilkan jumlah terkumpul, dan yang belum punya donasi lunas tampil Rp 0.
+- Angka ini mengikuti halaman kampanye publik dan terpisah per mata uang (IDR dan MYR).
+
 ## 0.2.5
 - Daftar kampanye di HP sekarang tampil sebagai kartu. Nama, kategori, status, target, dan batas waktu terlihat sekaligus.
 - Daftar rekening di halaman Pembayaran juga tampil sebagai kartu di HP. Nomor rekening tidak terpotong dan halaman tidak lagi bergeser ke samping.

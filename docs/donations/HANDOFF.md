@@ -4,21 +4,21 @@ RuangDerma ("Donasi" until 0.2.2) is the app of `usecase/donations`, worktree `.
 
 ## Where the work stands (2027-01-01)
 
-Version **0.2.5 is prepared locally** (not tagged or pushed yet), on starter `main` `0c7c0a8823`. Latest released version on origin is `donations/v0.2.4`.
+Version **0.2.6 is prepared locally** (not tagged or pushed yet), on starter `main` `0c7c0a8823`. Latest released version on origin is `donations/v0.2.5`.
 
-Prepared for 0.2.5:
+Prepared for 0.2.6:
 
-- **Mobile tables at 360 px**:
-  - `src/features/donations/admin/Kampanye.tsx`: enabled `mobileCards` with a custom `CampaignCard` showing title, category, status badges (`Tidak di daftar` when unlisted or private category), target, deadline, and chevron link into the workspace. `open` column marked `cardHidden`. Note: `CampaignRow` does not include collected amount yet.
-  - `src/features/donations/admin/Pembayaran.tsx`: added a mobile card list (`sm:hidden`) inside the card with `min-w-0`, fixing severe 360 px page-level overflow (`1046 px` down to `360 px`). Bank name, status badge, full unclipped account number (`break-all`), holder name, and `Ubah`/`Hapus` buttons are all visible.
-  - `src/features/donations/app/Report.tsx`: kept both `Sumber (UTM)` and `Per kampanye` as tables on mobile so numbers stay comparable across rows; made the first column sticky (`max-sm:sticky`) with a right divider and readable wrapping widths while leaving desktop unchanged.
-- **Starter changes since `donations/v0.2.4`**: no new migrations. Includes `DataTable` `mobileCards` (enabled in `Users.tsx`), `FileUpload` (used in `Brand.tsx`), `StatusBadge` + `info` tone, touch-sized controls and stronger field borders, `Backup.tsx` table wrapping at 360 px, and 404 active nav highlight fix in `Shell.tsx`.
-- **Release notes**: `## 0.2.5` added at the top of `src/project/release-notes.md`.
+- **Collected amount in the admin campaign list**:
+  - `src/features/donations/contract.ts`: added `collected: string` to `CampaignRow` (canonical decimal string in the campaign's currency, `"0"` / `"0.00"` when none).
+  - `src/features/donations/campaigns.ts`: added shared `collectedSql(campaignId)` helper (`CAST((SELECT sum(payable) FROM donations_donations WHERE campaign_id = ... AND status = 'paid') AS TEXT)`) reused by `ROW_COLUMNS` (for `listCampaigns` and `detailOf`), `publicList`, and `publicCampaign`. Uses the existing `donations_donations_campaign` index and runs only for the shown page rows. Includes trashed paid donations to match the public campaign page.
+  - `src/features/donations/admin/Kampanye.tsx`: added `Terkumpul` column (table) and `Terkumpul` block (mobile card) showing the formatted amount, real percentage (unclamped above 100%), and a thin progress bar capped at 100% when the campaign has a target; amount only when there is no target; fits at 1280 px and 360 px with no horizontal scroll.
+  - Access stays admin-only (`adminActor` on `/api/admin/kampanye`); no new migrations or dependencies.
+- **Release notes**: `## 0.2.6` added at the top of `src/project/release-notes.md`.
 
 ## Next
 
-1. Review and tag `donations/v0.2.5` when ready.
-2. Check whether `CampaignRow` / `/api/admin/kampanye` should include collected amount so mobile campaign cards can show collected vs target.
+1. Review and tag `donations/v0.2.6` when ready.
+2. Decide whether the public campaign page (and admin list) should exclude `trashed_at IS NOT NULL` donations from `collected` (currently both include them; `reports.ts` excludes them).
 3. Check whether `admin/Pembayaran.tsx` needs wrapping/compact layout on 1280 px when bank names and account holders are very long (currently the `Hapus` button scrolls inside the card at 1280 px).
 4. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
 5. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
@@ -29,6 +29,7 @@ Prepared for 0.2.5:
 - Days-left note (`daysLeft` in `public/Listing.tsx`) and the default date of a campaign update (`content.ts`) take "today" from the UTC date, so between 00:00 and 07:00 WIB they are a day behind.
 - `admin/Kampanye.tsx` defaults sort to `-updated_at`, which is not a `sortable` column, so the mobile sort dropdown displays the disabled `Urutkan…` placeholder until the user picks a sortable column.
 - `admin/Pembayaran.tsx` table can scroll horizontally inside its card at 1280 px when bank names, account numbers, and holders are all unusually long, hiding `Hapus` until scrolled.
+- `reports.ts` sums `principal` (excluding unique codes and `trashed_at IS NOT NULL`), while `campaigns.ts` sums `payable` (including unique codes and trashed paid donations).
 
 ## What the app is
 
@@ -55,7 +56,7 @@ Migration `donations_0025_scope` dropped the tables of the features removed on 2
 ## Good to know
 
 - `scripts/release.ts` deletes `dist/` and its smoke test opens this folder's `.wrangler/state`: build a package in a fresh clone of the commit.
-- Isolated browser-check state: `rm -rf /tmp/donations-ephemeral-state`, then `AUTH_PEPPER=... SETTINGS_KEY=... bunx vite --config vite.ephemeral.ts --port 5242 --strictPort`, then `bun run seed -- --url http://localhost:5242 --yes`. Never seed or reset the shared `.wrangler/state` (the user tests there).
+- Isolated browser-check state: `rm -rf /tmp/donations-ephemeral-state`, then `AUTH_PEPPER=... SETTINGS_KEY=... bunx vite --config vite.ephemeral.ts --port 5241 --strictPort`, then `bun run seed -- --url http://localhost:5241 --yes`. Never seed or reset the shared `.wrangler/state` (the user tests there).
 - `bun run seed` makes the admin (named "Admin Donasi"), two CS accounts (`6281200000002`, `6281200000003`), three bank accounts, categories, 15 campaigns (all eight variants, IDR and MYR, every lifecycle state) and about 90 guest checkouts that are left pending, reported, given a proof, confirmed or reversed. Every donation is dated today: no API accepts a past date since imports went away.
 - Form editor (`admin/FormEditor.tsx`): the preview sits beside the editor and is sticky once the section itself is at least 48rem wide (container query `@3xl`, reached by a 1440px window); narrower, the "Pratinjau" button opens it in a sheet.
 - The QR (`uqr`) and Excel (`write-excel-file`) writers are dependencies with exact versions, each a chunk loaded only when used.
