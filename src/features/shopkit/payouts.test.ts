@@ -83,6 +83,14 @@ const joinAff = async (name: string, email: string, phone: string, payoutMethod:
   return { id: data.id, code: data.code, cookie }
 }
 
+const seenBank = (bankNumber = '1122334455', bankOwner = 'Rina W', bankName = 'BCA') => ({
+  seenMethod: 'bank' as const,
+  seenBankName: bankName,
+  seenBankNumber: bankNumber,
+  seenBankOwner: bankOwner,
+})
+const seenBalance = { seenMethod: 'balance' as const }
+
 const measureRows = <T,>(sql: SqlStorage, fn: () => T): { result: T; read: number; written: number } => {
   let read = 0
   let written = 0
@@ -179,7 +187,7 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
 
       // Execute payout WITH optional tax deduction (gross 70k, tax 7k, net 63k)
       const batch = createPayoutBatch(storage, 1, {
-        items: [{ affiliateId: 1, seenAmount: 70_000, taxAmount: 7_000 }],
+        items: [{ affiliateId: 1, seenAmount: 70_000, taxAmount: 7_000, ...seenBank() }],
         paidDate: '2027-01-10',
         note: 'Transfer BCA Jan',
         idempotencyKey: 'pay-jan-1',
@@ -209,7 +217,10 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
   it('enforces tax bounds, Pembayaran Minimal on gross, Saldo payout, idempotency, bulk isolation, and Batalkan Pencairan', async () => {
     const today = dayIn(Date.now(), 'Asia/Jakarta')
     // Future date rejected by validator
-    expect('errors' in (parsePayoutBatch({ items: [{ affiliateId: 1, seenAmount: 50_000, taxAmount: 0 }], paidDate: '2099-01-01', note: '', idempotencyKey: 'k-fut' }, today) ?? {})).toBe(true)
+    expect('errors' in (parsePayoutBatch({ items: [{ affiliateId: 1, seenAmount: 50_000, taxAmount: 0, ...seenBank() }], paidDate: '2099-01-01', note: '', idempotencyKey: 'k-fut' }, today) ?? {})).toBe(true)
+    // P1: missing seenMethod or bank fields rejected
+    expect(parsePayoutBatch({ items: [{ affiliateId: 1, seenAmount: 50_000, taxAmount: 0 }], paidDate: today, note: '', idempotencyKey: 'k-noseen' }, today)).toBeNull()
+    expect(parsePayoutBatch({ items: [{ affiliateId: 1, seenAmount: 50_000, taxAmount: 0, seenMethod: 'bank' }], paidDate: today, note: '', idempotencyKey: 'k-nobank' }, today)).toBeNull()
 
     await saveAff({ minPayout: 50_000, payoutMode: 'both' })
     const rina = await joinAff('Rina Bank', 'rina@example.com', '081211111111', 'bank', '9876543210')
@@ -233,9 +244,9 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
     // Invalid tax (>= gross) on Rina fails ONLY Rina; Budi succeeds; Citra below min fails; Saldo with tax fails!
     const bulkRes = await adminCall('affiliate-payouts', 'POST', {
       items: [
-        { affiliateId: rina.id, seenAmount: 50_000, taxAmount: 50_000 }, // invalid: tax == gross
-        { affiliateId: budi.id, seenAmount: 60_000, taxAmount: 0 }, // succeeds into Saldo
-        { affiliateId: citra.id, seenAmount: 40_000, taxAmount: 0 }, // below min
+        { affiliateId: rina.id, seenAmount: 50_000, taxAmount: 50_000, ...seenBank('9876543210', 'Rina Bank') }, // invalid: tax == gross
+        { affiliateId: budi.id, seenAmount: 60_000, taxAmount: 0, ...seenBalance }, // succeeds into Saldo
+        { affiliateId: citra.id, seenAmount: 40_000, taxAmount: 0, ...seenBank('5555666677', 'Citra Kecil') }, // below min
       ],
       paidDate: today,
       note: 'Coba batch',
@@ -250,7 +261,7 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
 
     // Double click with same idempotencyKey does NOT pay Budi twice!
     const dupRes = await adminCall('affiliate-payouts', 'POST', {
-      items: [{ affiliateId: budi.id, seenAmount: 60_000, taxAmount: 0 }],
+      items: [{ affiliateId: budi.id, seenAmount: 60_000, taxAmount: 0, ...seenBalance }],
       paidDate: today,
       note: 'Ulang',
       idempotencyKey: 'batch-mix-1',
@@ -261,7 +272,7 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
 
     // Rina succeeds with tax 45_000 (gross 50k >= min 50k, net 5k > 0)
     const rinaPay = await adminCall('affiliate-payouts', 'POST', {
-      items: [{ affiliateId: rina.id, seenAmount: 50_000, taxAmount: 45_000 }],
+      items: [{ affiliateId: rina.id, seenAmount: 50_000, taxAmount: 45_000, ...seenBank('9876543210', 'Rina Bank') }],
       paidDate: today,
       note: 'Transfer Rina',
       idempotencyKey: 'rina-pay-1',
@@ -277,6 +288,16 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
     expect(c2.status).toBe(409)
     expect(await inMain((sql) => commissionBalanceOf(sql, rina.id).total)).toBe(50_000)
 
+    // P4: reusing the idempotency key after cancellation returns 409 (NOT ok!)
+    const reuseCancelled = await adminCall('affiliate-payouts', 'POST', {
+      items: [{ affiliateId: rina.id, seenAmount: 50_000, taxAmount: 0, ...seenBank('9876543210', 'Rina Bank') }],
+      paidDate: today,
+      note: 'Ulang setelah batal',
+      idempotencyKey: 'rina-pay-1',
+    })
+    const reuseData = await reuseCancelled.json<{ results: { ok: boolean; status?: number }[] }>()
+    expect(reuseData.results[0]).toMatchObject({ ok: false, status: 409 })
+
     // Saldo payout cancel refused once customer spends part of their balance!
     const budiCode = await inMain((sql) => sql.exec<{ code: string }>('SELECT code FROM shopkit_customers WHERE id = ?', budiCustId).one().code)
     expect((await adminCall(`customers/${budiCode}/balance`, 'POST', { direction: 'subtract', amount: 10_000, reason: 'Dipakai belanja', seen: 60_000 })).status).toBe(200)
@@ -286,7 +307,7 @@ describe('16m part 2: payable cutoff, Case C same-month refund, post-payout refu
     // Saldo member rejects tax > 0
     await inMain((sql) => adjustCommission(sql, budi.id, 1, { delta: 50_000, reason: 'Tambah komisi lagi', seenBalance: 0 }, lastMonthMs))
     const taxSaldo = await adminCall('affiliate-payouts', 'POST', {
-      items: [{ affiliateId: budi.id, seenAmount: 50_000, taxAmount: 5_000 }],
+      items: [{ affiliateId: budi.id, seenAmount: 50_000, taxAmount: 5_000, ...seenBalance }],
       paidDate: today,
       note: 'Pajak ke saldo harus ditolak',
       idempotencyKey: 'budi-tax-fail',
@@ -303,9 +324,9 @@ describe('16m part 2: permissions, deletion erasing bank snapshot, and Home remi
     await inMain((sql) => adjustCommission(sql, rina.id, 1, { delta: 20_000, reason: 'Komisi bulan lalu', seenBalance: 0 }, Date.parse('2026-12-10T03:00:00Z')))
     const today = dayIn(Date.now(), 'Asia/Jakarta')
     const paid = await (await adminCall('affiliate-payouts', 'POST', {
-      items: [{ affiliateId: rina.id, seenAmount: 20_000, taxAmount: 2_000 }],
+      items: [{ affiliateId: rina.id, seenAmount: 20_000, taxAmount: 2_000, ...seenBank('7788990011', 'Rina Rahasia') }],
       paidDate: today,
-      note: 'Transfer BCA',
+      note: 'Transfer ke Rina Rahasia',
       idempotencyKey: 'priv-pay-1',
     })).json<{ results: { ok: boolean; payoutId: number }[] }>()
     expect(paid.results[0]!.ok).toBe(true)
@@ -324,26 +345,76 @@ describe('16m part 2: permissions, deletion erasing bank snapshot, and Home remi
     const pList = await (await adminCall('affiliate-payouts', 'GET', undefined, mgrCookie)).json<{ items: { bankNumber: string | null; bankOwner: string | null; grossAmount: number; taxAmount: number; netAmount: number }[] }>()
     expect(pList.items[0]).toMatchObject({ bankNumber: '7788990011', bankOwner: 'Rina Rahasia', grossAmount: 20_000, taxAmount: 2_000, netAmount: 18_000 })
 
-    // Delete Rina's customer account -> erases bank snapshot in shopkit_affiliate_payouts, keeps amounts intact!
+    // Delete Rina's customer account -> erases bank snapshot AND note/cancel_reason in shopkit_affiliate_payouts (P5), keeps amounts intact!
     const rinaCustCode = await inMain((sql) => sql.exec<{ code: string }>('SELECT c.code FROM shopkit_customers c JOIN shopkit_affiliates a ON a.customer_id = c.id WHERE a.id = ?', rina.id).one().code)
     expect((await adminCall(`customers/${rinaCustCode}`, 'DELETE')).status).toBe(200)
-    const pAfter = await (await adminCall('affiliate-payouts', 'GET')).json<{ items: { bankName: string | null; bankNumber: string | null; bankOwner: string | null; grossAmount: number; taxAmount: number; netAmount: number }[] }>()
-    expect(pAfter.items[0]).toMatchObject({ bankName: null, bankNumber: null, bankOwner: null, grossAmount: 20_000, taxAmount: 2_000, netAmount: 18_000 })
+    const pAfter = await (await adminCall('affiliate-payouts', 'GET')).json<{ items: { bankName: string | null; bankNumber: string | null; bankOwner: string | null; note: string; grossAmount: number; taxAmount: number; netAmount: number }[] }>()
+    expect(pAfter.items[0]).toMatchObject({ bankName: null, bankNumber: null, bankOwner: null, note: '', grossAmount: 20_000, taxAmount: 2_000, netAmount: 18_000 })
 
-    // Home reminder date clamping (Feb short month: payoutDay 31 triggers on Feb 28!)
+    // P3: cancelling a bank payout after customer deletion is refused (409)
+    const cancelDel = await adminCall(`affiliate-payouts/${paid.results[0]!.payoutId}/cancel`, 'POST', { reason: 'Coba batal setelah hapus' })
+    expect(cancelDel.status).toBe(409)
+
+    // P2: Home reminder counts ELIGIBLE AFFILIATES payable now (not this-month commissions, not below min, includes staff plus!)
     await inMain((sql) => {
       putSetting(sql, 'shopkit.affiliatePayoutDay', 31, 1)
-      expect(payoutReminderCount(sql, Date.parse('2027-02-27T03:00:00Z'))).toBeNull()
-      // Add 1 ready commission
+      putSetting(sql, 'shopkit.affiliateMinPayout', 50_000, 1)
+      // Ready commission in FEBRUARY (cannot be paid on 28 Feb!) -> reminder MUST be null
       sql.exec(`INSERT INTO shopkit_orders (id, number, secret, email, name, phone, district, region_label, address, postal_code, note, newsletter, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
-        VALUES (99, 'O-99', 's', 'x@t.com', 'X', '089', '', '', '', '', '', 0, 1, 'P', '', 0, 0, 'transfer', 0, 50000, 0, 50000, 'paid', 'delivered', 'not_reduced', 1, 1, 1)`)
-      sql.exec(`INSERT INTO shopkit_commissions (order_id, affiliate_id, rate, source, net, amount, state, ready_day, updated_at) VALUES (99, ${rina.id}, 10, 'link', 50000, 5000, 'ready', '2027-01-10', 1)`)
+        VALUES (99, 'O-99', 's', 'x@t.com', 'X', '089', '', '', '', '', '', 0, 1, 'P', '', 0, 0, 'transfer', 0, 500000, 0, 500000, 'paid', 'delivered', 'not_reduced', 1, 1, 1)`)
+      sql.exec(`INSERT INTO shopkit_commissions (order_id, affiliate_id, rate, source, net, amount, state, ready_day, updated_at) VALUES (99, ${rina.id}, 10, 'link', 500000, 50000, 'ready', '2027-02-10', 1)`)
+      expect(payoutReminderCount(sql, Date.parse('2027-02-28T03:00:00Z'))).toBeNull()
+
+      // Add a staff plus from JANUARY of 50_000 for an active bank affiliate (with NO order rows!) -> counts 1!
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (50, 'C-REM', 'Dewi', 'R', 'dewi@t.com', '0812', 0, 'login', 1, 1)")
+      sql.exec("INSERT INTO shopkit_affiliates (id, customer_id, code, status, payout_method, bank_name, bank_number, bank_owner, agreed_version, agreed_at, created_at, updated_at) VALUES (50, 50, 'DEWI50', 'active', 'bank', 'BCA', '123456', 'Dewi R', 1, 1, 1, 1)")
+      adjustCommission(sql, 50, 1, { delta: 50_000, reason: 'Bonus Januari Dewi', seenBalance: 0 }, Date.parse('2027-01-10T03:00:00Z'))
       expect(payoutReminderCount(sql, Date.parse('2027-02-27T03:00:00Z'))).toBeNull()
       expect(payoutReminderCount(sql, Date.parse('2027-02-28T03:00:00Z'))).toBe(1)
+      // Second call on same day hits WeakMap cache (only settings PK read, 0 commission/balance reads!)
+      const cached = measureRows(sql, () => payoutReminderCount(sql, Date.parse('2027-02-28T03:00:00Z')))
+      expect(cached.result).toBe(1)
+      expect(cached.read).toBeLessThanOrEqual(2)
+      // Invalidates immediately when commission balance changes
+      adjustCommission(sql, 50, 1, { delta: -50_000, reason: 'Kosongkan komisi Dewi', seenBalance: 50_000 }, Date.parse('2027-01-11T03:00:00Z'))
+      expect(payoutReminderCount(sql, Date.parse('2027-02-28T03:00:00Z'))).toBeNull()
       expect(payoutReminderCount(sql, Date.parse('2027-03-01T03:00:00Z'))).toBeNull()
       putSetting(sql, 'shopkit.affiliatePayoutDay', 0, 1)
       expect(payoutReminderCount(sql, Date.parse('2027-02-28T03:00:00Z'))).toBeNull()
     })
+  })
+
+  it('P1 & P6: refuses payout with 409 when method or bank account changed; returns store today in preview', async () => {
+    await saveAff({ minPayout: 10_000, payoutMode: 'both' })
+    const rina = await joinAff('Rina P1', 'rina-p1@example.com', '081255556666', 'bank', '11111111')
+    await inMain((sql) => adjustCommission(sql, rina.id, 1, { delta: 20_000, reason: 'Komisi bulan lalu', seenBalance: 0 }, Date.parse('2026-12-10T03:00:00Z')))
+    const today = dayIn(Date.now(), 'Asia/Jakarta')
+
+    // Bank number changed since screen opened -> 409!
+    const badBank = await adminCall('affiliate-payouts', 'POST', {
+      items: [{ affiliateId: rina.id, seenAmount: 20_000, taxAmount: 0, ...seenBank('99999999', 'Rina P1') }],
+      paidDate: today,
+      note: 'Transfer lama',
+      idempotencyKey: 'p1-bank-1',
+    })
+    const badBankData = await badBank.json<{ results: { ok: boolean; status: number; error: string }[] }>()
+    expect(badBankData.results[0]).toMatchObject({ ok: false, status: 409, error: 'Cara pencairan atau rekeningnya baru saja berubah. Muat ulang halaman.' })
+
+    // Method switched from bank to balance before submit -> 409!
+    const badMethod = await adminCall('affiliate-payouts', 'POST', {
+      items: [{ affiliateId: rina.id, seenAmount: 20_000, taxAmount: 0, ...seenBalance }],
+      paidDate: today,
+      note: 'Saldo lama',
+      idempotencyKey: 'p1-method-1',
+    })
+    const badMethodData = await badMethod.json<{ results: { ok: boolean; status: number; error: string }[] }>()
+    expect(badMethodData.results[0]).toMatchObject({ ok: false, status: 409, error: 'Cara pencairan atau rekeningnya baru saja berubah. Muat ulang halaman.' })
+
+    // P6: preview returns store's today (Asia/Jayapura vs Asia/Jakarta)
+    await inMain((sql) => putSetting(sql, 'shopkit.timezone', 'Asia/Jayapura', 1))
+    const jayapuraToday = dayIn(Date.now(), 'Asia/Jayapura')
+    const prev = await (await adminCall('affiliate-payouts/preview')).json<{ today: string }>()
+    expect(prev.today).toBe(jayapuraToday)
   })
 })
 
@@ -422,7 +493,12 @@ describe('16m part 2: extended TC-31 across 2 months & year turn + 500/5,000 cos
           if (info.payableAmount >= 10_000) {
             const tax = affId === 1 && rng() < 0.5 ? Math.floor(info.payableAmount * 0.1) : 0
             const batch = createPayoutBatch(storage, 1, {
-              items: [{ affiliateId: affId, seenAmount: info.payableAmount, taxAmount: tax }],
+              items: [{
+                affiliateId: affId,
+                seenAmount: info.payableAmount,
+                taxAmount: tax,
+                ...(affId === 1 ? seenBank('123456', 'Rina B') : seenBalance),
+              }],
               paidDate: dayIn(now, 'Asia/Jakarta'),
               note: `Pencairan step ${step}`,
               idempotencyKey: `tc31-pay-${step}`,

@@ -15,6 +15,7 @@ import {
   type CommissionState,
 } from './affiliate-contract'
 import type { FieldErrors } from './contract'
+import { invalidatePayoutReminder } from './cache'
 import { rupiah } from './format'
 import type { PaymentStatus, ShippingStatus } from './order'
 import { refundableTotalOf } from './payment'
@@ -148,6 +149,7 @@ export function postCommission(
        updated_at = excluded.updated_at`,
     entry.affiliateId, after, after, paidDelta, entry.at,
   )
+  invalidatePayoutReminder(sql)
   return { id, before, after }
 }
 

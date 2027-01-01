@@ -598,6 +598,10 @@ export type PayoutBatchItemInput = {
   affiliateId: number
   seenAmount: number
   taxAmount: number
+  seenMethod: AffiliatePayoutMethod
+  seenBankName?: string
+  seenBankNumber?: string
+  seenBankOwner?: string
 }
 
 export type PayoutBatchInput = {
@@ -609,6 +613,12 @@ export type PayoutBatchInput = {
 
 const VALID_DAY = /^\d{4}-\d{2}-\d{2}$/
 const isRealCalendarDay = (d: string) => VALID_DAY.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+
+/** Formats `YYYY-MM-DD` as Indonesian short date (`31 Des 2026`). */
+export function formatShortDate(day: string): string {
+  if (!VALID_DAY.test(day)) return day
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
 
 /** Formats `YYYY-MM` list into short Indonesian month labels (`Des 2026, Jan 2027`). */
 export function formatPayoutMonths(months: string[]): string {
@@ -661,11 +671,29 @@ export function parsePayoutBatch(value: unknown, today: string): { value: Payout
       if (seen.has(affiliateId)) continue
       seen.add(affiliateId)
       if (typeof seenAmount !== 'number' || !Number.isInteger(seenAmount) || seenAmount < 1) return null
+      // P1: require method (and bank account snapshot when method is 'bank') as shown on screen.
+      const seenMethod = r.seenMethod === 'bank' || r.seenMethod === 'balance' ? r.seenMethod : null
+      if (!seenMethod) return null
+      let seenBankName: string | undefined
+      let seenBankNumber: string | undefined
+      let seenBankOwner: string | undefined
+      if (seenMethod === 'bank') {
+        if (typeof r.seenBankName !== 'string' || typeof r.seenBankNumber !== 'string' || typeof r.seenBankOwner !== 'string') return null
+        seenBankName = r.seenBankName
+        seenBankNumber = r.seenBankNumber
+        seenBankOwner = r.seenBankOwner
+      }
       const taxRaw = r.taxAmount === undefined || r.taxAmount === null || r.taxAmount === '' ? 0 : r.taxAmount
       if (typeof taxRaw !== 'number' || !Number.isInteger(taxRaw) || taxRaw < 0) {
         errors[`tax_${affiliateId}`] = 'Potongan pajak harus bilangan bulat minimal Rp0.'
       }
-      items.push({ affiliateId, seenAmount, taxAmount: typeof taxRaw === 'number' && Number.isInteger(taxRaw) && taxRaw >= 0 ? taxRaw : 0 })
+      items.push({
+        affiliateId,
+        seenAmount,
+        taxAmount: typeof taxRaw === 'number' && Number.isInteger(taxRaw) && taxRaw >= 0 ? taxRaw : 0,
+        seenMethod,
+        ...(seenMethod === 'bank' ? { seenBankName, seenBankNumber, seenBankOwner } : {}),
+      })
     }
   }
   if (Object.keys(errors).length) return { errors }

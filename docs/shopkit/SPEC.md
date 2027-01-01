@@ -991,7 +991,7 @@ after, a minus lowers the next payout. By hand it cannot go below zero: "Komisi 
 changed; a mistake is put right with the opposite one. Lists and the export show it as "Penyesuaian".
 
 **Payout** (tab Pencairan), as in Berdu, is for the months before: what became ready up to the last day of last month, minus what was
-taken back since, once it reaches Pembayaran Minimal; less waits for the next month. On the Tanggal Pencairan Home shows how many wait.
+taken back since, once it reaches Pembayaran Minimal; less waits for the next month. On the Tanggal Pencairan Home shows how many affiliates wait to be paid.
 Staff transfer the money themselves, then press **Tandai Dibayar** (date, note), or **Masukkan ke Saldo**; for one affiliate or several.
 The payout keeps amount, months, and bank account of that time. For **Tandai Dibayar** (bank transfer), staff get an optional field
 **Potongan pajak (Rp)** (per affiliate when paying several at once): whole rupiah, empty or `0` by default, at least `0` and less than

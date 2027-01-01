@@ -40,6 +40,20 @@ export type StorefrontCache = {
 
 const caches = new WeakMap<SqlStorage, StorefrontCache>()
 const orderListCountCaches = new WeakMap<SqlStorage, Map<string, number>>()
+const payoutReminderCaches = new WeakMap<SqlStorage, { day: string; count: number | null }>()
+
+export function getPayoutReminderCache(sql: SqlStorage, day: string): { hit: true; count: number | null } | { hit: false } {
+  const entry = payoutReminderCaches.get(sql)
+  return entry && entry.day === day ? { hit: true, count: entry.count } : { hit: false }
+}
+
+export function setPayoutReminderCache(sql: SqlStorage, day: string, count: number | null): void {
+  payoutReminderCaches.set(sql, { day, count })
+}
+
+export function invalidatePayoutReminder(sql: SqlStorage): void {
+  payoutReminderCaches.delete(sql)
+}
 
 export function orderListCountCacheOf(sql: SqlStorage): Map<string, number> {
   let map = orderListCountCaches.get(sql)
@@ -200,10 +214,24 @@ const ORDER_LIST_EXTRA_WRITES = new Set(['shopkitSetOrderLabel', 'shopkitSaveLab
 /** After a write method: forgets what it may have changed. */
 export function invalidateAfter(sql: SqlStorage, method: string): void {
   if (ORDER_LIST_EXTRA_WRITES.has(method)) invalidateOrderListCache(sql)
+  if (PAYOUT_REMINDER_WRITES.has(method)) invalidatePayoutReminder(sql)
   if (!invalidatesStorefront(method)) return
   invalidateStorefrontCache(sql)
   if (!NON_DISCOVERY_WRITES.has(method)) discoveries.delete(sql)
 }
+
+const PAYOUT_REMINDER_WRITES = new Set([
+  'shopkitSaveGeneral',
+  'shopkitSaveBalanceSettings',
+  'shopkitSaveAffiliateSettings',
+  'shopkitActAffiliate',
+  'shopkitUpdateAffiliatePayout',
+  'shopkitDeleteCustomer',
+  'shopkitRefuseCommission',
+  'shopkitAdjustCommission',
+  'shopkitCreatePayoutBatch',
+  'shopkitCancelPayout',
+])
 
 function invalidatesStorefront(method: string): boolean {
   return !NON_STOREFRONT_WRITES.has(method)

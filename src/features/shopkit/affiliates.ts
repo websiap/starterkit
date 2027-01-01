@@ -27,7 +27,7 @@ import {
   type StoreAffiliateView,
 } from './affiliate-contract'
 import { balanceEnabled } from './balance'
-import { storefrontCacheOf } from './cache'
+import { invalidatePayoutReminder, storefrontCacheOf } from './cache'
 import { markOrderAffiliatePresent } from './commissions'
 import type { FieldErrors } from './contract'
 import { queueCustomerMail } from './notifications'
@@ -149,6 +149,7 @@ export function saveAffiliateSettings(
       nextVersion, input.terms, actorId, now,
     )
   }
+  invalidatePayoutReminder(sql)
   return { ok: true, settings: affiliateSettings(sql) }
 }
 
@@ -538,13 +539,20 @@ export function anonymizeCustomerAffiliate(sql: SqlStorage, customerId: number, 
      WHERE id = ?`,
     now, row.id,
   )
-  // 16m Part 2: erase bank account snapshots inside payout records while keeping amounts intact.
+  // P5: erase bank account snapshots, note, and cancel_reason in payout records + payout reasons in ledger (keep amounts intact).
   sql.exec(
     `UPDATE shopkit_affiliate_payouts
-     SET bank_name = NULL, bank_number = NULL, bank_owner = NULL
+     SET bank_name = NULL, bank_number = NULL, bank_owner = NULL, note = '', cancel_reason = NULL
      WHERE affiliate_id = ?`,
     row.id,
   )
+  sql.exec(
+    `UPDATE shopkit_commission_entries
+     SET reason = ''
+     WHERE affiliate_id = ? AND kind IN ('payout', 'payout_cancel')`,
+    row.id,
+  )
+  invalidatePayoutReminder(sql)
 }
 
 // --- 16l: storefront query code, coupon lookup, and order attribution ---

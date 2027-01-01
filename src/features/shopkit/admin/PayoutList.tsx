@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import {
   AFFILIATE_PAYOUT_BATCH_MAX,
   formatPayoutMonths,
+  formatShortDate,
   PAYOUT_STATUS_LABELS,
   type AffiliatePayoutCandidateView,
   type AffiliatePayoutView,
@@ -32,6 +33,7 @@ const API = '/api/admin/shopkit/affiliate-payouts'
 type PreviewRes = {
   items: AffiliatePayoutCandidateView[]
   total: number
+  today: string
   cutoffDay: string
   balanceEnabled: boolean
   minPayout: number
@@ -61,13 +63,15 @@ export function PayoutList() {
   const [histStatus, setHistStatus] = useState('all')
   const [selected, setSelected] = useState<Record<number, boolean>>({})
   const [taxes, setTaxes] = useState<Record<number, number | null>>({})
-  const [paidDate, setPaidDate] = useState(todayIso)
+  const [paidDate, setPaidDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [payKey, setPayKey] = useState(() => `pay-${crypto.randomUUID().slice(0, 16)}`)
   const [cancelling, setCancelling] = useState<AffiliatePayoutView | null>(null)
 
   const { data: preview, isLoading: loadingPrev, error: prevErr } = useQuery<PreviewRes>({ queryKey: [`${API}/preview?page=${candPage}`] })
+  const effectivePaidDate = paidDate || preview?.today || todayIso()
+  const maxDate = preview?.today || todayIso()
   const histParams = new URLSearchParams({ status: histStatus, page: String(histPage) })
   const { data: history, isLoading: loadingHist, error: histErr } = useQuery<HistoryRes>({ queryKey: [`${API}?${histParams}`] })
 
@@ -96,8 +100,12 @@ export function PayoutList() {
           affiliateId: c.affiliateId,
           seenAmount: c.payableAmount,
           taxAmount: c.payoutMethod === 'bank' ? (taxes[c.affiliateId] ?? 0) : 0,
+          seenMethod: c.payoutMethod,
+          ...(c.payoutMethod === 'bank'
+            ? { seenBankName: c.bankName ?? '', seenBankNumber: c.bankNumber ?? '', seenBankOwner: c.bankOwner ?? '' }
+            : {}),
         })),
-        paidDate,
+        paidDate: effectivePaidDate,
         note,
         idempotencyKey: payKey,
       })
@@ -105,7 +113,8 @@ export function PayoutList() {
       const fails = res.results.filter((r) => !r.ok)
       if (okCount > 0) toast.success(`${okCount} pencairan berhasil disimpan.`)
       for (const f of fails) toast.error(`${f.code || `#${f.affiliateId}`}: ${f.error ?? 'Gagal mencairkan.'}`)
-      if (okCount > 0 || fails.length === 0) refresh()
+      // P6: always reload list & history even when all failed.
+      refresh()
     } catch (failure) {
       const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
       const msg = fields ? Object.values(fields)[0] : (failure instanceof Error ? failure.message : 'Gagal menyimpan pencairan.')
@@ -126,7 +135,7 @@ export function PayoutList() {
       <CardHeader>
         <CardTitle>Siap Dicairkan</CardTitle>
         <CardDescription>
-          {preview ? `Hingga ${preview.cutoffDay} · Pembayaran minimal ${rupiah(preview.minPayout)}.` : 'Memuat komisi yang siap dicairkan…'}
+          {preview ? `Hingga ${formatShortDate(preview.cutoffDay)} · Pembayaran minimal ${rupiah(preview.minPayout)}.` : 'Memuat komisi yang siap dicairkan…'}
           {' '}Aplikasi tidak menghitung atau menyarankan nominal pajak.
         </CardDescription>
       </CardHeader>
@@ -224,7 +233,7 @@ export function PayoutList() {
             {chosen.length > 0 && (
               <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 sm:grid-cols-3">
                 <Field id="payout-date" label="Tanggal pencairan">
-                  <Input id="payout-date" type="date" max={todayIso()} value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />
+                  <Input id="payout-date" type="date" max={maxDate} value={effectivePaidDate} onChange={(e) => setPaidDate(e.target.value)} />
                 </Field>
                 <Field id="payout-note" label="Catatan (opsional)" className="sm:col-span-2">
                   <Input id="payout-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Contoh: Batch transfer Januari" />
@@ -273,7 +282,7 @@ export function PayoutList() {
                     <Badge variant="outline">{p.method === 'balance' ? 'Saldo' : 'Transfer bank'}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    Tanggal {p.paidDate} · Bulan {formatPayoutMonths(p.months)}
+                    Tanggal {formatShortDate(p.paidDate)} · Bulan {formatPayoutMonths(p.months)}
                     {p.actor ? ` · oleh ${p.actor}` : ''}
                   </p>
                   {p.method === 'bank' && (

@@ -14,6 +14,7 @@ import {
   type PayoutStatus,
 } from './affiliate-contract'
 import { balanceEnabled, effectiveBalanceOf } from './balance'
+import { getPayoutReminderCache, invalidatePayoutReminder, setPayoutReminderCache } from './cache'
 import { commissionBalanceOf, postCommission, settleCommission } from './commissions'
 import type { FieldErrors } from './contract'
 import { rupiah } from './format'
@@ -90,6 +91,22 @@ export function payableForAffiliate(
   return { cutoffDay, monthStart, totalBalance, holdbackAmount, payableAmount, orderIds, months }
 }
 
+function payoutIneligibleReason(
+  payable: number,
+  minPayout: number,
+  balOn: boolean,
+  aff: { payout_method: AffiliatePayoutMethod; customer_id: number | null; bank_name: string | null; bank_number: string | null; bank_owner: string | null },
+): PayoutIneligibleReason | null {
+  if (payable < minPayout) return 'below_min'
+  if (aff.payout_method === 'balance') {
+    if (!balOn) return 'balance_off'
+    if (aff.customer_id === null) return 'no_customer'
+  } else if (!aff.bank_name || !aff.bank_number || !aff.bank_owner) {
+    return 'no_bank'
+  }
+  return null
+}
+
 /**
  * Lists payout candidates for `tab Pencairan` (`affiliate.payout`). Scans only `shopkit_affiliate_balances`
  * rows with `total_balance > 0` and checks only this month's entries per candidate.
@@ -98,7 +115,7 @@ export function listPayoutCandidates(
   sql: SqlStorage,
   now = Date.now(),
   opts: { page?: number } = {},
-): { items: AffiliatePayoutCandidateView[]; total: number; cutoffDay: string; balanceEnabled: boolean; minPayout: number; page: number; pageSize: number } {
+): { items: AffiliatePayoutCandidateView[]; total: number; today: string; cutoffDay: string; balanceEnabled: boolean; minPayout: number; page: number; pageSize: number } {
   const page = Math.max(1, Math.floor(opts.page ?? 1))
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
@@ -112,7 +129,7 @@ export function listPayoutCandidates(
     'SELECT affiliate_id, total_balance FROM shopkit_affiliate_balances WHERE total_balance > 0 ORDER BY total_balance DESC, affiliate_id ASC',
   ).toArray()
   if (positives.length === 0) {
-    return { items: [], total: 0, cutoffDay, balanceEnabled: balOn, minPayout, page, pageSize: PAGE_SIZE }
+    return { items: [], total: 0, today, cutoffDay, balanceEnabled: balOn, minPayout, page, pageSize: PAGE_SIZE }
   }
 
   // Filter to affiliates whose payable amount > 0 (one fast index seek per positive balance for this month only).
@@ -154,14 +171,7 @@ export function listPayoutCandidates(
     for (const r of readyRows) monthSet.add(r.ready_day.slice(0, 7))
     if (monthSet.size === 0) monthSet.add(cutoffDay.slice(0, 7))
 
-    let reason: PayoutIneligibleReason | null = null
-    if (entry.payable < minPayout) reason = 'below_min'
-    else if (aff.payout_method === 'balance') {
-      if (!balOn) reason = 'balance_off'
-      else if (aff.customer_id === null) reason = 'no_customer'
-    } else if (!aff.bank_name || !aff.bank_number || !aff.bank_owner) {
-      reason = 'no_bank'
-    }
+    const reason = payoutIneligibleReason(entry.payable, minPayout, balOn, aff)
 
     items.push({
       affiliateId: aff.id,
@@ -184,7 +194,7 @@ export function listPayoutCandidates(
     })
   }
 
-  return { items, total, cutoffDay, balanceEnabled: balOn, minPayout, page, pageSize: PAGE_SIZE }
+  return { items, total, today, cutoffDay, balanceEnabled: balOn, minPayout, page, pageSize: PAGE_SIZE }
 }
 
 export type PayoutBatchItemResult =
@@ -218,15 +228,29 @@ export function createPayoutBatch(
       ).toArray()[0]
       if (!aff) return { affiliateId: item.affiliateId, code: '', ok: false, status: 404, error: 'Anggota afiliasi tidak ditemukan.' }
 
-      const existing = sql.exec<{ id: number; method: AffiliatePayoutMethod; gross_amount: number; tax_amount: number; net_amount: number }>(
-        'SELECT id, method, gross_amount, tax_amount, net_amount FROM shopkit_affiliate_payouts WHERE idempotency_key = ?',
+      const existing = sql.exec<{ id: number; method: AffiliatePayoutMethod; gross_amount: number; tax_amount: number; net_amount: number; status: PayoutStatus }>(
+        'SELECT id, method, gross_amount, tax_amount, net_amount, status FROM shopkit_affiliate_payouts WHERE idempotency_key = ?',
         itemKey,
       ).toArray()[0]
       if (existing) {
+        // P4: reusing an idempotency key after cancellation must return 409, never ok.
+        if (existing.status === 'cancelled') {
+          return { affiliateId: aff.id, code: aff.code, ok: false, status: 409, error: 'Pencairan ini sudah dibatalkan. Muat ulang halaman.' }
+        }
         return {
           affiliateId: aff.id, code: aff.code, ok: true, payoutId: existing.id,
           method: existing.method, grossAmount: existing.gross_amount, taxAmount: existing.tax_amount, netAmount: existing.net_amount, duplicate: true,
         }
+      }
+
+      // P1: verify the payout method and (for bank) account details match what staff saw on screen.
+      const bankChanged = item.seenMethod === 'bank' && (
+        (item.seenBankName ?? '') !== (aff.bank_name ?? '') ||
+        (item.seenBankNumber ?? '') !== (aff.bank_number ?? '') ||
+        (item.seenBankOwner ?? '') !== (aff.bank_owner ?? '')
+      )
+      if (item.seenMethod !== aff.payout_method || bankChanged) {
+        return { affiliateId: aff.id, code: aff.code, ok: false, status: 409, error: 'Cara pencairan atau rekeningnya baru saja berubah. Muat ulang halaman.' }
       }
 
       // First settle any due-but-unhandled commissions for this affiliate so payable is exact.
@@ -311,6 +335,7 @@ export function createPayoutBatch(
           payoutId, now, orderId,
         )
       }
+      invalidatePayoutReminder(sql)
 
       return { affiliateId: aff.id, code: aff.code, ok: true, payoutId, method: aff.payout_method, grossAmount: gross, taxAmount: tax, netAmount: net }
     })
@@ -349,11 +374,12 @@ export function cancelPayout(
     if (payout.status === 'cancelled') return { status: 409 as const, error: 'Pencairan ini sudah dibatalkan.' }
 
     const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+    // P3: refuse cancellation for BOTH bank and balance payouts after customer account deletion.
+    const aff = sql.exec<{ customer_id: number | null }>('SELECT customer_id FROM shopkit_affiliates WHERE id = ?', payout.affiliate_id).one()
+    if (aff.customer_id === null) {
+      return { status: 409 as const, error: 'Akun pelanggan sudah dihapus, jadi pencairan tidak bisa dibatalkan.' }
+    }
     if (payout.method === 'balance') {
-      const aff = sql.exec<{ customer_id: number | null }>('SELECT customer_id FROM shopkit_affiliates WHERE id = ?', payout.affiliate_id).one()
-      if (aff.customer_id === null) {
-        return { status: 409 as const, error: 'Akun pelanggan sudah dihapus, jadi pencairan ke saldo tidak bisa dibatalkan.' }
-      }
       if (effectiveBalanceOf(sql, aff.customer_id, today) < payout.gross_amount) {
         return { status: 409 as const, error: 'Saldo pelanggan sudah dipakai atau kedaluwarsa, jadi pencairan tidak bisa dibatalkan.' }
       }
@@ -392,6 +418,7 @@ export function cancelPayout(
       sql.exec('UPDATE shopkit_commissions SET paid_payout_id = NULL, updated_at = ? WHERE order_id = ?', now, row.order_id)
       settleCommission(sql, row.order_id, now)
     }
+    invalidatePayoutReminder(sql)
     return { ok: true as const }
   })
 }
@@ -471,8 +498,9 @@ export function listPayouts(
 }
 
 /**
- * Home reminder: from `Tanggal Pencairan` (short months clamped to last day) through end of month,
- * returns count of `'ready'` commissions while `> 0`; `null` otherwise (0 commission reads when `payoutDay = 0`).
+ * Home reminder (P2): from `Tanggal Pencairan` (short months clamped to last day) through end of month,
+ * counts eligible affiliates payable now (same rule as `listPayoutCandidates`), cached per DO `WeakMap<SqlStorage>`
+ * and store day so repeated Home visits read 0 rows. Invalidated synchronously on commission/payout/affiliate/settings writes.
  */
 export function payoutReminderCount(sql: SqlStorage, now = Date.now()): number | null {
   const payoutDay = Number(getSetting(sql, 'shopkit.affiliatePayoutDay') || 0)
@@ -481,6 +509,37 @@ export function payoutReminderCount(sql: SqlStorage, now = Date.now()): number |
   const [y, m, d] = today.split('-').map(Number) as [number, number, number]
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
   if (d < Math.min(payoutDay, lastDay)) return null
-  const ready = sql.exec<{ n: number }>("SELECT n FROM shopkit_commission_counts WHERE state = 'ready'").one().n
-  return ready > 0 ? ready : null
+
+  const cached = getPayoutReminderCache(sql, today)
+  if (cached.hit) return cached.count
+
+  const monthStart = monthStartOf(today)
+  const minPayout = Number(getSetting(sql, 'shopkit.affiliateMinPayout') || 50_000)
+  const balOn = balanceEnabled(sql)
+  const positives = sql.exec<{ affiliate_id: number; total_balance: number }>(
+    'SELECT affiliate_id, total_balance FROM shopkit_affiliate_balances WHERE total_balance >= ? ORDER BY total_balance DESC',
+    minPayout,
+  ).toArray()
+  let count = 0
+  for (const row of positives) {
+    const holdback = sql.exec<{ s: number }>(
+      `SELECT coalesce(sum(delta), 0) AS s FROM shopkit_commission_entries INDEXED BY shopkit_commission_entries_eff
+       WHERE affiliate_id = ? AND effective_day >= ? AND base_day >= ?
+         AND (kind IN ('order', 'order_adjust') OR (kind = 'staff' AND delta > 0))`,
+      row.affiliate_id, monthStart, monthStart,
+    ).one().s
+    const payable = Math.max(0, Math.min(row.total_balance, row.total_balance - holdback))
+    if (payable < minPayout) continue
+    const aff = sql.exec<{
+      payout_method: AffiliatePayoutMethod; customer_id: number | null
+      bank_name: string | null; bank_number: string | null; bank_owner: string | null
+    }>(
+      'SELECT payout_method, customer_id, bank_name, bank_number, bank_owner FROM shopkit_affiliates WHERE id = ?',
+      row.affiliate_id,
+    ).one()
+    if (payoutIneligibleReason(payable, minPayout, balOn, aff) === null) count++
+  }
+  const result = count > 0 ? count : null
+  setPayoutReminderCache(sql, today, result)
+  return result
 }

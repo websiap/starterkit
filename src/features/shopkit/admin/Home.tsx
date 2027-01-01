@@ -66,7 +66,7 @@ export default function Home() {
             <span className={waitingRedemptions ? 'rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums' : 'text-muted-foreground tabular-nums'}>{waitingRedemptions}</span>
             <ChevronRight className="size-4 text-muted-foreground" /></Link>}
           {waitingPayouts !== null && <Link to="/admin/affiliate/payout" className="flex items-center gap-3 px-6 py-3 text-sm hover:bg-muted/50">
-            <div className="min-w-0 flex-1"><p className="font-medium">Pencairan Komisi</p><p className="text-muted-foreground">{formatNumber(waitingPayouts)} komisi menunggu dicairkan</p></div>
+            <div className="min-w-0 flex-1"><p className="font-medium">Pencairan Komisi</p><p className="text-muted-foreground">{formatNumber(waitingPayouts)} afiliator menunggu dicairkan</p></div>
             <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground tabular-nums">{formatNumber(waitingPayouts)}</span>
             <ChevronRight className="size-4 text-muted-foreground" /></Link>}
         </CardContent>
