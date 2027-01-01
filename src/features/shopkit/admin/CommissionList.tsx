@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Pelanggan > Afiliasi > Komisi (`/admin/affiliate/commission`): state-filtered list with trigger-maintained counts,
 // buyer name/region visible ONLY with `order.view`, and permanent refusal dialog (`affiliate.manage`).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -137,10 +137,12 @@ function RefuseDialog({ item, onClose, onDone }: { item: CommissionItemView; onC
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setError(undefined)
     try {
       await request(`${API}/${item.orderId}/refuse`, 'POST', { reason })
@@ -151,6 +153,7 @@ function RefuseDialog({ item, onClose, onDone }: { item: CommissionItemView; onC
       setError(fields?.reason ?? (failure instanceof Error ? failure.message : 'Gagal menolak komisi.'))
       if (failure instanceof RequestError && failure.status === 409) onDone()
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

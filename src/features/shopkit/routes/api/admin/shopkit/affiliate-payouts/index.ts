@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
-import { parsePayoutBatch } from '@/features/shopkit/affiliate-contract'
+import { parseAffiliatePage, parsePayoutBatch } from '@/features/shopkit/affiliate-contract'
 import { invalidRequest } from '@/features/shopkit/http'
 import { dayIn } from '@/features/shopkit/report'
 import { database } from '@/server/db'
@@ -9,7 +9,7 @@ import { database } from '@/server/db'
 /** Pelanggan > Afiliasi > Pencairan (`affiliate.payout`): history list and batch payout creation. */
 export const GET: Handler<Env> = async (c) => {
   const url = new URL(c.req.url)
-  const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const page = parseAffiliatePage(url.searchParams.get('page'))
   const status = url.searchParams.get('status') ?? 'all'
   const affiliateCode = url.searchParams.get('affiliate') ?? ''
   return c.json(await database(c.env).shopkitListPayouts({ status, affiliateCode, page }))

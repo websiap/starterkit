@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Storefront island for `/daftar-afiliasi`: terms (live-updated on 409), payout choice, bank details, agreement tick, and submit.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { AffiliatePayoutMethod, AffiliateSignupPageView, AffiliateTermsVersion } from '../affiliate-contract'
 
@@ -18,10 +18,12 @@ export function AffiliateSignup({ data, initialTermsHtml }: { data: AffiliateSig
   const [agreed, setAgreed] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (busy || !terms) return
+    if (busyRef.current || !terms) return
+    busyRef.current = true
     setBusy(true); setErrors({}); setTermsNotice('')
     try {
       const res = await fetch('/api/shopkit/affiliate/join', {
@@ -54,6 +56,7 @@ export function AffiliateSignup({ data, initialTermsHtml }: { data: AffiliateSig
     } catch {
       toast.error('Koneksi bermasalah. Coba lagi.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

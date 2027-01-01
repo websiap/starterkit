@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { putSetting } from '@/features/settings/server'
 import { applyMigrations } from '@/server/migrations'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
-import { buildAffiliateLink } from './affiliate-contract'
+import { buildAffiliateLink, parseAffiliatePage } from './affiliate-contract'
 import {
   storeAffiliateAdjustments,
   storeAffiliateCommissions,
@@ -106,10 +106,21 @@ describe('16n part 1: link maker validation', () => {
       url: 'https://tokoku.test/produk/kaos?utm_source=ig&affiliate=RINA1#ulas',
     })
     expect(buildAffiliateLink('https://evil.example/produk/kaos', origin, 'affiliate', 'RINA1').ok).toBe(false)
+    // Q5: host without https:// accepted ONLY when host matches storeOrigin
+    expect(buildAffiliateLink('tokoku.test/produk/kaos', origin, 'affiliate', 'RINA1')).toEqual({
+      ok: true,
+      url: 'https://tokoku.test/produk/kaos?affiliate=RINA1',
+    })
+    expect(buildAffiliateLink('evil.example/produk/kaos', origin, 'affiliate', 'RINA1').ok).toBe(false)
     expect(buildAffiliateLink('//evil.example/x', origin, 'affiliate', 'RINA1').ok).toBe(false)
     expect(buildAffiliateLink('javascript:alert(1)', origin, 'affiliate', 'RINA1').ok).toBe(false)
     expect(buildAffiliateLink('/\\evil.example', origin, 'affiliate', 'RINA1').ok).toBe(false)
     expect(buildAffiliateLink('', origin, 'affiliate', 'RINA1').ok).toBe(false)
+    // Q1: page clamp handles absurd values safely
+    expect(parseAffiliatePage('99999999999999999999999')).toBe(100_000)
+    expect(parseAffiliatePage('-5')).toBe(1)
+    expect(parseAffiliatePage('abc')).toBe(1)
+    expect(parseAffiliatePage('3')).toBe(3)
   })
 })
 
@@ -196,9 +207,18 @@ describe('16n part 1: /akun/afiliasi privacy (JSON + HTML), isolation, tax split
     expect(payJson.items[0]!.bankNumber).not.toBe('1234567890')
     expect(payJson.items[0]!.bankNumber).toContain('7890')
 
-    // Large page returns empty array, never another affiliate's rows
+    // Large page returns empty array, never another affiliate's rows or 500 (Q1)
     const highPage = await (await call('/api/shopkit/affiliate/commissions?page=99', { cookie: rina.cookie })).json<{ items: unknown[] }>()
     expect(highPage.items).toEqual([])
+    const huge = '99999999999999999999999'
+    expect((await call(`/api/shopkit/affiliate/commissions?page=${huge}`, { cookie: rina.cookie })).status).toBe(200)
+    expect((await call(`/api/shopkit/affiliate/adjustments?page=${huge}`, { cookie: rina.cookie })).status).toBe(200)
+    expect((await call(`/api/shopkit/affiliate/payouts?page=${huge}`, { cookie: rina.cookie })).status).toBe(200)
+    expect((await adminCall(`affiliates?page=${huge}`)).status).toBe(200)
+    expect((await adminCall(`commissions?page=${huge}`)).status).toBe(200)
+    expect((await adminCall(`affiliates/${rina.id}/commissions?page=${huge}`)).status).toBe(200)
+    expect((await adminCall(`affiliate-payouts?page=${huge}`)).status).toBe(200)
+    expect((await adminCall(`affiliate-payouts/preview?page=${huge}`)).status).toBe(200)
 
     // Stopped member still sees their balance, commissions, and payouts
     expect((await adminCall(`affiliates/${rina.id}`, 'POST', { action: 'stop', reason: 'Berhenti uji' })).status).toBe(200)
@@ -230,6 +250,20 @@ describe('16n part 1: /akun/afiliasi privacy (JSON + HTML), isolation, tax split
     const got = await (await adminCall(`customers/${custCode}/affiliate`, 'GET', undefined, viewCookie)).json<{ affiliate: { status: string; bankOwner: string | null } }>()
     expect(got.affiliate.status).toBe('pending_terms')
     expect(got.affiliate.bankOwner).toBeNull()
+
+    // Q2: agreeing to terms returns refreshed view containing products & coupons immediately
+    const dewiLogin = await call('/api/shopkit/account/login', {
+      method: 'POST',
+      body: { email: 'dewi-calon@example.com', password: 'Password123!' },
+    })
+    const dewiCookie = dewiLogin.headers.get('Set-Cookie')!.split(';')[0]!
+    const agreeRes = await call('/api/shopkit/affiliate/agree', { method: 'POST', cookie: dewiCookie, body: { version: 1 } })
+    expect(agreeRes.status).toBe(200)
+    const agreeData = await agreeRes.json<{ ok: boolean; status: string; view?: { products?: unknown[]; coupons?: unknown[] } }>()
+    expect(agreeData.status).toBe('active')
+    expect(agreeData.view?.products).toBeDefined()
+    expect(agreeData.view?.products?.length).toBeGreaterThan(0)
+    expect(agreeData.view?.coupons).toBeDefined()
   })
 
   it('keeps /akun/afiliasi paging reads small with 500 commissions and 100 payouts', async () => {

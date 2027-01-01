@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Pelanggan > Afiliasi > Anggota (`/admin/affiliate/list`): list, add customer, view detail, approve/reject/stop/restart/code.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -103,11 +103,13 @@ export function AffiliateList() {
 function AddAffiliateDialog({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const [customerCode, setCustomerCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState('')
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setError('')
     try {
       await request(API, 'POST', { customerCode: customerCode.trim() })
@@ -116,6 +118,7 @@ function AddAffiliateDialog({ onClose, onAdded }: { onClose: () => void; onAdded
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Gagal menambahkan.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -151,9 +154,11 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
   const [adjKey, setAdjKey] = useState(() => crypto.randomUUID())
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
 
   async function submitAdjust() {
-    if (busy || !commQuery.data) return
+    if (busyRef.current || !commQuery.data) return
+    busyRef.current = true
     setBusy(true); setFieldErrors({})
     const raw = adjDelta ?? 0
     const delta = adjSign === 'minus' ? -Math.abs(raw) : Math.abs(raw)
@@ -178,12 +183,14 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
       }
       toast.error(fields?.delta ?? fields?.reason ?? (failure instanceof Error ? failure.message : 'Gagal mengubah komisi.'))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
 
   async function act(body: Record<string, unknown>, okMsg: string) {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setFieldErrors({})
     try {
       await request(`${API}/${id}`, 'POST', body)
@@ -199,6 +206,7 @@ function AffiliateDetailDialog({ id, canManage, onClose, onChanged }: { id: numb
       const msg = fields?.reason ?? fields?.code ?? (failure instanceof Error ? failure.message : 'Gagal menyimpan perubahan.')
       toast.error(msg)
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

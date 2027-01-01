@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Admin Afiliasi settings (`Apps > Afiliasi` and `Pelanggan > Afiliasi > Program`).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -26,6 +26,7 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
   const [form, setForm] = useState<AffiliateSettingsView | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
 
   useEffect(() => { if (data) setForm(data) }, [data])
 
@@ -36,7 +37,8 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    if (!form || busy) return
+    if (!form || busyRef.current) return
+    busyRef.current = true
     setBusy(true); setErrors({})
     try {
       const res = await request<{ ok: true; settings: AffiliateSettingsView }>(API, 'PUT', form)
@@ -49,6 +51,7 @@ export function AffiliateSettings({ area }: { area: 'app' | 'program' }) {
       if (fields) setErrors(fields)
       toast.error(fields ? 'Periksa isian yang ditandai.' : failure instanceof Error ? failure.message : 'Gagal menyimpan.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

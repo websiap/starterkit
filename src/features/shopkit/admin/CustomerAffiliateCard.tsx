@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Afiliasi card on admin customer detail (`/admin/customer/:code/detail`): shows status/code or `Jadikan Afiliasi`.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,11 +17,13 @@ export function CustomerAffiliateCard({ code, customerType }: { code: string; cu
   const key = `/api/admin/shopkit/customers/${encodeURIComponent(code)}/affiliate`
   const { data, isLoading } = useQuery<{ affiliate: AffiliateSummaryView | null }>({ queryKey: [key] })
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const canManage = allowed('affiliate.manage')
   const aff = data?.affiliate ?? null
 
   async function makeAffiliate() {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
       await request('/api/admin/shopkit/affiliates', 'POST', { customerCode: code })
@@ -31,6 +33,7 @@ export function CustomerAffiliateCard({ code, customerType }: { code: string; cu
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : 'Gagal menjadikan afiliasi.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

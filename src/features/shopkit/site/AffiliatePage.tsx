@@ -2,7 +2,7 @@
 // Storefront island for `/akun/afiliasi` (16n Part 1): link maker (own shop only), coupons, balance summary,
 // Komisi & Penyesuaian, Pencairan (tax split only when > 0, masked bank), rules in plain words, terms, and payout settings.
 // Strictly ZERO buyer/order/product PII.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   AFFILIATE_STATUS_LABELS,
@@ -61,6 +61,8 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [agreeing, setAgreeing] = useState(false)
+  const busyRef = useRef(false)
+  const agreeingRef = useRef(false)
 
   const canBank = data.payoutMode !== 'balance'
   const canBalance = data.payoutMode !== 'bank' && data.balanceEnabled
@@ -107,7 +109,8 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
   }
 
   async function agreeLatest() {
-    if (agreeing || !data.latestTerms || readonly) return
+    if (agreeingRef.current || !data.latestTerms || readonly) return
+    agreeingRef.current = true
     setAgreeing(true)
     try {
       const res = await fetch('/api/shopkit/affiliate/agree', {
@@ -115,30 +118,36 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: data.latestTerms.version }),
       })
-      const json = await res.json().catch(() => ({})) as { ok?: boolean; status?: StoreAffiliateView['status']; agreedVersion?: number; error?: string }
+      const json = await res.json().catch(() => ({})) as { ok?: boolean; status?: StoreAffiliateView['status']; agreedVersion?: number; view?: StoreAffiliateView; error?: string }
       if (!res.ok) {
         toast.error(json.error ?? 'Gagal menyetujui syarat.')
         return
       }
-      setData((prev) => ({
-        ...prev,
-        status: json.status ?? prev.status,
-        agreedVersion: json.agreedVersion ?? prev.agreedVersion,
-        agreedTerms: prev.latestTerms,
-        needsAgreement: false,
-      }))
+      if (json.view) {
+        setData(json.view)
+      } else {
+        setData((prev) => ({
+          ...prev,
+          status: json.status ?? prev.status,
+          agreedVersion: json.agreedVersion ?? prev.agreedVersion,
+          agreedTerms: prev.latestTerms,
+          needsAgreement: false,
+        }))
+      }
       if (json.status === 'active') setTab('links')
       toast.success('Syarat terbaru disetujui.')
     } catch {
       toast.error('Koneksi bermasalah. Coba lagi.')
     } finally {
+      agreeingRef.current = false
       setAgreeing(false)
     }
   }
 
   async function savePayout(e: React.FormEvent) {
     e.preventDefault()
-    if (busy || readonly) return
+    if (busyRef.current || readonly) return
+    busyRef.current = true
     setBusy(true); setErrors({})
     try {
       const res = await fetch('/api/shopkit/affiliate/payout', {
@@ -163,6 +172,7 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
     } catch {
       toast.error('Koneksi bermasalah. Coba lagi.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -206,6 +216,12 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
       {data.status === 'stopped' && <p className="text-xs text-muted-foreground">
         Keanggotaanmu dihentikan. Tautan tidak lagi menghasilkan komisi baru, tetapi komisi yang sudah diperoleh tetap bisa dicairkan.
       </p>}
+      {data.payoutMethod === 'bank' && (!data.bankName || !data.bankNumber || !data.bankOwner) && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          Isi rekening dulu supaya komisimu bisa dicairkan.{' '}
+          <button type="button" onClick={() => setTab('settings')} className="font-medium underline">Isi rekening</button>
+        </p>
+      )}
     </section>
 
     {showEarnings && data.balance && <section className="grid gap-3 sm:grid-cols-3">
@@ -323,7 +339,7 @@ export function AffiliatePage({ initial, latestHtml, agreedHtml }: { initial: St
             ? `Pencairan dilakukan mulai tanggal ${rules.payoutDay} untuk komisi yang siap sampai akhir bulan lalu.`
             : 'Pencairan dilakukan sesuai jadwal toko untuk komisi yang siap sampai akhir bulan lalu.'}
         </p>
-        <p>{rules.countReseller ? 'Pembelian reseller ikut menghasilkan komisi.' : 'Pembelian reseller dan pembelian sendiri tidak menghasilkan komisi.'}</p>
+        <p>Pembelian sendiri dan pesanan PO List tidak menghasilkan komisi. {rules.countReseller ? 'Pembelian reseller ikut menghasilkan komisi.' : 'Pembelian reseller tidak menghasilkan komisi.'}</p>
         <p>Pajak atas komisi menjadi urusan masing-masing dan tidak dihitung oleh toko.</p>
       </section>
     </div>}

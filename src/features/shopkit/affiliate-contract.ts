@@ -41,6 +41,22 @@ export const AFFILIATE_REASON_MIN = 5
 export const AFFILIATE_REASON_MAX = 200
 export const AFFILIATE_TERMS_MAX = 50_000
 export const AFFILIATE_JOIN_LIMIT_PER_15M = 10
+export const AFFILIATE_PAGE_MAX = 100_000
+
+/** Clamps untrusted `?page=` query values to `[1, AFFILIATE_PAGE_MAX]` so huge numbers never overflow SQLite OFFSET. */
+export function parseAffiliatePage(raw: unknown): number {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!/^\d+$/.test(trimmed)) return 1
+    if (trimmed.length > 9) return AFFILIATE_PAGE_MAX
+    const n = Number(trimmed)
+    return n < 1 ? 1 : Math.min(AFFILIATE_PAGE_MAX, n)
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw < 1 ? 1 : Math.min(AFFILIATE_PAGE_MAX, Math.floor(raw))
+  }
+  return 1
+}
 
 /**
  * Every query parameter name used by Shopkit's storefront pages, checkout links, and tracking/ad networks.
@@ -490,8 +506,17 @@ export function buildAffiliateLink(
   try {
     if (input.startsWith('/')) {
       target = new URL(input, base.origin)
+    } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(input)) {
+      // Explicit scheme (http:, https:, javascript:, etc.) — reject non-http(s) below.
+      // Wait: treat `localhost:5198/...` as host:port when matching base.host!
+      if (input.toLowerCase().startsWith(`${base.host.toLowerCase()}/`) || input.toLowerCase() === base.host.toLowerCase()) {
+        target = new URL(`${base.protocol}//${input}`)
+      } else {
+        target = new URL(input)
+      }
     } else {
-      target = new URL(input)
+      // Host without scheme (e.g. `toko.com/produk/x` or `127.0.0.1:5198/produk/x`).
+      target = new URL(`${base.protocol}//${input}`)
     }
   } catch {
     return { ok: false, error: 'Alamat tidak valid.' }

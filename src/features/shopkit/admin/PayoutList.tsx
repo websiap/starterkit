@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Pelanggan > Afiliasi > Pencairan (`/admin/affiliate/payout`): payable candidates up to last day of last month,
 // Tandai Dibayar (optional Potongan pajak (Rp), per affiliate) / Masukkan ke Saldo, history, and Batalkan Pencairan.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -66,6 +66,7 @@ export function PayoutList() {
   const [paidDate, setPaidDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [payKey, setPayKey] = useState(() => `pay-${crypto.randomUUID().slice(0, 16)}`)
   const [cancelling, setCancelling] = useState<AffiliatePayoutView | null>(null)
 
@@ -88,11 +89,12 @@ export function PayoutList() {
 
   async function submitBatch(e: React.FormEvent) {
     e.preventDefault()
-    if (busy || chosen.length === 0) return
+    if (busyRef.current || chosen.length === 0) return
     if (chosen.length > AFFILIATE_PAYOUT_BATCH_MAX) {
       toast.error(`Maksimal ${AFFILIATE_PAYOUT_BATCH_MAX} afiliasi per pencairan sekaligus.`)
       return
     }
+    busyRef.current = true
     setBusy(true)
     try {
       const res = await request<{ results: { affiliateId: number; code: string; ok: boolean; error?: string }[] }>(API, 'POST', {
@@ -120,6 +122,7 @@ export function PayoutList() {
       const msg = fields ? Object.values(fields)[0] : (failure instanceof Error ? failure.message : 'Gagal menyimpan pencairan.')
       toast.error(msg)
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -333,10 +336,12 @@ function CancelPayoutDialog({ payout, onClose, onDone }: { payout: AffiliatePayo
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setError(undefined)
     try {
       await request(`${API}/${payout.id}/cancel`, 'POST', { reason })
@@ -346,6 +351,7 @@ function CancelPayoutDialog({ payout, onClose, onDone }: { payout: AffiliatePayo
       const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
       setError(fields?.reason ?? (failure instanceof Error ? failure.message : 'Gagal membatalkan pencairan.'))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

@@ -1,14 +1,14 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
+import { parseAffiliatePage } from '@/features/shopkit/affiliate-contract'
 import { CUSTOMER_CODE } from '@/features/shopkit/customer'
 import { invalidRequest, notFound } from '@/features/shopkit/http'
 import { database } from '@/server/db'
 
 /** Pelanggan > Afiliasi > Anggota: list members (bank numbers always masked, bankOwner omitted). */
 export const GET: Handler<Env> = async (c) => {
-  const rawPage = Number(c.req.query('page') ?? '1')
-  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1
+  const page = parseAffiliatePage(c.req.query('page'))
   const status = c.req.query('status') ?? 'all'
   const q = c.req.query('q') ?? ''
   return c.json(await database(c.env).shopkitListAffiliates({ status, q, page }, false))

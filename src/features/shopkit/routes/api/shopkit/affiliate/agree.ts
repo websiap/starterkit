@@ -13,6 +13,10 @@ export const POST: Handler<Env> = async (c) => {
   if (!hash) return c.json({ error: 'Masuk ke akunmu dulu.' }, 401)
   const body = await jsonInput(c) as { version?: unknown } | null
   if (!body || typeof body.version !== 'number' || !Number.isInteger(body.version) || body.version < 1) return invalidRequest(c)
-  const result = await database(c.env).shopkitAgreeAffiliateTerms(hash, body.version)
-  return 'ok' in result ? c.json(result) : c.json({ error: result.error }, result.status)
+  const db = database(c.env)
+  const result = await db.shopkitAgreeAffiliateTerms(hash, body.version)
+  if (!('ok' in result)) return c.json({ error: result.error }, result.status)
+  // Q2: return refreshed view so products/coupons appear immediately after agreeing without reloading.
+  const view = await db.shopkitStoreAffiliateView(hash, new URL(c.req.url).origin)
+  return c.json({ ...result, ...(view ? { view } : {}) })
 }
