@@ -1,5 +1,13 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.4
+Font di halaman infaq publik sekarang dikirim langsung dari situs ini, jadi pengunjung tidak lagi menghubungi Google Fonts. Data infaq, tautan, kode QR, materi, voucher, dan pengaturan Anda tidak berubah.
+
+- Tampilan tulisan Arab dan kutipan tetap sama seperti sebelumnya.
+- Halaman admin dan akun kini lebih nyaman disentuh di layar ponsel, dengan batas kolom isian yang lebih jelas.
+- Saat membuka alamat halaman admin atau akun yang tidak ada, menu samping tidak lagi menandai halaman lain sebagai aktif.
+- Di halaman Koneksi MCP, petunjuk Cursor kini memakai nama baru Grok Build (dulu Cursor).
+
 ## 0.1.3
 Perbaikan tampilan nama akun dan beberapa petunjuk di layar admin. Data infaq, tautan, kode QR, materi, voucher, dan pengaturan Anda tidak berubah.
 
