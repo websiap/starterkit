@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, type FormEvent, type ReactNode } from 'react'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { PageHeader } from '@/ui/page'
@@ -79,8 +79,8 @@ export function FormPage({ title, description, back, status, dirty, busy = false
       {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{t('Batal')}</Button>}
       {secondary.map((action) => <Button key={action.id} type="button" variant="outline" disabled={busy || action.disabled} onClick={() => run(action.id)}>{action.label}</Button>)}
       {primary && <div className="flex">
-        <Button type="button" title="Ctrl/⌘ + Enter" disabled={busy || primary.disabled} onClick={() => run(primary.id)} className={cn(more.length && 'rounded-r-none')}>
-          {busy && <Loader2 className="animate-spin" />}{primary.label}
+        <Button type="button" title="Ctrl/⌘ + Enter" loading={busy} disabled={primary.disabled} onClick={() => run(primary.id)} className={cn(more.length && 'rounded-r-none')}>
+          {primary.label}
         </Button>
         {more.length > 0 && <DropdownMenu>
           <DropdownMenuTrigger asChild>
