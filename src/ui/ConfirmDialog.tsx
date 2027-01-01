@@ -39,7 +39,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
       {children}
       <AlertDialogFooter>
         <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
-        <Button variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={() => void confirm()}>{confirmLabel}</Button>
+        <Button variant={destructive ? 'destructive' : 'default'} loading={busy} onClick={() => void confirm()}>{confirmLabel}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
