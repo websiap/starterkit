@@ -8,8 +8,8 @@ import Missing from '@/ui/Missing'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
+import { Field } from '@/ui/Field'
 import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { LOCALE, t } from '@/locale'
 
@@ -64,11 +64,11 @@ function NoteEditor({ note }: { note?: Note }) {
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <Alert role="status"><AlertDescription>{notice}</AlertDescription></Alert>}
     <Card><CardContent><form onSubmit={save}><fieldset disabled={busy} className="space-y-6">
-      <div className="space-y-2"><Label htmlFor="title">{t('Judul')}</Label><Input id="title" autoFocus required maxLength={NOTE_LIMITS.title} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></div>
-      <div className="space-y-2"><Label htmlFor="content">{t('Isi')}</Label><Textarea id="content" className="min-h-[320px] resize-y leading-relaxed" required maxLength={NOTE_LIMITS.content} value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} aria-describedby="content-help" /><p id="content-help" className="text-xs text-muted-foreground">{t('Teks biasa; baris baru dipertahankan. {length} / {limit} karakter.', { length: form.content.length.toLocaleString(LOCALE), limit: NOTE_LIMITS.content.toLocaleString(LOCALE) })}</p></div>
-      <div className="space-y-2"><Label htmlFor="status">{t('Status')}</Label><select id="status" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-72" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as NoteInput['status'] })}><option value="draft">{t('Draf — hanya Anda')}</option><option value="published">{t('Terbit — siapa saja dengan tautan')}</option></select></div>
+      <Field id="title" label={t('Judul')} required><Input autoFocus required maxLength={NOTE_LIMITS.title} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></Field>
+      <Field id="content" label={t('Isi')} required hint={t('Teks biasa; baris baru dipertahankan. {length} / {limit} karakter.', { length: form.content.length.toLocaleString(LOCALE), limit: NOTE_LIMITS.content.toLocaleString(LOCALE) })}><Textarea className="min-h-[320px] resize-y leading-relaxed" required maxLength={NOTE_LIMITS.content} value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} /></Field>
+      <Field id="status" label={t('Status')}><select className="h-(--control-h) w-full rounded-md border border-input bg-background px-3 text-sm sm:w-72" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as NoteInput['status'] })}><option value="draft">{t('Draf — hanya Anda')}</option><option value="published">{t('Terbit — siapa saja dengan tautan')}</option></select></Field>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit">{busy ? t('Menyimpan…') : t('Simpan')}</Button>
+        <Button type="submit" loading={busy}>{t('Simpan')}</Button>
         {saved?.status === 'published' && <Button variant="outline" asChild><a href={`/notes/${saved.id}`} target="_blank" rel="noreferrer">{t('Lihat halaman publik ↗')}</a></Button>}
         {dirty && <span className="text-xs text-amber-700" role="status">{t('Ada perubahan belum disimpan')}</span>}
       </div>
