@@ -6,6 +6,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { mediaExists } from '@/features/cms/media/server'
+import { firstSegment } from '@/features/cms/templates/contract'
 import {
   RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
   type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
@@ -98,7 +99,7 @@ export function referenceErrors(sql: SqlStorage, definition: Definition, data: E
 function boundSegments(sql: SqlStorage, typeId: string): string[] {
   const patterns = sql.exec<{ pattern: string; type_id: string }>('SELECT b.pattern, t.type_id FROM cms_bindings b JOIN cms_templates t ON t.id = b.template_id').toArray()
   if (!patterns.some(row => row.type_id === typeId && row.pattern === '/*path')) return []
-  return patterns.map(row => row.pattern.split('/')[1] ?? '').filter(segment => /^[a-z0-9-]+$/.test(segment))
+  return patterns.flatMap(row => firstSegment(row.pattern) ?? [])
 }
 
 /**

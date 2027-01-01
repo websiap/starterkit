@@ -4,7 +4,7 @@ import type { Definition, DefinitionConflict } from '@/features/cms/content-type
 import { activeDefinition } from '@/features/cms/content-types/server'
 import type { EntryData } from '@/features/cms/entries/contract'
 import {
-  PATTERN, checkLayout, itemsLimit, parseTemplateDocument,
+  PATTERN, checkLayout, firstSegment, itemsLimit, parseTemplateDocument,
   type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
 } from './contract'
 
@@ -157,6 +157,32 @@ function overlaps(a: string, b: string): boolean {
 }
 
 /**
+ * The page a new route would cover, by title (SPEC §7.1): a root entry of the `/*path` type, draft or published, whose
+ * slug is a route's first segment. Adding `/*path` checks the routes already there; any other route checks the type
+ * bound to `/*path`. Routes made before this rule are left as they are.
+ */
+function coveredPage(sql: SqlStorage, pattern: string, type: string): string | null {
+  const bindings = listBindings(sql)
+  const catchAll = pattern === '/*path'
+  const pageType = catchAll ? type : bindings.find(binding => binding.pattern === '/*path')?.type
+  if (!pageType) return null
+  for (const other of catchAll ? bindings.map(binding => binding.pattern) : [pattern]) {
+    const segment = firstSegment(other)
+    if (!segment) continue
+    const found = sql.exec<{ data: string }>(
+      `SELECT r.data FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id
+         AND r.revision = CASE WHEN e.slug = ?2 AND e.parent_id IS NULL THEN e.revision ELSE e.published_revision END
+       WHERE e.type_id = ?1 AND ((e.slug = ?2 AND e.parent_id IS NULL) OR (e.published_slug = ?2 AND e.published_parent_id IS NULL AND e.published_revision IS NOT NULL))
+       LIMIT 1`, pageType, segment,
+    ).toArray()[0]
+    if (!found) continue
+    const title = (JSON.parse(found.data) as EntryData)[activeDefinition(sql, pageType)!.definition.titleField]
+    return typeof title === 'string' ? title : segment
+  }
+  return null
+}
+
+/**
  * Assigns a published template to a path pattern. The Worker has already refused patterns that a file route serves
  * (`fileRouteConflict` in bindings.ts); this checks the pattern's form, the template, and the other bindings.
  */
@@ -171,6 +197,8 @@ export function createBinding(sql: SqlStorage, pattern: string, templateId: stri
   if (kind === 2 && !activeDefinition(sql, template.type_id)!.definition.hierarchical) return { error: '*path hanya untuk tipe berjenjang.' }
   const clash = listBindings(sql).find(binding => overlaps(binding.pattern, pattern))
   if (clash) return { error: `Bertabrakan dengan binding ${clash.pattern} → ${clash.template}.` }
+  const page = coveredPage(sql, pattern, template.type_id)
+  if (page !== null) return { error: `Alamat ini sudah dipakai halaman “${page}”. Pilih alamat lain.` }
   const { id } = sql.exec<{ id: number }>('INSERT INTO cms_bindings (pattern, template_id, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING id',
     pattern, templateId, userId, new Date().toISOString()).one()
   return { binding: toBinding(sql.exec<BindingRow>(`${BINDINGS} WHERE b.id = ?`, id).one()) }

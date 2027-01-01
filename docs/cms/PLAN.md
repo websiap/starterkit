@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 5 done; Phase 6, step 6.4 next (2027-01-02).
+Status: Phases 1 to 5 done; Phase 6 steps 6.1 to 6.4 done, step 6.5 next and waiting for the starter (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -72,7 +72,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 - [x] **6.1 Keep the publication date.** Migration with a first-publication column, backfilled from `published_at`, and an index for public lists. Sort by it and make it bindable.
 - [x] **6.2 Track references.** A table of the media and entries that each draft and published revision uses, backfilled by migration and written with every entry write (save, publish, unpublish, restore, clear, migrate, delete). Use it in `publicMediaObject`, `mediaUses`, and `referencesTo`. The table's `field` column also fits values inside text and nested fields; Phases 7 and 9 add the code that finds them.
 - [x] **6.3 Cache public reads.** `Cache-Control`, a short Worker cache cleared by same-isolate writes, and `304` for images. Test the row targets with 1,000 entries.
-- [ ] **6.4 Refuse shadowing routes** in `createBinding`, in both directions.
+- [x] **6.4 Refuse shadowing routes** in `createBinding`, in both directions.
 - [ ] **6.5 Page titles. Needs the starter first:** a title slot for public pages in `src/renderer.tsx`, with the site title as default. `usecase/blog` works around its absence with a script in `src/project/head.tsx`. Then sync and pass `RenderInput.title`.
 
 **Exit:** the four review findings are gone. **Tests:** CMS-11 to CMS-14.
@@ -132,6 +132,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 ## Progress log
 
 - 2027-01-02: review of the built product on the dev server (903 tests passed, 9 skipped). SPEC §7 and Phases 6 to 11 drafted for the non-technical site owner. No code changed.
+- 2027-01-02: steps 6.1 to 6.4 (CMS-11, CMS-12, CMS-14). Migrations `cms_0012` to `cms_0014`; 923 tests passed, 9 skipped. With 1,000 articles, uncached rows read went from 3,016 / 2,010 / 63,180 (`/`, one image, library page) to 71 / 2 / 83. CMS-13 waits for 6.5.
 
 ## Verification per phase
 

@@ -170,6 +170,11 @@ export function checkLayout(layout: unknown, definition: Definition, view: View)
 
 /** Route binding patterns (SPEC §5): `/`, static segments, then `:slug` or `*path` last. */
 export const PATTERN = /^\/(?:(?:[a-z0-9-]+\/)*(?:[a-z0-9-]+|:slug|\*path))?$/
+/** The first path segment of a binding pattern when it is a fixed word (`posts` of `/posts/:slug`), else null. */
+export const firstSegment = (pattern: string) => {
+  const segment = pattern.split('/')[1] ?? ''
+  return /^[a-z0-9-]+$/.test(segment) ? segment : null
+}
 export type Binding = { id: number; pattern: string; template: string; type: string; view: View; createdAt: string; createdBy: string | null }
 
 /** Template list rows and the full template with history, as the admin API returns them. */

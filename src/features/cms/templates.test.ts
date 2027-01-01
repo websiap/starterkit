@@ -1,5 +1,7 @@
 // Templates: the layout contract, revisions, route bindings, public rendering, preview, and the product catalog
 // example (Steps 2.1 to 2.3).
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DryRun } from '@/features/cms/content-types/contract'
 import type { Entry } from '@/features/cms/entries/contract'
@@ -152,6 +154,64 @@ describe('bindings and public pages', () => {
     await refuse('/Produk', 'produk-daftar', /Pola harus/)
     await json(await api('bindings', 'POST', { pattern: '/katalog/:slug', template: 'produk-detail' }), 201)
     await refuse('/katalog/:slug', 'produk-detail', /Bertabrakan/)
+  })
+})
+
+describe('routes that would cover a page', () => {
+  beforeEach(async () => {
+    await activate(produk)
+    await template('produk-daftar', 'list', listLayout)
+    await template('produk-detail', 'detail', detailLayout())
+  })
+
+  const page = async (slug: string, judul: string, options: { parent?: number; publish?: boolean } = {}) => {
+    const created = await json<Entry>(await api('types/halaman/entries', 'POST', { slug, parent: options.parent ?? null, data: { judul, isi: 'Isi halaman' } }), 201)
+    return options.publish === false ? created : json<Entry>(await api(`entries/${created.id}/publish`, 'POST', { expectedRevision: created.revision }))
+  }
+  const bind = (pattern: string, template = pattern.includes(':') || pattern.includes('*') ? 'produk-detail' : 'produk-daftar') =>
+    api('bindings', 'POST', { pattern, template })
+  const refused = async (pattern: string, title: string, template?: string) => {
+    expect(await json(await bind(pattern, template), 409), pattern).toEqual({ error: `Alamat ini sudah dipakai halaman “${title}”. Pilih alamat lain.` })
+  }
+  const unbindPages = async () => {
+    const all = await json<{ id: number; pattern: string }[]>(await api('bindings'))
+    await json(await api(`bindings/${all.find(binding => binding.pattern === '/*path')!.id}`, 'DELETE'))
+  }
+
+  it('refuses a route whose first segment is the slug of a root page, draft or published', async () => {
+    const about = await page('tentang', 'Tentang Kami')
+    await page('kontak', 'Kontak', { publish: false })
+    await page('tim', 'Tim', { parent: about.id })
+    // The published page still answers /profil after its draft moved to /riwayat: both are taken.
+    const profile = await page('profil', 'Profil')
+    await json(await api(`entries/${profile.id}`, 'PUT', { expectedRevision: profile.revision, slug: 'riwayat', parent: null, data: { judul: 'Riwayat', isi: 'x' } }))
+
+    await refused('/tentang', 'Tentang Kami')
+    await refused('/tentang/:slug', 'Tentang Kami')
+    await refused('/tentang/daftar', 'Tentang Kami')
+    await refused('/kontak', 'Kontak')
+    await refused('/profil', 'Profil')
+    await refused('/riwayat', 'Riwayat')
+    expect(await (await call('/tentang')).text()).toContain('Tentang Kami')
+    // A page below another does not take a root address.
+    await json(await bind('/tim'), 201)
+  })
+
+  it('refuses the page route while another route would cover a page', async () => {
+    await unbindPages()
+    await json(await bind('/katalog'), 201)
+    const covered = await page('katalog', 'Katalog Lama', { publish: false })
+    await refused('/*path', 'Katalog Lama', 'halaman-detail')
+    await json(await api(`entries/${covered.id}?expectedRevision=${covered.revision}`, 'DELETE'))
+    await json(await bind('/*path', 'halaman-detail'), 201)
+  })
+
+  it('leaves a route made before this rule answering', async () => {
+    await page('tentang', 'Tentang Kami')
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) =>
+      state.storage.sql.exec("INSERT INTO cms_bindings (pattern, template_id, created_at) VALUES ('/tentang', 'produk-daftar', '2026-01-01T00:00:00.000Z')"))
+    expect(await (await call('/tentang')).text()).toContain('Katalog')
+    await json(await bind('/katalog'), 201)
   })
 })
 
