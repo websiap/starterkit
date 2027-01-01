@@ -5,6 +5,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 ## Commands
 
 - `bun run check`: typecheck. `bun run test`: Vitest inside workerd. Run both before you say a change is done. Never `bun test` (Bun's own runner cannot load the Worker).
+- When other work runs at the same time on a busy machine, run `bun run test --maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` (these flags override `vitest.config.ts`). If a test fails only by time limit there, run it again alone before changing it.
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
 - Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
 - `bun run new-project --branch <worker-name>`: start a project on a `usecase/*` branch, in its own worktree. `bun run new-project <folder> <worker-name>`: start one in its own repository (skill `websiap-new-project`).
