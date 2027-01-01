@@ -532,13 +532,13 @@ export function listCommissions(
   let rows: {
     order_id: number; order_number: string; affiliate_id: number; affiliate_code: string; affiliate_name: string | null
     rate: number; source: 'link' | 'coupon'; coupon_code: string | null; net: number; amount: number
-    state: CommissionState; cancel_reason: string | null; ready_day: string | null; updated_at: number
+    state: CommissionState; cancel_reason: string | null; ready_day: string | null; paid_payout_id: number | null; updated_at: number
     buyer_name: string; buyer_region: string
   }[] = []
 
   const selectCols = `mc.order_id, o.number AS order_number, mc.affiliate_id, a.code AS affiliate_code,
     CASE WHEN c.id IS NULL THEN NULL ELSE trim(c.first_name || ' ' || c.last_name) END AS affiliate_name,
-    mc.rate, mc.source, mc.coupon_code, mc.net, mc.amount, mc.state, mc.cancel_reason, mc.ready_day, mc.updated_at,
+    mc.rate, mc.source, mc.coupon_code, mc.net, mc.amount, mc.state, mc.cancel_reason, mc.ready_day, mc.paid_payout_id, mc.updated_at,
     o.name AS buyer_name, o.region_label AS buyer_region`
 
   if (affId === null) {
@@ -600,6 +600,16 @@ export function listCommissions(
       readyDay: r.ready_day,
       updatedAt: r.updated_at,
       ...(opts.includeBuyer ? { buyerName: r.buyer_name, buyerRegion: r.buyer_region } : {}),
+      ...(r.state === 'paid' && r.paid_payout_id !== null
+        ? {
+          adjustedAfterPayout: sql.exec(
+            `SELECT 1 FROM shopkit_commission_entries e
+             JOIN shopkit_affiliate_payouts p ON p.id = ?
+             WHERE e.order_id = ? AND e.kind = 'order_adjust' AND e.delta < 0 AND e.at >= p.created_at LIMIT 1`,
+            r.paid_payout_id, r.order_id,
+          ).toArray().length > 0,
+        }
+        : {}),
     })),
     total,
     counts,

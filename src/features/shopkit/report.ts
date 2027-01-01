@@ -107,4 +107,6 @@ export type HomeView = { [K in keyof HomeFigures]: HomeFigures[K] | null } & {
   delivery: DeliverySetup | null
   /** Waiting reward redemptions for staff with `point.view`; omitted while points are off and none wait. */
   redemptionsWaiting?: number | null
+  /** Ready affiliate commissions awaiting payout (from Tanggal Pencairan through end of month, `affiliate.payout` only). */
+  payoutsWaiting?: number | null
 }

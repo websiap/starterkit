@@ -1365,4 +1365,35 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     next_at INTEGER
   ) WITHOUT ROWID;`,
   },
+  {
+    // Paket B Stage 3 (16m Part 2): affiliate payouts, optional tax deduction snapshot, and lookup indexes.
+    name: 'shopkit_0058_affiliate_payouts',
+    sql: `CREATE TABLE shopkit_affiliate_payouts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    affiliate_id INTEGER NOT NULL REFERENCES shopkit_affiliates(id),
+    method TEXT NOT NULL CHECK(method IN ('bank', 'balance')),
+    gross_amount INTEGER NOT NULL CHECK(gross_amount > 0),
+    tax_amount INTEGER NOT NULL DEFAULT 0 CHECK(tax_amount >= 0 AND tax_amount < gross_amount),
+    net_amount INTEGER NOT NULL CHECK(net_amount > 0 AND net_amount = gross_amount - tax_amount),
+    months TEXT NOT NULL,
+    cutoff_day TEXT NOT NULL,
+    paid_date TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    bank_name TEXT,
+    bank_number TEXT,
+    bank_owner TEXT,
+    status TEXT NOT NULL DEFAULT 'paid' CHECK(status IN ('paid', 'cancelled')),
+    cancel_reason TEXT,
+    cancelled_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    cancelled_at INTEGER,
+    balance_entry_id INTEGER REFERENCES shopkit_balance_entries(id) ON DELETE SET NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_affiliate_payouts_aff ON shopkit_affiliate_payouts(affiliate_id, id DESC);
+  CREATE INDEX shopkit_affiliate_payouts_status ON shopkit_affiliate_payouts(status, id DESC);
+  CREATE INDEX shopkit_commissions_payout ON shopkit_commissions(paid_payout_id) WHERE paid_payout_id IS NOT NULL;
+  CREATE INDEX shopkit_affiliate_balances_pos ON shopkit_affiliate_balances(total_balance DESC, affiliate_id) WHERE total_balance > 0;`,
+  },
 ]

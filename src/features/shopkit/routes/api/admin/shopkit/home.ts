@@ -17,5 +17,9 @@ export const GET: Handler<Env> = async (c) => {
     const [on, use, open, waiting] = await Promise.all([db.shopkitPointsEnabled(), db.shopkitPointsUse(), db.shopkitHasOpenRedemption(), db.shopkitRedemptionsWaiting()])
     if ((on && use !== 'balance') || open) view.redemptionsWaiting = waiting
   }
+  if (can(access, 'affiliate.payout')) {
+    const waiting = await db.shopkitPayoutReminderCount()
+    if (waiting !== null) view.payoutsWaiting = waiting
+  }
   return c.json(view)
 }

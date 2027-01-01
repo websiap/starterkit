@@ -105,6 +105,7 @@ export function CommissionList() {
                 Net {rupiah(item.net)} × {String(item.rate).replace('.', ',')}%{item.readyDay ? ` · siap ${item.readyDay}` : ''}
               </p>
               {item.cancelReason && <p className="wrap-anywhere text-xs text-muted-foreground">Alasan: {item.cancelReason}</p>}
+              {item.adjustedAfterPayout && <p className="text-xs text-amber-700 dark:text-amber-300">Direfund setelah dicairkan (dipotong dari pencairan berikutnya).</p>}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
               <span className="font-semibold tabular-nums">{rupiah(item.amount)}</span>

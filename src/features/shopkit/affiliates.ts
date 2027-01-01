@@ -538,6 +538,13 @@ export function anonymizeCustomerAffiliate(sql: SqlStorage, customerId: number, 
      WHERE id = ?`,
     now, row.id,
   )
+  // 16m Part 2: erase bank account snapshots inside payout records while keeping amounts intact.
+  sql.exec(
+    `UPDATE shopkit_affiliate_payouts
+     SET bank_name = NULL, bank_number = NULL, bank_owner = NULL
+     WHERE affiliate_id = ?`,
+    row.id,
+  )
 }
 
 // --- 16l: storefront query code, coupon lookup, and order attribution ---

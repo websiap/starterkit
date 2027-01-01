@@ -31,6 +31,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0055_affiliates',
   'shopkit_0056_order_affiliates',
   'shopkit_0057_commissions',
+  'shopkit_0058_affiliate_payouts',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>

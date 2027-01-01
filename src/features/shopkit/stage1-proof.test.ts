@@ -59,6 +59,7 @@ const ADDED_AFTER_0_2_0 = new Set([
   'shopkit_0055_affiliates',
   'shopkit_0056_order_affiliates',
   'shopkit_0057_commissions',
+  'shopkit_0058_affiliate_payouts',
 ])
 
 const measure = <T,>(sql: SqlStorage, fn: () => T): { result: T; read: number; written: number } => {

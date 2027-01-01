@@ -519,6 +519,8 @@ export type CommissionItemView = {
   buyerName?: string
   /** Included ONLY when caller also has `order.view`. */
   buyerRegion?: string
+  /** True when the order was adjusted/refunded after being marked Dicairkan (lowers next payout). */
+  adjustedAfterPayout?: boolean
 }
 
 export type CommissionEntryView = {
@@ -533,4 +535,149 @@ export type CommissionEntryView = {
   reason: string
   actor: string | null
   at: number
+}
+
+// --- 16m Part 2: affiliate payouts, optional Potongan pajak (Rp), and Batalkan Pencairan ---
+
+export const AFFILIATE_PAYOUT_BATCH_MAX = 25
+export const AFFILIATE_PAYOUT_NOTE_MAX = 200
+
+export type PayoutStatus = 'paid' | 'cancelled'
+export const PAYOUT_STATUS_LABELS: Record<PayoutStatus, string> = {
+  paid: 'Dibayar',
+  cancelled: 'Dibatalkan',
+}
+
+export type PayoutIneligibleReason = 'below_min' | 'balance_off' | 'no_customer' | 'no_bank'
+
+export type AffiliatePayoutCandidateView = {
+  affiliateId: number
+  code: string
+  name: string | null
+  customerCode: string | null
+  status: AffiliateStatus
+  payoutMethod: AffiliatePayoutMethod
+  bankName: string | null
+  bankNumber: string | null
+  bankOwner: string | null
+  totalBalance: number
+  payableAmount: number
+  holdbackAmount: number
+  minPayout: number
+  eligible: boolean
+  reason: PayoutIneligibleReason | null
+  orderCount: number
+  months: string[]
+}
+
+export type AffiliatePayoutView = {
+  id: number
+  affiliateId: number
+  affiliateCode: string
+  affiliateName: string | null
+  method: AffiliatePayoutMethod
+  grossAmount: number
+  taxAmount: number
+  netAmount: number
+  months: string[]
+  cutoffDay: string
+  paidDate: string
+  note: string
+  bankName: string | null
+  bankNumber: string | null
+  bankOwner: string | null
+  status: PayoutStatus
+  cancelReason: string | null
+  cancelledAt: number | null
+  actor: string | null
+  cancelledBy: string | null
+  createdAt: number
+}
+
+export type PayoutBatchItemInput = {
+  affiliateId: number
+  seenAmount: number
+  taxAmount: number
+}
+
+export type PayoutBatchInput = {
+  items: PayoutBatchItemInput[]
+  paidDate: string
+  note: string
+  idempotencyKey: string
+}
+
+const VALID_DAY = /^\d{4}-\d{2}-\d{2}$/
+const isRealCalendarDay = (d: string) => VALID_DAY.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+
+/** Formats `YYYY-MM` list into short Indonesian month labels (`Des 2026, Jan 2027`). */
+export function formatPayoutMonths(months: string[]): string {
+  return months
+    .map((m) => {
+      if (!/^\d{4}-\d{2}$/.test(m)) return m
+      return new Date(`${m}-01T00:00:00Z`).toLocaleDateString('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+    })
+    .join(', ')
+}
+
+export function parsePayoutBatch(value: unknown, today: string): { value: PayoutBatchInput } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const errors: Record<string, string> = {}
+
+  const paidDate = typeof v.paidDate === 'string' ? v.paidDate.trim() : ''
+  if (!isRealCalendarDay(paidDate)) {
+    errors.paidDate = 'Isi tanggal pencairan yang valid.'
+  } else if (paidDate > today) {
+    errors.paidDate = 'Tanggal pencairan tidak boleh di masa depan.'
+  }
+
+  const note = typeof v.note === 'string' ? v.note.trim() : ''
+  if (note.length > AFFILIATE_PAYOUT_NOTE_MAX) {
+    errors.note = `Catatan maksimal ${AFFILIATE_PAYOUT_NOTE_MAX} karakter.`
+  }
+
+  const idempotencyKey = typeof v.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(v.idempotencyKey)
+    ? v.idempotencyKey
+    : ''
+  if (!idempotencyKey) return null
+
+  if (!Array.isArray(v.items) || v.items.length < 1) {
+    errors.items = 'Pilih minimal satu afiliasi.'
+  } else if (v.items.length > AFFILIATE_PAYOUT_BATCH_MAX) {
+    errors.items = `Maksimal ${AFFILIATE_PAYOUT_BATCH_MAX} afiliasi per pencairan sekaligus.`
+  }
+
+  const items: PayoutBatchItemInput[] = []
+  const seen = new Set<number>()
+  if (Array.isArray(v.items)) {
+    for (let i = 0; i < v.items.length; i++) {
+      const raw = v.items[i]
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+      const r = raw as Record<string, unknown>
+      const affiliateId = r.affiliateId
+      const seenAmount = r.seenAmount
+      if (typeof affiliateId !== 'number' || !Number.isInteger(affiliateId) || affiliateId < 1) return null
+      if (seen.has(affiliateId)) continue
+      seen.add(affiliateId)
+      if (typeof seenAmount !== 'number' || !Number.isInteger(seenAmount) || seenAmount < 1) return null
+      const taxRaw = r.taxAmount === undefined || r.taxAmount === null || r.taxAmount === '' ? 0 : r.taxAmount
+      if (typeof taxRaw !== 'number' || !Number.isInteger(taxRaw) || taxRaw < 0) {
+        errors[`tax_${affiliateId}`] = 'Potongan pajak harus bilangan bulat minimal Rp0.'
+      }
+      items.push({ affiliateId, seenAmount, taxAmount: typeof taxRaw === 'number' && Number.isInteger(taxRaw) && taxRaw >= 0 ? taxRaw : 0 })
+    }
+  }
+  if (Object.keys(errors).length) return { errors }
+  return { value: { items, paidDate, note, idempotencyKey } }
+}
+
+export function parsePayoutCancel(value: unknown): { value: { reason: string } } | FieldErrors | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const reason = typeof v.reason === 'string' ? v.reason.trim() : ''
+  if (reason.length < AFFILIATE_REASON_MIN || reason.length > AFFILIATE_REASON_MAX) {
+    return { errors: { reason: `Isi alasan (${AFFILIATE_REASON_MIN}–${AFFILIATE_REASON_MAX} karakter).` } }
+  }
+  return { value: { reason } }
 }

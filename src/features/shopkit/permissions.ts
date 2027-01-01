@@ -59,7 +59,7 @@ export const PERMISSION_GROUPS = [
   { section: 'Pelanggan', label: 'Afiliasi', items: [
     { key: 'affiliate.view', label: 'Lihat afiliasi', hint: 'Daftar anggota tanpa nomor rekening lengkap.' },
     { key: 'affiliate.manage', label: 'Atur afiliasi', hint: 'Pengaturan program, syarat, setujui/tolak/hentikan, ubah kode. Perlu Lihat pelanggan.' },
-    { key: 'affiliate.payout', label: 'Cairkan komisi', hint: 'Melihat nomor rekening lengkap anggota afiliasi.' },
+    { key: 'affiliate.payout', label: 'Cairkan komisi', hint: 'Mencairkan dan membatalkan pencairan komisi, serta melihat nomor rekening lengkap.' },
   ] },
   { section: 'Toko', label: 'Laporan', items: [
     { key: 'report.sales', label: 'Laporan penjualan', hint: 'Termasuk angka penjualan di Home.' },
@@ -191,6 +191,9 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'affiliates/*', ['affiliate.view']], ['POST', 'affiliates/*', ['affiliate.manage']],
   ['GET', 'commissions', ['affiliate.view']], ['POST', 'commissions/*/refuse', ['affiliate.manage']],
   ['GET', 'affiliates/*/commissions', ['affiliate.view']], ['POST', 'affiliates/*/commission', ['affiliate.manage']],
+  ['GET POST', 'affiliate-payouts', ['affiliate.payout']],
+  ['GET', 'affiliate-payouts/preview', ['affiliate.payout']],
+  ['POST', 'affiliate-payouts/*/cancel', ['affiliate.payout']],
   ['GET PUT', 'points', ['point.manage']], ['GET', 'points/count-preview', ['point.manage']],
   ['GET POST', 'rewards', ['point.manage']], ['POST', 'rewards/order', ['point.manage']], ['GET PUT', 'rewards/schedule', ['point.manage']],
   ['PUT DELETE', 'rewards/*', ['point.manage']],
@@ -252,7 +255,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
   '/admin/product/review': ['review.view'],
   '/admin/customer': ['customer.view'], '/admin/customer/redemption': ['point.view'],
-  '/admin/affiliate/list': ['affiliate.view'], '/admin/affiliate/commission': ['affiliate.view'], '/admin/affiliate/program': ['affiliate.manage'],
+  '/admin/affiliate/list': ['affiliate.view'], '/admin/affiliate/commission': ['affiliate.view'], '/admin/affiliate/payout': ['affiliate.payout'], '/admin/affiliate/program': ['affiliate.manage'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],

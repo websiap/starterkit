@@ -23,8 +23,8 @@ import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
 import * as affiliates from './affiliates'
 import * as commissions from './commissions'
-import type { CommissionAdjustInput } from './affiliate-contract'
-import type { AffiliateAction, AffiliateJoinInput } from './affiliate-contract'
+import * as payouts from './payouts'
+import type { AffiliateAction, AffiliateJoinInput, CommissionAdjustInput, PayoutBatchInput } from './affiliate-contract'
 import * as balance from './balance'
 import type { AdjustBalanceInput } from './balance-contract'
 import * as points from './points'
@@ -323,6 +323,12 @@ const plugin = definePlugin({
     shopkitAffiliateCommissions: read(({ sql }: RpcContext, id: number, page = 1) => commissions.affiliateCommissionEntries(sql, id, page)),
     shopkitRefuseCommission: write((ctx: RpcContext, orderId: number, actorId: number, reason: unknown) => expiry.rescheduled(ctx, commissions.refuseCommission(ctx.storage.sql, orderId, actorId, reason))),
     shopkitAdjustCommission: write(({ sql }: RpcContext, affiliateId: number, actorId: number, input: CommissionAdjustInput) => commissions.adjustCommission(sql, affiliateId, actorId, input)),
+    // Paket B Stage 3 (16m Part 2): affiliate payouts, Batalkan Pencairan, Home reminder.
+    shopkitListPayoutCandidates: read(({ sql }: RpcContext, page = 1) => payouts.listPayoutCandidates(sql, Date.now(), { page })),
+    shopkitListPayouts: read(({ sql }: RpcContext, opts: { status?: string; affiliateCode?: string; page?: number }) => payouts.listPayouts(sql, opts)),
+    shopkitCreatePayoutBatch: write((ctx: RpcContext, actorId: number, input: PayoutBatchInput) => payouts.createPayoutBatch(ctx.storage, actorId, input)),
+    shopkitCancelPayout: write((ctx: RpcContext, actorId: number, payoutId: number, reason: unknown) => payouts.cancelPayout(ctx.storage, actorId, payoutId, reason)),
+    shopkitPayoutReminderCount: read(({ sql }: RpcContext) => payouts.payoutReminderCount(sql)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.
