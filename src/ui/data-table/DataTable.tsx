@@ -51,8 +51,9 @@ function columnLabel<T>(column: Column<T>): ReactNode {
   return column.cardLabel ?? (typeof column.header === 'string' ? column.header : column.id)
 }
 
-function SortControl<T>({ columns, sortKey, descending, onSort }: {
+function SortControl<T>({ columns, defaultSort, sortKey, descending, onSort }: {
   columns: Column<T>[]
+  defaultSort: string
   sortKey: string
   descending: boolean
   onSort: (sort: string) => void
@@ -60,6 +61,8 @@ function SortControl<T>({ columns, sortKey, descending, onSort }: {
   const sortId = useId()
   if (columns.length === 0) return null
   const activeColumn = columns.find((column) => column.id === sortKey)
+  const defaultSortKey = defaultSort.replace(/^-/, '')
+  const showDefaultOption = !activeColumn || !columns.some((column) => column.id === defaultSortKey)
   const DirectionIcon = descending ? ArrowDown : ArrowUp
   return <div className="flex w-full items-center gap-2">
     <label className="sr-only" htmlFor={sortId}>{t('Urutkan berdasarkan')}</label>
@@ -68,23 +71,23 @@ function SortControl<T>({ columns, sortKey, descending, onSort }: {
       value={activeColumn?.id ?? ''}
       onChange={(event) => {
         const next = event.target.value
-        if (next) onSort(descending ? `-${next}` : next)
+        if (!next) onSort('')
+        else onSort(descending ? `-${next}` : next)
       }}
     >
-      {!activeColumn && <option value="" disabled>{t('Urutkan…')}</option>}
+      {showDefaultOption && <option value="">{t('Urutan bawaan')}</option>}
       {columns.map((column) => <option key={column.id} value={column.id}>{columnLabel(column)}</option>)}
     </NativeSelect>
-    <Button
+    {activeColumn && <Button
       type="button"
       variant="outline"
       size="icon"
       className="shrink-0"
-      disabled={!activeColumn}
       aria-label={descending ? t('Urut naik (saat ini turun)') : t('Urut turun (saat ini naik)')}
-      onClick={() => { if (activeColumn) onSort(descending ? activeColumn.id : `-${activeColumn.id}`) }}
+      onClick={() => onSort(descending ? activeColumn.id : `-${activeColumn.id}`)}
     >
       <DirectionIcon aria-hidden="true" />
-    </Button>
+    </Button>}
   </div>
 }
 
@@ -223,7 +226,7 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
       <SearchBox key={resets} value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
       {facets.map((facet) => <FacetFilter key={facet.id} facet={facet} selected={state.filters[facet.id] ?? []} onChange={(values) => update({ filters: { ...state.filters, [facet.id]: values } })} />)}
       {toolbar}
-      {useCards && <SortControl columns={sortableColumns} sortKey={sortKey} descending={descending} onSort={(sort) => update({ sort })} />}
+      {useCards && <SortControl columns={sortableColumns} defaultSort={table.defaultSort} sortKey={sortKey} descending={descending} onSort={(sort) => update({ sort })} />}
       {filtered && <Button variant="ghost" size="sm" onClick={() => { setResets((count) => count + 1); update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) }) }}>{t('Atur ulang')}</Button>}
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription className="min-w-0 break-words">{error}</AlertDescription></Alert>}
