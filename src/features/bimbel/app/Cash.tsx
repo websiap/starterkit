@@ -75,6 +75,37 @@ function Entries({ month }: { month: string }) {
         <Button onClick={() => setDialog({})} disabled={branchId === null}><Plus />Catatan baru</Button>
       </div>
       <DataTable table={table} columns={columns} facets={FACETS} rowKey={e => e.id} searchPlaceholder="Cari kategori atau catatan…" empty="Belum ada catatan kas bulan ini."
+        mobileCards={(e, { actions }) => (
+          <div className="space-y-3 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className={`min-w-0 flex-1 break-words text-sm ${e.voided ? 'line-through' : ''}`}>
+                <div className="font-medium">{e.category}</div>
+                {e.note && <div className="mt-0.5 text-xs text-muted-foreground">{e.note}</div>}
+              </div>
+              {actions && <div className="-mt-1 -mr-2 shrink-0">{actions}</div>}
+            </div>
+            <dl className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+              <div className="contents">
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Tanggal</dt>
+                <dd className={`min-w-0 break-words ${e.voided ? 'line-through' : ''}`}>{e.date}</dd>
+              </div>
+              {!branchId && (
+                <div className="contents">
+                  <dt className="min-w-0 truncate text-xs text-muted-foreground">Cabang</dt>
+                  <dd className="min-w-0 break-words">{e.branchName}</dd>
+                </div>
+              )}
+              <div className="contents">
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Sumber</dt>
+                <dd className="min-w-0 break-words"><Badge variant="outline">{SOURCE[e.source]}</Badge></dd>
+              </div>
+              <div className="contents">
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Nominal</dt>
+                <dd className={`min-w-0 break-words font-medium tabular-nums ${e.voided ? 'line-through text-muted-foreground' : e.type === 'masuk' ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>{e.type === 'keluar' ? '−' : '+'}{rupiah(e.amount)}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
         actions={e => e.editable ? <RowActions label={`Aksi untuk ${e.category}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setDialog({ item: e }) }]} danger={[{ label: 'Batalkan', icon: Ban, onSelect: () => setVoiding(e) }]} /> : null} />
       {dialog && <CashDialog item={dialog.item} branchId={branchId} today={defaults?.today ?? ''} onClose={() => setDialog(null)} />}
       {voiding && (

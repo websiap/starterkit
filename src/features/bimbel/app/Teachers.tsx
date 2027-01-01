@@ -62,7 +62,7 @@ export default function Teachers() {
           <Button variant="outline" onClick={() => setImporting(true)} disabled={branchId === null}><ClipboardPaste />Impor</Button>
           <Button onClick={() => setForm(true)} disabled={!writable}><Plus />Guru baru</Button>
         </>} />
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={t => t.id} searchPlaceholder="Cari nama guru…" empty="Belum ada guru. Tambahkan guru atau impor dari spreadsheet." />
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={t => t.id} searchPlaceholder="Cari nama guru…" empty="Belum ada guru. Tambahkan guru atau impor dari spreadsheet." mobileCards />
 
       {form && <TeacherForm onClose={() => setForm(false)} />}
       {view.id && <TeacherSheet id={Number(view.id)} onClose={view.close} />}

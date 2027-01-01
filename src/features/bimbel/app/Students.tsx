@@ -85,7 +85,7 @@ export default function Students() {
         </Select>
       </div>
 
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama siswa…"
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={s => s.id} searchPlaceholder="Cari nama siswa…" mobileCards
         empty={archived ? 'Belum ada siswa yang diarsipkan.' : 'Belum ada siswa. Daftarkan yang pertama atau impor dari spreadsheet.'}
         actions={s => <RowActions label={`Aksi untuk ${s.name}`}
           actions={[

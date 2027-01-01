@@ -64,7 +64,7 @@ function List({ pay, view, month }: TabProps) {
         <StatCard label="Dibayar" value={stat('paid')} loading={!totals} />
         <StatCard label="Belum dibayar" value={stat('owed')} loading={!totals} />
       </div>
-      <DataTable table={table} columns={columns} facets={FACETS} rowKey={v => v.id} searchPlaceholder="Cari siswa atau nomor…" empty={month ? `Belum ada tagihan yang jatuh tempo ${monthLabel(month)}.` : undefined}
+      <DataTable table={table} columns={columns} facets={FACETS} rowKey={v => v.id} searchPlaceholder="Cari siswa atau nomor…" empty={month ? `Belum ada tagihan yang jatuh tempo ${monthLabel(month)}.` : undefined} mobileCards
         actions={v => <RowActions label={`Aksi untuk tagihan ${v.studentName}`}
           actions={[
             { label: 'Bayar', icon: Banknote, onSelect: () => pay({ studentId: v.studentId, studentName: v.studentName, parentName: v.parentName, invoiceId: v.id }), hidden: v.owed === 0 },

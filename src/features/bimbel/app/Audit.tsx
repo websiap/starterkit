@@ -17,7 +17,7 @@ const stamp = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle:
 function Detail({ detail }: { detail: Record<string, unknown> }) {
   const entries = Object.entries(detail)
   if (entries.length === 0) return <span className="text-muted-foreground">–</span>
-  return <span className="text-xs text-muted-foreground">{entries.map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' · ')}</span>
+  return <span className="text-xs break-words wrap-anywhere text-muted-foreground">{entries.map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' · ')}</span>
 }
 
 const columns: Column<AuditRow>[] = [
@@ -52,7 +52,7 @@ export default function Audit() {
         <Input type="date" className="w-40" aria-label="Dari tanggal" value={extra.from} onChange={(event) => setExtra({ from: event.target.value })} />
         <Input type="date" className="w-40" aria-label="Sampai tanggal" value={extra.to} onChange={(event) => setExtra({ to: event.target.value })} />
       </div>
-      <DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari aksi atau rincian…" empty="Belum ada catatan." />
+      <DataTable table={table} columns={columns} rowKey={row => row.id} searchPlaceholder="Cari aksi atau rincian…" empty="Belum ada catatan." mobileCards />
     </div>
   )
 }
