@@ -9,6 +9,8 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/ui/components/button"
 
+const DialogCloseContext = React.createContext(false)
+
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -68,7 +70,9 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <DialogCloseContext.Provider value={showCloseButton}>
+          {children}
+        </DialogCloseContext.Provider>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
@@ -84,10 +88,12 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+  const hasCloseButton = React.useContext(DialogCloseContext)
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      // Only reserve room on unstyled headers so responsive overrides like sm:pl-0 never fight caller classNames.
+      className={cn("flex flex-col gap-2 text-center sm:text-left", hasCloseButton && !className && "px-8 sm:pr-8 sm:pl-0", className)}
       {...props}
     />
   )
