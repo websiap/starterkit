@@ -1,5 +1,13 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.4.2
+Tampilan tabel admin lebih nyaman di ponsel.
+- Tabel Laporan, Karyawan, Lembur, Izin, Shift, Lokasi, dan Hari libur tampil sebagai kartu di layar kecil, dengan pilihan urutkan dan tombol aksi yang mudah dijangkau.
+- Alasan izin, rentang tanggal izin, dan instruksi lembur tampil penuh tanpa terpotong di kartu ponsel.
+- Tabel Pengguna juga tampil sebagai kartu di ponsel. Pesan tabel kosong dan hasil pencarian tidak ada kini tampil utuh tanpa digeser ke samping.
+- Halaman Logo dan aplikasi memakai kotak unggah file baru dengan pratinjau.
+- Tombol dan pilihan di layar sentuh lebih besar agar mudah ditekan.
+
 ## 0.4.1
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.0.
 - Menambah admin, menjadikan seseorang admin, atau mengganti kata sandi admin lain sekarang meminta kata sandi Anda sendiri, juga di halaman Karyawan. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin.
