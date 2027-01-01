@@ -1,0 +1,4 @@
+{
+  "title": "RuangJadwal",
+  "description": "Penyusun jadwal pelajaran untuk satu sekolah, madrasah, atau pesantren. Isi data guru, kelas, mata pelajaran, ruang, dan pembagian tugas; aplikasi menyusun jadwal tanpa bentrok, lalu sisanya dirapikan di papan. Jadwal bisa dibagikan lewat tautan, dicetak, dan diunduh ke Excel. Ada enam sekolah contoh, dari SD sampai pesantren."
+}
