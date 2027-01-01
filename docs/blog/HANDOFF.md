@@ -1,23 +1,23 @@
 # Blog handoff
 
-Updated: 2026-12-30
+Updated: 2027-01-01
 Branch: `usecase/blog` (worktree `../websiap-starterkit-blog`)
 
 ## Current state
 
 - Every PLAN step (Phases 0–6) is built and ticked; see [PLAN.md](PLAN.md) and its Log for what each step decided.
-- Latest remote tag is `blog/v0.1.0`. No GitHub Release was published and no Worker deployed.
-- Prepared version `0.1.1` as local commits (not pushed, not tagged):
-  - Merged latest starter updates through `38c03d5139` (including the visible "Buat token" button on Koneksi MCP from PR #45, plus auth lockout fix, admin password confirmation and profile password attempt limit, MCP coding agents / install guide / named manual tokens, user display-name edit and role-first create dialog, Backup files note and technical details, locked hidden `auth.publicSignup`, Mail SMTP settings section, HEAD on fallback pages, table search/filter race fixes, mobile menu close, top-right toasts, self-hosted DM Sans, Indonesian network errors).
-  - Added `src/features/blog/upgrade.test.ts` verifying upgrade from `blog/v0.1.0` across the 5 new migrations (`auth_0006_verified_emails`, `auth_0007_google_waiting`, `mail_0001_outbox`, `mcp_0003_native_clients`, `mcp_0004_token_names`) keeps every account, settings, blog, FTS search, and MCP grant row intact.
-  - Added `src/project/release-notes.md` with plain Indonesian notes for `0.1.1` (1316 characters). `src/project/installer.json` title and description remain accurate and unchanged.
-- `bun run check`, `bun run init-project --check` (vs `origin/main` at `38c03d5`), and `bun run test --maxWorkers=2` pass in one full run (`88 passed | 2 skipped (90)` test files, `830 passed | 35 skipped (865)` tests, `src/features/blog/upgrade.test.ts` included).
-- Local installer package check (`RELEASE_USECASE=blog RELEASE_VERSION=0.1.1 bun scripts/release.ts`) built cleanly and its `release.json` (`title`, `description`, `notes`) was verified; build output removed afterwards.
+- Latest remote tag is `blog/v0.1.1`. No GitHub Release was published and no Worker deployed.
+- Prepared version `0.1.2` as local commits (not pushed, not tagged):
+  - Enabled `DataTable` `mobileCards` in `src/features/blog/admin/PostList.tsx` with a custom card that wraps title and slug and shows state, publish date, category, and actions at once on screens below `sm` (desktop table unchanged).
+  - Added mobile card lists (`sm:hidden`) beside the unchanged desktop tables (`hidden sm:block`) in `src/features/blog/admin/PageList.tsx` and `src/features/blog/admin/Topics.tsx` (Categories and Tags).
+  - Wrapped the `BodyField` toolbar (`src/features/blog/admin/BodyField.tsx`) so `/admin/posts/new`, `/admin/posts/:id/edit`, and `/admin/pages/new` no longer overflow at 360 px.
+  - Added `## 0.1.2` notes to `src/project/release-notes.md` (496 characters, plain Indonesian). No new migrations since `blog/v0.1.1`.
+  - Merged latest starter updates through `0c7c0a8823` (touch target sizing, higher-contrast borders, `DataTable` mobile cards, `NativeSelect`, `FileUpload`, `StatusBadge`, 404 active nav fix, Backup phone table layout, year-long `/assets/*` caching).
 
 ## Resume here
 
-1. Push the local `0.1.1` commits to `origin/usecase/blog` and tag `blog/v0.1.1` only when the user asks (AGENTS.md, "Releasing a project").
-2. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write, publish, and upload an image with a ticket. Not run: the OAuth sign-in needs a person at the browser. The tools are tested through the starter's registry.
+1. Push the local `0.1.2` commits to `origin/usecase/blog` and tag `blog/v0.1.2` only when the user asks (AGENTS.md, "Releasing a project").
+2. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write, publish, and upload an image with a ticket.
 
 ## Open questions
 
@@ -31,4 +31,5 @@ None.
 - Agent uploads: `POST /api/blog-upload` with a Bearer ticket (the plugin's `serverApi` prefix). Upload URLs and the origin in `blog.settingsGet` come from `mcp.baseUrl`.
 - Hidden setting: `auth.publicSignup` is hidden and locked at `false` in `src/project/settings.overrides.ts`.
 - Mail plugin (`mail`): its `Email (SMTP)` section is visible in Pengaturan; the blog does not send automatic emails yet.
+- `PostList.tsx` sorts by `-updated_at` by default while only `title` and `published_at` are marked sortable; on phones `DataTable`'s sort select intentionally displays the disabled `Urutkan…` placeholder until a sortable column is chosen.
 - Local dev: `bun run dev` at http://localhost:5173, account `admin` / `Password123!@#`. Do not reset `.wrangler/state` unless asked.

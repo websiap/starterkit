@@ -1,5 +1,13 @@
 Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, teks biasa tanpa HTML atau format Markdown.
 
+## 0.1.2
+Tampilan daftar di ponsel kini lebih nyaman dibaca.
+- Artikel, halaman, kategori, dan tag di ponsel tampil sebagai kartu tanpa geser ke samping.
+- Di halaman tulis artikel dan halaman, tombol gambar tidak lagi membuat layar ponsel melebar.
+- Daftar pengguna dan rincian isi database di halaman Backup kini lebih rapi di ponsel.
+- Tombol dan kotak isian lebih besar di layar sentuh dengan garis tepi yang lebih jelas.
+- Halaman Logo & aplikasi memakai area pilih file baru dengan pratinjau gambar.
+
 ## 0.1.1
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.0.
 - Orang lain tidak bisa lagi mengunci akun Anda dengan mengetik kata sandi salah berkali-kali.
