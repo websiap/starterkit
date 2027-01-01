@@ -161,7 +161,20 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
     files.set(path, file)
     routes.push({ path, Component: module.default })
   }
-  return [...routes, { path: `/${area}/*`, Component: Missing }]
+  return [...routes, { path: `/${area}/*`, Component: Missing, handle: { notFound: true } }]
+}
+
+/** True when any matched route is the area's catch-all 404 route. Pure, for tests. */
+export function isNotFoundRoute(matches: readonly { handle?: unknown }[]): boolean {
+  return matches.some((match) => typeof match.handle === 'object' && match.handle !== null && 'notFound' in match.handle && Boolean((match.handle as { notFound?: unknown }).notFound))
+}
+
+/** The nav item whose path is the longest prefix of `pathname`, or undefined on profile and 404 pages. Pure, for tests. */
+export function currentNavItem(pathname: string, groups: readonly NavGroup[], notFound = false): NavItem | undefined {
+  if (notFound || pathname === '/admin/profile' || pathname === '/app/profile') return undefined
+  return groups.flatMap(group => group.items)
+    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0]
 }
 
 /**
