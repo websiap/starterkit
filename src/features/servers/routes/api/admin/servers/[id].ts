@@ -1,9 +1,13 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { isBusy } from '@/server/lock'
 import { jsonInput } from '@/features/auth/http'
 import { parseId, parseServerName } from '@/features/servers/contract'
 import { badId, badName, notFound, relayOf } from '@/features/servers/relay-client'
+
+const disconnectQuietly = (relay: ReturnType<typeof relayOf>) =>
+  relay.disconnect().catch(error => console.error('servers: relay disconnect failed', error))
 
 export const PATCH: Handler<Env> = async c => {
   const id = parseId(c.req.param('id'))
@@ -55,8 +59,22 @@ export const DELETE: Handler<Env> = async c => {
     if (outcome.status === 'uncertain') {
       return c.json({ error: outcome.reason, code: 'uncertain' }, 504)
     }
+    // Agent confirmed removal: clear the relay state even if the database delete fails or the row is already gone.
+    let deleted: boolean
+    try {
+      deleted = await db.serversDelete(id)
+    } catch (error) {
+      await disconnectQuietly(relay)
+      return c.json({
+        error: 'Agent sudah dicopot dari server, tetapi server masih ada di daftar karena gagal disimpan. Pilih "Hapus dari aplikasi saja" untuk menyelesaikan.',
+        code: 'removed_not_deleted',
+      }, isBusy(error) ? 503 : 500)
+    }
+    await disconnectQuietly(relay)
+    if (!deleted) return c.json({ error: 'Server tidak ditemukan.', code: 'not_found' }, 404)
+    return c.json({ deleted: true, uninstalled: true })
   }
   if (!await db.serversDelete(id)) return notFound(c)
   await relay.disconnect()
-  return c.json(uninstall ? { deleted: true, uninstalled: true } : { deleted: true })
+  return c.json({ deleted: true })
 }

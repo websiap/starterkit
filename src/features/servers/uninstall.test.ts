@@ -1,7 +1,10 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { lockOf } from '@/server/db'
+import { RequestError } from '@/ui/shared'
 import { accountSession, bootstrapAdmin, call, PASSWORD } from '../../../tests/helpers'
+import { classifyUninstallError } from './app/ServerActions'
 import { AGENT_VERSION, CAP_LINUX_USER, CAP_SELF_UNINSTALL, CAP_SELF_UPDATE, type EnrollTicket, type ServerView } from './contract'
 import { FRAME } from './frames'
 import { CLOSE } from './relay'
@@ -270,6 +273,64 @@ describe('remote agent uninstall on server delete', () => {
     const firstRes = await deleting
     expect([404, 504]).toContain(firstRes.status)
     expect(await list(admin.cookie)).toEqual([])
+    const leftover = await runInDurableObject(relay, (_, state) => state.storage.get('uninstall'))
+    expect(leftover).toBeUndefined()
+  })
+
+  it('reports removed_not_deleted and disconnects the relay when serversDelete fails under backup lock after ok', async () => {
+    const admin = await bootstrapAdmin()
+    const { server, agent } = await onlineServer(admin.cookie, 'Locked', NEW_HELLO)
+    const relay = env.RELAY.getByName(String(server.id))
+    const main = env.DB.get(env.DB.idFromName('main'))
+
+    const deleting = deleteServer(admin.cookie, server.id, true)
+    await until(() => agent.received(FRAME.uninstall, 0).length === 1)
+    const req = JSON.parse(agent.received(FRAME.uninstall, 0)[0]!) as { id: string }
+
+    // Hold the real backup write lock so serversDelete throws DbBusy after the agent confirms ok.
+    const lock = await runInDurableObject(main, instance => lockOf(instance))
+    const previousWait = lock.limits.writeWaitMs
+    lock.limits.writeWaitMs = 30
+    const held = await runInDurableObject(main, instance => lockOf(instance).acquire())
+    if ('error' in held) throw new Error(held.error)
+
+    try {
+      agent.send(FRAME.uninstall, 0, JSON.stringify({ id: req.id, state: 'ok' }))
+      const response = await deleting
+      expect(response.status).toBe(503)
+      const body = await response.json<{ code: string; error: string }>()
+      expect(body.code).toBe('removed_not_deleted')
+      expect(body.error).toContain('Agent sudah dicopot')
+      expect(body.error).toContain('Hapus dari aplikasi saja')
+
+      // Relay state is cleared and agent socket closed with 4001 even though the DB row still exists.
+      await until(() => agent.closed() === CLOSE.revoked)
+      const leftover = await runInDurableObject(relay, (_, state) => state.storage.get('uninstall'))
+      expect(leftover).toBeUndefined()
+      expect((await serverOf(admin.cookie, server.id))?.id).toBe(server.id)
+    } finally {
+      lock.limits.writeWaitMs = previousWait
+      await runInDurableObject(main, () => held.release())
+    }
+
+    // After the lock clears, "Hapus dari aplikasi saja" deletes the remaining row cleanly.
+    expect((await deleteServer(admin.cookie, server.id, false)).status).toBe(200)
+    expect(await list(admin.cookie)).toEqual([])
+  })
+
+  it('classifies unknown codes, 5xx errors, and network failures as uncertain instead of failed', () => {
+    expect(classifyUninstallError(new RequestError('boom', 502, {}))).toMatchObject({ code: 'uncertain' })
+    expect(classifyUninstallError(new RequestError('fail', 500, { code: 'something_else' }))).toMatchObject({ code: 'uncertain' })
+    expect(classifyUninstallError(new TypeError('Koneksi terputus.'))).toMatchObject({ code: 'uncertain' })
+    expect(classifyUninstallError(new RequestError('not deleted', 503, { code: 'removed_not_deleted' }))).toMatchObject({
+      code: 'removed_not_deleted',
+      message: 'not deleted',
+    })
+    expect(classifyUninstallError(new RequestError('read-only', 409, { code: 'uninstall_failed' }))).toMatchObject({
+      code: 'uninstall_failed',
+      message: 'read-only',
+    })
+    expect(classifyUninstallError(new RequestError('missing', 404, {}))).toMatchObject({ code: 'not_found' })
   })
 })
 
