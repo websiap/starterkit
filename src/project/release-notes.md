@@ -1,7 +1,7 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
 ## 0.1.4
-Halaman publik kini lebih cepat dan lebih menjaga privasi. Data bisnis, kode QR, hitungan scan, dan akun Anda tidak berubah.
+Halaman publik kini lebih menjaga privasi pengunjung. Data bisnis, kode QR, hitungan scan, dan akun Anda tidak berubah.
 
 - Huruf di halaman depan, FAQ, dan Pesan Kartu kini dimuat dari aplikasi sendiri, bukan dari Google.
 - Kotak isian lebih jelas dan tombol lebih mudah diketuk di layar ponsel.
