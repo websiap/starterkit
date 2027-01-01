@@ -143,6 +143,8 @@ src/
     ConfirmDialog.tsx        Ask before an action; async, stays open on error
     FormSheet.tsx            A form in a right-hand sheet that asks before discarding unsaved changes
     Field.tsx                Label, control, hint, and error linked via id and aria-* (group fieldset mode, FieldError)
+    FileUpload.tsx           File/image picker with drop area, preview (auto-revoked object URL), type/size checks, progress/busy
+    StatusBadge.tsx          Typed status-to-label-and-tone badge wrapper (success, warning, destructive, neutral, info)
     CopyButton.tsx           Copy button with "Tersalin" feedback, live announcement, and clipboard-refused guidance
     StatCard.tsx             KPI tile with the change against the previous period (change())
     DetailDrawer.tsx         A record's detail in a right-hand drawer kept in the URL (useViewParam, ?view=<id>), tabs, J/K to step
@@ -236,7 +238,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx` (not other plugin folders, so a plugin's own components live under `app/` or `admin/`).
 
-Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable` (with `emptyState` to reuse `EmptyState` when unfiltered), `RowActions`, `ConfirmDialog`, `EmptyState`, `Field` (and `FieldError`) for labeled controls, `CopyButton` for copying text, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. `Button` accepts `loading` to show a spinner without shifting width, block repeat clicks, and set `aria-busy`. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
+Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable` (with `emptyState` to reuse `EmptyState` when unfiltered, and opt-in `mobileCards` to render rows as cards below `sm` with a phone sort control), `RowActions`, `ConfirmDialog`, `EmptyState`, `Field` (and `FieldError`) for labeled controls, `NativeSelect` for styled native `<select>` controls (16 px on phones, 44 px on touch), `FileUpload` for choosing/dropping files or images with preview and validation, `StatusBadge` for typed status labels and tones, `CopyButton` for copying text, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. `Button` accepts `loading` to show a spinner without shifting width, block repeat clicks, and set `aria-busy`. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success`, `warning`, and `info` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
 
 To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
 

@@ -10,6 +10,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { Field } from '@/ui/Field'
 import { Input } from '@/ui/components/input'
+import { NativeSelect } from '@/ui/components/native-select'
 import { Textarea } from '@/ui/components/textarea'
 import { LOCALE, t } from '@/locale'
 
@@ -66,7 +67,7 @@ function NoteEditor({ note }: { note?: Note }) {
     <Card><CardContent><form onSubmit={save}><fieldset disabled={busy} className="space-y-6">
       <Field id="title" label={t('Judul')} required><Input autoFocus required maxLength={NOTE_LIMITS.title} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></Field>
       <Field id="content" label={t('Isi')} required hint={t('Teks biasa; baris baru dipertahankan. {length} / {limit} karakter.', { length: form.content.length.toLocaleString(LOCALE), limit: NOTE_LIMITS.content.toLocaleString(LOCALE) })}><Textarea className="min-h-[320px] resize-y leading-relaxed" required maxLength={NOTE_LIMITS.content} value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} /></Field>
-      <Field id="status" label={t('Status')}><select className="h-[var(--control-h,2.25rem)] w-full rounded-md border border-input bg-background px-3 text-sm sm:w-72" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as NoteInput['status'] })}><option value="draft">{t('Draf — hanya Anda')}</option><option value="published">{t('Terbit — siapa saja dengan tautan')}</option></select></Field>
+      <Field id="status" label={t('Status')}><NativeSelect wrapperClassName="sm:w-72" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as NoteInput['status'] })}><option value="draft">{t('Draf — hanya Anda')}</option><option value="published">{t('Terbit — siapa saja dengan tautan')}</option></NativeSelect></Field>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={busy}>{t('Simpan')}</Button>
         {saved?.status === 'published' && <Button variant="outline" asChild><a href={`/notes/${saved.id}`} target="_blank" rel="noreferrer">{t('Lihat halaman publik ↗')}</a></Button>}
