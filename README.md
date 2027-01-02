@@ -175,6 +175,15 @@ All three kinds of routes are file-based, inside a plugin: `src/features/<name>/
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
+A page's `<title>` is the site's name (`site.title`). For its own, set `pageTitle` before rendering; the title is then "Halo Dunia · <site name>":
+
+```tsx
+c.set('pageTitle', post.title)
+return c.render(<PostView post={post} />)
+```
+
+This works in a route and in a fallback. An empty title leaves the site's name alone, the 404 page never takes one, and SPA pages (`/app`, `/admin`, the account screens, `spaPage()`) ignore it. `src/project/head.tsx` can read the same value with `c.get('pageTitle')`, for `og:title` say.
+
 **SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts` (an entry's `href(user)` links it to the page of the workspace being worked in); a project reorders, renames, regroups, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
 
 **A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
