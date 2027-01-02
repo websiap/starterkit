@@ -1,3 +1,14 @@
+## 0.7.0
+Unduh backup dulu sebelum memperbarui. Versi ini tidak mengubah susunan database, tetapi setelah Anda memakai jenis isian baru, jangan kembali ke versi sebelumnya: versi lama tidak mengenalinya.
+- Jenis isian baru: "Galeri" (beberapa gambar berurutan), "Daftar berbaris" (misalnya varian produk, tiap baris punya isian sendiri), "Kelompok isian", "Ambil beberapa dari konten lain", "Tautan", dan "Email".
+- Di formulir isi, baris, gambar, dan pilihan bisa ditambah dan diurutkan. Setelah menghapus ada tombol "Urungkan" sampai halaman disimpan.
+- Paling banyak 100 baris, gambar, atau pilihan per daftar, dan 20 isian di dalam satu kelompok atau baris.
+- Isian baru tampil di halaman yang tampilannya belum Anda ubah. Yang tidak dicentang "Tampilkan di situs" tetap tidak terlihat pengunjung, juga di dalam baris.
+- Mengubah atau menghapus isian di dalam baris juga lewat ringkasan yang menyebut isi dan barisnya. Anda hanya ditanya untuk nilai yang tidak bisa diubah otomatis.
+- Foto besar diperkecil (sisi terpanjang 1.600 piksel) sebelum diunggah. Gambar transparan tetap transparan, dan GIF bergerak tidak diubah.
+- Diperbaiki: jawaban untuk isian angka di dialog simpan jenis konten sekarang diterima.
+- Jenis konten, isi, alamat, dan tampilan yang sudah ada tidak berubah saat diperbarui.
+
 ## 0.6.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
 - Menu baru "Jenis konten": buat jenis konten sendiri, misalnya Produk, Testimoni, atau Acara, dari contoh atau dari kosong, tanpa kode. Isiannya bisa diberi teks bantuan, dan bisa ditampilkan hanya bila isian lain dipilih.
