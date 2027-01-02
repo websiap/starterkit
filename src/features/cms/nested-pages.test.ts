@@ -65,6 +65,12 @@ describe('standard pages of a type with nested fields', () => {
     expect(list).not.toContain(`/media/${second}`)
   })
 
+  it('keep the values of one row together, apart from the next row', () => {
+    const find = (node: Node): Node | undefined => node.type === 'list' && node.bind?.items === 'entry.varian' ? node : node.children?.map(find).find(Boolean)
+    const rows = find(standardDetail(produk))!
+    expect(rows.children!.map(child => [child.type, child.props?.gap])).toEqual([['stack', 'sm']])
+  })
+
   it('leave out what an entry does not have', async () => {
     await withPages(produk)
     await publishEntry({ nama: 'Gayo' })

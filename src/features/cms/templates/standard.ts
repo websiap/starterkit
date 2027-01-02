@@ -27,25 +27,27 @@ function block(field: Field, path: string, labelled = true, level = 1): Node | n
       const inside = field.fields.filter(inner => inner.public)
         .flatMap(inner => block(inner, `${rows ? 'item' : path}.${inner.name}`, labelled && level < 3, level + 1) ?? [])
       if (!inside.length) return null
-      return { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, ...(rows ? [{ type: 'list', bind: { items: path }, children: inside }] : inside)] }
+      // The values of one row stay together. Only at the top: a template may not nest much deeper.
+      const row = level === 1 && inside.length > 1 ? [{ type: 'stack', props: { gap: 'sm' }, children: inside }] : inside
+      return { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, ...(rows ? [{ type: 'list', bind: { items: path }, children: row }] : inside)] }
     }
     case 'gallery': {
       const pictures: Node = { type: 'list', props: { columns: 3, gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'image', props: { ratio: '4:3', rounded: true }, bind: { image: 'item.image' } }] }
       return labelled ? { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, { ...pictures, when: undefined }] } : pictures
     }
     case 'relations': {
-      const chosen: Node = { type: 'list', props: { gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'link', props: { tone: 'accent' }, bind: { href: 'item.entry', text: 'item.entry' } }] }
+      const chosen: Node = { type: 'list', props: { gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'link', bind: { href: 'item.entry', text: 'item.entry' } }] }
       return labelled ? { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, { ...chosen, when: undefined }] } : chosen
     }
     // The owner's name for the link is what a visitor presses, not the address.
-    case 'link': return { type: 'link', props: { tone: 'accent', text: field.label }, bind: { href: path }, when: path }
+    case 'link': return { type: 'link', props: { text: field.label }, bind: { href: path }, when: path }
     case 'image': return { type: 'image', props: { ratio: '16:9', rounded: true }, bind: { image: path }, when: path }
     // Long text keeps its paragraphs in a markdown node.
     case 'textarea': case 'markdown': return { type: 'markdown', bind: { source: path }, when: path }
     // A badge shows only for "Ya".
     case 'boolean': return { type: 'badge', props: { text: field.label }, bind: { show: path }, when: path }
     default: {
-      const value: Node = field.type === 'relation' || field.type === 'email' ? { type: 'link', props: { tone: 'accent' }, bind: { href: path, text: path } }
+      const value: Node = field.type === 'relation' || field.type === 'email' ? { type: 'link', ...(field.type === 'relation' ? { props: { tone: 'accent' } } : {}), bind: { href: path, text: path } }
         : { type: 'text', props: field.type === 'date' ? { format: 'date' } : field.type === 'integer' ? { format: field.format ?? 'number' } : {}, bind: { text: path } }
       return labelled ? { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, value] } : { ...value, when: path }
     }

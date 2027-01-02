@@ -101,6 +101,8 @@ describe('links, email addresses, and multiple relations', () => {
     for (const shown of ['href="https://toko.id/gayo"', 'Toko online', 'href="mailto:halo@usaha.id"', 'halo@usaha.id', 'href="/beli"', 'href="mailto:baris@usaha.id"', 'href="/merek/alfa"', 'Alfa']) {
       expect(page).toContain(shown)
     }
+    // An address is not written as a small capital tag, as a category is.
+    expect(page).not.toContain('tone-accent')
     for (const hidden of ['rahasia', 'Beta-draf', 'beta-draf', 'Gudang', 'Alamat pemasok', 'Asal bahan']) expect(page).not.toContain(hidden)
 
     const data = (await database(env).cmsFindPublishedEntry('produk', 'gayo'))!.data
