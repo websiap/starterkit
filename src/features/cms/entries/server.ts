@@ -15,6 +15,7 @@ import {
 } from './contract'
 import { listNamed, listUses, quotedTitle } from './names'
 import { entryReferences, indexEntry } from './references'
+import { keepOldAddresses } from '@/features/cms/site/redirects'
 import { isHomePage, removeFromMenus } from '@/features/cms/site/server'
 
 type EntryRow = {
@@ -246,11 +247,15 @@ export function publishEntry(sql: SqlStorage, id: number, expected: number): Wri
 
 /** Makes the draft revision the live one. The publication date is set by the first publish only. */
 function markPublished(sql: SqlStorage, id: number, now: string) {
-  sql.exec(
+  const row = entryRow(sql, id)!
+  const publish = () => sql.exec(
     `UPDATE cms_entries SET published_revision = revision, published_slug = slug, published_parent_id = parent_id, published_at = ?,
      first_published_at = COALESCE(first_published_at, ?), updated_at = ? WHERE id = ?`,
     now, now, now, id,
   )
+  // Publishing at the same address, the usual case, moves nothing.
+  if (row.published_revision !== null && row.published_slug === row.slug && row.published_parent_id === row.parent_id) publish()
+  else keepOldAddresses(sql, id, publish)
   indexEntry(sql, id)
 }
 
@@ -303,10 +308,11 @@ export function unpublishEntry(sql: SqlStorage, id: number, expected: number): W
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
   if (isHomePage(sql, id)) return { home: true }
-  sql.exec(
+  // Kept while it is off the site, so that publishing it again at another address still redirects.
+  keepOldAddresses(sql, id, () => sql.exec(
     'UPDATE cms_entries SET published_revision = NULL, published_slug = NULL, published_parent_id = NULL, published_at = NULL, updated_at = ? WHERE id = ?',
     new Date().toISOString(), id,
-  )
+  ))
   indexEntry(sql, id)
   return { entry: getEntry(sql, id)! }
 }

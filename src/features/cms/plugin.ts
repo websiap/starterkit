@@ -309,6 +309,16 @@ const plugin = definePlugin({
     },
     // The page of a category, where nothing of the owner is in the way.
     { name: 'cms_0018_category_pages', sql: CATEGORY_PAGES_SQL },
+    {
+      // Addresses that entries have left, each with the entry to send a visitor to.
+      name: 'cms_0019_redirects',
+      sql: `CREATE TABLE cms_redirects (
+    path TEXT PRIMARY KEY CHECK(length(path) <= 2000),
+    entry_id INTEGER NOT NULL REFERENCES cms_entries(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX cms_redirects_entry ON cms_redirects(entry_id);`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),

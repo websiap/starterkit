@@ -255,6 +255,9 @@ function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageV
   ).toArray()
 }
 
+/** The live revision of a published entry. */
+export const publishedRow = (sql: SqlStorage, id: number) => rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', id)[0]
+
 export class PublicData {
   #definitions = new Map<string, Definition>()
   #bindings: Binding[] | null = null

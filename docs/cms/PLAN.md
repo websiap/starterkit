@@ -93,7 +93,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 - [x] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo. Add the time zone setting (WIB, WITA, WIT; default WIB) and use it for the publication day (`dayOf` in `templates/server.ts`); `usecase/blog` has such a setting (`src/features/blog/{contract,settings}.ts`).
 - [x] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
 - [x] **8.4 List pages and relation archives,** with `/kategori/:slug` for new and upgraded sites. An upgrade leaves changed templates and taken addresses alone.
-- [ ] **8.5 Redirects** for changed addresses.
+- [x] **8.5 Redirects** for changed addresses.
 
 **Exit:** an owner runs a complete content site without the advanced mode. **Tests:** CMS-18 to CMS-20.
 
@@ -162,3 +162,4 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - 2027-01-02: step 8.2 (`8902820e6c`). The appearance is a set of hidden `cms.*` settings saved together; the time zone is on Pengaturan and decides publication days.
 - 2027-01-02: step 8.3 (CMS-19 in part). Search settings are per revision (`cms_0017_seo`), so they are public only after "Terbitkan"; canonical and share addresses use the request's origin, as `usecase/blog` does; the sitemap and feed are kept in memory until a write and read 1,000 articles once (under 3,100 rows).
 - 2027-01-02: step 8.4 (CMS-19 in part). A list is split by its node's `limit`; a relation archive is the template list `related.<type>.<field>`; `cms_0018_category_pages` adds `kategori-detail` at `/kategori/:slug` unless the address, the template name, or the fields were taken or changed. An archive's entries are read once and kept in memory until a write (1,000 articles in one category: about 3,100 rows once, then about 125 a page).
+- 2027-01-02: step 8.5 (CMS-20 in part). `cms_0019_redirects` maps an old address to the entry, not to a destination, so redirects cannot chain; it is read only for a path nothing else answers. Publishing and unpublishing remember the old addresses of the entry and its subpages.

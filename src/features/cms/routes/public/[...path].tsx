@@ -16,17 +16,24 @@ export const GET: FallbackRoute['GET'] = async (c) => {
   const halaman = c.req.query('halaman')
   if (halaman !== undefined && !/^[1-9]\d{0,3}$/.test(halaman)) return null
   const number = Number(halaman ?? 1)
+  const signedIn = sessionToken(c) !== null
   const render = async () => {
     // The RPC stub type flattens this one to `never`: cast to what the server declares.
-    const bound = await database(c.env).cmsResolvePath(c.req.path, number) as RenderInput | null
+    const bound = await database(c.env).cmsResolvePath(c.req.path, number) as RenderInput | { redirect: string } | null
     if (!bound) return null
+    if ('redirect' in bound) {
+      // A short life in the browser: another entry may take the old address.
+      c.header('Cache-Control', signedIn ? 'no-store' : `public, max-age=${PAGE_CACHE.seconds}`)
+      c.header('Vary', 'Cookie')
+      return c.redirect(bound.redirect + (number > 1 ? `?halaman=${number}` : ''), 301)
+    }
     setSiteFrame(c, bound.site)
     setPageHead(c, bound.head)
     c.set('pageTitle', bound.title ?? undefined)
     return c.render(<TemplatePage input={bound} />)
   }
   // A signed-in visitor (the owner checking a change) always gets the page as it is now (SPEC §7.1).
-  if (sessionToken(c) !== null) return render()
+  if (signedIn) return render()
 
   const key = new URL(c.req.url).origin + c.req.path + (number > 1 ? `?halaman=${number}` : '')
   // The frame shows the site's name and logo: a settings change makes the kept page unusable.
@@ -35,7 +42,7 @@ export const GET: FallbackRoute['GET'] = async (c) => {
   if (kept) return anonymous(c, kept.html, kept.maxAge)
   const generation = pageGeneration()
   const page = await render()
-  if (!page) return null
+  if (!page || page.status !== 200) return page
   const html = await page.text()
   storePage(key, html, settings, generation)
   return anonymous(c, html, PAGE_CACHE.seconds)

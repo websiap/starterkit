@@ -3,6 +3,7 @@
 import { activeDefinition } from '@/features/cms/content-types/server'
 import type { EntryData } from '@/features/cms/entries/contract'
 import { firstSegment, type Binding } from '@/features/cms/templates/contract'
+import { redirectFor } from './redirects'
 import { PublicData, createBinding, listBindings, resolvePath, type RenderInput } from '@/features/cms/templates/server'
 import { validateSetting } from '@/features/settings/contract'
 import { publicSettings } from '@/features/settings/read'
@@ -92,10 +93,13 @@ function current(sql: SqlStorage) {
 export const siteFrame = (sql: SqlStorage): SiteFrame => current(sql).frame
 
 /** A page of the site with its menus; `/` shows the home page the owner chose. */
-export function resolvePublic(sql: SqlStorage, path: string, page = 1): RenderInput | null {
+export function resolvePublic(sql: SqlStorage, path: string, page = 1): RenderInput | { redirect: string } | null {
   const { home, frame } = current(sql)
   const input = resolvePath(sql, path, home, page)
-  if (!input) return null
+  if (!input) {
+    const redirect = redirectFor(sql, path.replace(/\/+$/, '') || '/')
+    return redirect ? { redirect } : null
+  }
   // The home page answers at `/` too: that is its one address.
   const { head } = input
   const isHome = head && home && (home.kind === 'page' ? head.entry === home.id : head.list === home.type)
