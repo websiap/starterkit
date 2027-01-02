@@ -36,7 +36,7 @@ describe('Mode lanjutan', () => {
   it('is off until an admin turns it on, and hides the technical screens from the sidebar', async () => {
     expect((await settings())['cms.advanced']).toMatchObject({ value: false })
     showInSidebar(await types(), await settings())
-    expect(menu()).toEqual({ Konten: ['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Media'], 'Tampilan situs': ['Menu', 'Beranda'] })
+    expect(menu()).toEqual({ Konten: ['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Media'], 'Tampilan situs': ['Menu', 'Beranda', 'Tampilan'] })
 
     await advanced(true)
     expect(showInSidebar(await types(), await settings())).toBe(true)

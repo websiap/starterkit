@@ -1,6 +1,7 @@
 // Menus and the home page (docs/cms/SPEC.md §7.3): what the owner saves and what the public frame shows of it. Pure:
 // the Durable Object, the routes, and the admin screens share it.
 import { safeUrl } from '@/features/cms/templates/contract'
+import type { Look } from './look'
 
 export const MENU_LIMITS = { items: 30, label: 60 } as const
 
@@ -19,6 +20,7 @@ type TypeName = { type: string; label: string }
 export type SiteSettings = {
   menus: Menus
   home: HomeChoice | null
+  look: Look
   /** Types with a list page the home page and a menu can lead to. */
   lists: TypeName[]
   /** Types whose entries have a page of their own, for menu items. */

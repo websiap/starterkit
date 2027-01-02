@@ -10,9 +10,9 @@ export function StatusBadge({ status }: { status: EntryStatus }) {
   return <Badge variant={status === 'published' ? 'default' : status === 'changed' ? 'outline' : 'secondary'}>{LABEL[status]}</Badge>
 }
 
-const MOMENT = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
-/** A stored instant as date and time, in the reader's own time zone. */
-export const when = (instant: string) => MOMENT.format(new Date(instant))
+/** A stored instant as date and time, in the site's time zone (the reader's own until the setting has loaded). */
+export const when = (instant: string, timeZone?: string) =>
+  new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone }).format(new Date(instant))
 
 /** Why a delete failed: the server's message names what blocks it. */
 export const deleteMessage = (error: unknown) => error instanceof RequestError ? error.message : 'Gagal menghapus.'

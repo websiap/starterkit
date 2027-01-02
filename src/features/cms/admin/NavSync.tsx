@@ -16,6 +16,12 @@ export function useAdvanced(): boolean {
   return !!state && 'value' in state && state.value === true
 }
 
+/** The site's time zone (Pengaturan), for times shown to the owner. */
+export function useTimeZone(): string | undefined {
+  const state = useSettings()?.['cms.timeZone']
+  return state && 'value' in state && typeof state.value === 'string' ? state.value : undefined
+}
+
 export default function NavSync() {
   const { revalidate } = useRevalidator()
   const { data: types } = useQuery<ContentTypeSummary[]>({ queryKey: ['/api/admin/types'] })

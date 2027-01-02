@@ -8,6 +8,8 @@ import {
   type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
 } from './contract'
 import type { HomeChoice, SiteFrame } from '@/features/cms/site/contract'
+import { offsetOf } from '@/features/cms/site/look'
+import { publicSettings } from '@/features/settings/read'
 
 type TemplateRow = { id: string; type_id: string; view: View; revision: number; published_revision: number | null; published_at: string | null; created_at: string; updated_at: string }
 type RevisionRow = { revision: number; layout: string; action: TemplateRevision['action']; created_at: string; username: string | null }
@@ -224,8 +226,8 @@ export type PublicRecord = Record<string, unknown> & { url: string | null }
 /** `site` holds the menus of the public frame (site/server.ts). */
 export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame }
 
-/** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), in WIB (UTC+7, no daylight saving). */
-const dayOf = (instant: string) => new Date(Date.parse(instant) + 7 * 3_600_000).toISOString().slice(0, 10)
+/** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), `offset` hours east of UTC. */
+const dayOf = (instant: string, offset: number) => new Date(Date.parse(instant) + offset * 3_600_000).toISOString().slice(0, 10)
 
 /** Entry rows with the revision a mode shows: published revisions, or drafts for an admin preview. */
 function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageValue[]): EntryRow[] {
@@ -302,7 +304,8 @@ export class PublicData {
     const definition = this.definition(row.type_id)
     const data = JSON.parse(row.data) as EntryData
     const out: PublicRecord = { url: this.url(row) }
-    if (row.first_published_at) out.published_at = dayOf(row.first_published_at)
+    // The site's time zone decides the day. The settings are cached, so this reads nothing.
+    if (row.first_published_at) out.published_at = dayOf(row.first_published_at, offsetOf((publicSettings(this.sql) as Record<string, unknown>)['cms.timeZone']))
     for (const field of definition.fields) {
       const value = data[field.name]
       if (!field.public || value === undefined) continue

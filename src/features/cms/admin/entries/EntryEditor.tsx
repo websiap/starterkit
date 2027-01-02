@@ -21,7 +21,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
 import { StatusBadge, deleteMessage, entryPath, when } from './shared'
-import { useAdvanced } from '../NavSync'
+import { useAdvanced, useTimeZone } from '../NavSync'
 
 // The visual editor is large: only an entry screen with a Markdown field downloads it.
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
@@ -87,6 +87,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const [removing, setRemoving] = useState(false)
   const [noPage, setNoPage] = useState(false)
   const advanced = useAdvanced()
+  const zone = useTimeZone()
   /** Counts the times the form was filled from the server: editors that read their value once start again. */
   const [loads, setLoads] = useState(0)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
@@ -200,7 +201,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       <h1 className="text-3xl font-semibold tracking-tight break-words">{heading}</h1>
       <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
         {entry && <StatusBadge status={entry.status} />}
-        {dirty ? 'Ada perubahan yang belum disimpan.' : entry ? `Disimpan ${when(entry.draft.createdAt)}${entry.draft.createdBy ? ` oleh ${entry.draft.createdBy}` : ''}.` : 'Belum disimpan.'}
+        {dirty ? 'Ada perubahan yang belum disimpan.' : entry ? `Disimpan ${when(entry.draft.createdAt, zone)}${entry.draft.createdBy ? ` oleh ${entry.draft.createdBy}` : ''}.` : 'Belum disimpan.'}
       </p>
     </div>
 
@@ -235,10 +236,10 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
             <ol className="max-h-80 space-y-2 overflow-y-auto text-sm">
               {entry.history.map(revision => <li key={revision.revision} className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-medium">{when(revision.createdAt)}{advanced && ` · revisi ${revision.revision}`}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
+                  <p className="font-medium">{when(revision.createdAt, zone)}{advanced && ` · revisi ${revision.revision}`}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
                   <p className="text-xs text-muted-foreground">{ACTION[revision.action]}{revision.createdBy && ` oleh ${revision.createdBy}`}</p>
                 </div>
-                {revision.revision !== entry.revision && <Button type="button" variant="ghost" size="sm" disabled={busy || dirty} aria-label={`Kembalikan versi ${when(revision.createdAt)}`} onClick={() => act('restore', { revision: revision.revision }, `Versi ${when(revision.createdAt)} dikembalikan sebagai draf.`)}>Kembalikan</Button>}
+                {revision.revision !== entry.revision && <Button type="button" variant="ghost" size="sm" disabled={busy || dirty} aria-label={`Kembalikan versi ${when(revision.createdAt, zone)}`} onClick={() => act('restore', { revision: revision.revision }, `Versi ${when(revision.createdAt, zone)} dikembalikan sebagai draf.`)}>Kembalikan</Button>}
               </li>)}
             </ol>
           </CardContent></Card>}
@@ -255,7 +256,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
         <DialogHeader>
           <DialogTitle>{definition.label} ini baru saja diubah orang lain</DialogTitle>
           <DialogDescription>
-            {conflict && `${theirs} menyimpan perubahan pada ${when(conflict.current.updatedAt)}. `}
+            {conflict && `${theirs} menyimpan perubahan pada ${when(conflict.current.updatedAt, zone)}. `}
             {conflict?.over ? 'Perubahan Anda belum disimpan. “Simpan versi saya” menggantikan versi mereka, yang tetap ada di riwayat. “Pakai versi mereka” membuang isian Anda.' : '“Pakai versi mereka” memuat versi itu dan membuang isian yang belum Anda simpan.'}
           </DialogDescription>
         </DialogHeader>

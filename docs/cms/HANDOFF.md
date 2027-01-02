@@ -15,7 +15,7 @@ The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --dire
 
 ## Next
 
-8.1 is built. Step 8.2 (appearance, footer, contact, time zone), test first, then 8.3 to 8.5; PLAN has the steps and SPEC §7.3 the contract. Rows read per public page before Phase 8, to compare at the end (30 articles with category and image, page not cached, Durable Object warm): `/` 62, article 17, page 17, sub-page 20, 404 8.
+8.1 and 8.2 are built. Step 8.3 (SEO, sitemap, robots, feed), test first, then 8.4 and 8.5; PLAN has the steps and SPEC §7.3 the contract. Rows read per public page before Phase 8, to compare at the end (30 articles with category and image, page not cached, Durable Object warm): `/` 62, article 17, page 17, sub-page 20, 404 8.
 
 ## What exists
 
@@ -24,6 +24,7 @@ The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --dire
 - `src/features/cms/media/`: `contract.ts`, `server.ts` (the library page reads its total from `cms_media_total`, kept by triggers), `http.ts` (`304` on `If-None-Match`), and `testing.ts`.
 - `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`, `firstSegment`), `server.ts` (revisions, bindings, `coveredPage`, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts), and `http.ts`.
 - `src/features/cms/site/`: menus and the home page (`cms_site`, `cms_0016_site`; no row means the site shows what it showed before). `server.ts` resolves the public frame and keeps it in memory keyed by the cached public settings, which every write drops. `cmsResolvePath` returns the menus with the page (`RenderInput.site`); `frame.ts` hands them to `src/project/public.tsx`. Screens: `admin/site/`, with a server-drawn preview (`POST /api/admin/site/preview`, no write, scripts stripped, sandboxed frame).
+- Appearance: `site/look.ts` (fonts, colors, contrast, zones, field rules), hidden `cms.*` settings saved together by `cmsSaveLook` from `admin/site/LookEditor.tsx`; the site name is `site.title`, the logo the `brand` plugin's. `cms.timeZone` is on Pengaturan and decides publication days (`dayOf`) and history times.
 - Page titles: `RenderInput.title` (entry title, or the type's label for a list; null on `/`) is set as the starter's `pageTitle` by the public fallback and the template preview.
 - `src/features/cms/pages/cache.ts`: the isolate cache of anonymous bound pages (60 seconds, 100 pages of at most 100,000 characters). The public fallback `routes/public/[...path].tsx` uses it; signed-in visitors are never served from it. **A new CMS admin write route is wrapped in `changesPages`** (`caching.test.ts` fails otherwise). The plugin's `init` clears it when the Durable Object starts.
 - `src/features/cms/migrations/`: `contract.ts`, `server.ts` (drafts, `prepare` for the dry run, `activateMigration`), and `http.ts`. Activation needs the dry run's token.

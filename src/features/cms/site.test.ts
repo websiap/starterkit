@@ -38,7 +38,7 @@ const links = (html: string, label: string) => {
   const nav = new RegExp(`<nav[^>]*aria-label="${label}"[^>]*>(.*?)</nav>`, 's').exec(html)?.[1] ?? ''
   return [...nav.matchAll(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(match => [match[2]!.replace(/<[^>]*>/g, ''), match[1]!])
 }
-const header = async (path = '/') => links(await visit(path), 'Navigasi utama').filter(([label]) => !label!.startsWith('Kelola konten'))
+const header = async (path = '/') => links(await visit(path), 'Navigasi utama')
 const footer = async (path = '/') => links(await visit(path), 'Menu bawah')
 
 const site = async () => json<SiteSettings>(await api('site'))
@@ -103,7 +103,7 @@ describe('menus', () => {
     const open = await page('buka', 'Buka')
     await json(await saveMenus([toEntry('Rahasia', draft, [toEntry('Anak', open)]), toEntry('Buka', open, [toEntry('Draf anak', draft)])]))
     const html = await visit('/')
-    expect(links(html, 'Navigasi utama').filter(([label]) => label !== 'Kelola konten ↗')).toEqual([['Buka', '/buka']])
+    expect(links(html, 'Navigasi utama')).toEqual([['Buka', '/buka']])
     expect(html).not.toContain('Rahasia')
     expect(html).not.toContain('Draf anak')
 

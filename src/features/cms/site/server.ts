@@ -4,11 +4,15 @@ import { activeDefinition } from '@/features/cms/content-types/server'
 import type { EntryData } from '@/features/cms/entries/contract'
 import { firstSegment, type Binding } from '@/features/cms/templates/contract'
 import { PublicData, createBinding, listBindings, resolvePath, type RenderInput } from '@/features/cms/templates/server'
+import { validateSetting } from '@/features/settings/contract'
 import { publicSettings } from '@/features/settings/read'
+import { registry } from '@/features/settings/registry'
+import { putSetting } from '@/features/settings/server'
 import {
   parseHome, parseMenus,
   type HomeChoice, type MenuItem, type MenuTarget, type Menus, type SiteFrame, type SiteLink, type SiteSettings,
 } from './contract'
+import { LOOK_KEYS, lookOf, type Look } from './look'
 
 const MENUS = { header: 'menu.header', footer: 'menu.footer' } as const
 
@@ -94,8 +98,10 @@ export function resolvePublic(sql: SqlStorage, path: string): RenderInput | null
   return input && { ...input, site: frame }
 }
 
-/** The home page with menus and a home choice that are not saved, for an admin. */
-export function previewSite(sql: SqlStorage, value: { menus?: unknown; home?: unknown }): RenderInput | { error: string } {
+/** The home page with menus, a home choice, and an appearance that are not saved, for an admin. */
+export function previewSite(sql: SqlStorage, value: { menus?: unknown; home?: unknown; look?: unknown }): (RenderInput & { settings: Record<string, unknown> }) | { error: string; fields?: FieldErrors } {
+  const look = value.look === undefined ? { values: {} } : checkLook(value.look)
+  if ('errors' in look) return { error: REFUSED, fields: look.errors }
   const bindings = listBindings(sql)
   const home = value.home === undefined ? storedHome(sql) : parseHome(value.home)
   const menus = value.menus === undefined ? menusOf(sql, bindings, home) : parseMenus(value.menus)
@@ -103,7 +109,34 @@ export function previewSite(sql: SqlStorage, value: { menus?: unknown; home?: un
   // The addresses that saving this home page would add.
   const frame = frameOf(sql, menus, home, home ? [...bindings, ...addedRoutes(bindings, home)] : bindings)
   const input = resolvePath(sql, '/', home) ?? { layout: { type: 'section' }, view: 'list', mode: 'published', title: null, data: {} } as RenderInput
-  return { ...input, site: frame }
+  return { ...input, site: frame, settings: { ...publicSettings(sql), ...look.values } }
+}
+
+// ---- The appearance ---------------------------------------------------------------------------------------------
+
+type FieldErrors = Record<string, string>
+const REFUSED = 'Belum disimpan. Periksa isian yang ditandai.'
+
+/** The settings an appearance would save, or a message per field that cannot go into a public page. */
+function checkLook(value: unknown): { values: Record<string, string> } | { errors: FieldErrors } {
+  const input = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const values: Record<string, string> = {}
+  const errors: FieldErrors = {}
+  for (const [field, key] of Object.entries(LOOK_KEYS)) {
+    const raw = typeof input[field] === 'string' ? (input[field] as string).trim() : ''
+    if (field === 'name' && !raw) { errors[field] = 'Nama situs wajib diisi.'; continue }
+    const checked = validateSetting(registry.settings[key]!, raw)
+    if (checked.ok) values[key] = checked.value as string
+    else errors[field] = checked.error
+  }
+  return Object.keys(errors).length ? { errors } : { values }
+}
+
+export function saveLook(sql: SqlStorage, value: unknown, userId: number): { look: Look } | { error: string; fields: FieldErrors } {
+  const checked = checkLook(value)
+  if ('errors' in checked) return { error: REFUSED, fields: checked.errors }
+  for (const [key, field] of Object.entries(checked.values)) putSetting(sql, key, field, userId)
+  return { look: lookOf(publicSettings(sql)) }
 }
 
 // ---- What the owner edits ---------------------------------------------------------------------------------------
@@ -136,7 +169,7 @@ export function siteSettings(sql: SqlStorage): SiteSettings {
     entries[id] = { title: typeof title === 'string' && title ? title : row.slug, type: row.type_id, typeLabel: definition.label, live: !!row.live }
   }
   return {
-    menus, home, entries,
+    menus, home, entries, look: lookOf(publicSettings(sql)),
     lists: typesOf(sql, listTypes(sql)),
     linkTypes: typesOf(sql, bindings.filter(b => b.view === 'detail').map(b => b.type)),
     pageTypes: typesOf(sql, pageTypes(bindings)),

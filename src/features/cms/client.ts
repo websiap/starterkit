@@ -1,4 +1,4 @@
-import { Boxes, FileText, Files, Home, House, Image, LayoutDashboard, LayoutTemplate, Menu, Shapes, Tags, Workflow } from 'lucide-react'
+import { Boxes, FileText, Files, Home, House, Image, LayoutDashboard, LayoutTemplate, Menu, Palette, Shapes, Tags, Workflow } from 'lucide-react'
 import NavSync from '@/features/cms/admin/NavSync'
 import { sidebar } from '@/features/cms/admin/sidebar'
 import { defineClient, type NavEntry } from '@/ui/pages'
@@ -26,6 +26,7 @@ export default defineClient({
       { area: 'admin', path: '/admin/media', label: 'Media', icon: Image, order: 4, group: 'Konten' },
       { area: 'admin', path: '/admin/menus', label: 'Menu', icon: Menu, order: 4.1, group: 'Tampilan situs' },
       { area: 'admin', path: '/admin/home-page', label: 'Beranda', icon: House, order: 4.2, group: 'Tampilan situs' },
+      { area: 'admin', path: '/admin/appearance', label: 'Tampilan', icon: Palette, order: 4.3, group: 'Tampilan situs' },
       ...ADVANCED,
     ]
   },
