@@ -327,20 +327,33 @@ export function transform(data: EntryData, plan: Plan, after: Definition): { dat
   return { data: out, failures }
 }
 
-/** Template binding paths after renames: `entry.nama` and `item.nama` follow a renamed field. */
+/**
+ * Template binding paths after renames: `entry.nama` and `item.nama` follow a renamed field, and so do paths into a
+ * group or a row (`entry.ukuran.lebar`, `item.harga` inside the list of the rows).
+ */
 export function renameBindings(layout: Node, renames: Record<string, string>, { type = '', own = true }: { type?: string; own?: boolean } = {}): Node {
-  /** `item` says whether `item.*` in this scope are fields of the migrated type. */
-  const path = (value: string, item: boolean) => {
-    const [scope, name, ...rest] = value.split('.')
-    const mine = scope === 'entry' ? own : scope === 'item' && item
-    return mine && name && Object.hasOwn(renames, name) ? [scope, renames[name], ...rest].join('.') : value
+  /** The new names of `parts`, which are under the old path `prefix`. */
+  const renamed = (prefix: string, parts: string[]) => parts.map((part, index) => {
+    const old = prefix + parts.slice(0, index + 1).join('.')
+    return Object.hasOwn(renames, old) ? renames[old]!.split('.').at(-1)! : part
+  })
+  /** `item` is where `item.*` is in the migrated type: '' for its entries, `varian.` for rows, null for something else. */
+  const path = (value: string, item: string | null) => {
+    const [scope, ...parts] = value.split('.')
+    const prefix = scope === 'entry' ? (own ? '' : null) : scope === 'item' ? item : null
+    return prefix === null ? value : [scope, ...renamed(prefix, parts)].join('.')
   }
-  const walk = (node: Node, item: boolean): Node => {
+  const walk = (node: Node, item: string | null): Node => {
+    const source = node.type === 'list' || node.type === 'breadcrumb' ? node.bind?.items : undefined
     // A relation archive (`related.<type>.<field>`) lists another type: its items are renamed with that type's fields.
-    const source = node.type === 'list' && node.bind?.items?.startsWith('related.') ? node.bind.items.split('.') : null
-    const inside = source ? source[1] === type : item
+    const archive = source?.startsWith('related.') ? source.split('.') : null
+    let inside = item
+    if (archive) inside = archive[1] === type ? '' : null
+    else if (source === 'entry.ancestors' || source === 'entry.children') inside = null
+    else if (source?.startsWith('entry.')) inside = own ? `${source.slice(6)}.` : null
+    else if (source?.startsWith('item.')) inside = item === null ? null : `${item}${source.slice(5)}.`
     const bind = node.bind && Object.fromEntries(Object.entries(node.bind).map(([key, value]) => [key, path(value, item)]))
-    if (source && inside && Object.hasOwn(renames, source[2]!)) bind!.items = `related.${type}.${renames[source[2]!]}`
+    if (archive && inside !== null && Object.hasOwn(renames, archive[2]!)) bind!.items = `related.${type}.${renames[archive[2]!]}`
     return {
       ...node,
       ...(bind ? { bind } : {}),
@@ -348,7 +361,7 @@ export function renameBindings(layout: Node, renames: Record<string, string>, { 
       ...(node.children ? { children: node.children.map(child => walk(child, inside)) } : {}),
     }
   }
-  return walk(layout, own)
+  return walk(layout, own ? '' : null)
 }
 
 // ---- What the API returns -------------------------------------------------------------------------------------------

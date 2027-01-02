@@ -125,7 +125,8 @@ Two releases: the new field kinds first, useful on their own for the owner’s t
   Done: errors are keyed by path (`varian.1.harga`) and start with the row (“Varian 2: …”); `publicData` is the one filter for everything visitors get; references record the place without row numbers (`varian.foto`). `nested.test.ts`.
 - [x] **10.3 Nested values through change:** restore, schema migrations (fields inside rows, per row), the new converters.
   Done: migration operations name sub-fields by path (`varian.harga`; rename only within the same group or row), apply per row, and report failures and answers by path (`varian.1.harga`); the type form’s summary names entry and row; restoring leaves out only what no longer fits and names it; new converter `gallery`. Converters for link, email, and multiple relations come with those kinds in 10.7; template bindings follow renamed sub-fields in 10.4. `nested-change.test.ts`.
-- [ ] **10.4 Nested values shown:** standard pages and lists, template bindings, MCP schemas.
+- [x] **10.4 Nested values shown:** standard pages and lists, template bindings, MCP schemas.
+  Done: templates bind `entry.group.sub`, and lists `entry.rows`, `entry.gallery` (`item.image`), and nested ones; a list of rows shows all rows (a list of entries keeps its page size). Standard pages label every value down to two containers, and drop field names, then fields, rather than pass the 200-node limit. `nested-pages.test.ts`.
 - [ ] **10.5 Rows in the entry form:** add, order by button and drag, duplicate, delete with undo; usable at 360 px.
 - [ ] **10.6 The type form for group, repeater, and gallery,** with the change summary that names rows.
 - [ ] **10.7 Multiple relations, link, and email,** in data and screens; picture shrinking at upload if confirmed. Release.

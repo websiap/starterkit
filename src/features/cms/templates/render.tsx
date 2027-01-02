@@ -3,8 +3,8 @@
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderMarkdown } from '@/features/cms/markdown/render'
 import type { Pager } from './server'
-import { CATALOG, TEMPLATE_LIMITS, safeUrl, type Node } from './contract'
-import { rupiah } from '@/features/cms/content-types/contract'
+import { CATALOG, TEMPLATE_LIMITS, isRowList, safeUrl, type Node } from './contract'
+import { LIMITS, rupiah } from '@/features/cms/content-types/contract'
 
 type Context = Record<string, unknown>
 
@@ -80,7 +80,9 @@ export function RenderNode({ node, context, imageUrl, pager }: { node: Node; con
     }
     case 'list': {
       const all = get(context, bind.items ?? '')
-      const items = Array.isArray(all) ? all.slice(0, Math.min(Number(props.limit ?? 12), TEMPLATE_LIMITS.listItems)) : []
+      // The rows of an entry are all there unless the node says otherwise; a list of entries has a page size.
+      const most = props.limit === undefined && isRowList(bind.items ?? '') ? LIMITS.rows : Math.min(Number(props.limit ?? 12), TEMPLATE_LIMITS.listItems)
+      const items = Array.isArray(all) ? all.slice(0, most) : []
       if (!items.length) return <p class="cms-text tone-muted">Belum ada isi.</p>
       const list = <div class={`cms-list ${props.columns ? `cms-grid cols-${props.columns}` : 'cms-stack'} gap-${props.gap ?? 'md'}`}>
         {items.map(item => <div class="cms-item">{children({ ...context, item })}</div>)}

@@ -28,7 +28,7 @@ const expected = { type: 'integer', minimum: 1, description: 'Revisi draf yang t
 const entryFields = {
   slug: { type: 'string', maxLength: SLUG_MAX, description: 'Slug entri. Kosongkan untuk memakai saran dari judul.' },
   parent: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }], description: 'ID entri induk (hanya tipe berjenjang), atau null.' },
-  data: { type: 'object', description: 'Nilai field menurut definisi tipe aktif (lihat cms.types_get). Gambar dan relasi berupa ID.' },
+  data: { type: 'object', description: 'Nilai field menurut definisi tipe aktif (lihat cms.types_get). Gambar dan relasi berupa ID; galeri daftar ID; kelompok (group) objek sub-field; daftar berbaris (repeater) daftar objek, paling banyak 100 baris.' },
 } as const
 
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1

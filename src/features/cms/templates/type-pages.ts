@@ -2,7 +2,7 @@
 // Ruang remembers the templates it wrote (`cms_standard_templates`): while their draft and published layouts are still
 // those, saving the type remakes them. A template the advanced screens changed is the admin's and is never remade.
 import { BUILTIN_IDS, type PagesState, type PlanLine } from '@/features/cms/content-types/form'
-import { singularOf, type Definition, type DefinitionError } from '@/features/cms/content-types/contract'
+import { isContainer, singularOf, type Definition, type DefinitionError, type Field } from '@/features/cms/content-types/contract'
 import { keepOldTypeAddresses } from '@/features/cms/site/redirects'
 import { removeListFromMenus, storedHome, typeInMenus } from '@/features/cms/site/server'
 import type { Node, View } from './contract'
@@ -52,6 +52,10 @@ export type PagePlan = {
 
 const nothing = (): PagePlan => ({ lines: [], blocked: [], standards: [], create: null, remove: false, move: null })
 
+/** The fields visitors see, sub-fields by path. */
+const publicPaths = (fields: Field[], prefix = ''): string[] => fields.filter(field => field.public)
+  .flatMap(field => [prefix + field.name, ...(isContainer(field) ? publicPaths(field.fields, `${prefix}${field.name}.`) : [])])
+
 /** `wanted`: an address to have pages there, null to have none, undefined to leave them as they are. */
 export function planPages(
   sql: SqlStorage, before: Definition | null, after: Definition, wanted: { address: string } | null | undefined, published: number,
@@ -92,7 +96,8 @@ export function planPages(
       plan.lines.push({ text: `Alamat halaman berubah dari /${state.address} ke /${address}. Alamat lama (daftar dan ${published} ${word} yang terbit) diarahkan ke yang baru.` })
     }
     if (changed) plan.lines.push({ text: 'Halaman di situs ikut menyesuaikan.' })
-    const grew = after.fields.some(field => field.public && !before?.fields.some(was => was.name === field.name && was.public))
+    const had = new Set(before ? publicPaths(before.fields) : [])
+    const grew = publicPaths(after.fields).some(name => !had.has(name))
     if (before && grew && state.custom) {
       const own = new Set(plan.standards.map(template => template.id))
       const theirs = boundTo(sql, after.id).filter(binding => !own.has(binding.template)).map(binding => binding.pattern)

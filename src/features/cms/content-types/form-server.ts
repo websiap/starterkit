@@ -15,7 +15,7 @@ import { publicSettings } from '@/features/settings/read'
 import { applyPages, pagesState, planPages, type PagePlan } from '@/features/cms/templates/type-pages'
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
 import {
-  allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, rupiah, shownData, singularOf, valueAt,
+  LIMITS, allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, publicData, rupiah, singularOf, valueAt,
   type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field,
 } from './contract'
 import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
@@ -430,23 +430,32 @@ export function samplePage(sql: SqlStorage, sample: PageSample): (RenderInput & 
   const parsed = parseDefinition(sample.definition)
   if ('errors' in parsed) return parsed
   const { definition } = parsed
-  // Hidden values never reach a visitor's page, so not its preview either.
-  const given = shownData(definition, sample.values as EntryData)
-  const typed = (name: string) => { const value = given[name]; return value === '' ? undefined : value }
-  const title = typed(definition.titleField)
-  const name = typeof title === 'string' ? title : `Contoh ${singularOf(definition)}`
-  const record: Record<string, unknown> = { url: '#', published_at: '2026-01-31' }
-  for (const field of definition.fields) {
-    if (!field.public || !isShown(field, sample.values as EntryData)) continue
-    const value = typed(field.name)
-    if (field.type === 'image') record[field.name] = typeof value === 'number' ? { url: `/api/admin/media/${value}/file`, alt: name } : undefined
-    else if (field.type === 'relation') record[field.name] = { text: 'Contoh pilihan', url: '#' }
-    else if (field.type === 'boolean') record[field.name] = value ?? true
-    else if (field.type === 'integer') record[field.name] = value ?? 25_000
-    else if (field.type === 'date') record[field.name] = value ?? '2026-01-31'
-    else if (field.type === 'select') record[field.name] = value ?? field.options[0]
-    else record[field.name] = value ?? (field.name === definition.titleField ? name : `Contoh ${field.label.toLowerCase()}.`)
+  // Private and hidden values never reach a visitor's page, so not its preview either.
+  const given = publicData(definition, sample.values as EntryData) as Record<string, unknown>
+  const titled = given[definition.titleField]
+  const name = typeof titled === 'string' && titled ? titled : `Contoh ${singularOf(definition)}`
+  const picture = (id: unknown) => ({ url: `/api/admin/media/${id}/file`, alt: name })
+  /** What was typed, with samples where nothing was: one row for a list of rows. */
+  const drawn = (fields: Field[], typed: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = {}
+    for (const field of fields) {
+      if (!field.public) continue
+      const value = typed[field.name] === '' ? undefined : typed[field.name]
+      if (field.type === 'image') out[field.name] = typeof value === 'number' ? picture(value) : undefined
+      else if (field.type === 'gallery') out[field.name] = Array.isArray(value) ? value.filter(id => typeof id === 'number').map(id => ({ image: picture(id) })) : undefined
+      else if (field.type === 'group') out[field.name] = drawn(field.fields, (value ?? {}) as Record<string, unknown>)
+      else if (field.type === 'repeater') out[field.name] = (Array.isArray(value) ? value as Record<string, unknown>[] : [{}]).slice(0, LIMITS.rows).map(row => drawn(field.fields, row))
+      else if (field.type === 'relation') out[field.name] = { text: 'Contoh pilihan', url: '#' }
+      else if (field.type === 'boolean') out[field.name] = value ?? true
+      else if (field.type === 'integer') out[field.name] = value ?? 25_000
+      else if (field.type === 'date') out[field.name] = value ?? '2026-01-31'
+      else if (field.type === 'select') out[field.name] = value ?? field.options[0]
+      else out[field.name] = value ?? (field.name === definition.titleField ? name : `Contoh ${field.label.toLowerCase()}.`)
+    }
+    return out
   }
+  const shownFields = definition.fields.filter(field => isShown(field, sample.values as EntryData))
+  const record: Record<string, unknown> = { url: '#', published_at: '2026-01-31', ...drawn(shownFields, given) }
   const list = sample.view === 'list'
   return {
     layout: list ? standardList(definition) : standardDetail(definition), view: sample.view, mode: 'preview', title: list ? definition.label : name,

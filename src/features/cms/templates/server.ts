@@ -1,6 +1,6 @@
 // Templates, their revisions, route bindings, and the public data a template receives (docs/cms/SPEC.md §3 and §5).
 // Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
-import { leaves, publicData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
+import { leaves, publicData, type Definition, type DefinitionConflict, type Field } from '@/features/cms/content-types/contract'
 import { activeDefinition, activeDefinitions } from '@/features/cms/content-types/server'
 import type { EntryData, Seo } from '@/features/cms/entries/contract'
 import {
@@ -341,13 +341,27 @@ export class PublicData {
     const out: PublicRecord = { url: this.url(row) }
     // The site's time zone decides the day. The settings are cached, so this reads nothing.
     if (row.first_published_at) out.published_at = dayOf(row.first_published_at, offsetOf((publicSettings(this.sql) as Record<string, unknown>)['cms.timeZone']))
-    for (const field of definition.fields) {
+    return { ...out, ...this.#shown(definition.fields, data, this.title(row)) }
+  }
+
+  /** Public values as a template reads them, in groups and rows too: pictures and relations become objects. */
+  #shown(fields: Field[], data: Record<string, unknown>, title: string): Record<string, unknown> {
+    const out: Record<string, unknown> = {}
+    const picture = (id: unknown) => ({ url: this.mode === 'published' ? `/media/${id}` : `/api/admin/media/${id}/file`, alt: title })
+    for (const field of fields) {
       const value = data[field.name]
       if (value === undefined) continue
-      if (field.type === 'image') out[field.name] = { url: this.mode === 'published' ? `/media/${value}` : `/api/admin/media/${value}/file`, alt: this.title(row) }
+      if (field.type === 'image') out[field.name] = picture(value)
+      else if (field.type === 'gallery') out[field.name] = (value as number[]).map(id => ({ image: picture(id) }))
       else if (field.type === 'relation') {
         const target = this.relation(value as number)
         if (target) out[field.name] = target
+      } else if (field.type === 'group') {
+        const inner = this.#shown(field.fields, value as Record<string, unknown>, title)
+        if (Object.keys(inner).length) out[field.name] = inner
+      } else if (field.type === 'repeater') {
+        const rows = (value as Record<string, unknown>[]).map(row => this.#shown(field.fields, row, title)).filter(row => Object.keys(row).length)
+        if (rows.length) out[field.name] = rows
       } else out[field.name] = value
     }
     return out
