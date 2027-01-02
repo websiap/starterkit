@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 6 done; Phase 7 in progress: 7.1 reviewed, building 7.2 to 7.5 (2027-01-02).
+Status: Phases 1 to 6 done; Phase 7 built (7.1 to 7.5), waiting for review (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -140,7 +140,8 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 - 2027-01-02: step 7.2 (`46b0f958b2`, CMS-15 in part). The editor reads with the public renderer's tokens and writes with its own serializer; `markdown.test.ts` proves the round trip. Tiptap 3.35.4. Bundle (gzip): admin chunk 38.38 to 39.28 kB, plus a lazy editor chunk of 192.62 kB.
 - 2027-01-02: step 7.3 (`abad64dea9`, CMS-15). Text images are `![alt](/media/ID)`, the only images the renderer shows; they count as uses through `cms_references`. `cms_0015_text_images` indexes those already written, with an upgrade test from 0.3.0.
 - 2027-01-02: step 7.4 (`ffc073eeec`, CMS-16). One write saves and publishes or changes nothing (`cmsSaveAndPublishEntry`, `cmsCreateAndPublishEntry`); the preview is an admin route (`/api/admin/entries/:id/preview`, `no-store`, `noindex`) that shows the draft with everything around it as it is live; conflicts offer the three choices.
-- 2027-01-02: step 7.5. The sidebar lists types from the database without a slot in the starter: `client.ts` reads `nav` on every render, and `NavSync` in the top bar asks the shell to render again. `cms.advanced` (off unless saved) hides three screens and changes no permission.
+- 2027-01-02: step 7.5 (`de48df358c`). The sidebar lists types from the database without a slot in the starter: `client.ts` reads `nav` on every render, and `NavSync` in the top bar asks the shell to render again. `cms.advanced` (off unless saved) hides three screens and changes no permission.
+- 2027-01-02: Phase 7 verified at `de48df358c`: full suite 1050 passed, 9 skipped; `init-project --check` passed; an article page reads 13 rows uncached (14 with one image in the text), none when cached. Bundle (gzip): admin chunk 38.38 to 40.48 kB, lazy editor chunk 197.12 kB.
 
 ## Verification per phase
 

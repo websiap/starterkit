@@ -7,19 +7,19 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction; [PLAN.md](PLAN.md) tracks step status. The audience is the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-**0.3.0 is released as a tag: `cms/v0.3.0` at `4c9f12e894`** (Phase 6). The orchestrator pushed the tag and watches the Release workflow. Do not move or delete tags.
+**0.3.0 is released as a tag: `cms/v0.3.0` at `4c9f12e894`** (Phase 6). Do not move or delete tags.
 
-**Phase 7 is being built.** The user reviewed the 7.1 prototypes, approved their look, and settled the design questions (SPEC §7, decisions 10 to 14). Commits from 7.1 on are local, not pushed.
+**Phase 7 is built (7.1 to 7.5) and waits for review.** Commits from `30984e7a47` on are local: not pushed, not tagged. Nothing is uncommitted. The release notes for 0.4.0 are written; `installer.json` was not touched.
 
-The prototypes: serve the folder (`python3 -m http.server --directory docs/cms/prototypes 5197`) and open `index.html`. "Untuk pemilik situs" holds the new `owner-*.html` screens (`assets/owner.js` is their data in `localStorage` and shell, `owner-site.js` the public site and previews, `owner-editor.js` the editor and blocks, `owner.css` their styles). They load nothing from outside. "Mode lanjutan" lists the older screens, unchanged: they still load from CDNs and keep separate data in `sessionStorage`.
+Last results, at `de48df358c`: `bun run check` passed, the full suite passed (1050 passed, 9 skipped), `bun run init-project --check` passed.
 
-Checked in Chrome: every owner screen at 1280 and 360 px (no sideways scroll, no console error, no outside request, no technical word), the main flows, the empty states, and keyboard use of the dialog, the phone menu, and a toolbar button. Not checked: a real phone or touch drag (only pointer events), a screen reader, Safari or Firefox.
-
-Code state: at `e2c76519ae` the full test suite passed (934 passed, 9 skipped); only documents changed since. `bun run check` and `bun run init-project --check` passed with the prototype commit.
+The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5197`, open `index.html`); the `owner-*.html` screens are the reference for Phase 8.
 
 ## Next
 
-Steps 7.2 to 7.4 are done and ticked. Next: 7.5 (advanced mode off by default, the owner's words, every type in the sidebar). Then the full suite, `bun run init-project --check`, the whole flow in the browser, and the report.
+The orchestrator and user review Phase 7. Releasing 0.4.0 and starting Phase 8 (the site without code) both need the user's word.
+
+Not checked for Phase 7: a real phone or touch, a screen reader, Safari or Firefox, production limits, and a database upgraded from a real 0.3.0 installation (the upgrade test rewinds one).
 
 ## What exists
 
@@ -33,7 +33,10 @@ Steps 7.2 to 7.4 are done and ticked. Next: 7.5 (advanced mode off by default, t
 - `src/features/cms/builtin.ts`: the built-in `kategori`, `artikel`, and `halaman` types, their templates, and the bindings `/`, `/posts/:slug`, and `/*path`, seeded by `cms_0008_builtin_types`.
 - `src/features/cms/tools.ts`: the MCP tools, all `access: 'admin'`. The write tools are `cms.entries_create`, `cms.entries_save_draft`, `cms.templates_save_draft`, and `cms.migrations_save_draft`; `tools.test.ts` pins that list.
 - `src/features/cms/admin/`: the admin screens. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**`.
-- CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`.
+- `src/features/cms/markdown/`: `render.ts` (the one renderer; `![alt](/media/ID)` is the only image), `schema.ts` and `document.ts` (the visual editor's document and serializer). A text the editor cannot reproduce opens as plain Markdown, and saving without an edit never changes the stored text. The editor (`admin/entries/MarkdownEditor.tsx`) is loaded lazily.
+- "Terbitkan" is `cmsSaveAndPublishEntry` / `cmsCreateAndPublishEntry`; "Pratinjau" is `routes/api/admin/entries/[id]/preview.ts`; "Lihat di situs" asks `.../[id]/address`.
+- The sidebar: `client.ts` builds `nav` from `admin/sidebar.ts`, which `admin/NavSync.tsx` (a top bar component that draws nothing) fills from `/api/admin/types` and the `cms.advanced` setting (`settings.ts`). `useAdvanced()` gates technical words.
+- CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`, `cms_0015_text_images`.
 - Public styles and fonts: `src/project/theme.css` and `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
 - Release metadata: `src/project/installer.json` and `src/project/release-notes.md`.
 - Tests: `src/features/cms/*.test.ts`. `upgrade.test.ts` rewinds to the 0.2.1 and 0.2.3 schemas: a new migration adds its undo to the 0.2.3 `rewind`. Test types must not use the built-in IDs.
@@ -45,8 +48,9 @@ Steps 7.2 to 7.4 are done and ticked. Next: 7.5 (advanced mode off by default, t
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
-- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0014`.
+- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0015`, with text, table, and image edits in article 5 from the browser checks; "Mode lanjutan" is off.
 - The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`); a URL whose type does not match the entry shows the 404 page.
+- The starter's `request()` refetches every mounted query after a write, so deleting an entry logs two harmless 404s from the editor that is closing.
 - Field errors come back as `{ error, fields }` with status 400. A stale write returns 409 with `current`. A blocked delete returns 409 with `blocked: { children, references }`. A migration activation that fails returns 409 with `dryRun`.
 - The RPC stub type flattens some result unions (for example `ActivateMigration`). The route casts to the server's declared type.
 - Do not change applied migration names, and do not edit `builtin.ts` values to change a database (the seed has run).
