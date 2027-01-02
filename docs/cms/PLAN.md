@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 6 done; Phase 7 started: the 7.1 prototypes are built and wait for the user's review (2027-01-02).
+Status: Phases 1 to 6 done; Phase 7 in progress: 7.1 reviewed, building 7.2 to 7.5 (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -79,7 +79,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 7: Write and publish with ease
 
-- [ ] **7.1 Prototype** the editor, simple sidebar, menu and appearance screens, and block editor in `prototypes/`, and review them with the user.
+- [x] **7.1 Prototype** the editor, simple sidebar, menu and appearance screens, and block editor in `prototypes/`, and review them with the user.
 - [ ] **7.2 Visual editor.** Tiptap, with the toolbar of `src/features/siteposts/app/RichText.tsx` in `usecase/jagawp` as a model. First prove the Markdown round trip on a fixed set of documents; fall back to plain text when it would change one. Load the editor only on the entry screen.
 - [ ] **7.3 Images in text** by media ID: renderer, alt text, and reference tracking.
 - [ ] **7.4 "Terbitkan", "Pratinjau", and "Lihat di situs".** One RPC method saves and publishes atomically.
@@ -136,6 +136,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 - 2027-01-02: the user settled the three questions of that work: WIB now and a time zone setting in Phase 8; a root `/:slug` is refused beside `/*path` (built); the next release is 0.3.0, after step 6.5 (the latest tag is `cms/v0.2.3`).
 - 2027-01-02: step 6.5 (CMS-13) on the starter's `pageTitle` slot (starter PR 54, merged here). Phase 6 is done.
 - 2027-01-02: 0.3.0 tagged (`cms/v0.3.0` at `4c9f12e894`). Step 7.1 prototypes built (`prototypes/owner-*.html`), not ticked until the user reviews them.
+- 2027-01-02: step 7.1 (`30984e7a47`): the user approved the look and settled five design questions (SPEC §7, decisions 10 to 14); decision 5 (Markdown) confirmed with the plan.
 
 ## Verification per phase
 

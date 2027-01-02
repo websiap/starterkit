@@ -9,7 +9,7 @@ Branch: `usecase/cms`
 
 **0.3.0 is released as a tag: `cms/v0.3.0` at `4c9f12e894`** (Phase 6). The orchestrator pushed the tag and watches the Release workflow. Do not move or delete tags.
 
-**Phase 7 has started: the step 7.1 prototypes are built, committed locally, not pushed, and wait for the user's review.** 7.1 is not ticked. Nothing of 7.2 or later is built.
+**Phase 7 is being built.** The user reviewed the 7.1 prototypes, approved their look, and settled the design questions (SPEC §7, decisions 10 to 14). Commits from 7.1 on are local, not pushed.
 
 The prototypes: serve the folder (`python3 -m http.server --directory docs/cms/prototypes 5197`) and open `index.html`. "Untuk pemilik situs" holds the new `owner-*.html` screens (`assets/owner.js` is their data in `localStorage` and shell, `owner-site.js` the public site and previews, `owner-editor.js` the editor and blocks, `owner.css` their styles). They load nothing from outside. "Mode lanjutan" lists the older screens, unchanged: they still load from CDNs and keep separate data in `sessionStorage`.
 
@@ -19,7 +19,7 @@ Code state: at `e2c76519ae` the full test suite passed (934 passed, 9 skipped); 
 
 ## Next
 
-**The user reviews the 7.1 prototypes** (open design questions are under "Good to know"). After that, record the answers in SPEC, tick 7.1, and start step 7.2 (visual editor) only when the user says so.
+Steps 7.2 to 7.5 in order, one commit each, test first, with the prototype and SPEC §7.2 as the contract.
 
 ## What exists
 
@@ -41,12 +41,6 @@ Code state: at `e2c76519ae` the full test suite passed (934 passed, 9 skipped); 
 
 ## Good to know
 
-- Design questions on the 7.1 prototypes, waiting for the user (recommendation in brackets):
-  1. Menu, home page, and appearance: live at once, or after "Simpan"? [after "Simpan", as built]
-  2. "Pratinjau": same tab (as built) or a new tab? [new tab, so the editor stays open]
-  3. The search-engine card in the editor: always open (as built) or folded? [folded: it fills itself]
-  4. Somebody else's edit: offer "Simpan versi saya"? [yes, both versions stay in history]
-  5. Formatting only in the "Teks" block, plain text in the other blocks? [yes, so a design cannot break]
 - The full suite is faster as two concurrent shards with the same total workers: `bun run test --shard=1/2 --maxWorkers=1 --testTimeout=20000 --hookTimeout=30000` and `--shard=2/2` (95 s against 143 s on a busy machine).
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.

@@ -269,7 +269,8 @@ Found in the review of 2027-01-02, on the dev server and by measuring `rowsRead`
 
 - **Visual editor** for Markdown fields: headings, bold, italic, lists, quotes, links, tables, and images from the media library. Ruang still stores Markdown, so MCP, migrations, and old entries keep working. An image is stored as a reference to its media ID with alt text; outside image URLs stay refused. Such images count as uses: they cannot be deleted while used and are public only through a published, public field. Markdown the editor cannot represent opens as plain text instead of being changed.
 - **One button, "Terbitkan",** saves and publishes in one write. If either check fails, neither happens. "Simpan draf" stays. After publishing, the editor links to the live page ("Lihat di situs").
-- **"Pratinjau"** saves the draft and opens the page as visitors would see it, for admins only. A type without a route explains: "Jenis konten ini belum punya halaman di situs."
+- **"Pratinjau"** saves the draft and opens the page in a new tab as visitors would see it, for admins only. A type without a route explains: "Jenis konten ini belum punya halaman di situs."
+- **Edit conflicts.** When somebody else saved first, the owner chooses "Simpan versi saya", "Pakai versi mereka", or "Kembali mengedit". Both versions stay in the history. The server still detects every conflict: saving over it is a second request that names the version the owner has seen, so a third edit is caught again.
 - **"Kembalikan"** in the history shows date and time. Revision numbers show only in advanced mode.
 - An error clears when its field is edited. Deletion uses a dialog that names what is removed.
 
@@ -287,17 +288,19 @@ Found in the review of 2027-01-02, on the dev server and by measuring `rowsRead`
 
 ### 7.3 The site without code
 
+Changes to the menus, the home page, and the appearance take effect on "Simpan", never while editing.
+
 - **Menus:** header and footer. An item points to an entry, a list page, or a URL (same URL rule as templates), with one level of sub-items. An item whose entry is not published is left out of the public site. Deleting an entry removes its menu items.
 - **Home page:** a list page or one published page of the owner's choice. Unpublishing or deleting that page is refused: "Halaman ini dipakai sebagai beranda. Pilih beranda lain dulu."
 - **Appearance:** the logo from the starter's "Logo & aplikasi", plus an accent color, a font from a fixed list, footer text, contact details, and social links. Text on the accent color always keeps readable contrast. The public "Kelola konten" link goes away.
 - **Time zone:** a setting with WIB (default), WITA, and WIT. It decides the day a publication date shows on the public site.
-- **SEO:** each entry has an optional description and share image; empty ones fall back to the entry's first public text and image. Pages have a canonical URL and share tags. `/sitemap.xml`, `/robots.txt`, and `/feed.xml` (articles) list published content only. An entry can be kept out of search engines.
+- **SEO:** each entry has an optional description and share image; empty ones fall back to the entry's first public text and image. Pages have a canonical URL and share tags. `/sitemap.xml`, `/robots.txt`, and `/feed.xml` (articles) list published content only. An entry can be kept out of search engines. In the editor these settings sit in a "Di mesin pencari" card, closed by default.
 - **Lists:** pages of a list use `?halaman=2`, and an out-of-range page answers 404. A relation can have an archive page: a category's page lists its published articles. The built-in categories get `/kategori/:slug`.
 - **Changed address:** when a published address changes, the old one redirects (301) to the new one until another entry uses it.
 
 ### 7.4 Blocks
 
-A page is a list of blocks with a finished design. The owner adds, fills, orders, duplicates, hides, and deletes blocks; layout, spacing, and colors come from the theme, so a page cannot be broken.
+A page is a list of blocks with a finished design. The owner adds, fills, orders, duplicates, hides, and deletes blocks; layout, spacing, and colors come from the theme, so a page cannot be broken. Only the "Teks" block has formatted text; the other blocks take plain text.
 
 - First blocks (proposed): hero, text, image with text, gallery, feature list, testimonials, FAQ, pricing, latest entries of a type, call to action, WhatsApp button, map link, and contact details.
 - Ordering works by drag and by "Naik"/"Turun" buttons, for keyboard and phone.
@@ -326,15 +329,20 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 2. **Blocks instead of a free-form builder** (user, 2027-01-02): owners arrange finished designs.
 3. **Blocks and starter sites come before the field builder** (user, 2027-01-02): owners want to fill a site, not design data.
 4. **JSON, templates, and migrations move to an advanced mode, off by default** (user, 2027-01-02).
-5. **Markdown stays the stored text format** (proposed, not confirmed). The Tiptap editors in `alurkerja`, `jagawp`, and `ruangtim` store JSON, so only their interface can be reused.
+5. **Markdown stays the stored text format** (user, 2027-01-02, with the plan). The Tiptap editors in `alurkerja`, `jagawp`, and `ruangtim` store JSON, so only their interface can be reused.
 6. **The first starter sites are company profile and katalog produk** (user, 2027-01-02). The others follow later.
 7. **An editor role and a contact form wait** (user, 2027-01-02). Until then, a company profile uses the WhatsApp button and contact details.
 8. **Visitors may see a change up to 60 seconds late** (user, 2027-01-02), to save Free Plan quota.
 9. **The publication day is in WIB** (user, 2027-01-02). A time zone setting (WIB, WITA, WIT) comes in Phase 8.
+10. **Menus, home page, and appearance take effect on "Simpan"** (user, 2027-01-02, after the prototypes).
+11. **"Pratinjau" opens a new tab** (user, 2027-01-02), so the editor stays open.
+12. **The "Di mesin pencari" card is closed by default** (user, 2027-01-02), because its values fill themselves.
+13. **An edit conflict may be saved over** (user, 2027-01-02), by a second request that names the version seen.
+14. **Only the "Teks" block formats text** (user, 2027-01-02).
 
 ### Open questions
 
-None. Decision 5 and the details marked "proposed" are settled when their phase starts.
+None. The details marked "proposed" are settled when their phase starts.
 
 ### Acceptance for §7
 

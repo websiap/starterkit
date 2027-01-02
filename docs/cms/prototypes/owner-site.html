@@ -17,8 +17,10 @@ const { db } = O
 const query = new URLSearchParams(location.search)
 const entry = query.get('preview') ? db.entry(query.get('preview')) : null
 const back = document.getElementById('back')
+// A preview has its own tab: closing it returns to the editor, which stayed open.
 back.href = entry ? `owner-editor.html?id=${entry.id}` : 'owner-content.html?type=artikel'
-back.textContent = entry ? '‹ Kembali mengedit' : '‹ Kembali ke admin'
+back.textContent = entry ? 'Tutup pratinjau' : '‹ Kembali ke admin'
+if (entry) back.addEventListener('click', (event) => { if (history.length === 1) { event.preventDefault(); window.close() } })
 document.getElementById('what').textContent = entry ? 'Pratinjau draf' : 'Prototipe: situs seperti yang dilihat pengunjung'
 Site.render(document.getElementById('site'), { path: query.get('path') || '', preview: entry && { entry, data: entry.draft }, note: entry ? 'Pratinjau draf. Hanya admin yang melihat halaman ini.' : '' })
 document.title = `${document.querySelector('#site h1')?.textContent && (entry || query.get('path')) ? document.querySelector('#site h1').textContent + ' · ' : ''}${db.S.site.name}`

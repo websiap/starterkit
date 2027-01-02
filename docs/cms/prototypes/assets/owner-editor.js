@@ -439,8 +439,11 @@ async function publish() {
 }
 async function previewPage() {
   if (info.prefix === null) return dialog({ title: 'Pratinjau belum tersedia', body: '<p>Jenis konten ini belum punya halaman di situs.</p>', actions: [{ value: '', label: 'Mengerti', kind: 'primary' }] })
-  if (dirty || !entry) { if (!(await save())) return }
-  location.href = `owner-site.html?preview=${entry.id}`
+  // The tab is opened before saving: a browser blocks one opened after a wait.
+  const tab = window.open('', '_blank')
+  if ((dirty || !entry) && !(await save())) return tab?.close()
+  const url = new URL(`owner-site.html?preview=${entry.id}`, location.href).href
+  if (tab) { tab.opener = null; tab.location.replace(url) } else location.href = url
 }
 async function unpublish() {
   if (db.S.home.kind === 'page' && db.S.home.id === entry.id) return dialog({ title: 'Tidak bisa ditarik', body: '<p>Halaman ini dipakai sebagai beranda. Pilih beranda lain dulu.</p><p><a href="owner-home.html">Buka pengaturan beranda</a></p>', actions: [{ value: '', label: 'Mengerti', kind: 'primary' }] })

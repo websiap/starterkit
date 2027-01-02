@@ -52,8 +52,9 @@
             <span class="hint" id="moved" hidden>Alamat lama akan diarahkan ke alamat baru setelah diterbitkan.</span>
           </div>
         </div>
-        <div class="card stack">
-          <h2>Di mesin pencari</h2>
+        <details class="card">
+          <summary><h2>Di mesin pencari</h2></summary>
+          <div class="stack" style="margin-top:12px">
           <div id="snippet" style="overflow-wrap:anywhere"></div>
           <div class="field">
             <label for="f-deskripsi">Keterangan singkat</label>
@@ -62,7 +63,8 @@
           </div>
           <div class="field"><span class="label">Gambar saat dibagikan</span><div class="row" id="share"></div></div>
           <label class="row"><input type="checkbox" id="f-noindex"> Sembunyikan dari mesin pencari</label>
-        </div>
+          </div>
+        </details>
         <div class="card"><h2>Riwayat</h2><ul id="history" class="items" style="gap:0;max-height:300px;overflow:auto"></ul></div>
         <div class="card row">
           <button type="button" id="unpublish" class="btn outline sm">Tarik dari situs</button>

@@ -210,6 +210,10 @@ dialog > .stack > h2 { font-size: 18px; }
 .site .cta .button { background: var(--site-on-accent); color: var(--site-accent); }
 .site .tile { display: flex; flex-direction: column; gap: 6px; text-decoration: none; }
 .site .quote { padding: 14px; border: 1px solid #e5e7e3; border-radius: 10px; }
+details.card summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+details.card summary::after { content: '+'; color: var(--muted-foreground); font-size: 18px; }
+details.card[open] summary::after { content: '−'; }
+details.card summary h2 { margin: 0; }
 .site details { border-bottom: 1px solid #e5e7e3; padding: 8px 0; }
 .site summary { cursor: pointer; font-weight: 600; }
 .site .sf { padding: 20px; background: #f4f4f1; font-size: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
