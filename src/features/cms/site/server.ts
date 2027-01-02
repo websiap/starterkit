@@ -23,7 +23,7 @@ function stored<T>(sql: SqlStorage, key: string): T | null {
 const store = (sql: SqlStorage, key: string, value: unknown) =>
   sql.exec('INSERT INTO cms_site (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value))
 
-const storedHome = (sql: SqlStorage) => stored<HomeChoice>(sql, 'home')
+export const storedHome = (sql: SqlStorage) => stored<HomeChoice>(sql, 'home')
 
 /** Where the list of a type answers: the home page, or its own address. `/` is the home page once one is saved. */
 function listAddress(bindings: Pick<Binding, 'pattern' | 'view' | 'type'>[], home: HomeChoice | null, type: string): string | null {
@@ -95,7 +95,11 @@ export const siteFrame = (sql: SqlStorage): SiteFrame => current(sql).frame
 export function resolvePublic(sql: SqlStorage, path: string): RenderInput | null {
   const { home, frame } = current(sql)
   const input = resolvePath(sql, path, home)
-  return input && { ...input, site: frame }
+  if (!input) return null
+  // The home page answers at `/` too: that is its one address.
+  const { head } = input
+  const isHome = head && home && (home.kind === 'page' ? head.entry === home.id : head.list === home.type)
+  return { ...input, site: frame, ...(isHome ? { head: { ...head, path: '/' } } : {}) }
 }
 
 /** The home page with menus, a home choice, and an appearance that are not saved, for an admin. */

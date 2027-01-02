@@ -15,6 +15,12 @@ export type HomeChoice = { kind: 'list'; type: string } | { kind: 'page'; id: nu
 export type SiteLink = { label: string; href: string; children?: SiteLink[] }
 export type SiteFrame = { header: SiteLink[]; footer: SiteLink[] }
 
+/**
+ * What a page tells search engines and link previews. `path` is the page's one address. `entry` and `list` say what it
+ * shows, so that the home page can claim it.
+ */
+export type PageHead = { path: string; description?: string; image?: string; article?: boolean; noindex?: boolean; entry?: number; list?: string }
+
 type TypeName = { type: string; label: string }
 /** What the Menu and Beranda screens edit. */
 export type SiteSettings = {

@@ -22,6 +22,12 @@ export function useTimeZone(): string | undefined {
   return state && 'value' in state && typeof state.value === 'string' ? state.value : undefined
 }
 
+/** The site's name (Tampilan or Pengaturan). */
+export function useSiteName(): string {
+  const state = useSettings()?.['site.title']
+  return state && 'value' in state && typeof state.value === 'string' ? state.value : ''
+}
+
 export default function NavSync() {
   const { revalidate } = useRevalidator()
   const { data: types } = useQuery<ContentTypeSummary[]>({ queryKey: ['/api/admin/types'] })

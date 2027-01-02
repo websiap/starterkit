@@ -13,6 +13,8 @@ export type EntryRevision = {
   slug: string
   parent: number | null
   data: EntryData
+  /** What search engines and link previews get; null leaves it to the entry's first public text and image. */
+  seo: Seo | null
   action: RevisionAction
   createdAt: string
   createdBy: string | null
@@ -29,7 +31,7 @@ export type Entry = {
   updatedAt: string
   draft: EntryRevision
   published: EntryRevision | null
-  history: Omit<EntryRevision, 'slug' | 'parent' | 'data'>[]
+  history: Omit<EntryRevision, 'slug' | 'parent' | 'data' | 'seo'>[]
 }
 export type EntrySummary = {
   id: number
@@ -43,7 +45,14 @@ export type EntrySummary = {
 }
 
 /** What a save sends. An empty `slug` asks Ruang to suggest one from the title field. */
-export type EntryInput = { slug: string; parent: number | null; data: Record<string, unknown> }
+/** `seo` left out keeps what the draft has. */
+export type EntryInput = { slug: string; parent: number | null; data: Record<string, unknown>; seo?: Seo }
+/** The "Di mesin pencari" settings of one revision (SPEC §7.3). `hidden` keeps the page out of search engines. */
+export type Seo = { description?: string; image?: number; hidden?: boolean }
+export const SEO_DESCRIPTION_MAX = 160
+/** The share image counts as a use of its media under this name, which no field can take. */
+export const SEO_FIELD = '_seo'
+export const SEO_IMAGE_LABEL = 'Gambar saat dibagikan'
 /** Field errors keyed by field name, or `slug`, `parent`, and `data` for the revision as a whole. */
 export type FieldErrors = Record<string, string>
 
@@ -61,7 +70,22 @@ export function parseEntryInput(value: unknown): EntryInput | null {
   const slug = value.slug ?? ''
   const parent = value.parent ?? null
   if (typeof slug !== 'string' || (parent !== null && !isId(parent))) return null
-  return { slug: slug.trim(), parent, data: value.data }
+  const input: EntryInput = { slug: slug.trim(), parent, data: value.data }
+  if (value.seo !== undefined) {
+    const seo = parseSeo(value.seo)
+    if (!seo) return null
+    input.seo = seo
+  }
+  return input
+}
+
+/** Reads the search settings of a save, without empty values. Their rules are checked by the Durable Object. */
+function parseSeo(value: unknown): Seo | null {
+  if (value === null) return {}
+  if (!isObject(value)) return null
+  const { description = '', image = null, hidden = false } = value
+  if (typeof description !== 'string' || (image !== null && !isId(image)) || typeof hidden !== 'boolean') return null
+  return { ...(description.trim() ? { description: description.trim() } : {}), ...(image !== null ? { image } : {}), ...(hidden ? { hidden } : {}) }
 }
 
 export const isRevision = isId

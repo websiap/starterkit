@@ -20,6 +20,7 @@ import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
+import { SearchCard, roughText, type SearchForm } from './SearchCard'
 import { StatusBadge, deleteMessage, entryPath, when } from './shared'
 import { useAdvanced, useTimeZone } from '../NavSync'
 
@@ -27,7 +28,7 @@ import { useAdvanced, useTimeZone } from '../NavSync'
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
 
 type Value = string | boolean | number | null
-type Form = { slug: string; parent: number | null; values: Record<string, Value> }
+type Form = { slug: string; parent: number | null; values: Record<string, Value>; seo: SearchForm }
 
 /** /admin/types/:id/new */
 export function NewEntry() {
@@ -58,7 +59,8 @@ function formOf(definition: Definition, entry?: Entry): Form {
       : field.type === 'relation' || field.type === 'image' ? (value as number | undefined) ?? null
       : value === undefined ? '' : String(value)
   }
-  return { slug: entry?.draft.slug ?? '', parent: entry?.draft.parent ?? null, values }
+  const seo = entry?.draft.seo
+  return { slug: entry?.draft.slug ?? '', parent: entry?.draft.parent ?? null, values, seo: { description: seo?.description ?? '', image: seo?.image ?? null, hidden: seo?.hidden ?? false } }
 }
 
 /** What the API takes: empty values left out, whole numbers as numbers (anything else is sent as typed, for the server to reject). */
@@ -130,7 +132,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
     } finally { setBusy(false) }
   }
 
-  const body = () => ({ slug: form.slug.trim(), parent: form.parent, data: dataOf(definition, form.values) })
+  const body = () => ({ slug: form.slug.trim(), parent: form.parent, data: dataOf(definition, form.values), seo: form.seo })
 
   /** "Simpan draf" and "Terbitkan". `expected` is the version this write may replace. */
   function write(publish: boolean, expected = entry?.revision): Promise<Entry | null> {
@@ -182,6 +184,11 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const title = form.values[definition.titleField]
   const heading = (entry && ((typeof title === 'string' && title) || entry.draft.slug)) || `${definition.label} baru`
   const suggested = typeof title === 'string' ? slugify(title) : ''
+  // What a search engine takes when the owner writes nothing: the first public text.
+  const fallback = roughText(definition.fields.flatMap(field => {
+    const value = form.values[field.name]
+    return field.public && field.name !== definition.titleField && ['text', 'textarea', 'markdown'].includes(field.type) && typeof value === 'string' && value ? [value] : []
+  })[0] ?? '')
   /** An error clears when its field is edited. */
   function edit(next: Form, field: string) {
     setForm(next)
@@ -221,7 +228,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="min-w-0"><CardContent className="space-y-6">
           {definition.fields.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
-          {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
+          {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data', 'seo'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
         </CardContent></Card>
         <aside className="space-y-6">
           <Card><CardHeader><CardTitle>Alamat</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -232,6 +239,8 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
               <EntryPicker id="parent" typeId={type.id} value={form.parent} exclude={entry?.id} invalid={!!errors.parent} disabled={busy} onChange={parent => edit({ ...form, parent }, 'parent')} />
             </Row>}
           </CardContent></Card>
+          {hasPage && <SearchCard key={loads} value={form.seo} title={typeof title === 'string' ? title : ''} error={errors.seo} disabled={busy}
+            address={window.location.host + (live?.url ?? '')} fallback={fallback} onChange={seo => edit({ ...form, seo }, 'seo')} />}
           {entry && <Card><CardHeader><CardTitle>Riwayat</CardTitle></CardHeader><CardContent>
             <ol className="max-h-80 space-y-2 overflow-y-auto text-sm">
               {entry.history.map(revision => <li key={revision.revision} className="flex items-start justify-between gap-2">

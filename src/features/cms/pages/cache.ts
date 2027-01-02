@@ -30,8 +30,8 @@ export function cachedPage(key: string, settings: string, now = Date.now()): { h
   return null
 }
 
-export function storePage(key: string, html: string, settings: string, renderedAt: number, now = Date.now()) {
-  if (renderedAt !== generation || html.length > PAGE_CACHE.length) return
+export function storePage(key: string, html: string, settings: string, renderedAt: number, now = Date.now(), length = PAGE_CACHE.length) {
+  if (renderedAt !== generation || html.length > length) return
   pages.delete(key)
   // A Map keeps insertion order: the first key is the oldest page.
   if (pages.size >= PAGE_CACHE.pages) pages.delete(pages.keys().next().value!)

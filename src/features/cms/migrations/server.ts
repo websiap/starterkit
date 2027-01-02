@@ -4,7 +4,7 @@ import { activeDefinition } from '@/features/cms/content-types/server'
 import type { Definition } from '@/features/cms/content-types/contract'
 import { parseEntryData, type EntryData } from '@/features/cms/entries/contract'
 import { indexEntry, indexType, sameReferences } from '@/features/cms/entries/references'
-import { insertRevision, referenceErrors } from '@/features/cms/entries/server'
+import { insertRevision, referenceErrors, type Routing } from '@/features/cms/entries/server'
 import { checkLayout, type Node, type View } from '@/features/cms/templates/contract'
 import {
   MIGRATION_LIMITS, parseMigrationDocument, planMigration, renameBindings, transform,
@@ -86,11 +86,13 @@ type EntryState = {
   id: number; revision: number; published_revision: number | null
   draft: string; draft_slug: string; draft_parent: number | null
   published: string | null; published_slug: string | null; published_parent: number | null
+  draft_seo: string | null; published_seo: string | null
 }
 type TemplateState = { id: string; view: View; revision: number; published_revision: number | null; draft: string; published: string | null }
 
 /** One revision to write at activation. */
-type RevisionWrite = { slug: string; parent: number | null; data: EntryData }
+type RevisionWrite = Routing
+const seoOf = (stored: string | null): Routing['seo'] => stored ? JSON.parse(stored) as Routing['seo'] : null
 /** An affected entry: the revision(s) to add on top. `published` null keeps an unpublished entry unpublished. */
 type EntryWrite = { id: number; revision: number; published: RevisionWrite | null; draft: RevisionWrite; shared: boolean }
 type TemplateWrite = { id: string; revision: number; published: Node | null; draft: Node; shared: boolean }
@@ -127,7 +129,7 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
 
   const entryRows = sql.exec<EntryState>(
     `SELECT e.id, e.revision, e.published_revision, d.data AS draft, d.slug AS draft_slug, d.parent_id AS draft_parent,
-       p.data AS published, p.slug AS published_slug, p.parent_id AS published_parent
+       p.data AS published, p.slug AS published_slug, p.parent_id AS published_parent, d.seo AS draft_seo, p.seo AS published_seo
      FROM cms_entries e JOIN cms_entry_revisions d ON d.entry_id = e.id AND d.revision = e.revision
      LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision
      WHERE e.type_id = ? ORDER BY e.id`, document.type,
@@ -202,8 +204,8 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
     entries.push({ id: entry.id, title: typeof title === 'string' ? title : entry.draft_slug, revisions })
     entryWrites.push({
       id: entry.id, revision: entry.revision, shared: both,
-      draft: { slug: entry.draft_slug, parent: entry.draft_parent, data: draft.data },
-      published: published && entry.published_slug !== null ? { slug: entry.published_slug, parent: entry.published_parent, data: published.data } : null,
+      draft: { slug: entry.draft_slug, parent: entry.draft_parent, data: draft.data, seo: seoOf(entry.draft_seo) },
+      published: published && entry.published_slug !== null ? { slug: entry.published_slug, parent: entry.published_parent, data: published.data, seo: seoOf(entry.published_seo) } : null,
     })
   }
   if (entries.length > MIGRATION_LIMITS.entries) {

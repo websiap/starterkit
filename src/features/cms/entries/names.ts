@@ -2,7 +2,7 @@
 // its type and field, never by number. Runs in the Durable Object.
 import type { Definition } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
-import type { EntryData } from './contract'
+import { SEO_FIELD, SEO_IMAGE_LABEL, type EntryData } from './contract'
 
 /** At most this many are named and the rest counted, which also bounds the rows a message reads. */
 const NAMED = 5
@@ -29,7 +29,7 @@ export function listUses(sql: SqlStorage, uses: { entry: number; type: string; f
   return listNamed(uses, ({ entry, type, field }) => {
     let definition = definitions.get(type)
     if (!definition) definitions.set(type, definition = activeDefinition(sql, type)!.definition)
-    const label = definition.fields.find(candidate => candidate.name === field)?.label
+    const label = field === SEO_FIELD ? SEO_IMAGE_LABEL : definition.fields.find(candidate => candidate.name === field)?.label
     return `${definition.label} ${quotedTitle(sql, definition.titleField, entry)}${label ? ` (${label})` : ''}`
   })
 }

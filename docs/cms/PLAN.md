@@ -91,7 +91,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 - [x] **8.1 Menus and home page.** Until the owner saves, the header keeps its one link to the articles and `/` answers as before; a page as home gives the list that was at `/` its own address (`/posts`) unless it is taken.
 - [x] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo. Add the time zone setting (WIB, WITA, WIT; default WIB) and use it for the publication day (`dayOf` in `templates/server.ts`); `usecase/blog` has such a setting (`src/features/blog/{contract,settings}.ts`).
-- [ ] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
+- [x] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
 - [ ] **8.4 List pages and relation archives,** with `/kategori/:slug` for new and upgraded sites. An upgrade leaves changed templates and taken addresses alone.
 - [ ] **8.5 Redirects** for changed addresses.
 
@@ -159,3 +159,5 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - Step 3.1 chose Markdown for the body of the built-in article and page types.
 - Step 5.1 set the converter list and the entry limit (SPEC §1 "Migration contract"). One activation at the limit was measured.
 - 2027-01-02: step 8.1 (`c3e4aceae9`, CMS-18 in part). Menus and the home page live in `cms_site` (`cms_0016_site`, with an upgrade test from 0.4.0); what visitors see of them is kept in memory until a write.
+- 2027-01-02: step 8.2 (`8902820e6c`). The appearance is a set of hidden `cms.*` settings saved together; the time zone is on Pengaturan and decides publication days.
+- 2027-01-02: step 8.3 (CMS-19 in part). Search settings are per revision (`cms_0017_seo`), so they are public only after "Terbitkan"; canonical and share addresses use the request's origin, as `usecase/blog` does; the sitemap and feed are kept in memory until a write and read 1,000 articles once (under 3,100 rows).

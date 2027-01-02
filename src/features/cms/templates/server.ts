@@ -2,12 +2,13 @@
 // Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
 import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
-import type { EntryData } from '@/features/cms/entries/contract'
+import type { EntryData, Seo } from '@/features/cms/entries/contract'
 import {
   PATTERN, checkLayout, firstSegment, itemsLimit, parseTemplateDocument,
   type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
 } from './contract'
-import type { HomeChoice, SiteFrame } from '@/features/cms/site/contract'
+import type { HomeChoice, PageHead, SiteFrame } from '@/features/cms/site/contract'
+import { firstText } from '@/features/cms/site/describe'
 import { offsetOf } from '@/features/cms/site/look'
 import { publicSettings } from '@/features/settings/read'
 
@@ -218,13 +219,13 @@ export const deleteBinding = (sql: SqlStorage, id: number) => sql.exec('DELETE F
 
 // ---- Public data ---------------------------------------------------------------------------------------------------
 
-type EntryRow = { id: number; type_id: string; slug: string; parent_id: number | null; data: string; first_published_at: string | null; updated_at: string }
+type EntryRow = { id: number; type_id: string; slug: string; parent_id: number | null; data: string; seo: string | null; first_published_at: string | null; updated_at: string }
 type Mode = 'published' | 'preview'
 /** What a template receives for one entry. Images and relations become objects; private fields never appear. */
 export type PublicRecord = Record<string, unknown> & { url: string | null }
 /** `title` names the page before the site's name (`c.set('pageTitle', ...)`); null leaves the site's name alone. */
 /** `site` holds the menus of the public frame (site/server.ts). */
-export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame }
+export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame; head?: PageHead }
 
 /** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), `offset` hours east of UTC. */
 const dayOf = (instant: string, offset: number) => new Date(Date.parse(instant) + offset * 3_600_000).toISOString().slice(0, 10)
@@ -233,7 +234,7 @@ const dayOf = (instant: string, offset: number) => new Date(Date.parse(instant) 
 function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageValue[]): EntryRow[] {
   const [slug, parent, revision] = mode === 'published' ? ['e.published_slug', 'e.published_parent_id', 'e.published_revision'] : ['e.slug', 'e.parent_id', 'e.revision']
   return sql.exec<EntryRow>(
-    `SELECT e.id, e.type_id, ${slug} AS slug, ${parent} AS parent_id, r.data, e.first_published_at, e.updated_at FROM cms_entries e
+    `SELECT e.id, e.type_id, ${slug} AS slug, ${parent} AS parent_id, r.data, r.seo, e.first_published_at, e.updated_at FROM cms_entries e
      JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = ${revision} WHERE ${where}`, ...params,
   ).toArray()
 }
@@ -318,6 +319,20 @@ export class PublicData {
     return out
   }
 
+  /** What search engines get for an entry's page: what the owner wrote, else its first public text and image. */
+  head(row: EntryRow, path: string): PageHead {
+    const definition = this.definition(row.type_id)
+    const data = JSON.parse(row.data) as EntryData
+    const seo: Seo = row.seo ? JSON.parse(row.seo) as Seo : {}
+    const image = seo.image ?? definition.fields.flatMap(field => field.type === 'image' && field.public && data[field.name] !== undefined ? [data[field.name] as number] : [])[0]
+    return {
+      path: this.url(row) ?? path, entry: row.id, article: row.type_id === 'artikel',
+      description: seo.description ?? firstText(definition, data),
+      ...(image === undefined || seo.hidden ? {} : { image: `/media/${image}` }),
+      ...(seo.hidden ? { noindex: true } : {}),
+    }
+  }
+
   detail(row: EntryRow): PublicRecord {
     const record = this.record(row)
     if (this.definition(row.type_id).hierarchical) {
@@ -393,8 +408,12 @@ function match(pattern: string, segments: string[]): { slug?: string; path?: str
 }
 
 const publishedLayout = (sql: SqlStorage, template: TemplateRow) => JSON.parse(revisionRow(sql, template.id, template.published_revision!)!.layout) as Node
-const listInput = (data: PublicData, template: TemplateRow, layout: Node, title: string | null): RenderInput =>
-  ({ layout, view: 'list', mode: 'published', title, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } })
+const listInput = (data: PublicData, template: TemplateRow, layout: Node, title: string | null, path: string): RenderInput => ({
+  layout, view: 'list', mode: 'published', title, head: { path, list: template.type_id },
+  data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) },
+})
+const detailInput = (data: PublicData, layout: Node, row: EntryRow, title: string | null, path: string): RenderInput =>
+  ({ layout, view: 'detail', mode: 'published', title, head: data.head(row, path), data: { entry: data.detail(row) } })
 
 /**
  * The home page the owner chose: a type's list, on the template a route uses for it, or one published page on its
@@ -406,13 +425,13 @@ function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice): RenderI
       `SELECT * FROM cms_templates t WHERE type_id = ? AND view = 'list' AND published_revision IS NOT NULL
        ORDER BY NOT EXISTS (SELECT 1 FROM cms_bindings b WHERE b.template_id = t.id), id LIMIT 1`, home.type,
     ).toArray()[0]
-    return template ? listInput(data, template, publishedLayout(sql, template), null) : null
+    return template ? listInput(data, template, publishedLayout(sql, template), null, '/') : null
   }
   const row = rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', home.id)[0]
   const binding = row && data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
   const template = binding && templateRow(sql, binding.template)
   if (!template || template.published_revision === null) return null
-  return { layout: publishedLayout(sql, template), view: 'detail', mode: 'published', title: null, data: { entry: data.detail(row!) } }
+  return detailInput(data, publishedLayout(sql, template), row!, null, '/')
 }
 
 /**
@@ -434,9 +453,9 @@ export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | nu
     const template = templateRow(sql, binding.template)!
     if (template.published_revision === null) continue
     const layout = publishedLayout(sql, template)
-    if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label)
+    if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label, clean)
     const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
-    if (row) return { layout, view: 'detail', mode: 'published', title: data.title(row), data: { entry: data.detail(row) } }
+    if (row) return detailInput(data, layout, row, data.title(row), clean)
   }
   return null
 }

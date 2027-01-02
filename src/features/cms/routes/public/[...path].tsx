@@ -3,7 +3,7 @@ import type { Env, FallbackRoute } from '@/server/types'
 import { sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
 import { PAGE_CACHE, cachedPage, pageGeneration, storePage } from '@/features/cms/pages/cache'
-import { setSiteFrame } from '@/features/cms/site/frame'
+import { setPageHead, setSiteFrame } from '@/features/cms/site/frame'
 import { TemplatePage } from '@/features/cms/templates/TemplatePage'
 import type { RenderInput } from '@/features/cms/templates/server'
 
@@ -17,6 +17,7 @@ export const GET: FallbackRoute['GET'] = async (c) => {
     const bound = await database(c.env).cmsResolvePath(c.req.path) as RenderInput | null
     if (!bound) return null
     setSiteFrame(c, bound.site)
+    setPageHead(c, bound.head)
     c.set('pageTitle', bound.title ?? undefined)
     return c.render(<TemplatePage input={bound} />)
   }

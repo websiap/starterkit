@@ -10,7 +10,8 @@ import { mediaExists } from '@/features/cms/media/server'
 import { firstSegment } from '@/features/cms/templates/contract'
 import {
   RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
-  type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
+  SEO_DESCRIPTION_MAX, SEO_IMAGE_LABEL,
+  type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction, type Seo,
 } from './contract'
 import { listNamed, listUses, quotedTitle } from './names'
 import { entryReferences, indexEntry } from './references'
@@ -22,10 +23,11 @@ type EntryRow = {
   first_published_at: string | null; created_at: string; updated_at: string
 }
 type RevisionRow = {
-  revision: number; schema_version: number; slug: string; parent_id: number | null; data: string
+  revision: number; schema_version: number; slug: string; parent_id: number | null; data: string; seo: string | null
   action: RevisionAction; created_at: string; username: string | null
 }
-type Routing = { slug: string; parent: number | null; data: EntryData }
+export type Routing = { slug: string; parent: number | null; data: EntryData; seo: Seo | null }
+const seoOf = (stored: string | null): Seo | null => stored ? JSON.parse(stored) as Seo : null
 
 /** Field errors. `clash` is the entry that has the address: the message names it, tools work with its number. */
 export type Refused = { errors: FieldErrors; clash?: number }
@@ -38,16 +40,21 @@ const statusOf = (row: EntryRow): EntryStatus =>
 
 const entryRow = (sql: SqlStorage, id: number) => sql.exec<EntryRow>('SELECT * FROM cms_entries WHERE id = ?', id).toArray()[0]
 
+/** A stored revision as the input that would write it again. */
+const inputOf = (row: RevisionRow): EntryInput => ({ slug: row.slug, parent: row.parent_id, data: JSON.parse(row.data) as EntryData, seo: seoOf(row.seo) ?? {} })
+/** A save that does not send the search settings keeps those of the draft it replaces. */
+const keepSeo = (input: EntryInput, draft: RevisionRow): EntryInput => input.seo ? input : { ...input, seo: seoOf(draft.seo) ?? {} }
+
 function revisionRow(sql: SqlStorage, entryId: number, revision: number): RevisionRow | undefined {
   return sql.exec<RevisionRow>(
-    `SELECT r.revision, r.schema_version, r.slug, r.parent_id, r.data, r.action, r.created_at, u.username
+    `SELECT r.revision, r.schema_version, r.slug, r.parent_id, r.data, r.seo, r.action, r.created_at, u.username
      FROM cms_entry_revisions r LEFT JOIN users u ON u.id = r.created_by WHERE r.entry_id = ? AND r.revision = ?`, entryId, revision,
   ).toArray()[0]
 }
 
 const toRevision = (row: RevisionRow): EntryRevision => ({
   revision: row.revision, schemaVersion: row.schema_version, slug: row.slug, parent: row.parent_id,
-  data: JSON.parse(row.data) as EntryData, action: row.action, createdAt: row.created_at, createdBy: row.username,
+  data: JSON.parse(row.data) as EntryData, seo: seoOf(row.seo), action: row.action, createdAt: row.created_at, createdBy: row.username,
 })
 
 export function getEntry(sql: SqlStorage, id: number): Entry | null {
@@ -132,6 +139,10 @@ function checkRevision(
   const parsed = parseEntryData(definition, input.data)
   const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : { ...textImageErrors(sql, definition, parsed.data), ...referenceErrors(sql, definition, parsed.data) }
 
+  const seo = input.seo && Object.keys(input.seo).length ? input.seo : null
+  if (seo?.description && seo.description.length > SEO_DESCRIPTION_MAX) errors.seo = `Keterangan singkat paling panjang ${SEO_DESCRIPTION_MAX} karakter.`
+  else if (seo?.image !== undefined && !mediaExists(sql, seo.image)) errors.seo = `${SEO_IMAGE_LABEL} sudah tidak ada di pustaka media.`
+
   const title = input.data[definition.titleField]
   const slug = input.slug || (typeof title === 'string' ? slugify(title) : '')
   const parent = input.parent
@@ -157,7 +168,7 @@ function checkRevision(
     if (clash !== undefined) errors.slug = `Alamat halaman “${slug}” sudah dipakai ${definition.label} ${quotedTitle(sql, definition.titleField, clash)}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
   }
   if (Object.keys(errors).length || 'errors' in parsed) return { errors, ...(clash === undefined ? {} : { clash }) }
-  return { revision: { slug, parent, data: parsed.data } }
+  return { revision: { slug, parent, data: parsed.data, seo } }
 }
 
 /** Whether `ancestor` is `start` or above it, following draft or published parents. */
@@ -174,8 +185,9 @@ function hasAncestor(sql: SqlStorage, start: number, ancestor: number, tree: 'dr
 
 export function insertRevision(sql: SqlStorage, entryId: number, revision: number, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
   sql.exec(
-    `INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, entryId, revision, schemaVersion, routing.slug, routing.parent, JSON.stringify(routing.data), action, userId, now,
+    `INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, seo, action, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, entryId, revision, schemaVersion, routing.slug, routing.parent, JSON.stringify(routing.data),
+    routing.seo && JSON.stringify(routing.seo), action, userId, now,
   )
 }
 
@@ -214,7 +226,7 @@ export function saveEntryDraft(sql: SqlStorage, id: number, input: EntryInput, e
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
   const { row, active } = loaded
-  const checked = checkRevision(sql, row.type_id, active.definition, id, input, 'draft')
+  const checked = checkRevision(sql, row.type_id, active.definition, id, keepSeo(input, revisionRow(sql, id, row.revision)!), 'draft')
   if ('errors' in checked) return checked
   writeDraft(sql, row, active.schemaVersion, checked.revision, 'save', userId, new Date().toISOString())
   return { entry: getEntry(sql, id)! }
@@ -226,7 +238,7 @@ export function publishEntry(sql: SqlStorage, id: number, expected: number): Wri
   if (!loaded || 'conflict' in loaded) return loaded
   const { row, active } = loaded
   const draft = revisionRow(sql, id, row.revision)!
-  const checked = checkRevision(sql, row.type_id, active.definition, id, { slug: draft.slug, parent: draft.parent_id, data: JSON.parse(draft.data) }, 'published')
+  const checked = checkRevision(sql, row.type_id, active.definition, id, inputOf(draft), 'published')
   if ('errors' in checked) return checked
   markPublished(sql, id, new Date().toISOString())
   return { entry: getEntry(sql, id)! }
@@ -261,11 +273,12 @@ export function saveAndPublishEntry(sql: SqlStorage, id: number, input: EntryInp
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
   const { row, active } = loaded
-  const checked = checkForPublish(sql, row.type_id, active.definition, id, input)
-  if ('errors' in checked) return checked
   const draft = revisionRow(sql, id, row.revision)!
-  const { slug, parent, data } = checked.revision
+  const checked = checkForPublish(sql, row.type_id, active.definition, id, keepSeo(input, draft))
+  if ('errors' in checked) return checked
+  const { slug, parent, data, seo } = checked.revision
   const edited = draft.slug !== slug || draft.parent_id !== parent || draft.data !== JSON.stringify(data)
+    || draft.seo !== (seo && JSON.stringify(seo))
   const now = new Date().toISOString()
   if (edited) writeDraft(sql, row, active.schemaVersion, checked.revision, 'save', userId, now)
   // Publishing what is already live changes nothing.
@@ -305,7 +318,7 @@ export function restoreEntryRevision(sql: SqlStorage, id: number, revision: numb
   const { row, active } = loaded
   const past = revisionRow(sql, id, revision)
   if (!past) return { error: 'revision_not_found' }
-  const checked = checkRevision(sql, row.type_id, active.definition, id, { slug: past.slug, parent: past.parent_id, data: JSON.parse(past.data) }, 'draft')
+  const checked = checkRevision(sql, row.type_id, active.definition, id, inputOf(past), 'draft')
   if ('errors' in checked) return checked
   writeDraft(sql, row, active.schemaVersion, checked.revision, 'restore', userId, new Date().toISOString())
   return { entry: getEntry(sql, id)! }
@@ -332,7 +345,7 @@ function clearReferences(sql: SqlStorage, id: number, fields: string[], target: 
   const strip = (revision: RevisionRow): Routing => {
     const data = JSON.parse(revision.data) as EntryData
     for (const field of fields) if (data[field] === target) delete data[field]
-    return { slug: revision.slug, parent: revision.parent_id, data }
+    return { slug: revision.slug, parent: revision.parent_id, data, seo: seoOf(revision.seo) }
   }
   const draft = revisionRow(sql, id, row.revision)!
   let next = row.revision + 1

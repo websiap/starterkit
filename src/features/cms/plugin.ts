@@ -7,6 +7,7 @@ import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
+import * as listing from './site/listing'
 import * as site from './site/server'
 import * as templates from './templates/server'
 import * as migrations from './migrations/server'
@@ -300,6 +301,11 @@ const plugin = definePlugin({
       name: 'cms_0016_site',
       sql: `CREATE TABLE cms_site (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(length(value) <= 65536));`,
     },
+    {
+      // The "Di mesin pencari" settings of each revision, as JSON; null when the owner set none.
+      name: 'cms_0017_seo',
+      sql: `ALTER TABLE cms_entry_revisions ADD COLUMN seo TEXT CHECK(seo IS NULL OR length(seo) <= 2000);`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
@@ -342,6 +348,8 @@ const plugin = definePlugin({
     cmsCreateBinding: write(({ sql }: RpcContext, pattern: string, templateId: string, userId: number) => templates.createBinding(sql, pattern, templateId, userId)),
     cmsDeleteBinding: write(({ sql }: RpcContext, id: number) => templates.deleteBinding(sql, id)),
     cmsResolvePath: read(({ sql }: RpcContext, path: string) => site.resolvePublic(sql, path)),
+    cmsSitemap: read(({ sql }: RpcContext) => listing.sitemap(sql)),
+    cmsFeed: read(({ sql }: RpcContext) => listing.feed(sql)),
     cmsSiteFrame: read(({ sql }: RpcContext) => site.siteFrame(sql)),
     cmsSitePreview: read(({ sql }: RpcContext, value: { menus?: unknown; home?: unknown; look?: unknown }) => site.previewSite(sql, value)),
     cmsSaveLook: write((ctx: RpcContext, value: unknown, userId: number) => atomic(ctx, sql => site.saveLook(sql, value, userId))),

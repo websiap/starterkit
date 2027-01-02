@@ -6,7 +6,7 @@ import type { Definition } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import type { MediaUse } from '@/features/cms/media/contract'
-import type { EntryData } from './contract'
+import { SEO_FIELD, type EntryData, type Seo } from './contract'
 
 /** `field` names the field that holds the value; a path inside text or nested values fits the same column. */
 type Reference = { field: string; kind: 'media' | 'entry'; target: number; public: boolean }
@@ -25,15 +25,18 @@ function referencesIn(definition: Definition, data: EntryData): Reference[] {
 /** Rewrites the rows of one entry from its draft and published revisions and the active definition. */
 export function indexEntry(sql: SqlStorage, entryId: number) {
   sql.exec('DELETE FROM cms_references WHERE entry_id = ?', entryId)
-  const revisions = sql.exec<{ side: 'draft' | 'published'; type_id: string; data: string }>(
-    `SELECT 'draft' AS side, e.type_id, r.data FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.revision WHERE e.id = ?
-     UNION ALL SELECT 'published', e.type_id, r.data FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.published_revision WHERE e.id = ?`,
+  const revisions = sql.exec<{ side: 'draft' | 'published'; type_id: string; data: string; seo: string | null }>(
+    `SELECT 'draft' AS side, e.type_id, r.data, r.seo FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.revision WHERE e.id = ?
+     UNION ALL SELECT 'published', e.type_id, r.data, r.seo FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.published_revision WHERE e.id = ?`,
     entryId, entryId,
   ).toArray()
   if (!revisions.length) return
   const { definition } = activeDefinition(sql, revisions[0]!.type_id)!
-  for (const { side, data } of revisions) {
-    for (const reference of referencesIn(definition, JSON.parse(data) as EntryData)) {
+  for (const { side, data, seo } of revisions) {
+    const references = referencesIn(definition, JSON.parse(data) as EntryData)
+    const share = seo ? (JSON.parse(seo) as Seo).image : undefined
+    if (share !== undefined) references.push({ field: SEO_FIELD, kind: 'media', target: share, public: true })
+    for (const reference of references) {
       sql.exec('INSERT INTO cms_references (entry_id, side, field, target_kind, target_id, public) VALUES (?, ?, ?, ?, ?, ?)',
         entryId, side, reference.field, reference.kind, reference.target, reference.public ? 1 : 0)
     }
