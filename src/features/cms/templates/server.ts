@@ -1,11 +1,11 @@
 // Templates, their revisions, route bindings, and the public data a template receives (docs/cms/SPEC.md §3 and §5).
 // Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
 import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
-import { activeDefinition } from '@/features/cms/content-types/server'
+import { activeDefinition, activeDefinitions } from '@/features/cms/content-types/server'
 import type { EntryData, Seo } from '@/features/cms/entries/contract'
 import {
-  PATTERN, checkLayout, firstSegment, itemsLimit, parseTemplateDocument,
-  type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
+  PATTERN, checkLayout, firstSegment, listSettings, relatedSources, parseTemplateDocument,
+  type Binding, type ListOrder, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
 } from './contract'
 import type { HomeChoice, PageHead, SiteFrame } from '@/features/cms/site/contract'
 import { firstText } from '@/features/cms/site/describe'
@@ -57,7 +57,7 @@ function checkDocument(sql: SqlStorage, value: unknown): { id: string; type: str
   const { id, source, layout } = parsed.document
   const active = activeDefinition(sql, source.type)
   if (!active) return { errors: [{ path: 'source.type', message: `Tipe “${source.type}” tidak ada.` }] }
-  const errors = checkLayout(layout, active.definition, source.view)
+  const errors = checkLayout(layout, active.definition, source.view, activeDefinitions(sql))
   return errors.length ? { errors } : { id, type: source.type, view: source.view, layout }
 }
 
@@ -102,7 +102,7 @@ export function publishTemplate(sql: SqlStorage, id: string, expected: number): 
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
   const { row } = loaded
-  const errors = checkLayout(JSON.parse(revisionRow(sql, id, row.revision)!.layout), activeDefinition(sql, row.type_id)!.definition, row.view)
+  const errors = checkLayout(JSON.parse(revisionRow(sql, id, row.revision)!.layout), activeDefinition(sql, row.type_id)!.definition, row.view, activeDefinitions(sql))
   if (errors.length) return { errors }
   const now = new Date().toISOString()
   sql.exec('UPDATE cms_templates SET published_revision = revision, published_at = ?, updated_at = ? WHERE id = ?', now, now, id)
@@ -117,7 +117,7 @@ export function restoreTemplateRevision(sql: SqlStorage, id: string, revision: n
   const past = revisionRow(sql, id, revision)
   if (!past) return { error: 'revision_not_found' }
   const layout = JSON.parse(past.layout) as Node
-  const errors = checkLayout(layout, activeDefinition(sql, row.type_id)!.definition, row.view)
+  const errors = checkLayout(layout, activeDefinition(sql, row.type_id)!.definition, row.view, activeDefinitions(sql))
   if (errors.length) return { errors }
   const now = new Date().toISOString()
   insertRevision(sql, id, row.revision + 1, layout, 'restore', userId, now)
@@ -127,12 +127,14 @@ export function restoreTemplateRevision(sql: SqlStorage, id: string, revision: n
 
 /** Published templates of a type whose bindings `next` would break (the content type dry run). */
 export function templateConflicts(sql: SqlStorage, next: Definition): DefinitionConflict[] {
+  const definitions = [...activeDefinitions(sql).filter(definition => definition.id !== next.id), next]
+  // Also the templates of other types that show this one in a relation archive.
   const rows = sql.exec<TemplateRow & { layout: string }>(
     `SELECT t.*, r.layout FROM cms_templates t JOIN cms_template_revisions r ON r.template_id = t.id AND r.revision = t.published_revision
-     WHERE t.type_id = ? ORDER BY t.id`, next.id,
+     WHERE t.type_id = ?1 OR r.layout LIKE '%"related.' || ?1 || '.%' ORDER BY t.id`, next.id,
   ).toArray()
   return rows.flatMap(row => {
-    const errors = checkLayout(JSON.parse(row.layout), next, row.view)
+    const errors = checkLayout(JSON.parse(row.layout), definitions.find(definition => definition.id === row.type_id)!, row.view, definitions)
     return errors.length ? [{ message: `Template terbit “${row.id}” tidak cocok lagi: ${errors[0]!.message} Ubah template dulu.`, entries: [], templates: [row.id] }] : []
   })
 }
@@ -225,10 +227,24 @@ type Mode = 'published' | 'preview'
 export type PublicRecord = Record<string, unknown> & { url: string | null }
 /** `title` names the page before the site's name (`c.set('pageTitle', ...)`); null leaves the site's name alone. */
 /** `site` holds the menus of the public frame (site/server.ts). */
-export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame; head?: PageHead }
+export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame; head?: PageHead; pager?: Pager }
+/** The page of the list `source` shown on this page, `size` entries long, at the address `path`. */
+export type Pager = { source: string; size: number; page: number; next: boolean; path: string }
 
 /** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), `offset` hours east of UTC. */
 const dayOf = (instant: string, offset: number) => new Date(Date.parse(instant) + offset * 3_600_000).toISOString().slice(0, 10)
+
+// The length of a list, or the entries of a relation archive, cost a row per entry: read once and kept until the next
+// write (the public settings object is replaced then).
+const lists = new WeakMap<object, Map<string, number[]>>()
+function keptIds(sql: SqlStorage, name: string, query: string, ...params: SqlStorageValue[]): number[] {
+  const key = publicSettings(sql)
+  let kept = lists.get(key)
+  if (!kept) lists.set(key, kept = new Map())
+  let ids = kept.get(name)
+  if (!ids) kept.set(name, ids = sql.exec<{ id: number }>(query, ...params).toArray().map(row => row.id))
+  return ids
+}
 
 /** Entry rows with the revision a mode shows: published revisions, or drafts for an admin preview. */
 function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageValue[]): EntryRow[] {
@@ -347,14 +363,66 @@ export class PublicData {
     return record
   }
 
-  /** At most `limit` entries of a type, in one query, without the ones that have no URL in this mode. */
-  list(type: string, limit: number, order: string): PublicRecord[] {
-    const titleField = this.definition(type).titleField
-    const sort = order === 'oldest' ? 'e.first_published_at ASC, e.id ASC' : order === 'title' ? `json_extract(r.data, '$.${titleField}') COLLATE NOCASE, e.id` : 'e.first_published_at DESC, e.id DESC'
-    const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
-    return rows(this.sql, this.mode, `e.type_id = ?${published} ORDER BY ${sort} LIMIT ?`, type, limit)
-      .map(row => this.record(row)).filter(record => this.mode === 'preview' || record.url !== null)
+  #sort(type: string, order: ListOrder) {
+    if (order === 'title') return `json_extract(r.data, '$.${this.definition(type).titleField}') COLLATE NOCASE, e.id`
+    return order === 'oldest' ? 'e.first_published_at ASC, e.id ASC' : 'e.first_published_at DESC, e.id DESC'
   }
+
+  /** Records of entry rows, without the ones that have no URL in this mode. */
+  #records(found: EntryRow[]) {
+    return found.map(row => this.record(row)).filter(record => this.mode === 'preview' || record.url !== null)
+  }
+
+  /** At most `limit` entries of a type after `skip`, in one query, and whether more follow. */
+  list(type: string, limit: number, order: ListOrder, skip = 0): { items: PublicRecord[]; next: boolean } {
+    const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
+    const found = rows(this.sql, this.mode, `e.type_id = ?${published} ORDER BY ${this.#sort(type, order)} LIMIT ? OFFSET ?`, type, limit + 1, skip)
+    return { items: this.#records(found.slice(0, limit)), next: found.length > limit }
+  }
+
+  /** How many published entries a type has. */
+  count(type: string): number {
+    return keptIds(this.sql, type, 'SELECT id FROM cms_entries WHERE type_id = ? AND published_revision IS NOT NULL', type).length
+  }
+
+  /** The published entries that point to `target` through the archive `related.<type>.<field>`, in the list's order. */
+  archive(source: string, target: number, order: ListOrder): number[] {
+    const [, type, field] = source.split('.') as [string, string, string]
+    const data = order === 'title' ? 'JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.published_revision' : ''
+    return keptIds(this.sql, `${source} ${target} ${order}`,
+      `SELECT e.id FROM cms_references f JOIN cms_entries e ON e.id = f.entry_id ${data}
+       WHERE f.target_kind = 'entry' AND f.target_id = ? AND f.side = 'published' AND f.public = 1 AND f.field = ?
+         AND e.type_id = ? AND e.published_revision IS NOT NULL ORDER BY ${this.#sort(type, order)}`, target, field, type)
+  }
+
+  /** The records of published entries, in the order of `ids`. */
+  records(ids: number[]): PublicRecord[] {
+    const found = new Map(rows(this.sql, 'published', 'e.id IN (SELECT value FROM json_each(?)) AND e.published_revision IS NOT NULL', JSON.stringify(ids)).map(row => [row.id, row]))
+    return this.#records(ids.flatMap(id => found.get(id) ?? []))
+  }
+}
+
+/**
+ * The relation archives a detail layout shows for one entry. The first is paged; null when `page` is past its end, or
+ * when a later page is asked of a layout without one.
+ */
+function related(sql: SqlStorage, data: PublicData, layout: Node, id: number, page: number, path: string): { related: Record<string, Record<string, PublicRecord[]>>; pager?: Pager } | null {
+  const sources = relatedSources(layout)
+  if (page > 1 && !sources.length) return null
+  // An archive shows what visitors see, also in a preview.
+  const live = new PublicData(sql, 'published')
+  const found: Record<string, Record<string, PublicRecord[]>> = {}
+  let pager: Pager | undefined
+  for (const [index, source] of sources.entries()) {
+    const { limit, order } = listSettings(layout, source)!
+    const ids = data.archive(source, id, order)
+    const at = index === 0 ? page : 1
+    if (at > 1 && (at - 1) * limit >= ids.length) return null
+    const [, type, field] = source.split('.') as [string, string, string]
+    ;(found[type] ??= {})[field] = live.records(ids.slice((at - 1) * limit, at * limit))
+    if (index === 0 && (at > 1 || at * limit < ids.length)) pager = { source, size: limit, page: at, next: at * limit < ids.length, path }
+  }
+  return { related: found, pager }
 }
 
 /**
@@ -369,7 +437,7 @@ export function previewEntry(sql: SqlStorage, id: number): RenderInput | { error
   const template = binding && templateRow(sql, binding.template)
   if (!template || template.published_revision === null) return { error: 'Jenis konten ini belum punya halaman di situs.' }
   const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
-  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row) } }
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related } }
 }
 
 /** The live address of a published entry; null when it is not live or its type has no page. */
@@ -379,16 +447,7 @@ export function entryAddress(sql: SqlStorage, id: number): { url: string | null 
   return { url: row ? new PublicData(sql, 'published').url(row) : null }
 }
 
-/** The order of the first list node that shows `items`. */
-function itemsOrder(layout: Node): string {
-  let order = 'newest'
-  const walk = (node: Node): boolean => {
-    if (node.type === 'list' && node.bind?.items === 'items') { order = String(node.props?.order ?? 'newest'); return true }
-    return (node.children ?? []).some(walk)
-  }
-  walk(layout)
-  return order
-}
+const ITEMS = { limit: 12, order: 'newest' } as const
 
 function match(pattern: string, segments: string[]): { slug?: string; path?: string } | null {
   const parts = pattern === '/' ? [] : pattern.slice(1).split('/')
@@ -408,44 +467,53 @@ function match(pattern: string, segments: string[]): { slug?: string; path?: str
 }
 
 const publishedLayout = (sql: SqlStorage, template: TemplateRow) => JSON.parse(revisionRow(sql, template.id, template.published_revision!)!.layout) as Node
-const listInput = (data: PublicData, template: TemplateRow, layout: Node, title: string | null, path: string): RenderInput => ({
-  layout, view: 'list', mode: 'published', title, head: { path, list: template.type_id },
-  data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) },
-})
-const detailInput = (data: PublicData, layout: Node, row: EntryRow, title: string | null, path: string): RenderInput =>
-  ({ layout, view: 'detail', mode: 'published', title, head: data.head(row, path), data: { entry: data.detail(row) } })
+/** Page `page` of a list; null past the last one. */
+function listInput(data: PublicData, template: TemplateRow, layout: Node, title: string | null, path: string, page: number): RenderInput | null {
+  const shown = listSettings(layout, 'items')
+  const { limit, order } = shown ?? ITEMS
+  if (page > 1 && (!shown || (page - 1) * limit >= data.count(template.type_id))) return null
+  const { items, next } = data.list(template.type_id, limit, order, (page - 1) * limit)
+  const pager = shown && (page > 1 || next) ? { source: 'items', size: limit, page, next, path } : undefined
+  return { layout, view: 'list', mode: 'published', title, head: { path, page, list: template.type_id }, data: { items }, pager }
+}
+function detailInput(sql: SqlStorage, data: PublicData, layout: Node, row: EntryRow, title: string | null, path: string, page: number): RenderInput | null {
+  const archives = related(sql, data, layout, row.id, page, path)
+  if (!archives) return null
+  return { layout, view: 'detail', mode: 'published', title, head: { ...data.head(row, path), page }, data: { entry: data.detail(row), related: archives.related }, pager: archives.pager }
+}
 
 /**
  * The home page the owner chose: a type's list, on the template a route uses for it, or one published page on its
- * type's detail template. Null when it can no longer be shown, so that the route at `/` answers.
+ * type's detail template. Undefined when it can no longer be shown, so that the route at `/` answers; null past the
+ * last page of its list.
  */
-function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice): RenderInput | null {
+function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice, page: number): RenderInput | null | undefined {
   if (home.kind === 'list') {
     const template = sql.exec<TemplateRow>(
       `SELECT * FROM cms_templates t WHERE type_id = ? AND view = 'list' AND published_revision IS NOT NULL
        ORDER BY NOT EXISTS (SELECT 1 FROM cms_bindings b WHERE b.template_id = t.id), id LIMIT 1`, home.type,
     ).toArray()[0]
-    return template ? listInput(data, template, publishedLayout(sql, template), null, '/') : null
+    return template ? listInput(data, template, publishedLayout(sql, template), null, '/', page) : undefined
   }
   const row = rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', home.id)[0]
   const binding = row && data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
   const template = binding && templateRow(sql, binding.template)
-  if (!template || template.published_revision === null) return null
-  return detailInput(data, publishedLayout(sql, template), row!, null, '/')
+  if (!template || template.published_revision === null) return undefined
+  return detailInput(sql, data, publishedLayout(sql, template), row!, null, '/', page)
 }
 
 /**
  * The public fallback (SPEC §5): the chosen home page at `/`, then exact paths, then `:slug`, then `*path`. Only
  * published templates and published entries; a request no binding answers returns null and goes on to the 404 page.
  */
-export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | null = null): RenderInput | null {
+export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | null = null, page = 1): RenderInput | null {
   const clean = path.replace(/\/+$/, '') || '/'
   const segments = clean === '/' ? [] : clean.slice(1).split('/')
   if (segments.some(segment => !/^[a-z0-9-]+$/.test(segment))) return null
   const data = new PublicData(sql, 'published')
   if (clean === '/' && home) {
-    const shown = homeInput(sql, data, home)
-    if (shown) return shown
+    const shown = homeInput(sql, data, home, page)
+    if (shown !== undefined) return shown
   }
   for (const binding of data.bindings()) {
     const captured = match(binding.pattern, segments)
@@ -453,9 +521,9 @@ export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | nu
     const template = templateRow(sql, binding.template)!
     if (template.published_revision === null) continue
     const layout = publishedLayout(sql, template)
-    if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label, clean)
+    if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label, clean, page)
     const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
-    if (row) return detailInput(data, layout, row, data.title(row), clean)
+    if (row) return detailInput(sql, data, layout, row, data.title(row), clean, page)
   }
   return null
 }
@@ -483,10 +551,10 @@ export function previewTemplate(sql: SqlStorage, id: string, options: { entry?: 
   if (!revision) return { error: 'Revisi template tidak ditemukan.' }
   const layout = JSON.parse(revision.layout) as Node
   const data = new PublicData(sql, 'preview')
-  if (template.view === 'list') return { layout, view: 'list', mode: 'preview', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
+  if (template.view === 'list') return { layout, view: 'list', mode: 'preview', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, (listSettings(layout, 'items') ?? ITEMS).limit, (listSettings(layout, 'items') ?? ITEMS).order).items } }
   const row = options.entry !== undefined
     ? rows(sql, 'preview', 'e.id = ? AND e.type_id = ?', options.entry, template.type_id)[0]
     : rows(sql, 'preview', 'e.type_id = ? ORDER BY e.updated_at DESC LIMIT 1', template.type_id)[0]
   if (!row) return { error: 'Belum ada entri untuk pratinjau.' }
-  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row) } }
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related } }
 }

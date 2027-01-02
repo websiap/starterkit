@@ -296,18 +296,27 @@ export function transform(data: EntryData, plan: Plan, after: Definition): { dat
 }
 
 /** Template binding paths after renames: `entry.nama` and `item.nama` follow a renamed field. */
-export function renameBindings(layout: Node, renames: Record<string, string>): Node {
-  const path = (value: string) => {
+export function renameBindings(layout: Node, renames: Record<string, string>, { type = '', own = true }: { type?: string; own?: boolean } = {}): Node {
+  /** `item` says whether `item.*` in this scope are fields of the migrated type. */
+  const path = (value: string, item: boolean) => {
     const [scope, name, ...rest] = value.split('.')
-    return (scope === 'entry' || scope === 'item') && name && Object.hasOwn(renames, name) ? [scope, renames[name], ...rest].join('.') : value
+    const mine = scope === 'entry' ? own : scope === 'item' && item
+    return mine && name && Object.hasOwn(renames, name) ? [scope, renames[name], ...rest].join('.') : value
   }
-  const walk = (node: Node): Node => ({
-    ...node,
-    ...(node.bind ? { bind: Object.fromEntries(Object.entries(node.bind).map(([key, value]) => [key, path(value)])) } : {}),
-    ...(node.when ? { when: path(node.when) } : {}),
-    ...(node.children ? { children: node.children.map(walk) } : {}),
-  })
-  return walk(layout)
+  const walk = (node: Node, item: boolean): Node => {
+    // A relation archive (`related.<type>.<field>`) lists another type: its items are renamed with that type's fields.
+    const source = node.type === 'list' && node.bind?.items?.startsWith('related.') ? node.bind.items.split('.') : null
+    const inside = source ? source[1] === type : item
+    const bind = node.bind && Object.fromEntries(Object.entries(node.bind).map(([key, value]) => [key, path(value, item)]))
+    if (source && inside && Object.hasOwn(renames, source[2]!)) bind!.items = `related.${type}.${renames[source[2]!]}`
+    return {
+      ...node,
+      ...(bind ? { bind } : {}),
+      ...(node.when ? { when: path(node.when, item) } : {}),
+      ...(node.children ? { children: node.children.map(child => walk(child, inside)) } : {}),
+    }
+  }
+  return walk(layout, own)
 }
 
 // ---- What the API returns -------------------------------------------------------------------------------------------

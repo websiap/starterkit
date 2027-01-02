@@ -16,15 +16,16 @@ function PageTags() {
   const origin = new URL(c.req.url).origin
   const own = c.get('pageTitle')?.trim()
   const title = own ? `${own} · ${site}` : site
+  const address = head ? origin + head.path + (head.page && head.page > 1 ? `?halaman=${head.page}` : '') : ''
   return <>
     <link rel="alternate" type="application/rss+xml" title={site} href={`${origin}/feed.xml`} />
     {head && <>
       {head.noindex && <meta name="robots" content="noindex" />}
       {head.description && <meta name="description" content={head.description} />}
-      <link rel="canonical" href={origin + head.path} />
+      <link rel="canonical" href={address} />
       <meta property="og:site_name" content={site} />
       <meta property="og:title" content={title} />
-      <meta property="og:url" content={origin + head.path} />
+      <meta property="og:url" content={address} />
       <meta property="og:type" content={head.article ? 'article' : 'website'} />
       {head.description && <meta property="og:description" content={head.description} />}
       {head.image && <meta property="og:image" content={origin + head.image} />}

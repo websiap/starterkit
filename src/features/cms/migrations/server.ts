@@ -5,6 +5,7 @@ import type { Definition } from '@/features/cms/content-types/contract'
 import { parseEntryData, type EntryData } from '@/features/cms/entries/contract'
 import { indexEntry, indexType, sameReferences } from '@/features/cms/entries/references'
 import { insertRevision, referenceErrors, type Routing } from '@/features/cms/entries/server'
+import { activeDefinitions } from '@/features/cms/content-types/server'
 import { checkLayout, type Node, type View } from '@/features/cms/templates/contract'
 import {
   MIGRATION_LIMITS, parseMigrationDocument, planMigration, renameBindings, transform,
@@ -88,7 +89,7 @@ type EntryState = {
   published: string | null; published_slug: string | null; published_parent: number | null
   draft_seo: string | null; published_seo: string | null
 }
-type TemplateState = { id: string; view: View; revision: number; published_revision: number | null; draft: string; published: string | null }
+type TemplateState = { id: string; type_id: string; view: View; revision: number; published_revision: number | null; draft: string; published: string | null }
 
 /** One revision to write at activation. */
 type RevisionWrite = Routing
@@ -135,10 +136,11 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
      WHERE e.type_id = ? ORDER BY e.id`, document.type,
   ).toArray()
   const templateRows = sql.exec<TemplateState>(
-    `SELECT t.id, t.view, t.revision, t.published_revision, d.layout AS draft, p.layout AS published FROM cms_templates t
+    `SELECT t.id, t.type_id, t.view, t.revision, t.published_revision, d.layout AS draft, p.layout AS published FROM cms_templates t
      JOIN cms_template_revisions d ON d.template_id = t.id AND d.revision = t.revision
      LEFT JOIN cms_template_revisions p ON p.template_id = t.id AND p.revision = t.published_revision
-     WHERE t.type_id = ? ORDER BY t.id`, document.type,
+     WHERE t.type_id = ?1 OR d.layout LIKE '%"related.' || ?1 || '.%' OR p.layout LIKE '%"related.' || ?1 || '.%'
+     ORDER BY t.id`, document.type,
   ).toArray()
   const token = fingerprint([
     active.schemaVersion, row.id, row.revision,
@@ -219,17 +221,20 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
   }
   const templates: MigrationDryRun['templates'] = []
   const templateWrites: TemplateWrite[] = []
+  const definitions = [...activeDefinitions(sql).filter(definition => definition.id !== after.id), after]
   for (const template of templateRows) {
     const given = document.templates[template.id]
-    const draft = given ?? renameBindings(JSON.parse(template.draft) as Node, plan.renames)
-    const published = template.published === null ? null : given ?? renameBindings(JSON.parse(template.published) as Node, plan.renames)
+    const scope = { type: document.type, own: template.type_id === document.type }
+    const draft = given ?? renameBindings(JSON.parse(template.draft) as Node, plan.renames, scope)
+    const published = template.published === null ? null : given ?? renameBindings(JSON.parse(template.published) as Node, plan.renames, scope)
     for (const [which, layout] of [['draft', draft], ['published', published]] as const) {
       if (!layout) continue
-      const errors = checkLayout(layout, after, template.view)
+      const errors = checkLayout(layout, definitions.find(definition => definition.id === template.type_id)!, template.view, definitions)
       if (errors.length) failures.push({ entry: null, template: template.id, message: `Template “${template.id}” (${which === 'draft' ? 'draf' : 'terbit'}) tidak cocok dengan definisi baru: ${errors[0]!.path}: ${errors[0]!.message} Sertakan layout baru di templates.` })
     }
     const changed = !same(draft, JSON.parse(template.draft)) || (published !== null && !same(published, JSON.parse(template.published!)))
-    templates.push({ id: template.id, source: given ? 'document' : changed ? 'renamed' : 'unchanged' })
+    // Another type's template is listed when the migration changes it.
+    if (scope.own || changed || given) templates.push({ id: template.id, source: given ? 'document' : changed ? 'renamed' : 'unchanged' })
     if (changed) {
       templateWrites.push({ id: template.id, revision: template.revision, draft, published, shared: template.published_revision === template.revision && same(draft, published) })
     }

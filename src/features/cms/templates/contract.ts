@@ -51,10 +51,27 @@ const NODE_KEYS = ['type', 'props', 'bind', 'when', 'children']
 export const safeUrl = (url: unknown): url is string =>
   typeof url === 'string' && url.length <= 2000 && (/^(https?:\/\/|mailto:|tel:)/i.test(url) || /^\/(?!\/)[^\s\\]*$/.test(url))
 
-/** The paths a template of `view` can bind for a type, with their kinds; `item.*` paths per list source. */
-export function bindable(definition: Definition, view: View): { paths: Record<string, Kind>; lists: Record<string, Record<string, Kind>> } {
+/**
+ * A relation seen from its target (SPEC §7.3): the entries of `type` whose public field `field` points to one entry,
+ * bound in that entry's detail template as the list `related.<type>.<field>`.
+ */
+export type Archive = { source: string; type: string; field: string; definition: Definition }
+export const archivesOf = (target: string, definitions: Definition[]): Archive[] => definitions.flatMap(definition => definition.fields
+  .filter(field => field.type === 'relation' && field.public && field.target === target)
+  .map(field => ({ source: `related.${definition.id}.${field.name}`, type: definition.id, field: field.name, definition })))
+
+const itemPaths = (definition: Definition): Record<string, Kind> => {
   const fields: Record<string, Kind> = { url: 'url', published_at: 'date' }
   for (const field of definition.fields) if (field.public) fields[field.name] = field.type
+  return fields
+}
+
+/**
+ * The paths a template of `view` can bind for a type, with their kinds; `item.*` paths per list source. `definitions`
+ * are the active ones: those that point to the type give its relation archives.
+ */
+export function bindable(definition: Definition, view: View, definitions: Definition[] = []): { paths: Record<string, Kind>; lists: Record<string, Record<string, Kind>> } {
+  const fields = itemPaths(definition)
   const crumb: Record<string, Kind> = { title: 'title', url: 'url' }
   if (view === 'list') return { paths: { items: 'list' }, lists: { items: fields } }
   const paths: Record<string, Kind> = Object.fromEntries(Object.entries(fields).map(([name, kind]) => [`entry.${name}`, kind]))
@@ -62,6 +79,10 @@ export function bindable(definition: Definition, view: View): { paths: Record<st
   if (definition.hierarchical) {
     paths['entry.ancestors'] = 'list'; paths['entry.children'] = 'list'
     lists['entry.ancestors'] = crumb; lists['entry.children'] = crumb
+  }
+  for (const archive of archivesOf(definition.id, definitions)) {
+    paths[archive.source] = 'list'
+    lists[archive.source] = itemPaths(archive.definition)
   }
   return { paths, lists }
 }
@@ -90,22 +111,41 @@ export function parseTemplateDocument(value: unknown): { document: TemplateDocum
   return { document: { formatVersion: 1, id, source: { type, view }, layout } }
 }
 
-/** The largest `limit` of the list nodes that show `items`: the list view loads at most that many entries. */
-export function itemsLimit(layout: Node): number {
-  let limit = 0
+export type ListOrder = 'newest' | 'oldest' | 'title'
+
+/**
+ * How the list nodes that show `source` want it: the largest `limit`, which is also the size of a page, and the order of
+ * the first one. Null when no node shows it.
+ */
+export function listSettings(layout: Node, source: string): { limit: number; order: ListOrder } | null {
+  let found: { limit: number; order: ListOrder } | null = null
   const walk = (node: Node) => {
-    if (node.type === 'list' && node.bind?.items === 'items') limit = Math.max(limit, Number(node.props?.limit ?? 12))
+    if (node.type === 'list' && node.bind?.items === source) {
+      const limit = Math.min(Number(node.props?.limit ?? 12), TEMPLATE_LIMITS.listItems)
+      found = { limit: Math.max(limit, found?.limit ?? 0), order: found?.order ?? (node.props?.order as ListOrder | undefined) ?? 'newest' }
+    }
     node.children?.forEach(walk)
   }
   walk(layout)
-  return Math.min(limit || 12, TEMPLATE_LIMITS.listItems)
+  return found
+}
+
+/** The relation archives a layout shows, in the order of the layout. */
+export function relatedSources(layout: Node): string[] {
+  const sources = new Set<string>()
+  const walk = (node: Node) => {
+    if (node.type === 'list' && node.bind?.items?.startsWith('related.')) sources.add(node.bind.items)
+    node.children?.forEach(walk)
+  }
+  walk(layout)
+  return [...sources]
 }
 
 /** Checks a layout against the node catalog and the type's public fields. Errors are in Indonesian, with a path. */
-export function checkLayout(layout: unknown, definition: Definition, view: View): TemplateError[] {
+export function checkLayout(layout: unknown, definition: Definition, view: View, definitions: Definition[] = []): TemplateError[] {
   const errors: TemplateError[] = []
   const fail = (path: string, message: string) => { errors.push({ path, message }) }
-  const { paths, lists } = bindable(definition, view)
+  const { paths, lists } = bindable(definition, view, definitions)
   const privateFields = new Set(definition.fields.filter(field => !field.public).map(field => field.name))
   let count = 0
 
@@ -126,7 +166,7 @@ export function checkLayout(layout: unknown, definition: Definition, view: View)
     }
     const explain = (target: string, at: string) => {
       if (target.startsWith('item.') && !scope) return fail(at, `“${target}” hanya bisa dipakai di dalam list.`)
-      const field = target.split('.')[1] ?? ''
+      const field = target.startsWith('related.') ? '' : target.split('.')[1] ?? ''
       if (privateFields.has(field)) return fail(at, `Field “${field}” privat. Jadikan public: true di definisi tipe kalau memang boleh tampil.`)
       fail(at, `“${target}” tidak ada di data ${view === 'list' ? 'daftar' : 'detail'} ${definition.label}.`)
     }

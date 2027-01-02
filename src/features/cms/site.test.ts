@@ -138,7 +138,7 @@ describe('menus', () => {
     const settings = await site()
     expect(settings.entries[draft.id]).toEqual({ title: 'Masih draf', type: 'halaman', typeLabel: 'Halaman', live: false })
     expect(settings.lists).toEqual([{ type: 'artikel', label: 'Artikel' }])
-    expect(settings.linkTypes.map(type => type.type)).toEqual(['artikel', 'halaman'])
+    expect(settings.linkTypes.map(type => type.type)).toEqual(['artikel', 'halaman', 'kategori'])
     expect(settings.pageTypes.map(type => type.type)).toEqual(['halaman'])
   })
 

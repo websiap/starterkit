@@ -31,8 +31,8 @@ describe('fresh installation', () => {
     const types = await json<{ id: string }[]>(await api('types'))
     expect(types.map(type => type.id).sort()).toEqual(['artikel', 'halaman', 'kategori'])
     const templates = await json<TemplateSummary[]>(await api('templates'))
-    expect(templates.map(template => [template.id, template.status]).sort()).toEqual([['artikel-daftar', 'published'], ['artikel-detail', 'published'], ['halaman-detail', 'published']])
-    expect((await json<{ pattern: string }[]>(await api('bindings'))).map(binding => binding.pattern).sort()).toEqual(['/', '/*path', '/posts/:slug'])
+    expect(templates.map(template => [template.id, template.status]).sort()).toEqual([['artikel-daftar', 'published'], ['artikel-detail', 'published'], ['halaman-detail', 'published'], ['kategori-detail', 'published']])
+    expect((await json<{ pattern: string }[]>(await api('bindings'))).map(binding => binding.pattern).sort()).toEqual(['/', '/*path', '/kategori/:slug', '/posts/:slug'])
 
     // The seeded definitions are what activation would store, and the templates fit them: a dry run changes nothing.
     for (const type of BUILTIN_TYPES) {

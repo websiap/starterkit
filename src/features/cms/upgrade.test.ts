@@ -204,11 +204,14 @@ describe('upgrade from cms/v0.2.1', () => {
 // Upgrade from cms/v0.2.3, whose CMS schema ends at cms_0011: rewinds a fresh database to it, fills entries the way
 // that version wrote them, applies the later migrations, and checks what they derive from the old rows.
 describe('upgrade from cms/v0.2.3', () => {
-  const ADDED = ['cms_0012_publication_date', 'cms_0013_references', 'cms_0014_media_library', 'cms_0016_site', 'cms_0017_seo']
+  const ADDED = ['cms_0012_publication_date', 'cms_0013_references', 'cms_0014_media_library', 'cms_0016_site', 'cms_0017_seo', 'cms_0018_category_pages']
   const published = '2026-05-01T03:00:00.000Z'
 
   const rewind = (sql: SqlStorage) => {
     sql.exec('DROP TABLE cms_site')
+    sql.exec("DELETE FROM cms_bindings WHERE template_id = 'kategori-detail'")
+    sql.exec("DELETE FROM cms_template_revisions WHERE template_id = 'kategori-detail'")
+    sql.exec("DELETE FROM cms_templates WHERE id = 'kategori-detail'")
     sql.exec('ALTER TABLE cms_entry_revisions DROP COLUMN seo')
     sql.exec('DROP TRIGGER cms_media_added')
     sql.exec('DROP TRIGGER cms_media_removed')

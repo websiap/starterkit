@@ -124,6 +124,8 @@ describe('Pratinjau', () => {
   })
 
   it('explains a type without a page', async () => {
+    const binding = (await json<{ id: number; pattern: string }[]>(await api('bindings'))).find(b => b.pattern === '/kategori/:slug')!
+    expect((await api(`bindings/${binding.id}`, 'DELETE')).status).toBeLessThan(300)
     const category = await json<Entry>(await api('types/kategori/entries', 'POST', { slug: 'seduh', parent: null, data: { nama: 'Seduh' } }), 201)
     expect(await json<{ error: string }>(await api(`entries/${category.id}/preview`), 404)).toEqual({ error: 'Jenis konten ini belum punya halaman di situs.' })
   })
@@ -145,7 +147,7 @@ describe('Lihat di situs', () => {
 
     const category = await json<Entry>(await api('types/kategori/entries', 'POST', { slug: 'seduh', parent: null, data: { nama: 'Seduh' } }), 201)
     await publish(category)
-    expect(await address(category.id)).toBeNull()
+    expect(await address(category.id)).toBe('/kategori/seduh')
     expect((await api('entries/999/address')).status).toBe(404)
   })
 })

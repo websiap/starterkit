@@ -19,7 +19,7 @@ export type SiteFrame = { header: SiteLink[]; footer: SiteLink[] }
  * What a page tells search engines and link previews. `path` is the page's one address. `entry` and `list` say what it
  * shows, so that the home page can claim it.
  */
-export type PageHead = { path: string; description?: string; image?: string; article?: boolean; noindex?: boolean; entry?: number; list?: string }
+export type PageHead = { path: string; page?: number; description?: string; image?: string; article?: boolean; noindex?: boolean; entry?: number; list?: string }
 
 type TypeName = { type: string; label: string }
 /** What the Menu and Beranda screens edit. */

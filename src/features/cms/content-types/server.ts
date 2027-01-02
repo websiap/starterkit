@@ -23,6 +23,11 @@ export function activeDefinition(sql: SqlStorage, id: string): { definition: Def
   return row ? { definition: JSON.parse(row.definition) as Definition, schemaVersion: row.schema_version } : null
 }
 
+/** Every type's active definition, for what one type shows of another (relation archives). */
+export const activeDefinitions = (sql: SqlStorage): Definition[] => sql.exec<{ definition: string }>(
+  'SELECT r.definition FROM cms_types t JOIN cms_schema_revisions r ON r.type_id = t.id AND r.version = t.schema_version',
+).toArray().map(row => JSON.parse(row.definition) as Definition)
+
 export function listContentTypes(sql: SqlStorage): ContentTypeSummary[] {
   return sql.exec<TypeRow>(
     `SELECT t.id, t.schema_version, r.definition, t.updated_at FROM cms_types t

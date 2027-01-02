@@ -141,7 +141,7 @@ describe('sitemap, robots, and feed', () => {
     expect(sitemap.status).toBe(200)
     expect(sitemap.headers.get('content-type')).toContain('application/xml')
     expect(sitemap.headers.get('cache-control')).toBe('public, max-age=60')
-    expect(locations(await sitemap.text()).sort()).toEqual(['/', '/posts/terbit', '/tentang', '/tentang/tim'])
+    expect(locations(await sitemap.text()).sort()).toEqual(['/', '/kategori/kopi', '/posts/terbit', '/tentang', '/tentang/tim'])
 
     const feed = await call('/feed.xml')
     expect(feed.headers.get('content-type')).toContain('application/rss+xml')

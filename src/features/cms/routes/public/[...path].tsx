@@ -12,9 +12,13 @@ const anonymous = (c: Context<Env>, html: string, maxAge: number) =>
 
 /** Data pages before the 404 page: route bindings, with published templates and entries only (SPEC §5). */
 export const GET: FallbackRoute['GET'] = async (c) => {
+  // `?halaman=N` picks a page of a list. Nothing else of the query is read, so nothing else makes another cached copy.
+  const halaman = c.req.query('halaman')
+  if (halaman !== undefined && !/^[1-9]\d{0,3}$/.test(halaman)) return null
+  const number = Number(halaman ?? 1)
   const render = async () => {
     // The RPC stub type flattens this one to `never`: cast to what the server declares.
-    const bound = await database(c.env).cmsResolvePath(c.req.path) as RenderInput | null
+    const bound = await database(c.env).cmsResolvePath(c.req.path, number) as RenderInput | null
     if (!bound) return null
     setSiteFrame(c, bound.site)
     setPageHead(c, bound.head)
@@ -24,7 +28,7 @@ export const GET: FallbackRoute['GET'] = async (c) => {
   // A signed-in visitor (the owner checking a change) always gets the page as it is now (SPEC §7.1).
   if (sessionToken(c) !== null) return render()
 
-  const key = new URL(c.req.url).origin + c.req.path
+  const key = new URL(c.req.url).origin + c.req.path + (number > 1 ? `?halaman=${number}` : '')
   // The frame shows the site's name and logo: a settings change makes the kept page unusable.
   const settings = JSON.stringify(c.get('publicSettings'))
   const kept = cachedPage(key, settings)

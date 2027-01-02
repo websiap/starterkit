@@ -8,6 +8,6 @@ export function TemplatePage({ input }: { input: RenderInput }) {
   const imageUrl = input.mode === 'preview' ? (id: number) => `/api/admin/media/${id}/file` : undefined
   return <PublicLayout>
     {input.mode === 'preview' && <p class="cms-preview-note" role="status">Pratinjau draf. Hanya admin yang melihat halaman ini.</p>}
-    <main class="cms-page"><RenderNode node={input.layout} context={input.data} imageUrl={imageUrl} /></main>
+    <main class="cms-page"><RenderNode node={input.layout} context={input.data} imageUrl={imageUrl} pager={input.pager} /></main>
   </PublicLayout>
 }

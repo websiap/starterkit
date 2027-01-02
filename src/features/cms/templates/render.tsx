@@ -2,6 +2,7 @@
 // arrives in one bounded query. JSX escapes every text value; URLs are checked again here; Markdown has no raw HTML.
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderMarkdown } from '@/features/cms/markdown/render'
+import type { Pager } from './server'
 import { CATALOG, TEMPLATE_LIMITS, safeUrl, type Node } from './contract'
 
 type Context = Record<string, unknown>
@@ -27,13 +28,23 @@ const urlOf = (value: unknown): string | null => {
   return safeUrl(url) ? url : null
 }
 
+/** Links to the pages around this one of a long list (SPEC §7.3). */
+function PagerNav({ pager }: { pager: Pager }) {
+  const href = (page: number) => page === 1 ? pager.path : `${pager.path}?halaman=${page}`
+  return <nav class="cms-pager" aria-label="Halaman daftar">
+    {pager.page > 1 && <a rel="prev" href={href(pager.page - 1)}>← Sebelumnya</a>}
+    <span>Halaman {pager.page}</span>
+    {pager.next && <a rel="next" href={href(pager.page + 1)}>Berikutnya →</a>}
+  </nav>
+}
+
 /** Renders one node. A node outside the catalog renders nothing. */
-export function RenderNode({ node, context, imageUrl }: { node: Node; context: Context; imageUrl?: (id: number) => string }): JSX.Element | null {
+export function RenderNode({ node, context, imageUrl, pager }: { node: Node; context: Context; imageUrl?: (id: number) => string; pager?: Pager }): JSX.Element | null {
   if (!node || !Object.hasOwn(CATALOG, node.type)) return null
   if (node.when && !present(get(context, node.when))) return null
   const props = node.props ?? {}
   const bind = node.bind ?? {}
-  const children = (scope: Context = context) => (node.children ?? []).map(child => <RenderNode node={child} context={scope} imageUrl={imageUrl} />)
+  const children = (scope: Context = context) => (node.children ?? []).map(child => <RenderNode node={child} context={scope} imageUrl={imageUrl} pager={pager} />)
   switch (node.type) {
     case 'section': return <section class={`cms-section width-${props.width ?? 'md'}`}>{children()}</section>
     case 'stack': return <div class={`cms-stack gap-${props.gap ?? 'md'}`}>{children()}</div>
@@ -70,9 +81,10 @@ export function RenderNode({ node, context, imageUrl }: { node: Node; context: C
       const all = get(context, bind.items ?? '')
       const items = Array.isArray(all) ? all.slice(0, Math.min(Number(props.limit ?? 12), TEMPLATE_LIMITS.listItems)) : []
       if (!items.length) return <p class="cms-text tone-muted">Belum ada isi.</p>
-      return <div class={`cms-list ${props.columns ? `cms-grid cols-${props.columns}` : 'cms-stack'} gap-${props.gap ?? 'md'}`}>
+      const list = <div class={`cms-list ${props.columns ? `cms-grid cols-${props.columns}` : 'cms-stack'} gap-${props.gap ?? 'md'}`}>
         {items.map(item => <div class="cms-item">{children({ ...context, item })}</div>)}
       </div>
+      return pager && pager.source === bind.items && pager.size === Number(props.limit ?? 12) ? <>{list}<PagerNav pager={pager} /></> : list
     }
     case 'badge': {
       if (bind.show && !get(context, bind.show)) return null

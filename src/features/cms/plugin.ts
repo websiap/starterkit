@@ -3,6 +3,7 @@
 import { builtinSeedSql } from './builtin'
 import { clearPageCache } from './pages/cache'
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { CATEGORY_PAGES_SQL } from './category-pages'
 import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
@@ -306,6 +307,8 @@ const plugin = definePlugin({
       name: 'cms_0017_seo',
       sql: `ALTER TABLE cms_entry_revisions ADD COLUMN seo TEXT CHECK(seo IS NULL OR length(seo) <= 2000);`,
     },
+    // The page of a category, where nothing of the owner is in the way.
+    { name: 'cms_0018_category_pages', sql: CATEGORY_PAGES_SQL },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
@@ -347,7 +350,7 @@ const plugin = definePlugin({
     cmsListBindings: read(({ sql }: RpcContext) => templates.listBindings(sql)),
     cmsCreateBinding: write(({ sql }: RpcContext, pattern: string, templateId: string, userId: number) => templates.createBinding(sql, pattern, templateId, userId)),
     cmsDeleteBinding: write(({ sql }: RpcContext, id: number) => templates.deleteBinding(sql, id)),
-    cmsResolvePath: read(({ sql }: RpcContext, path: string) => site.resolvePublic(sql, path)),
+    cmsResolvePath: read(({ sql }: RpcContext, path: string, page?: number) => site.resolvePublic(sql, path, page)),
     cmsSitemap: read(({ sql }: RpcContext) => listing.sitemap(sql)),
     cmsFeed: read(({ sql }: RpcContext) => listing.feed(sql)),
     cmsSiteFrame: read(({ sql }: RpcContext) => site.siteFrame(sql)),

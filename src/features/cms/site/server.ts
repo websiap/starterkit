@@ -92,9 +92,9 @@ function current(sql: SqlStorage) {
 export const siteFrame = (sql: SqlStorage): SiteFrame => current(sql).frame
 
 /** A page of the site with its menus; `/` shows the home page the owner chose. */
-export function resolvePublic(sql: SqlStorage, path: string): RenderInput | null {
+export function resolvePublic(sql: SqlStorage, path: string, page = 1): RenderInput | null {
   const { home, frame } = current(sql)
-  const input = resolvePath(sql, path, home)
+  const input = resolvePath(sql, path, home, page)
   if (!input) return null
   // The home page answers at `/` too: that is its one address.
   const { head } = input
