@@ -41,7 +41,7 @@ const listMessage = (errors: (DefinitionError | TemplateError)[]) => errors.map(
 
 function entryResult(result: WriteResult | null): { data: Entry } | ToolFailure {
   if (!result) return notFound('Entri atau tipe konten')
-  if ('errors' in result) return toolError('invalid_entry', `Periksa isian. ${fieldsMessage(result.errors)}`)
+  if ('errors' in result) return toolError('invalid_entry', `Periksa isian. ${fieldsMessage(result.errors)}${result.clash ? ` (entri #${result.clash})` : ''}`)
   if ('conflict' in result) return toolError('conflict', `Entri sudah diubah sejak dibaca. Draf terbaru: revisi ${result.conflict.revision}. Baca lagi dengan cms.entries_get, lalu simpan ulang.`)
   return { data: result.entry }
 }

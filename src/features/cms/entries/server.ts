@@ -12,6 +12,7 @@ import {
   RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
   type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
 } from './contract'
+import { listNamed, listUses, quotedTitle } from './names'
 import { entryReferences, indexEntry } from './references'
 
 type EntryRow = {
@@ -25,7 +26,9 @@ type RevisionRow = {
 }
 type Routing = { slug: string; parent: number | null; data: EntryData }
 
-export type WriteResult = { entry: Entry } | { errors: FieldErrors } | { conflict: Entry }
+/** Field errors. `clash` is the entry that has the address: the message names it, tools work with its number. */
+export type Refused = { errors: FieldErrors; clash?: number }
+export type WriteResult = { entry: Entry } | Refused | { conflict: Entry }
 export type DeleteBlock = { children: number[]; references: { entry: number; type: string; field: string }[] }
 
 const STATUS = `CASE WHEN e.published_revision IS NULL THEN 'draft' WHEN e.published_revision = e.revision THEN 'published' ELSE 'changed' END`
@@ -124,7 +127,7 @@ function boundSegments(sql: SqlStorage, typeId: string): string[] {
  */
 function checkRevision(
   sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput, tree: 'draft' | 'published',
-): { revision: Routing } | { errors: FieldErrors } {
+): { revision: Routing } | Refused {
   const parsed = parseEntryData(definition, input.data)
   const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : { ...textImageErrors(sql, definition, parsed.data), ...referenceErrors(sql, definition, parsed.data) }
 
@@ -133,8 +136,8 @@ function checkRevision(
   const parent = input.parent
   if (!slug) errors.slug = 'Alamat halaman wajib diisi.'
   else if (slug.length > SLUG_MAX || !SLUG.test(slug)) errors.slug = `Alamat halaman hanya huruf kecil, angka, dan tanda hubung, paling panjang ${SLUG_MAX} karakter.`
-  else if (parent === null && (RESERVED_SEGMENTS as readonly string[]).includes(slug)) errors.slug = `“${slug}” dipakai aplikasi. Pilih slug lain.`
-  else if (parent === null && boundSegments(sql, typeId).includes(slug)) errors.slug = `“${slug}” dipakai route lain di situs. Pilih slug lain.`
+  else if (parent === null && (RESERVED_SEGMENTS as readonly string[]).includes(slug)) errors.slug = `Alamat “${slug}” dipakai aplikasi. Pilih alamat halaman lain.`
+  else if (parent === null && boundSegments(sql, typeId).includes(slug)) errors.slug = `Alamat “${slug}” dipakai halaman lain di situs. Pilih alamat halaman lain.`
 
   if (parent !== null) {
     if (!definition.hierarchical) errors.parent = `${definition.label} tidak berjenjang, jadi tidak punya induk.`
@@ -143,15 +146,16 @@ function checkRevision(
     else if (id !== null && hasAncestor(sql, parent, id, tree)) errors.parent = 'Induk ini ada di bawah halaman ini, jadi akan membentuk lingkaran.'
   }
 
+  let clash: number | undefined
   if (!errors.slug) {
-    const clash = sql.exec<{ id: number }>(
+    clash = sql.exec<{ id: number }>(
       `SELECT id FROM cms_entries WHERE type_id = ? AND id IS NOT ?
        AND ((slug = ? AND parent_id IS ?) OR (published_slug = ? AND published_parent_id IS ?)) LIMIT 1`,
       typeId, id, slug, parent, slug, parent,
-    ).toArray()[0]
-    if (clash) errors.slug = `Alamat halaman “${slug}” sudah dipakai konten #${clash.id}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
+    ).toArray()[0]?.id
+    if (clash !== undefined) errors.slug = `Alamat halaman “${slug}” sudah dipakai ${definition.label} ${quotedTitle(sql, definition.titleField, clash)}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
   }
-  if (Object.keys(errors).length || 'errors' in parsed) return { errors }
+  if (Object.keys(errors).length || 'errors' in parsed) return { errors, ...(clash === undefined ? {} : { clash }) }
   return { revision: { slug, parent, data: parsed.data } }
 }
 
@@ -181,7 +185,7 @@ function writeDraft(sql: SqlStorage, row: EntryRow, schemaVersion: number, routi
   indexEntry(sql, row.id)
 }
 
-export function createEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | { errors: FieldErrors } | null {
+export function createEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | Refused | null {
   const active = activeDefinition(sql, typeId)
   if (!active) return null
   const checked = checkRevision(sql, typeId, active.definition, null, input, 'draft')
@@ -238,10 +242,13 @@ function markPublished(sql: SqlStorage, id: number, now: string) {
 }
 
 /** Both checks of "Terbitkan": what may be saved as the draft, and what may go live. Errors of both, or the revision. */
-function checkForPublish(sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput): { revision: Routing } | { errors: FieldErrors } {
+function checkForPublish(sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput): { revision: Routing } | Refused {
   const saved = checkRevision(sql, typeId, definition, id, input, 'draft')
   const live = checkRevision(sql, typeId, definition, id, input, 'published')
-  if ('errors' in saved || 'errors' in live) return { errors: { ...('errors' in live ? live.errors : {}), ...('errors' in saved ? saved.errors : {}) } }
+  if ('errors' in saved || 'errors' in live) {
+    const refused = { ...('errors' in live ? live : undefined), ...('errors' in saved ? saved : undefined) }
+    return { ...refused, errors: { ...('errors' in live ? live.errors : {}), ...('errors' in saved ? saved.errors : {}) } }
+  }
   return saved
 }
 
@@ -266,7 +273,7 @@ export function saveAndPublishEntry(sql: SqlStorage, id: number, input: EntryInp
 }
 
 /** A new entry that is published at once, or not created at all. */
-export function createAndPublishEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | { errors: FieldErrors } | null {
+export function createAndPublishEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | Refused | null {
   const active = activeDefinition(sql, typeId)
   if (!active) return null
   const checked = checkForPublish(sql, typeId, active.definition, null, input)
@@ -347,7 +354,7 @@ function clearReferences(sql: SqlStorage, id: number, fields: string[], target: 
 
 /** Deletes an entry and its revisions, after the children and relation `onDelete` rules. */
 export function deleteEntry(sql: SqlStorage, id: number, expected: number, userId: number):
-  { deleted: true; cleared: number[] } | { blocked: DeleteBlock } | { conflict: Entry } | null {
+  { deleted: true; cleared: number[] } | { blocked: DeleteBlock; named: string } | { conflict: Entry } | null {
   const row = entryRow(sql, id)
   if (!row) return null
   if (row.revision !== expected) return { conflict: getEntry(sql, id)! }
@@ -355,7 +362,10 @@ export function deleteEntry(sql: SqlStorage, id: number, expected: number, userI
   const references = referencesTo(sql, row)
   const restricted = references.filter(reference => reference.onDelete === 'restrict')
   if (children.length || restricted.length) {
-    return { blocked: { children, references: restricted.map(r => ({ entry: r.id, type: r.type, field: r.field })) } }
+    const blocked = { children, references: restricted.map(r => ({ entry: r.id, type: r.type, field: r.field })) }
+    if (!children.length) return { blocked, named: listUses(sql, blocked.references) }
+    const { titleField } = activeDefinition(sql, row.type_id)!.definition
+    return { blocked, named: listNamed(children, child => quotedTitle(sql, titleField, child)) }
   }
   const now = new Date().toISOString()
   const byEntry = new Map<number, string[]>()

@@ -30,7 +30,7 @@ export const DELETE = changesPages(async (c) => {
   if (!expected) return missingRevision(c)
   const result = await database(c.env).cmsDeleteEntry(id, expected, c.get('user').id)
   if (!result) return entryNotFound(c)
-  if ('blocked' in result) return blockedResponse(c, result.blocked)
+  if ('blocked' in result) return blockedResponse(c, result.blocked, result.named)
   if ('conflict' in result) return writeResponse(c, result)
   return c.json(result)
 })

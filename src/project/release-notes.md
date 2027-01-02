@@ -6,6 +6,7 @@ Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak b
 - "Pratinjau" menampilkan draf seperti yang akan dilihat pengunjung, hanya untuk admin. "Lihat di situs" membuka halaman yang sudah terbit.
 - Bila orang lain menyimpan lebih dulu, Anda memilih: menyimpan versi Anda, memakai versi mereka, atau kembali mengedit. Keduanya tetap ada di riwayat.
 - Riwayat menampilkan tanggal dan jam.
+- Pesan menyebut judul konten dan nama isian, bukan nomor atau istilah teknis. Misalnya saat kategori tidak bisa dihapus karena masih dipakai.
 - Menu lebih sederhana dan memuat semua jenis konten. Layar "Tipe konten", "Template", dan "Migrasi skema" sekarang tersembunyi. Bila Anda memakainya, nyalakan "Mode lanjutan" di halaman Pengaturan.
 
 ## 0.3.0

@@ -5,12 +5,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ListPage } from '@/features/list/contract'
-import type { MediaItem, MediaUse } from '@/features/cms/media/contract'
-import { RequestError, date, request } from '@/ui/shared'
+import type { MediaItem } from '@/features/cms/media/contract'
+import { mediaDetail } from '@/features/cms/admin/labels'
+import { useAdvanced } from '@/features/cms/admin/NavSync'
+import { date, request } from '@/ui/shared'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
-import { fileSize, mediaUrl, uploadMedia } from './upload'
+import { mediaUrl, uploadMedia } from './upload'
 
 const PAGE = 48
 
@@ -20,6 +22,7 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
   const [page, setPage] = useState(1)
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<MediaItem | null>(null)
+  const advanced = useAdvanced()
   const params = new URLSearchParams({ size: String(PAGE), page: String(page), ...(q ? { q } : {}) })
   const { data } = useQuery<ListPage<MediaItem>>({ queryKey: [`/api/admin/media?${params}`] })
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE)) : 1
@@ -38,10 +41,7 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
 
   async function remove(item: MediaItem) {
     try { await request(`/api/admin/media/${item.id}`, 'DELETE'); toast.success('Gambar dihapus.') }
-    catch (error) {
-      const uses = error instanceof RequestError ? (error.data as { usedBy?: MediaUse[] }).usedBy : undefined
-      toast.error(uses ? `${error instanceof Error ? error.message : ''} Dipakai di konten #${[...new Set(uses.map(use => use.entry))].join(', #')}.` : 'Gagal menghapus gambar.')
-    }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus gambar.') }
   }
 
   return <div className="space-y-4">
@@ -67,10 +67,10 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
         <div className="flex items-start justify-between gap-2 p-2 text-xs">
           <div className="min-w-0">
             <p className="truncate font-medium" title={item.fileName}>{item.fileName}</p>
-            <p className="text-muted-foreground">#{item.id} · {fileSize(item.size)} · {item.uses ? `dipakai ${item.uses} konten` : 'belum dipakai'}</p>
+            <p className="text-muted-foreground">{mediaDetail(item, advanced)}</p>
             {!onPick && <p className="text-muted-foreground">{date.format(new Date(item.createdAt))}{item.createdBy && ` · ${item.createdBy}`}</p>}
           </div>
-          {!onPick && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Hapus ${item.fileName}`} disabled={item.uses > 0} title={item.uses ? 'Masih dipakai entri' : 'Hapus'} onClick={() => setRemoving(item)}><Trash2 /></Button>}
+          {!onPick && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Hapus ${item.fileName}`} disabled={item.uses > 0} title={item.uses ? 'Masih dipakai' : 'Hapus'} onClick={() => setRemoving(item)}><Trash2 /></Button>}
         </div>
       </li>)}
     </ul>

@@ -81,11 +81,11 @@ describe('drafts and publication', () => {
       harga: 'Harga paling kecil 0.',
       ukuran: 'Ukuran harus salah satu dari: 250 g, 1 kg.',
       foto: 'Foto harus ID media.',
-      warna: 'Field “warna” tidak ada di tipe Produk.',
+      warna: 'Ada isian yang sudah tidak dipakai di Produk. Muat ulang halaman ini, lalu coba lagi.',
     })
     expect(await fieldsOf(await create('produk', { data: { harga: '85.000' } }))).toMatchObject({ nama: 'Nama wajib diisi.', harga: 'Harga harus bilangan bulat.' })
     expect(await fieldsOf(await create('produk', { slug: 'Bad Slug', data: { nama: 'A' } }))).toHaveProperty('slug')
-    expect(await fieldsOf(await create('produk', { slug: 'admin', data: { nama: 'A' } }))).toEqual({ slug: '“admin” dipakai aplikasi. Pilih slug lain.' })
+    expect(await fieldsOf(await create('produk', { slug: 'admin', data: { nama: 'A' } }))).toEqual({ slug: 'Alamat “admin” dipakai aplikasi. Pilih alamat halaman lain.' })
     expect(await fieldsOf(await create('produk', { parent: entry.id, data: { nama: 'A' } }))).toEqual({ parent: 'Produk tidak berjenjang, jadi tidak punya induk.' })
     expect(await fieldsOf(await create('produk', { data: { nama: 'x'.repeat(10), catatan: 'x'.repeat(2001) } }))).toHaveProperty('catatan')
     expect((await create('tidak-ada', { data: {} })).status).toBe(404)
@@ -153,7 +153,7 @@ describe('slug scope', () => {
     const kopi = await ok(await action(await created('produk', { slug: 'kopi', data: { nama: 'Kopi' } }), 'publish'))
     await ok(await save(kopi, { slug: 'kopi-baru', data: { nama: 'Kopi' } }))
 
-    expect(await fieldsOf(await create('produk', { slug: 'kopi', data: { nama: 'Lain' } }))).toEqual({ slug: `Alamat halaman “kopi” sudah dipakai konten #${kopi.id}.` })
+    expect(await fieldsOf(await create('produk', { slug: 'kopi', data: { nama: 'Lain' } }))).toEqual({ slug: 'Alamat halaman “kopi” sudah dipakai Produk “Kopi”.' })
     expect(await fieldsOf(await create('produk', { slug: 'kopi-baru', data: { nama: 'Lain' } }))).toHaveProperty('slug')
     await created('jasa', { slug: 'kopi', data: { nama: 'Jasa kopi' } })
   })
@@ -163,7 +163,7 @@ describe('slug scope', () => {
     const about = await created('dokumen', { slug: 'tentang', data: { judul: 'Tentang' } })
     const team = await created('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Tim' } })
     await created('dokumen', { slug: 'tim', data: { judul: 'Tim di akar' } })
-    expect(await fieldsOf(await create('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: `Alamat halaman “tim” sudah dipakai konten #${team.id} di tingkat yang sama.` })
+    expect(await fieldsOf(await create('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: 'Alamat halaman “tim” sudah dipakai Halaman “Tim” di tingkat yang sama.' })
     await created('dokumen', { slug: 'admin', parent: about.id, data: { judul: 'Admin di bawah' } })
 
     await ok(await action(team, 'publish'))

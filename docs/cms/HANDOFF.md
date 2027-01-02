@@ -9,15 +9,15 @@ Branch: `usecase/cms`
 
 **0.3.0 is released as a tag: `cms/v0.3.0` at `4c9f12e894`** (Phase 6). Do not move or delete tags.
 
-**Phase 7 is built (7.1 to 7.5) and waits for review.** Commits from `30984e7a47` on are local: not pushed, not tagged. Nothing is uncommitted. The release notes for 0.4.0 are written; `installer.json` was not touched.
+**Phase 7 (7.1 to 7.5) is done; the orchestrator reviewed and accepted it, with one correction that is now in.** Commits from `30984e7a47` on are local: not pushed, not tagged. Nothing is uncommitted. The release notes for 0.4.0 are written; `installer.json` was not touched.
 
-Last results, at `de48df358c`: `bun run check` passed, the full suite passed (1050 passed, 9 skipped), `bun run init-project --check` passed.
+Last results, with the correction: `bun run check` passed, the full suite passed (1056 passed, 9 skipped), `bun run init-project --check` passed.
 
 The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5197`, open `index.html`); the `owner-*.html` screens are the reference for Phase 8.
 
 ## Next
 
-The orchestrator and user review Phase 7. Releasing 0.4.0 and starting Phase 8 (the site without code) both need the user's word.
+Nothing is approved for push or release: releasing 0.4.0 and starting Phase 8 (the site without code) both need the user's word.
 
 Not checked for Phase 7: a real phone or touch, a screen reader, Safari or Firefox, production limits, and a database upgraded from a real 0.3.0 installation (the upgrade test rewinds one).
 
@@ -35,6 +35,7 @@ Not checked for Phase 7: a real phone or touch, a screen reader, Safari or Firef
 - `src/features/cms/admin/`: the admin screens. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**`.
 - `src/features/cms/markdown/`: `render.ts` (the one renderer; `![alt](/media/ID)` is the only image), `schema.ts` and `document.ts` (the visual editor's document and serializer). A text the editor cannot reproduce opens as plain Markdown, and saving without an edit never changes the stored text. The editor (`admin/entries/MarkdownEditor.tsx`) is loaded lazily.
 - "Terbitkan" is `cmsSaveAndPublishEntry` / `cmsCreateAndPublishEntry`; "Pratinjau" is `routes/api/admin/entries/[id]/preview.ts`; "Lihat di situs" asks `.../[id]/address`.
+- The owner's messages name content by title and labels, never by number (`entries/names.ts` in the Durable Object, `admin/labels.ts` on the screens; `owner-messages.test.ts`). A new message follows this. Numbers stay in API data, MCP messages (`clash`), and advanced mode.
 - The sidebar: `client.ts` builds `nav` from `admin/sidebar.ts`, which `admin/NavSync.tsx` (a top bar component that draws nothing) fills from `/api/admin/types` and the `cms.advanced` setting (`settings.ts`). `useAdvanced()` gates technical words.
 - CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`, `cms_0015_text_images`.
 - Public styles and fonts: `src/project/theme.css` and `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
@@ -48,7 +49,7 @@ Not checked for Phase 7: a real phone or touch, a screen reader, Safari or Firef
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
-- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0015`, with text, table, and image edits in article 5 from the browser checks; "Mode lanjutan" is off.
+- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0015`, with text, table, and image edits in article 5 from the browser checks; "Mode lanjutan" is off. The dev server's port varies (5175, later 5174): check which one serves this worktree.
 - The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`); a URL whose type does not match the entry shows the 404 page.
 - The starter's `request()` refetches every mounted query after a write, so deleting an entry logs two harmless 404s from the editor that is closing.
 - Field errors come back as `{ error, fields }` with status 400. A stale write returns 409 with `current`. A blocked delete returns 409 with `blocked: { children, references }`. A migration activation that fails returns 409 with `dryRun`.

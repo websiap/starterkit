@@ -3,6 +3,7 @@
 import type { ListPage, ListState } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { isPublicMedia, mediaReferences, mediaUseCount } from '@/features/cms/entries/references'
+import { listUses } from '@/features/cms/entries/names'
 import type { MediaItem, MediaType, MediaUse } from './contract'
 
 type MediaRow = { id: number; object_key: string; file_name: string; content_type: MediaType; size: number; created_at: string }
@@ -66,11 +67,11 @@ export function createMedia(sql: SqlStorage, object: MediaObject, userId: number
 }
 
 /** Removes the record when no draft or published revision uses it, and returns the R2 key to delete. */
-export function deleteMedia(sql: SqlStorage, id: number): { key: string } | { inUse: MediaUse[] } | null {
+export function deleteMedia(sql: SqlStorage, id: number): { key: string } | { inUse: MediaUse[]; named: string } | null {
   const row = sql.exec<MediaRow>('SELECT * FROM cms_media WHERE id = ?', id).toArray()[0]
   if (!row) return null
   const uses = mediaReferences(sql, id)
-  if (uses.length) return { inUse: uses }
+  if (uses.length) return { inUse: uses, named: listUses(sql, uses) }
   sql.exec('DELETE FROM cms_media WHERE id = ?', id)
   return { key: row.object_key }
 }

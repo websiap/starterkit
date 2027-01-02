@@ -6,7 +6,7 @@ import { writeResponse } from '@/features/cms/entries/http'
 import { database } from '@/server/db'
 import { changesPages } from '@/features/cms/pages/cache'
 
-const typeNotFound = { error: 'Tipe konten tidak ditemukan.' }
+const typeNotFound = { error: 'Jenis konten tidak ditemukan.' }
 
 export const GET: Handler<Env> = async (c) => {
   const id = c.req.param('id') ?? ''

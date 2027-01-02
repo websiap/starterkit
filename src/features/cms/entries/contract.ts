@@ -82,7 +82,7 @@ export function parseEntryData(definition: Definition, value: Record<string, unk
   const errors: FieldErrors = {}
   const data: EntryData = {}
   const known = new Set(definition.fields.map(field => field.name))
-  for (const key of Object.keys(value)) if (!known.has(key)) errors[key] = `Field “${key}” tidak ada di tipe ${definition.label}.`
+  for (const key of Object.keys(value)) if (!known.has(key)) errors[key] = `Ada isian yang sudah tidak dipakai di ${definition.label}. Muat ulang halaman ini, lalu coba lagi.`
 
   for (const field of definition.fields) {
     const raw = value[field.name]

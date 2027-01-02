@@ -24,12 +24,16 @@ export const entryNotFound = (c: Context<Env>) => c.json({ error: 'Konten tidak 
 
 export function writeResponse(c: Context<Env>, result: WriteResult | null, status: 200 | 201 = 200) {
   if (!result) return entryNotFound(c)
-  if ('errors' in result) return c.json({ error: 'Periksa isian yang ditandai.', fields: result.errors }, 400)
+  if ('errors' in result) return c.json({ error: 'Periksa isian yang ditandai.', fields: result.errors, clash: result.clash }, 400)
   if ('conflict' in result) {
     return c.json({ error: 'Konten ini sudah diubah orang lain sejak dibuka. Bandingkan dengan versi terbaru sebelum menyimpan lagi.', current: result.conflict }, 409)
   }
   return c.json(result.entry, status)
 }
 
-export const blockedResponse = (c: Context<Env>, blocked: DeleteBlock) =>
-  c.json({ error: blocked.children.length ? 'Halaman ini masih punya subhalaman. Pindahkan atau hapus subhalamannya dulu.' : 'Konten ini masih ditautkan oleh konten lain.', blocked }, 409)
+export const blockedResponse = (c: Context<Env>, blocked: DeleteBlock, named: string) => c.json({
+  error: blocked.children.length
+    ? `Halaman ini masih punya subhalaman. Pindahkan atau hapus subhalamannya dulu. Subhalaman: ${named}.`
+    : `Konten ini masih ditautkan oleh konten lain. Ditautkan dari: ${named}.`,
+  blocked,
+}, 409)
