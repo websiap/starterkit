@@ -106,7 +106,7 @@ const seoOf = (stored: string | null): Routing['seo'] => stored ? JSON.parse(sto
 /** An affected entry: the revision(s) to add on top. `published` null keeps an unpublished entry unpublished. */
 type EntryWrite = { id: number; revision: number; published: RevisionWrite | null; draft: RevisionWrite; shared: boolean }
 type TemplateWrite = { id: string; revision: number; published: Node | null; draft: Node; shared: boolean }
-export type Prepared = { dryRun: MigrationDryRun; definition: Definition | null; entries: EntryWrite[]; templates: TemplateWrite[] }
+export type Prepared = { dryRun: MigrationDryRun; definition: Definition | null; entries: EntryWrite[]; templates: TemplateWrite[]; unasked?: boolean }
 
 /** FNV-1a: a short fingerprint of the rows a dry run saw. A concurrency check, not a security boundary. */
 export function fingerprint(text: string): string {
@@ -120,9 +120,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /**
  * Builds the dry run and, when it has no failures, the writes activation would make. `value` is the migration document,
  * `source` the draft it came from. `old` replaces the stored definition for the plan only: the type form uses it for a
- * field that changes kind while no entry holds a value, where there is nothing to convert.
+ * field that changes kind while no entry holds a value, where there is nothing to convert. With `answersOnly`, also for
+ * the type form, `values` may fill only what the change could not carry; `unasked` says that they tried more.
  */
-export function prepare(sql: SqlStorage, source: { id: number; revision: number }, value: unknown, old?: Definition): Prepared {
+export function prepare(sql: SqlStorage, source: { id: number; revision: number }, value: unknown, old?: Definition, answersOnly = false): Prepared {
+  let unasked = false
   const failures: MigrationFailure[] = []
   const base = (token: string, extra: Partial<MigrationDryRun> = {}): MigrationDryRun => ({
     migration: source.id, revision: source.revision, baseVersion: 0, token, changes: [], entries: [], templates: [], failures, limit: MIGRATION_LIMITS.entries, ...extra,
@@ -193,6 +195,13 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
     const run = (json: string, which: 'draft' | 'published') => {
       const data = JSON.parse(json) as EntryData
       const { data: next, failures: lost } = transform(data, plan, after)
+      const given = Object.keys({ ...supplied.both, ...supplied[which] })
+      if (answersOnly && given.length) {
+        // Anything else would change data the summary never named.
+        const carried = parseEntryData(after, { ...next })
+        const open = new Set([...lost.map(failure => failure.field), ...Object.keys('errors' in carried ? carried.errors : referenceErrors(sql, after, carried.data))])
+        unasked ||= given.some(field => !open.has(field))
+      }
       Object.assign(next, supplied.both ?? {}, supplied[which] ?? {})
       for (const failure of lost) if (next[failure.field] === undefined) failures.push({ entry: entry.id, which, field: failure.field, value: failure.value, message: `${failure.message} Isi nilainya di values.` })
       const checked = parseEntryData(after, next)
@@ -259,7 +268,7 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
   }
 
   const changes = diffFields(before, after, plan.renames)
-  return { dryRun: base(token, { baseVersion: active.schemaVersion, changes, entries, templates }), definition: after, entries: entryWrites, templates: templateWrites }
+  return { dryRun: base(token, { baseVersion: active.schemaVersion, changes, entries, templates }), definition: after, entries: entryWrites, templates: templateWrites, ...(unasked ? { unasked } : {}) }
 }
 
 function diffFields(before: Definition, after: Definition, renames: Record<string, string>): MigrationDryRun['changes'] {

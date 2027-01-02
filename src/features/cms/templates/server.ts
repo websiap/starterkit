@@ -571,6 +571,9 @@ export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | nu
   return null
 }
 
+/** The published entry of a type whose page path ends in `slugs`: its slug, or the chain of a nested one. */
+export const publishedUnder = (sql: SqlStorage, type: string, slugs: string) => findRow(sql, new PublicData(sql, 'published'), type, slugs)
+
 /** A published entry by slug chain, walking published parents from the root. */
 function findRow(sql: SqlStorage, data: PublicData, type: string, path: string): EntryRow | null {
   let found: EntryRow | undefined

@@ -15,7 +15,7 @@ import { publicSettings } from '@/features/settings/read'
 import { applyPages, pagesState, planPages, type PagePlan } from '@/features/cms/templates/type-pages'
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
 import { isShown, parseDefinition, rupiah, shownData, singularOf, type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field } from './contract'
-import { KINDS, pagesMark, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
+import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
 
@@ -51,6 +51,7 @@ const entryCount = (sql: SqlStorage, type: string) => sql.exec<{ total: number }
 
 const STALE = 'Jenis konten ini sudah diubah orang lain. Muat versi terbaru, lalu ulangi perubahan Anda.'
 const MOVED = 'Isi atau jenis ini berubah sejak ringkasan dibuat. Periksa ringkasan yang baru, lalu simpan lagi.'
+const UNASKED = 'Ada jawaban untuk isian yang tidak ditanyakan ringkasan. Muat ulang halaman ini, lalu coba lagi.'
 
 /** A change the entries or templates must follow: the migration document it becomes, and its dry run. */
 type Change = { document: MigrationDocument; prepared: Prepared }
@@ -133,7 +134,7 @@ function describe(before: Definition, after: Definition, entries: number): PlanL
 }
 
 /** The state a summary is made from: anything in it that changes makes the summary out of date. */
-function tokenOf(sql: SqlStorage, definition: Definition, schemaVersion: number): string {
+function tokenOf(sql: SqlStorage, { definition, schemaVersion, pages }: { definition: Definition; schemaVersion: number; pages: WantedPages | undefined }): string {
   const entries = sql.exec<{ id: number; revision: number; published_revision: number | null }>(
     'SELECT id, revision, published_revision FROM cms_entries WHERE type_id = ? ORDER BY id', definition.id,
   ).toArray()
@@ -144,6 +145,8 @@ function tokenOf(sql: SqlStorage, definition: Definition, schemaVersion: number)
   const site = sql.exec<{ value: string }>('SELECT value FROM cms_site ORDER BY key').toArray()
   return fingerprint([
     schemaVersion, JSON.stringify(definition),
+    // The pages asked for, so a save cannot swap in others: left out, none, or an address.
+    `p${pages === undefined ? '' : JSON.stringify(pages)}`,
     ...listBindings(sql).map(b => `b${b.pattern}:${b.template}`),
     ...site.map(row => row.value),
     ...entries.map(e => `e${e.id}:${e.revision}:${e.published_revision}`),
@@ -174,7 +177,7 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
   const published = sql.exec<{ total: number }>('SELECT count(*) AS total FROM cms_entries WHERE type_id = ? AND published_revision IS NOT NULL', definition.id).one().total
   const pages = planPages(sql, active?.definition ?? null, definition, save.pages, published)
   if ('errors' in pages) return pages
-  const token = tokenOf(sql, definition, save.schemaVersion)
+  const token = tokenOf(sql, { definition, schemaVersion: save.schemaVersion, pages: save.pages })
   if (!active) {
     const lines = [{ text: `Jenis konten baru “${definition.label}” dengan ${definition.fields.length} isian.` }, ...pages.lines]
     return { definition, pages, plan: { token, isNew: true, lines, blocked: pages.blocked, questions: [], entries: 0 } }
@@ -191,6 +194,7 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
 
   const standards = Object.fromEntries(pages.standards.map(template => [template.id, template.layout]))
   const change = changeFor(sql, before, definition, save.schemaVersion, save.values ?? {}, standards)
+  if (change.prepared.unasked) return { conflict: UNASKED }
   const word = singularOf(before)
   // Failures that no answer can fix.
   for (const failure of change.prepared.dryRun.failures) {
@@ -264,7 +268,7 @@ function changeFor(
   }
   const document: MigrationDocument = { formatVersion: 1, type: after.id, baseSchemaVersion: schemaVersion, definition: after, operations, values, templates }
   const planned = { ...before, fields: before.fields.map(field => replaced.get(field.name) ?? field) }
-  return { document, prepared: prepare(sql, { id: 0, revision: 1 }, document, planned) }
+  return { document, prepared: prepare(sql, { id: 0, revision: 1 }, document, planned, true) }
 }
 
 const quote = (text: string) => `“${text.length > 80 ? `${text.slice(0, 79)}…` : text}”`

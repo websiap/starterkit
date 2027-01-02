@@ -69,6 +69,25 @@ describe('the summary', () => {
     expect((await read(gayo.id)).draft.data.harga).toBe('hubungi kami')
   })
 
+  it('takes answers only for what it asked', async () => {
+    const { toraja, gayo } = await setup()
+    const plan = await preview(next, 1)
+    const asked = { [gayo.id]: { both: { harga: '' } }, [plan.questions[1]!.entry]: { draft: { harga: '' } } }
+    const extras = [
+      // Another field of an entry with a question, an entry without one, and the other version of an entry.
+      { [gayo.id]: { both: { harga: '', nama: 'Diganti' } } },
+      { [toraja.id]: { both: { harga: 1 } } },
+      { [plan.questions[1]!.entry]: { draft: { harga: '' }, published: { harga: 1 } } },
+    ]
+    for (const extra of extras) {
+      const refused = await json<{ error: string }>(await save(next, 1, plan.token, { ...asked, ...extra }), 409)
+      expect(refused.error, JSON.stringify(extra)).toContain('tidak ditanyakan')
+    }
+    expect((await read(toraja.id)).draft.data.harga).toBe('Rp 85.000')
+    expect((await read(gayo.id)).draft.data).toMatchObject({ nama: 'Gayo', harga: 'hubungi kami' })
+    await json(await save(next, 1, plan.token, asked))
+  })
+
   it('does not save while a question is open, then saves definition and entries together', async () => {
     const { toraja, gayo, kintamani } = await setup()
     const plan = await preview(next, 1)

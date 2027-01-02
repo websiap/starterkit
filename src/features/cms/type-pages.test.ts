@@ -1,5 +1,7 @@
 // The pages of a type made in the form (SPEC §7.6, step 9.4): standard list and detail pages that follow the fields
 // until the advanced screens change them, a changed address that redirects, and turning the pages off.
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Definition, Field } from '@/features/cms/content-types/contract'
 import type { TypeInfo, TypePlan } from '@/features/cms/content-types/form'
@@ -169,6 +171,89 @@ describe('a changed address', () => {
     await save(produk, 1, { address: 'produk' })
     expect((await page('/produk/toraja')).status).toBe(200)
     expect(await page('/toko/toraja')).toMatchObject({ status: 301, location: '/produk/toraja' })
+  })
+})
+
+describe('the summary', () => {
+  const send = (body: unknown) => api('type-editor', 'POST', body)
+
+  it('is only good for the pages it was made for', async () => {
+    const shown = await preview(produk, 0, null)
+    expect((await send({ definition: produk, schemaVersion: 0, pages: { address: 'produk' }, token: shown.token })).status).toBe(409)
+    expect((await api('types/produk')).status).toBe(404)
+    await save(produk, 0, { address: 'produk' })
+
+    const move = await preview(produk, 1, { address: 'barang' })
+    for (const pages of [{ address: 'toko' }, null, undefined]) {
+      expect((await send({ definition: produk, schemaVersion: 1, pages, token: move.token })).status, JSON.stringify(pages)).toBe(409)
+    }
+    expect(await bindings()).toEqual(expect.arrayContaining(['/produk produk-daftar']))
+    await json(await send({ definition: produk, schemaVersion: 1, pages: { address: 'barang' }, token: move.token }))
+    expect(await bindings()).toEqual(expect.arrayContaining(['/barang produk-daftar']))
+  })
+})
+
+describe('old addresses after a move', () => {
+  const rename = async (id: number, slug: string) => {
+    const now = await json<Entry>(await api(`entries/${id}`))
+    const saved = await json<Entry>(await api(`entries/${id}`, 'PUT', { expectedRevision: now.revision, slug, parent: now.draft.parent, data: now.draft.data }))
+    await json(await api(`entries/${id}/publish`, 'POST', { expectedRevision: saved.revision }))
+  }
+  /** Each old address answers one redirect, straight to a live page. */
+  const leads = async (pairs: [string, string][]) => {
+    for (const [from, to] of pairs) {
+      expect(await page(from), from).toMatchObject({ status: 301, location: to })
+      expect((await page(to)).status, to).toBe(200)
+    }
+  }
+  const renames = () => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) =>
+    state.storage.sql.exec<{ path: string }>('SELECT path FROM cms_redirects ORDER BY path').toArray().map(row => row.path))
+
+  it('follow slug changes, a second move, and a move back, without a row per entry', async () => {
+    await save(produk, 0, { address: 'produk' })
+    const first = await entry('produk', 'toraja', toraja)
+    const second = await entry('produk', 'gayo', { ...toraja, nama: 'Gayo' })
+    await rename(second.id, 'aceh')
+
+    await save(produk, 1, { address: 'barang' })
+    await leads([['/produk/toraja', '/barang/toraja'], ['/produk/aceh', '/barang/aceh'], ['/produk/gayo', '/barang/aceh']])
+    // Only the rename was written: the move is one row for the whole type.
+    expect(await renames()).toEqual(['/produk/gayo'])
+
+    await rename(first.id, 'sapan')
+    await leads([['/produk/toraja', '/barang/sapan'], ['/barang/toraja', '/barang/sapan']])
+
+    await save(produk, 1, { address: 'toko' })
+    await leads([
+      ['/produk', '/toko'], ['/barang', '/toko'], ['/produk/toraja', '/toko/sapan'], ['/barang/toraja', '/toko/sapan'],
+      ['/barang/sapan', '/toko/sapan'], ['/produk/gayo', '/toko/aceh'], ['/produk/aceh', '/toko/aceh'],
+    ])
+
+    await save(produk, 1, { address: 'produk' })
+    for (const path of ['/produk/sapan', '/produk/aceh']) expect((await page(path)).status).toBe(200)
+    await leads([['/toko', '/produk'], ['/toko/sapan', '/produk/sapan'], ['/barang/toraja', '/produk/sapan'], ['/produk/toraja', '/produk/sapan']])
+
+    // Another entry takes the freed slug: it answers under its own address, and under the older ones.
+    await entry('produk', 'toraja', { ...toraja, nama: 'Toraja baru' })
+    await save(produk, 1, { address: 'barang' })
+    await leads([['/produk/toraja', '/barang/toraja'], ['/toko/toraja', '/barang/toraja'], ['/produk/sapan', '/barang/sapan']])
+    for (const path of ['/produk/tidak-ada', '/toko/tidak-ada', '/lain/sapan']) expect((await page(path)).status, path).toBe(404)
+  })
+
+  it('follow the pages under another page, renamed after the move', async () => {
+    const nested = { ...produk, hierarchical: true }
+    await save(nested, 0, { address: 'produk' })
+    const parent = await entry('produk', 'kopi', { ...toraja, nama: 'Kopi' })
+    const child = await json<Entry>(await api('types/produk/entries', 'POST', { slug: 'toraja', parent: parent.id, data: toraja }), 201)
+    await json(await api(`entries/${child.id}/publish`, 'POST', { expectedRevision: child.revision }))
+
+    await save(nested, 1, { address: 'barang' })
+    await leads([['/produk/kopi', '/barang/kopi'], ['/produk/kopi/toraja', '/barang/kopi/toraja']])
+    await rename(parent.id, 'biji')
+    await leads([['/produk/kopi/toraja', '/barang/biji/toraja'], ['/produk/kopi', '/barang/biji'], ['/barang/kopi/toraja', '/barang/biji/toraja']])
+    await save(nested, 1, { address: 'toko' })
+    await leads([['/produk/kopi/toraja', '/toko/biji/toraja'], ['/barang/kopi', '/toko/biji']])
+    expect((await page('/produk/biji/tidak-ada')).status).toBe(404)
   })
 })
 
