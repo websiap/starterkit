@@ -133,7 +133,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 
 - 2027-01-02: review of the built product on the dev server (903 tests passed, 9 skipped). SPEC §7 and Phases 6 to 11 drafted for the non-technical site owner. No code changed.
 - 2027-01-02: steps 6.1 to 6.4 (CMS-11, CMS-12, CMS-14). Migrations `cms_0012` to `cms_0014`; 923 tests passed, 9 skipped. With 1,000 articles, uncached rows read went from 3,016 / 2,010 / 63,180 (`/`, one image, library page) to 71 / 2 / 83. CMS-13 waits for 6.5.
-- 2027-01-02: the user settled the three questions of that work: WIB now and a time zone setting in Phase 8; a root `/:slug` is refused beside `/*path` (built); 0.2.3 is skipped and 0.3.0 follows step 6.5.
+- 2027-01-02: the user settled the three questions of that work: WIB now and a time zone setting in Phase 8; a root `/:slug` is refused beside `/*path` (built); the next release is 0.3.0, after step 6.5 (the latest tag is `cms/v0.2.3`).
 - 2027-01-02: step 6.5 (CMS-13) on the starter's `pageTitle` slot (starter PR 54, merged here). Phase 6 is done.
 
 ## Verification per phase

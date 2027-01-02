@@ -19,7 +19,7 @@ Not checked: a production build or deploy, the Cloudflare edge (caching headers 
 
 Both need the user's word:
 
-1. **Release 0.3.0** (latest tag: `cms/v0.2.2`; 0.2.3 is skipped; nothing is deployed). The `## 0.3.0` section of `src/project/release-notes.md` covers all of Phase 6. Push, tag, and deploy only when asked (`websiap-release`).
+1. **Release 0.3.0** (latest tag: `cms/v0.2.3`). The `## 0.3.0` section of `src/project/release-notes.md` covers all of Phase 6. Push, tag, and deploy only when asked (`websiap-release`).
 2. **Phase 7**, write and publish with ease ([PLAN.md](PLAN.md)). Do not start it before the user says so.
 
 ## What exists

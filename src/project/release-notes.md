@@ -7,6 +7,11 @@ Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak b
 - Alamat halaman sekarang terlindungi: alamat lain yang akan menutupi sebuah halaman ditolak, dengan pesan yang menyebut halamannya.
 - Pola alamat /:slug tanpa awalan tidak bisa lagi ditambahkan berdampingan dengan halaman, karena bisa bentrok. Pakai awalan, misalnya /produk/:slug.
 - Alamat yang sudah Anda pasang sebelumnya tetap berjalan seperti biasa.
+- Di halaman Logo & aplikasi, berkas bisa diseret ke kotak unggah atau dipilih dari perangkat, dengan pratinjau gambar sebelum disimpan.
+- Di ponsel, daftar pengguna dan tabel backup lebih mudah dibaca, dan judul jendela tidak lagi tertutup tombol tutup.
+- Halaman admin lebih cepat dibuka pada kunjungan berikutnya.
+
+## 0.2.3
 - Halaman publik sekarang memuat huruf langsung dari aplikasi, bukan dari Google. Alamat pengunjung tidak lagi dikirim ke Google saat membuka situs.
 - Panduan pemasangan MCP untuk Cursor sekarang tampil dengan nama Grok Build (dulu Cursor).
 - Halaman admin dengan konten lebar tidak lagi melebar keluar layar.
