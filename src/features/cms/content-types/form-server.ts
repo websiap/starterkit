@@ -4,9 +4,17 @@ import { BUILTIN_TYPES } from '@/features/cms/builtin'
 import { quotedTitle } from '@/features/cms/entries/names'
 import { converterFor, MIGRATION_LIMITS, type MigrationDocument, type Operation } from '@/features/cms/migrations/contract'
 import { activatePrepared, fingerprint, prepare, type Prepared } from '@/features/cms/migrations/server'
+import { listBindings } from '@/features/cms/templates/server'
+import type { Node } from '@/features/cms/templates/contract'
+import type { RenderInput } from '@/features/cms/templates/server'
+import { standardDetail, standardList } from '@/features/cms/templates/standard'
+import { siteFrame } from '@/features/cms/site/server'
+import type { EntryData } from '@/features/cms/entries/contract'
+import { publicSettings } from '@/features/settings/read'
+import { applyPages, pagesState, planPages, type PagePlan } from '@/features/cms/templates/type-pages'
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
-import { rupiah, singularOf, type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field } from './contract'
-import { KINDS, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
+import { isShown, parseDefinition, rupiah, shownData, singularOf, type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field } from './contract'
+import { KINDS, pagesMark, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
 
@@ -19,6 +27,7 @@ export function typeInfo(sql: SqlStorage, id: string): TypeInfo | null {
     builtin: shipped.size > 0, locked: active.definition.fields.map(field => field.name).filter(name => shipped.has(name)),
     entries: entryCount(sql, id), filled: filledCounts(sql, id),
     large: entryCount(sql, id) > MIGRATION_LIMITS.entries || textLength(sql, id) > MIGRATION_LIMITS.textLength,
+    pages: pagesState(sql, id, active.definition.label),
   }
 }
 
@@ -43,7 +52,7 @@ const MOVED = 'Isi atau jenis ini berubah sejak ringkasan dibuat. Periksa ringka
 
 /** A change the entries or templates must follow: the migration document it becomes, and its dry run. */
 type Change = { document: MigrationDocument; prepared: Prepared }
-type Checked = { plan: TypePlan; definition: Definition; change?: Change } | { errors: DefinitionError[] } | { conflict: string }
+type Checked = { plan: TypePlan; definition: Definition; pages: PagePlan; change?: Change } | { errors: DefinitionError[] } | { conflict: string }
 
 /** What the form asks beyond a valid definition, in the owner's words. */
 function formErrors(sql: SqlStorage, next: Definition, current: Definition | null): DefinitionError[] {
@@ -129,8 +138,12 @@ function tokenOf(sql: SqlStorage, definition: Definition, schemaVersion: number)
   const templates = sql.exec<{ id: string; revision: number; published_revision: number | null }>(
     'SELECT id, revision, published_revision FROM cms_templates ORDER BY id',
   ).toArray()
+  // The addresses, menus, and home page the summary speaks of.
+  const site = sql.exec<{ value: string }>('SELECT value FROM cms_site ORDER BY key').toArray()
   return fingerprint([
     schemaVersion, JSON.stringify(definition),
+    ...listBindings(sql).map(b => `b${b.pattern}:${b.template}`),
+    ...site.map(row => row.value),
     ...entries.map(e => `e${e.id}:${e.revision}:${e.published_revision}`),
     ...templates.map(t => `t${t.id}:${t.revision}:${t.published_revision}`),
   ].join('|'))
@@ -152,32 +165,38 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
   if ((active?.schemaVersion ?? 0) !== save.schemaVersion) return { conflict: STALE }
   const errors = formErrors(sql, definition, active?.definition ?? null)
   if (errors.length) return { errors }
+  if (active && save.pages !== undefined && save.pagesWere !== undefined && save.pagesWere !== pagesMark(pagesState(sql, definition.id, active.definition.label))) {
+    return { conflict: STALE }
+  }
 
+  const published = sql.exec<{ total: number }>('SELECT count(*) AS total FROM cms_entries WHERE type_id = ? AND published_revision IS NOT NULL', definition.id).one().total
+  const pages = planPages(sql, active?.definition ?? null, definition, save.pages, published)
+  if ('errors' in pages) return pages
   const token = tokenOf(sql, definition, save.schemaVersion)
   if (!active) {
-    const lines = [{ text: `Jenis konten baru “${definition.label}” dengan ${definition.fields.length} isian.` }]
-    return { definition, plan: { token, isNew: true, lines, blocked: [], questions: [], entries: 0 } }
+    const lines = [{ text: `Jenis konten baru “${definition.label}” dengan ${definition.fields.length} isian.` }, ...pages.lines]
+    return { definition, pages, plan: { token, isNew: true, lines, blocked: pages.blocked, questions: [], entries: 0 } }
   }
   const before = active.definition
   const entries = entryCount(sql, definition.id)
-  const plan: TypePlan = { token, isNew: false, lines: describe(before, definition, entries), blocked: [], questions: [], entries }
+  const said = describe(before, definition, entries).filter(line => !pages.lines.length || line.text !== 'Tidak ada yang berubah.')
+  const plan: TypePlan = { token, isNew: false, lines: [...said, ...pages.lines], blocked: [...pages.blocked], questions: [], entries }
   // Nothing stored has to change: the compatible activation of §1 is all it takes.
-  if (!dryRun.conflicts.length) return { definition, plan }
+  if (!dryRun.conflicts.length) return { definition, pages, plan }
 
-  plan.blocked = impossible(sql, before, definition, dryRun.conflicts)
-  if (plan.blocked.length) return { definition, plan }
+  plan.blocked.push(...impossible(sql, before, definition, dryRun.conflicts))
+  if (plan.blocked.length) return { definition, pages, plan }
 
-  const change = changeFor(sql, before, definition, save.schemaVersion, save.values ?? {})
+  const standards = Object.fromEntries(pages.standards.map(template => [template.id, template.layout]))
+  const change = changeFor(sql, before, definition, save.schemaVersion, save.values ?? {}, standards)
   const word = singularOf(before)
   // Failures that no answer can fix.
   for (const failure of change.prepared.dryRun.failures) {
     if (failure.entry !== null && failure.field && definition.fields.some(field => field.name === failure.field)) continue
-    plan.blocked.push(failure.template
-      ? 'Halaman situs jenis ini masih memakai isian yang berubah. Ubah halamannya di mode lanjutan dulu.'
-      : `Perubahan ini belum bisa disimpan: ${failure.message}`)
+    plan.blocked.push(failure.template ? stillShows(sql, failure.template) : `Perubahan ini belum bisa disimpan: ${failure.message}`)
   }
   plan.blocked = [...new Set(plan.blocked)]
-  if (plan.blocked.length) return { definition, plan }
+  if (plan.blocked.length) return { definition, pages, plan }
 
   plan.questions = questionsOf(sql, definition, change.prepared)
   const detail = effects(sql, before, definition, change.prepared, plan.questions)
@@ -189,7 +208,13 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
     ...detail.lines,
     ...(touched.size ? [{ text: `${touched.size} ${word} yang sudah ada ikut disesuaikan. Yang terbit tetap terbit.` }] : []),
   ]
-  return { definition, plan, change }
+  return { definition, pages, plan, change }
+}
+
+/** A page the advanced screens changed that still shows what this change takes away. */
+function stillShows(sql: SqlStorage, template: string): string {
+  const where = listBindings(sql).filter(binding => binding.template === template).map(binding => binding.pattern).join(', ')
+  return `Tampilan ${where ? `halaman di ${where}` : `“${template}”`}, yang diubah di mode lanjutan, masih memakai isian yang berubah. Ubah tampilan itu dulu.`
 }
 
 /** What neither the form nor an answer can do. Found before the dry run, which reads every entry. */
@@ -214,7 +239,9 @@ function impossible(sql: SqlStorage, before: Definition, after: Definition, conf
 }
 
 /** The migration that does what the form changed (SPEC §1). */
-function changeFor(sql: SqlStorage, before: Definition, after: Definition, schemaVersion: number, values: TypeAnswers): Change {
+function changeFor(
+  sql: SqlStorage, before: Definition, after: Definition, schemaVersion: number, values: TypeAnswers, templates: Record<string, Node>,
+): Change {
   const next = new Map(after.fields.map(field => [field.name, field]))
   const old = new Map(before.fields.map(field => [field.name, field]))
   const operations: Operation[] = []
@@ -233,7 +260,7 @@ function changeFor(sql: SqlStorage, before: Definition, after: Definition, schem
     const initial = 'default' in field ? field.default : undefined
     if (field.required && !old.get(field.name)?.required) operations.push({ op: 'require', field: field.name, ...(initial !== undefined ? { default: initial } : {}) })
   }
-  const document: MigrationDocument = { formatVersion: 1, type: after.id, baseSchemaVersion: schemaVersion, definition: after, operations, values, templates: {} }
+  const document: MigrationDocument = { formatVersion: 1, type: after.id, baseSchemaVersion: schemaVersion, definition: after, operations, values, templates }
   const planned = { ...before, fields: before.fields.map(field => replaced.get(field.name) ?? field) }
   return { document, prepared: prepare(sql, { id: 0, revision: 1 }, document, planned) }
 }
@@ -332,7 +359,7 @@ export type SaveResult = { type: ContentType; isNew: boolean } | { errors: Defin
 export function saveType(sql: SqlStorage, save: TypeSave, userId: number): SaveResult {
   const checked = planType(sql, save)
   if (!('plan' in checked)) return checked
-  const { plan, definition, change } = checked
+  const { plan, definition, pages, change } = checked
   if (plan.token !== save.token) return { conflict: MOVED }
   if (plan.blocked.length) return { blocked: plan.blocked[0]! }
   if (plan.questions.length) return { questions: plan.questions }
@@ -342,5 +369,38 @@ export function saveType(sql: SqlStorage, save: TypeSave, userId: number): SaveR
     // The summary was made from this state, so nothing but a bug lands here: fail, and the transaction undoes everything.
     if (!('type' in result)) throw new Error(`type save: activation refused ${definition.id}`)
   }
+  applyPages(sql, definition, pages, userId)
   return { type: getContentType(sql, definition.id)!, isNew: plan.isNew }
+}
+
+export type PageSample = { definition: unknown; view: 'list' | 'detail'; values: Record<string, unknown> }
+
+/** The standard page of a type as the form now has it, drawn with what was typed in the form's preview. Writes nothing. */
+export function samplePage(sql: SqlStorage, sample: PageSample): (RenderInput & { settings: Record<string, unknown> }) | { errors: DefinitionError[] } {
+  const parsed = parseDefinition(sample.definition)
+  if ('errors' in parsed) return parsed
+  const { definition } = parsed
+  // Hidden values never reach a visitor's page, so not its preview either.
+  const given = shownData(definition, sample.values as EntryData)
+  const typed = (name: string) => { const value = given[name]; return value === '' ? undefined : value }
+  const title = typed(definition.titleField)
+  const name = typeof title === 'string' ? title : `Contoh ${singularOf(definition)}`
+  const record: Record<string, unknown> = { url: '#', published_at: '2026-01-31' }
+  for (const field of definition.fields) {
+    if (!field.public || !isShown(field, sample.values as EntryData)) continue
+    const value = typed(field.name)
+    if (field.type === 'image') record[field.name] = typeof value === 'number' ? { url: `/api/admin/media/${value}/file`, alt: name } : undefined
+    else if (field.type === 'relation') record[field.name] = { text: 'Contoh pilihan', url: '#' }
+    else if (field.type === 'boolean') record[field.name] = value ?? true
+    else if (field.type === 'integer') record[field.name] = value ?? 25_000
+    else if (field.type === 'date') record[field.name] = value ?? '2026-01-31'
+    else if (field.type === 'select') record[field.name] = value ?? field.options[0]
+    else record[field.name] = value ?? (field.name === definition.titleField ? name : `Contoh ${field.label.toLowerCase()}.`)
+  }
+  const list = sample.view === 'list'
+  return {
+    layout: list ? standardList(definition) : standardDetail(definition), view: sample.view, mode: 'preview', title: list ? definition.label : name,
+    data: list ? { items: [record, record, record] } : { entry: { ...record, ancestors: [], children: [] }, related: {}, list: { url: '#' } },
+    site: siteFrame(sql), settings: publicSettings(sql) as Record<string, unknown>,
+  }
 }

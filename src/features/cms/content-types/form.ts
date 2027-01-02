@@ -76,7 +76,16 @@ export const EXAMPLES: Example[] = [
 
 /** A save of the form. `schemaVersion` is the version the owner loaded (0 for a new type), `token` that of the summary. */
 /** `values` answers the summary's questions, per entry: what the field holds instead; "" leaves it empty. */
-export type TypeSave = { definition: unknown; schemaVersion: number; token?: string; values?: TypeAnswers }
+export type TypeSave = { definition: unknown; schemaVersion: number; token?: string; values?: TypeAnswers; pages?: WantedPages; pagesWere?: string }
+/** Pages at an address, none (null), or as they are (left out). */
+export type WantedPages = { address: string } | null
+/**
+ * The pages of a type. `editable`: the form may turn them on and off and change the address; not for a built-in type or
+ * routes the advanced screens arranged otherwise. `custom`: some page's template is no longer Ruang's.
+ */
+export type PagesState = { on: boolean; address: string; editable: boolean; custom: boolean }
+/** What a save that changes the pages says they were when the form was opened: pages do not move the schema version. */
+export const pagesMark = (pages: PagesState) => `${pages.on} ${pages.address}`
 export type TypeAnswers = Record<string, Partial<Record<'draft' | 'published' | 'both', Record<string, unknown>>>>
 /** An entry a line is about. `which` is absent when the draft and the published version are the same. */
 export type PlanRow = { title: string; from: string; to: string; which?: 'draft' | 'published' }
@@ -93,6 +102,7 @@ export type TypeInfo = {
   entries: number
   /** More than one save may rewrite (MIGRATION_LIMITS): only a change that rewrites few of them, or none, saves. */
   large: boolean
+  pages: PagesState
   /** Per field, the entries that hold a value in their draft or published version. */
   filled: Record<string, number>
 }

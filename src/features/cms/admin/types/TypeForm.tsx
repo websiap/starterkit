@@ -7,7 +7,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isShown, singularOf, type ContentTypeSummary, type Definition, type DefinitionError, type FieldType } from '@/features/cms/content-types/contract'
-import { EXAMPLES, KINDS, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
+import { EXAMPLES, KINDS, pagesMark, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
+import { SitePreview } from '@/features/cms/admin/site/SitePreview'
 import { FieldControl, type Value } from '@/features/cms/admin/entries/EntryEditor'
 import Missing from '@/ui/Missing'
 import { RequestError, request, useUnsaved } from '@/ui/shared'
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/ui/components/input'
 import { Check, FieldCard, Setting } from './FieldCard'
 import { SaveDialog } from './SaveDialog'
+import { CreatedPanel } from './CreatedPanel'
 import { addRow, definitionOf, draftErrors, draftOf, newRow, type Draft, type Row } from './draft'
 
 const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
@@ -63,6 +65,15 @@ function startDraft(info: TypeInfo | null, example: string | null | undefined, t
   }
 }
 
+type Pages = { on: boolean; address: string }
+const addressOf = (label: string) => label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+
+/** A new type has pages at an address made from its name, unless its example says it has none. */
+function startPages(info: TypeInfo | null, example: string | null | undefined, draft: Draft): Pages {
+  if (info) return { on: info.pages.on, address: info.pages.address }
+  return { on: EXAMPLES.find(candidate => candidate.key === example)?.pages !== false, address: addressOf(draft.label) }
+}
+
 /** Where a server error belongs in the form. */
 function serverErrors(errors: DefinitionError[], draft: Draft): Record<string, string> {
   return Object.fromEntries(errors.map(error => {
@@ -78,6 +89,11 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
   const before = info?.definition ?? null
   const [initial] = useState(() => startDraft(info, example, types))
   const [draft, setDraft] = useState(initial)
+  const [initialPages] = useState(() => startPages(info, example, initial))
+  const [pages, setPages] = useState(initialPages)
+  // The address follows the name of a new type until it is typed over.
+  const addressTyped = useRef(!!info)
+  const [shownPage, setShownPage] = useState<'form' | 'list' | 'detail'>('form')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -87,13 +103,15 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [view, setView] = useState<'edit' | 'preview'>('edit')
+  const [params] = useSearchParams()
+  const [done, setDone] = useState<'created' | 'pages' | null>(info && params.get('baru') ? 'created' : null)
   const [announcement, setAnnouncement] = useState('')
   const [values, setValues] = useState<Record<string, Value>>({})
   const dragged = useRef<string | null>(null)
   const focus = useRef('')
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || (!info && !!example)
+  const pagesChanged = JSON.stringify(pages) !== JSON.stringify(initialPages)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || (!info && !!example) || pagesChanged
   const bypass = useUnsaved(dirty, busy)
   const builtin = info?.builtin ?? false
   const ids = new Set(types.map(type => type.id))
@@ -106,10 +124,24 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     target?.focus()
   })
 
+  // Built-in types and routes arranged in advanced mode keep their pages.
+  const editablePages = !info || info.pages.editable
+  /** What a save says about the pages: nothing when they stay as they are. */
+  const wantedPages = editablePages && (!info || pagesChanged) ? (pages.on ? { address: pages.address.trim() } : null) : undefined
+
   function change(next: Draft) {
     setDraft(next); setMessage(''); setStale(false)
+    if (!addressTyped.current) setPages(current => ({ ...current, address: addressOf(next.label) }))
     if (Object.keys(errors).length) setErrors({})
   }
+  function changePages(next: Pages) {
+    setPages(next); setMessage(''); setStale(false)
+    if (Object.keys(errors).length) setErrors({})
+    // The title heads every page, so it is on the site.
+    if (next.on && !pages.on) setDraft(current => ({ ...current, rows: current.rows.map(row => row.key === current.titleKey ? { ...row, public: true } : row) }))
+    if (!next.on) setShownPage('form')
+  }
+  const body = (asked: Definition) => ({ definition: asked, schemaVersion: info?.schemaVersion ?? 0, pages: wantedPages, pagesWere: info && wantedPages !== undefined ? pagesMark(info.pages) : undefined })
   const changeRow = (key: string, part: Partial<Row>) => change({ ...draft, rows: draft.rows.map(row => row.key === key ? { ...row, ...part } : row) })
   function move(key: string, to: number) {
     const from = draft.rows.findIndex(row => row.key === key)
@@ -127,8 +159,8 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     setRemoving(null)
   }
   function add(type: FieldType) {
-    // A new field is on the site by default (SPEC §7.6).
-    const next = addRow(draft, type, { public: true })
+    // A new field is on the site by default when the type has pages (SPEC §7.6).
+    const next = addRow(draft, type, { public: pages.on })
     const key = next.rows.at(-1)!.key
     change(next); setOpen(new Set([...open, key])); setAdding(false)
     focus.current = `row-${key}-label`
@@ -140,7 +172,7 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     const rows = draft.rows.filter(row => Object.keys(found).some(key => key.startsWith(`${row.key}.`)))
     setOpen(new Set([...open, ...rows.map(row => row.key)]))
     setView('edit')
-    focus.current = rows.length ? `row-${rows[0]!.key}-label` : found.label ? 'type-label' : 'type-message'
+    focus.current = rows.length ? `row-${rows[0]!.key}-label` : found.label ? 'type-label' : found.address ? 'type-address' : 'type-message'
   }
 
   function failed(error: unknown) {
@@ -155,10 +187,11 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     event?.preventDefault()
     if (busy) return
     const found = draftErrors(draft)
+    if (wantedPages && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wantedPages.address)) found.address = 'Alamat hanya huruf kecil, angka, dan tanda hubung.'
     if (Object.keys(found).length) { fail(found); return }
     setBusy(true); setMessage(''); setStale(false)
     try {
-      const plan = await request<TypePlan>('/api/admin/type-editor/preview', 'POST', { definition, schemaVersion: info?.schemaVersion ?? 0 })
+      const plan = await request<TypePlan>('/api/admin/type-editor/preview', 'POST', body(definition))
       setAsked({ plan, definition })
     } catch (error) { failed(error) } finally { setBusy(false) }
   }
@@ -166,9 +199,10 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
   async function save({ plan, definition }: Asked, values: TypeAnswers) {
     setBusy(true); setMessage('')
     try {
-      await request('/api/admin/type-editor', 'POST', { definition, schemaVersion: info?.schemaVersion ?? 0, token: plan.token, values })
+      await request('/api/admin/type-editor', 'POST', { ...body(definition), token: plan.token, values })
       setAsked(null)
-      if (info) { toast.success('Perubahan tersimpan.'); await reload!() }
+      // A type that just got pages is offered a place in the menu, like a new one.
+      if (info) { toast.success('Perubahan tersimpan.'); setDone(wantedPages && !info.pages.on ? 'pages' : null); await reload!() }
       else { bypass.current = true; void navigate(`/admin/content-types/${definition.id}?baru=1`) }
     } catch (error) {
       // An answer the field does not accept: the dialog stays, with the reason next to the question.
@@ -184,6 +218,11 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
   const name = draft.label.trim() || 'Jenis konten baru'
   const one = singularOf(definition)
   const visible = definition.fields.filter(field => isShown(field, values))
+  // The page preview is drawn while names are still being typed.
+  const drawn: Definition = {
+    ...definition, id: definition.id || 'jenis_baru', label: definition.label || 'Jenis baru',
+    fields: definition.fields.map(field => ({ ...field, label: field.label || 'Isian tanpa nama' })),
+  }
 
   return <>
     <div className="mb-4">
@@ -193,10 +232,8 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     </div>
     <p className="sr-only" aria-live="polite">{announcement}</p>
 
-    {info && params.get('baru') && !dirty && <Alert className="mb-4" role="status"><AlertDescription className="flex flex-wrap items-center gap-3">
-      <span className="font-medium text-foreground">“{info.definition.label}” sudah dibuat.</span>
-      <Button size="sm" asChild><Link to={`/admin/types/${info.definition.id}/new`}>Tambah {singularOf(info.definition)} pertama</Link></Button>
-    </AlertDescription></Alert>}
+    {info && done && !dirty && <CreatedPanel id={info.definition.id} label={info.definition.label} word={singularOf(info.definition)}
+      address={info.pages.on ? info.pages.address : null} created={done === 'created'} />}
     {message && <Alert variant="destructive" className="mb-4" role="alert" id="type-message" tabIndex={-1}><AlertDescription className="space-y-2">
       <p>{message}</p>
       {stale && reload && <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>Muat versi terbaru (isian Anda dibuang)</Button>}
@@ -224,13 +261,24 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
           <Setting id="type-singular" label="Sebutan untuk satu isi" error={errors.singular} hint={`Dipakai di tombol: “Tambah ${one || 'produk'}”.`}>
             <Input id="type-singular" value={draft.singular} maxLength={100} disabled={builtin} placeholder={draft.label.trim().toLowerCase()} aria-invalid={!!errors.singular} onChange={event => change({ ...draft, singular: event.target.value })} />
           </Setting>
+          {!builtin && !editablePages && <p className="text-sm text-muted-foreground">Halaman jenis ini diatur di mode lanjutan.</p>}
+          {!builtin && editablePages && <>
+            <Check id="type-pages" checked={pages.on} title="Punya halaman di situs" about="Satu halaman daftar, dan satu halaman untuk tiap isi yang terbit." onChange={on => changePages({ ...pages, on })} />
+            {pages.on && <Setting id="type-address" label="Alamat di situs" error={errors.address} hint={`Daftarnya di ${location.host}/${pages.address || 'alamat'}.${info?.pages.on ? ' Kalau diubah, alamat lama diarahkan ke yang baru.' : ''}`}>
+              <div className="flex items-center gap-1">
+                <span className="text-sm text-muted-foreground" aria-hidden="true">/</span>
+                <Input id="type-address" value={pages.address} maxLength={60} autoCapitalize="off" spellCheck={false} aria-invalid={!!errors.address}
+                  onChange={event => { addressTyped.current = true; changePages({ ...pages, address: event.target.value }) }} />
+              </div>
+            </Setting>}
+          </>}
           <Check id="type-nested" checked={draft.hierarchical} disabled={builtin} title="Halaman bisa berada di bawah halaman lain" about="Saat mengisi, Anda bisa memilih induknya." onChange={hierarchical => change({ ...draft, hierarchical })} />
         </CardContent></Card>
 
         <h2 className="text-lg font-semibold">Isian</h2>
         <ol className="space-y-2">
           {draft.rows.map((row, index) => <li key={row.key}>
-            <FieldCard row={row} draft={draft} index={index} open={open.has(row.key)} builtin={builtin} locked={info?.locked.includes(row.key) ?? false}
+            <FieldCard row={row} draft={draft} index={index} open={open.has(row.key)} builtin={builtin} locked={info?.locked.includes(row.key) ?? false} pages={pages.on}
               filled={row.stored ? info?.filled[row.stored.name] ?? 0 : 0} entries={info?.entries ?? 0} types={types} errors={errors}
               onToggle={() => setOpen(new Set(open.has(row.key) ? [...open].filter(key => key !== row.key) : [...open, row.key]))}
               onChange={part => changeRow(row.key, part)}
@@ -248,7 +296,12 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
       </form>
 
       <aside className={`min-w-0 xl:sticky xl:top-16 ${view === 'preview' ? '' : 'hidden xl:block'}`} aria-label="Pratinjau">
-        <Card><CardHeader><CardTitle>Formulir isi</CardTitle></CardHeader><CardContent className="space-y-6">
+        {pages.on && <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label="Yang dipratinjau">
+          {([['form', 'Formulir isi'], ['list', 'Halaman daftar'], ['detail', 'Halaman satu']] as const).map(([key, label]) =>
+            <Button key={key} type="button" size="sm" variant={shownPage === key ? 'default' : 'outline'} aria-pressed={shownPage === key} onClick={() => setShownPage(key)}>{label}</Button>)}
+        </div>}
+        {shownPage !== 'form' && pages.on && <SitePreview path="/api/admin/type-editor/page" title={shownPage === 'list' ? 'Pratinjau halaman daftar' : 'Pratinjau halaman'} value={{ definition: drawn, view: shownPage, values }} />}
+        <Card className={shownPage === 'form' || !pages.on ? '' : 'hidden'}><CardHeader><CardTitle>Formulir isi</CardTitle></CardHeader><CardContent className="space-y-6">
           <p className="text-xs text-muted-foreground">Contoh saja: yang diketik di sini tidak disimpan.</p>
           {visible.map(field => <FieldControl key={field.name} field={{ ...field, label: field.label || 'Isian tanpa nama', ...(field.type === 'select' ? { options: field.options } : {}) }}
             value={values[field.name] ?? null} disabled={false} onChange={value => setValues({ ...values, [field.name]: value })} />)}

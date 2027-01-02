@@ -204,10 +204,12 @@ describe('upgrade from cms/v0.2.1', () => {
 // Upgrade from cms/v0.2.3, whose CMS schema ends at cms_0011: rewinds a fresh database to it, fills entries the way
 // that version wrote them, applies the later migrations, and checks what they derive from the old rows.
 describe('upgrade from cms/v0.2.3', () => {
-  const ADDED = ['cms_0012_publication_date', 'cms_0013_references', 'cms_0014_media_library', 'cms_0016_site', 'cms_0017_seo', 'cms_0018_category_pages', 'cms_0019_redirects']
+  const ADDED = ['cms_0012_publication_date', 'cms_0013_references', 'cms_0014_media_library', 'cms_0016_site', 'cms_0017_seo', 'cms_0018_category_pages', 'cms_0019_redirects', 'cms_0020_standard_pages']
   const published = '2026-05-01T03:00:00.000Z'
 
   const rewind = (sql: SqlStorage) => {
+    sql.exec('DROP TABLE cms_standard_templates')
+    sql.exec('DROP TABLE cms_page_redirects')
     sql.exec('DROP TABLE cms_site')
     sql.exec('DROP TABLE cms_redirects')
     sql.exec("DELETE FROM cms_bindings WHERE template_id = 'kategori-detail'")
@@ -311,5 +313,34 @@ describe('upgrade from cms/v0.2.3', () => {
       return [upgraded, total()]
     })
     expect(totals).toEqual([2, 1])
+  })
+})
+
+// Upgrade from cms/v0.5.0, whose CMS schema ends at cms_0019.
+describe('upgrade from cms/v0.5.0', () => {
+  it('marks only the shipped templates nobody changed as Ruang’s, and changes no template or route', async () => {
+    const result = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, state) => {
+      const sql = state.storage.sql
+      sql.exec('DROP TABLE cms_standard_templates')
+      sql.exec('DROP TABLE cms_page_redirects')
+      sql.exec("DELETE FROM _migrations WHERE name = 'cms_0020_standard_pages'")
+      // The article page the owner changed and published, and a detail draft changed but not published.
+      sql.exec(`INSERT INTO cms_template_revisions (template_id, revision, layout, action, created_at) VALUES ('artikel-detail', 2, '{"type":"section"}', 'save', '2026-05-01')`)
+      sql.exec("UPDATE cms_templates SET revision = 2, published_revision = 2 WHERE id = 'artikel-detail'")
+      sql.exec(`INSERT INTO cms_template_revisions (template_id, revision, layout, action, created_at) VALUES ('halaman-detail', 2, '{"type":"section"}', 'save', '2026-05-01')`)
+      sql.exec("UPDATE cms_templates SET revision = 2 WHERE id = 'halaman-detail'")
+      const state_ = () => JSON.stringify([
+        sql.exec('SELECT id, revision, published_revision FROM cms_templates ORDER BY id').toArray(),
+        sql.exec('SELECT pattern, template_id FROM cms_bindings ORDER BY pattern').toArray(),
+        sql.exec('SELECT id, schema_version FROM cms_types ORDER BY id').toArray(),
+      ])
+      const before = state_()
+      applyMigrations(state.storage)
+      return {
+        same: state_() === before,
+        marked: sql.exec<{ template_id: string }>('SELECT template_id FROM cms_standard_templates ORDER BY template_id').toArray().map(row => row.template_id),
+      }
+    })
+    expect(result).toEqual({ same: true, marked: ['artikel-daftar', 'kategori-detail'] })
   })
 })

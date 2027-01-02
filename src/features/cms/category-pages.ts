@@ -4,7 +4,7 @@
 // the migration has already run. Ship a new migration instead.
 import type { Node } from './templates/contract'
 
-const LAYOUT: Node = {
+export const CATEGORY_PAGE_LAYOUT: Node = {
   type: 'section', props: { width: 'md' }, children: [
     { type: 'text', props: { text: 'KATEGORI', tone: 'accent', size: 'sm' } },
     { type: 'heading', props: { level: 1 }, bind: { text: 'entry.nama' } },
@@ -45,7 +45,7 @@ export const CATEGORY_PAGES_SQL = [
   `INSERT INTO cms_templates (id, type_id, view, revision, published_revision, published_at, created_at, updated_at)
     SELECT 'kategori-detail', 'kategori', 'detail', 1, 1, ${NOW}, ${NOW}, ${NOW} WHERE ${ADDED};`,
   `INSERT INTO cms_template_revisions (template_id, revision, layout, action, created_by, created_at)
-    SELECT 'kategori-detail', 1, '${JSON.stringify(LAYOUT).replaceAll("'", "''")}', 'save', NULL, ${NOW} WHERE ${ADDED};`,
+    SELECT 'kategori-detail', 1, '${JSON.stringify(CATEGORY_PAGE_LAYOUT).replaceAll("'", "''")}', 'save', NULL, ${NOW} WHERE ${ADDED};`,
   `INSERT INTO cms_bindings (pattern, template_id, created_by, created_at)
     SELECT '/kategori/:slug', 'kategori-detail', NULL, ${NOW} WHERE ${ADDED};`,
   `DROP TABLE temp_category_page;`,

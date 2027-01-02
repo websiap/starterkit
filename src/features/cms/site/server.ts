@@ -26,8 +26,17 @@ const store = (sql: SqlStorage, key: string, value: unknown) =>
 
 export const storedHome = (sql: SqlStorage) => stored<HomeChoice>(sql, 'home')
 
+/** Where the list of a type answers now. */
+export const listAddressOf = (sql: SqlStorage, type: string) => listAddress(listBindings(sql), storedHome(sql), type)
+
+const toList = (type: string) => (item: MenuItem) => item.target.kind === 'list' && item.target.type === type
+
+/** Whether a saved menu links to the list of a type. */
+export const typeInMenus = (sql: SqlStorage, type: string) =>
+  Object.values(MENUS).some(key => stored<MenuItem[]>(sql, key)?.some(item => toList(type)(item) || item.children?.some(toList(type))))
+
 /** Where the list of a type answers: the home page, or its own address. `/` is the home page once one is saved. */
-function listAddress(bindings: Pick<Binding, 'pattern' | 'view' | 'type'>[], home: HomeChoice | null, type: string): string | null {
+export function listAddress(bindings: Pick<Binding, 'pattern' | 'view' | 'type'>[], home: HomeChoice | null, type: string): string | null {
   if (home?.kind === 'list' && home.type === type) return '/'
   const own = bindings.filter(b => b.view === 'list' && b.type === type && !(home && b.pattern === '/')).map(b => b.pattern)
   return own.find(pattern => pattern === '/') ?? own[0] ?? null
@@ -220,8 +229,12 @@ export function isHomePage(sql: SqlStorage, id: number): boolean {
 }
 
 /** Takes a deleted entry out of the menus; its sub-items move up into its place. */
-export function removeFromMenus(sql: SqlStorage, id: number) {
-  const gone = (item: MenuItem) => item.target.kind === 'entry' && item.target.id === id
+export const removeFromMenus = (sql: SqlStorage, id: number) => dropFromMenus(sql, item => item.target.kind === 'entry' && item.target.id === id)
+
+/** Takes the links to a type's list out of the menus. */
+export const removeListFromMenus = (sql: SqlStorage, type: string) => dropFromMenus(sql, toList(type))
+
+function dropFromMenus(sql: SqlStorage, gone: (item: MenuItem) => boolean) {
   for (const key of Object.values(MENUS)) {
     const items = stored<MenuItem[]>(sql, key)
     if (!items?.some(item => gone(item) || item.children?.some(gone))) continue

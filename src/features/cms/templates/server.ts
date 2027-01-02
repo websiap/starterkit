@@ -10,6 +10,8 @@ import {
 import type { HomeChoice, PageHead, SiteFrame } from '@/features/cms/site/contract'
 import { firstText } from '@/features/cms/site/describe'
 import { offsetOf } from '@/features/cms/site/look'
+import { listAddress, storedHome } from '@/features/cms/site/server'
+import { listBackLink } from './standard'
 import { publicSettings } from '@/features/settings/read'
 
 type TemplateRow = { id: string; type_id: string; view: View; revision: number; published_revision: number | null; published_at: string | null; created_at: string; updated_at: string }
@@ -149,13 +151,17 @@ const classOf = (pattern: string) => pattern.endsWith('*path') ? 2 : pattern.end
 
 export function listBindings(sql: SqlStorage): Binding[] {
   return sql.exec<BindingRow>(`${BINDINGS} ORDER BY b.pattern`).toArray().map(toBinding)
-    .sort((a, b) => classOf(a.pattern) - classOf(b.pattern) || a.pattern.localeCompare(b.pattern))
+    // A longer prefix of `*path` is tried before the root one.
+    .sort((a, b) => classOf(a.pattern) - classOf(b.pattern) || (classOf(a.pattern) === 2 ? b.pattern.length - a.pattern.length : 0) || a.pattern.localeCompare(b.pattern))
 }
 
 /** Whether two patterns of the same class could answer the same path. Across classes the fixed order decides. */
 function overlaps(a: string, b: string): boolean {
   if (classOf(a) !== classOf(b)) return false
   if (classOf(a) === 2) {
+    // The root `*path` answers what no prefix does: pages under a prefix of their own stand beside it (SPEC §5). A page
+    // of the root type cannot take that prefix as its address (`coveredPage`, and the slug check of entries).
+    if (a !== b && (a === '/*path' || b === '/*path')) return false
     const [pa, pb] = [a.slice(0, -'*path'.length), b.slice(0, -'*path'.length)]
     return pa.startsWith(pb) || pb.startsWith(pa)
   }
@@ -186,6 +192,15 @@ function coveredPage(sql: SqlStorage, pattern: string, type: string): string | n
     return typeof title === 'string' ? title : segment
   }
   return null
+}
+
+/** Why another route or a page already has this address, or null. */
+export function patternProblem(sql: SqlStorage, pattern: string, type: string): string | null {
+  const bindings = listBindings(sql)
+  const clash = bindings.find(binding => overlaps(binding.pattern, pattern) && binding.type !== type)
+  if (clash) return `Alamat ${pattern.replace(/\/(:slug|\*path)$/, '')} sudah dipakai di situs. Pilih alamat lain.`
+  const page = coveredPage(sql, pattern, type)
+  return page === null ? null : `Alamat ini sudah dipakai halaman “${page}”. Pilih alamat lain.`
 }
 
 /**
@@ -439,8 +454,8 @@ export function previewEntry(sql: SqlStorage, id: number): RenderInput | { error
   const binding = data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
   const template = binding && templateRow(sql, binding.template)
   if (!template || template.published_revision === null) return { error: 'Jenis konten ini belum punya halaman di situs.' }
-  const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
-  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related } }
+  const layout = publishedLayout(sql, template)
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related, list: listOf(data, storedHome(sql), row.type_id) } }
 }
 
 /** The live address of a published entry; null when it is not live or its type has no page. */
@@ -469,7 +484,13 @@ function match(pattern: string, segments: string[]): { slug?: string; path?: str
   return parts.length === segments.length ? captured : null
 }
 
-const publishedLayout = (sql: SqlStorage, template: TemplateRow) => JSON.parse(revisionRow(sql, template.id, template.published_revision!)!.layout) as Node
+const layoutOf = (sql: SqlStorage, template: TemplateRow, revision: number) => {
+  const layout = JSON.parse(revisionRow(sql, template.id, revision)!.layout) as Node
+  // The shipped article page, never changed, gets its back link to the list without a new revision.
+  return template.id === 'artikel-detail' && revision === 1 ? listBackLink(layout) : layout
+}
+const publishedLayout = (sql: SqlStorage, template: TemplateRow) => layoutOf(sql, template, template.published_revision!)
+const listOf = (data: PublicData, home: HomeChoice | null, type: string) => ({ url: listAddress(data.bindings(), home, type) ?? '/' })
 /** Page `page` of a list; null past the last one. */
 function listInput(data: PublicData, template: TemplateRow, layout: Node, title: string | null, path: string, page: number): RenderInput | null {
   const shown = listSettings(layout, 'items')
@@ -479,10 +500,12 @@ function listInput(data: PublicData, template: TemplateRow, layout: Node, title:
   const pager = shown && (page > 1 || next) ? { source: 'items', size: limit, page, next, path } : undefined
   return { layout, view: 'list', mode: 'published', title, head: { path, page, list: template.type_id }, data: { items }, pager }
 }
-function detailInput(sql: SqlStorage, data: PublicData, layout: Node, row: EntryRow, title: string | null, path: string, page: number): RenderInput | null {
+function detailInput(
+  sql: SqlStorage, data: PublicData, layout: Node, row: EntryRow, home: HomeChoice | null, title: string | null, path: string, page: number,
+): RenderInput | null {
   const archives = related(sql, data, layout, row.id, page, path)
   if (!archives) return null
-  return { layout, view: 'detail', mode: 'published', title, head: { ...data.head(row, path), page }, data: { entry: data.detail(row), related: archives.related }, pager: archives.pager }
+  return { layout, view: 'detail', mode: 'published', title, head: { ...data.head(row, path), page }, data: { entry: data.detail(row), related: archives.related, list: listOf(data, home, row.type_id) }, pager: archives.pager }
 }
 
 /**
@@ -502,7 +525,7 @@ function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice, page: nu
   const binding = row && data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
   const template = binding && templateRow(sql, binding.template)
   if (!template || template.published_revision === null) return undefined
-  return detailInput(sql, data, publishedLayout(sql, template), row!, null, '/', page)
+  return detailInput(sql, data, publishedLayout(sql, template), row!, home, null, '/', page)
 }
 
 /**
@@ -526,7 +549,7 @@ export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | nu
     const layout = publishedLayout(sql, template)
     if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label, clean, page)
     const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
-    if (row) return detailInput(sql, data, layout, row, data.title(row), clean, page)
+    if (row) return detailInput(sql, data, layout, row, home, data.title(row), clean, page)
   }
   return null
 }
@@ -552,12 +575,12 @@ export function previewTemplate(sql: SqlStorage, id: string, options: { entry?: 
   if (!template) return null
   const revision = revisionRow(sql, id, options.revision ?? template.revision)
   if (!revision) return { error: 'Revisi template tidak ditemukan.' }
-  const layout = JSON.parse(revision.layout) as Node
+  const layout = layoutOf(sql, template, revision.revision)
   const data = new PublicData(sql, 'preview')
   if (template.view === 'list') return { layout, view: 'list', mode: 'preview', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, (listSettings(layout, 'items') ?? ITEMS).limit, (listSettings(layout, 'items') ?? ITEMS).order).items } }
   const row = options.entry !== undefined
     ? rows(sql, 'preview', 'e.id = ? AND e.type_id = ?', options.entry, template.type_id)[0]
     : rows(sql, 'preview', 'e.type_id = ? ORDER BY e.updated_at DESC LIMIT 1', template.type_id)[0]
   if (!row) return { error: 'Belum ada entri untuk pratinjau.' }
-  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related } }
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row), related: related(sql, data, layout, row.id, 1, '')!.related, list: listOf(data, storedHome(sql), template.type_id) } }
 }

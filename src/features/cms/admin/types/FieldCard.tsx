@@ -40,6 +40,8 @@ type Props = {
   /** A shipped field of a built-in type. */
   locked: boolean
   builtin: boolean
+  /** Whether the type has pages on the site. */
+  pages: boolean
   /** How many entries hold a value in it. */
   filled: number
   /** How many entries the type has. */
@@ -56,7 +58,7 @@ type Props = {
   onRemove: () => void
 }
 
-export function FieldCard({ row, draft, index, open, locked, builtin, filled, entries, types, errors, onToggle, onChange, onTitle, onMove, onDrag, onDrop, onCopy, onRemove }: Props) {
+export function FieldCard({ row, draft, index, open, locked, builtin, pages, filled, entries, types, errors, onToggle, onChange, onTitle, onMove, onDrag, onDrop, onCopy, onRemove }: Props) {
   const id = `row-${row.key}`
   const name = row.label.trim() || 'Isian tanpa nama'
   const isTitle = row.key === draft.titleKey
@@ -125,7 +127,8 @@ export function FieldCard({ row, draft, index, open, locked, builtin, filled, en
         </Setting>
         <Check id={`${id}-required`} checked={row.required} disabled={isTitle || locked} title="Wajib diisi"
           onChange={required => onChange({ required, ...(required && row.onDelete === 'clear' ? { onDelete: 'restrict' as const } : {}) })} />
-        <Check id={`${id}-public`} checked={row.public} disabled={locked} title="Tampilkan di situs" about={row.public ? 'Boleh dilihat pengunjung.' : 'Hanya terlihat di admin.'} onChange={value => onChange({ public: value })} />
+        <Check id={`${id}-public`} checked={row.public} disabled={locked || (isTitle && pages && row.public)} title="Tampilkan di situs"
+          about={isTitle && pages ? 'Judul tampil di halaman situs.' : row.public ? 'Boleh dilihat pengunjung.' : 'Hanya terlihat di admin.'} onChange={value => onChange({ public: value })} />
         {row.type === 'text' && <Check id={`${id}-title`} checked={isTitle} disabled={isTitle || builtin} title="Jadikan judul"
           about={isTitle ? 'Dipakai di daftar dan sebagai judul halaman. Untuk menggantinya, nyalakan di isian teks pendek lain.' : 'Dipakai di daftar dan sebagai judul halaman.'} onChange={onTitle} />}
         {!isTitle && !locked && <div className="space-y-2">

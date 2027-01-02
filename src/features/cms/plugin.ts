@@ -4,6 +4,7 @@ import { builtinSeedSql } from './builtin'
 import { clearPageCache } from './pages/cache'
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { CATEGORY_PAGES_SQL } from './category-pages'
+import { STANDARD_PAGES_SQL } from './standard-pages'
 import * as contentTypes from './content-types/server'
 import * as typeForm from './content-types/form-server'
 import type { TypeSave } from './content-types/form'
@@ -321,6 +322,8 @@ const plugin = definePlugin({
   ) WITHOUT ROWID;
   CREATE INDEX cms_redirects_entry ON cms_redirects(entry_id);`,
     },
+    // The templates Ruang wrote and may remake (SPEC §7.6), and the old addresses of type lists.
+    { name: 'cms_0020_standard_pages', sql: STANDARD_PAGES_SQL },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
@@ -328,6 +331,7 @@ const plugin = definePlugin({
     cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),
     cmsActivateContentType: write((ctx: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
       atomic(ctx, sql => contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId))),
+    cmsDrawType: read(({ sql }: RpcContext, sample: typeForm.PageSample) => typeForm.samplePage(sql, sample)),
     cmsTypeInfo: read(({ sql }: RpcContext, id: string) => typeForm.typeInfo(sql, id)),
     cmsPlanType: read(({ sql }: RpcContext, save: TypeSave) => typeForm.previewType(sql, save)),
     cmsSaveType: write((ctx: RpcContext, save: TypeSave, userId: number) => atomic(ctx, sql => typeForm.saveType(sql, save, userId))),

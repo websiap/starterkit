@@ -75,6 +75,8 @@ export function bindable(definition: Definition, view: View, definitions: Defini
   const crumb: Record<string, Kind> = { title: 'title', url: 'url' }
   if (view === 'list') return { paths: { items: 'list' }, lists: { items: fields } }
   const paths: Record<string, Kind> = Object.fromEntries(Object.entries(fields).map(([name, kind]) => [`entry.${name}`, kind]))
+  // Where the type's list is; `/` while it is the home page or the type has no list.
+  paths['list.url'] = 'url'
   const lists: Record<string, Record<string, Kind>> = {}
   if (definition.hierarchical) {
     paths['entry.ancestors'] = 'list'; paths['entry.children'] = 'list'
