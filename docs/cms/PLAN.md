@@ -121,7 +121,8 @@ Two releases: the new field kinds first, useful on their own for the owner’s t
 
 ### Release A: groups, rows, galleries, and more field kinds (0.7.0)
 
-- [ ] **10.2 Nested data rules:** `group`, `repeater`, and `gallery` in the definition contract, entry validation with errors that name the row, limits, `public`, reference tracking and media access. Definitions come in through JSON; no new screens.
+- [x] **10.2 Nested data rules:** `group`, `repeater`, and `gallery` in the definition contract, entry validation with errors that name the row, limits, `public`, reference tracking and media access. Definitions come in through JSON; no new screens.
+  Done: errors are keyed by path (`varian.1.harga`) and start with the row (“Varian 2: …”); `publicData` is the one filter for everything visitors get; references record the place without row numbers (`varian.foto`). `nested.test.ts`.
 - [ ] **10.3 Nested values through change:** restore, schema migrations (fields inside rows, per row), the new converters.
 - [ ] **10.4 Nested values shown:** standard pages and lists, template bindings, MCP schemas.
 - [ ] **10.5 Rows in the entry form:** add, order by button and drag, duplicate, delete with undo; usable at 360 px.

@@ -1,6 +1,6 @@
 // Templates, their revisions, route bindings, and the public data a template receives (docs/cms/SPEC.md §3 and §5).
 // Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
-import { shownData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
+import { leaves, publicData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition, activeDefinitions } from '@/features/cms/content-types/server'
 import type { EntryData, Seo } from '@/features/cms/entries/contract'
 import {
@@ -337,13 +337,13 @@ export class PublicData {
 
   record(row: EntryRow): PublicRecord {
     const definition = this.definition(row.type_id)
-    const data = shownData(definition, JSON.parse(row.data) as EntryData)
+    const data = publicData(definition, JSON.parse(row.data) as EntryData)
     const out: PublicRecord = { url: this.url(row) }
     // The site's time zone decides the day. The settings are cached, so this reads nothing.
     if (row.first_published_at) out.published_at = dayOf(row.first_published_at, offsetOf((publicSettings(this.sql) as Record<string, unknown>)['cms.timeZone']))
     for (const field of definition.fields) {
       const value = data[field.name]
-      if (!field.public || value === undefined) continue
+      if (value === undefined) continue
       if (field.type === 'image') out[field.name] = { url: this.mode === 'published' ? `/media/${value}` : `/api/admin/media/${value}/file`, alt: this.title(row) }
       else if (field.type === 'relation') {
         const target = this.relation(value as number)
@@ -356,9 +356,11 @@ export class PublicData {
   /** What search engines get for an entry's page: what the owner wrote, else its first public text and image. */
   head(row: EntryRow, path: string): PageHead {
     const definition = this.definition(row.type_id)
-    const data = shownData(definition, JSON.parse(row.data) as EntryData)
+    const data = publicData(definition, JSON.parse(row.data) as EntryData)
     const seo: Seo = row.seo ? JSON.parse(row.seo) as Seo : {}
-    const image = seo.image ?? definition.fields.flatMap(field => field.type === 'image' && field.public && data[field.name] !== undefined ? [data[field.name] as number] : [])[0]
+    // The first public picture, in form order, also one inside a group, a row, or a gallery.
+    const image = seo.image ?? leaves(definition, data)
+      .flatMap(leaf => leaf.field.type === 'image' ? [leaf.value as number] : leaf.field.type === 'gallery' ? leaf.value as number[] : [])[0]
     return {
       path: this.url(row) ?? path, entry: row.id, article: row.type_id === 'artikel',
       description: seo.description ?? firstText(definition, data),

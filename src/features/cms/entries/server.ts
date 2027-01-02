@@ -3,7 +3,7 @@
 // always the highest revision. Every check and the write that depends on it run in one synchronous call.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { shownData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
+import { fieldAt, leaves, pathLabel, publicData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import { mediaExists } from '@/features/cms/media/server'
@@ -94,13 +94,15 @@ export function listEntries(sql: SqlStorage, typeId: string, search: string): Li
 /** Relation values that name no entry of the field's target type, and image values that name no media record. */
 export function referenceErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
   const errors: FieldErrors = {}
-  for (const field of definition.fields) {
-    const value = data[field.name]
-    if (value === undefined) continue
-    if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', value, field.target).toArray().length) {
-      errors[field.name] = `${field.label} yang dipilih tidak ada.`
+  for (const { field, value, path, prefix } of leaves(definition, data)) {
+    const named = `${prefix}${field.label}`
+    if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', value as number, field.target).toArray().length) {
+      errors[path] = `${named} yang dipilih tidak ada.`
     }
-    if (field.type === 'image' && !mediaExists(sql, value as number)) errors[field.name] = `${field.label} sudah tidak ada di pustaka media.`
+    if (field.type === 'image' && !mediaExists(sql, value as number)) errors[path] = `${named} sudah tidak ada di pustaka media.`
+    if (field.type === 'gallery') (value as number[]).forEach((id, index) => {
+      if (!mediaExists(sql, id)) errors[`${path}.${index}`] = `${named}: gambar ${index + 1} sudah tidak ada di pustaka media.`
+    })
   }
   return errors
 }
@@ -111,10 +113,9 @@ export function referenceErrors(sql: SqlStorage, definition: Definition, data: E
  */
 function textImageErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
   const errors: FieldErrors = {}
-  for (const field of definition.fields) {
-    const value = data[field.name]
+  for (const { field, value, path, prefix } of leaves(definition, data)) {
     if (field.type === 'markdown' && typeof value === 'string' && !textImages(value).every(id => mediaExists(sql, id))) {
-      errors[field.name] = `${field.label} memuat gambar yang sudah tidak ada di pustaka media. Hapus gambar itu dari tulisan.`
+      errors[path] = `${prefix}${field.label} memuat gambar yang sudah tidak ada di pustaka media. Hapus gambar itu dari tulisan.`
     }
   }
   return errors
@@ -359,9 +360,24 @@ function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
   const definitions = new Map<string, Definition>()
   return entryReferences(sql, target.id).flatMap(({ id, type, field: name }) => {
     if (!definitions.has(type)) definitions.set(type, activeDefinition(sql, type)!.definition)
-    const field = definitions.get(type)!.fields.find(field => field.name === name)
+    const field = fieldAt(definitions.get(type)!, name)
     return field?.type === 'relation' && field.target === target.type_id ? [{ id, type, field: name, onDelete: field.onDelete ?? 'restrict' }] : []
   })
+}
+
+/** Removes `target` from the place `path` names, in every row on the way. A group left empty goes; a row stays. */
+function clearAt(holder: EntryData, [name, ...rest]: string[], target: number): boolean {
+  const value = holder[name!]
+  if (!rest.length) {
+    if (value !== target) return false
+    delete holder[name!]
+    return true
+  }
+  if (Array.isArray(value)) return (value as EntryData[]).map(row => clearAt(row, rest, target)).includes(true)
+  if (!value || typeof value !== 'object') return false
+  const cleared = clearAt(value, rest, target)
+  if (cleared && !Object.keys(value).length) delete holder[name!]
+  return cleared
 }
 
 /**
@@ -370,10 +386,11 @@ function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
  */
 function clearReferences(sql: SqlStorage, id: number, fields: string[], target: number, userId: number, now: string) {
   const row = entryRow(sql, id)!
-  const strip = (revision: RevisionRow): Routing => {
+  /** The revision without the target, and whether it had it. */
+  const strip = (revision: RevisionRow): Routing & { had: boolean } => {
     const data = JSON.parse(revision.data) as EntryData
-    for (const field of fields) if (data[field] === target) delete data[field]
-    return { slug: revision.slug, parent: revision.parent_id, data, seo: seoOf(revision.seo) }
+    const had = fields.map(field => clearAt(data, field.split('.'), target)).includes(true)
+    return { slug: revision.slug, parent: revision.parent_id, data, seo: seoOf(revision.seo), had }
   }
   const draft = revisionRow(sql, id, row.revision)!
   let next = row.revision + 1
@@ -381,8 +398,9 @@ function clearReferences(sql: SqlStorage, id: number, fields: string[], target: 
   if (row.published_revision !== null) {
     const shared = row.published_revision === row.revision
     const published = shared ? draft : revisionRow(sql, id, row.published_revision)!
-    if (fields.some(field => (JSON.parse(published.data) as EntryData)[field] === target)) {
-      insertRevision(sql, id, next, published.schema_version, strip(published), 'clear', userId, now)
+    const cleared = strip(published)
+    if (cleared.had) {
+      insertRevision(sql, id, next, published.schema_version, cleared, 'clear', userId, now)
       publishedRevision = next
       if (shared) {
         sql.exec('UPDATE cms_entries SET revision = ?, published_revision = ?, updated_at = ? WHERE id = ?', next, next, now, id)
@@ -423,6 +441,11 @@ export function deleteEntry(sql: SqlStorage, id: number, expected: number, userI
   return { deleted: true, cleared: [...byEntry.keys()].sort((a, b) => a - b) }
 }
 
+function deleteAt(holder: EntryData, [name, ...rest]: string[]) {
+  if (rest.length) deleteAt(holder[name!] as EntryData, rest)
+  else delete holder[name!]
+}
+
 /** A published entry as public code may see it: public fields only, relations only to published entries. */
 export type PublishedEntry = { id: number; type: string; slug: string; path: string; publishedAt: string; data: EntryData }
 
@@ -444,13 +467,11 @@ export function findPublishedEntry(sql: SqlStorage, typeId: string, path: string
     if (!row) return null
   }
   const revision = revisionRow(sql, row!.id, row!.published_revision!)!
-  const stored = shownData(active.definition, JSON.parse(revision.data) as EntryData)
-  const data: EntryData = {}
-  for (const field of active.definition.fields) {
-    const value = stored[field.name]
-    if (!field.public || value === undefined) continue
-    if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND published_revision IS NOT NULL', value).toArray().length) continue
-    data[field.name] = value
+  const data: EntryData = publicData(active.definition, JSON.parse(revision.data) as EntryData)
+  const published = (id: unknown) => sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND published_revision IS NOT NULL', id as number).toArray().length > 0
+  // Relations to entries that are not published are left out, wherever they are.
+  for (const { field, value, path } of leaves(active.definition, data)) {
+    if (field.type === 'relation' && !published(value)) deleteAt(data, path.split('.'))
   }
   return { id: row!.id, type: typeId, slug: row!.published_slug!, path, publishedAt: row!.first_published_at!, data }
 }
@@ -473,7 +494,9 @@ export function entryConflicts(sql: SqlStorage, before: Definition, next: Defini
       const data = JSON.parse(json) as EntryData
       const parsed = parseEntryData(next, data)
       const errors = 'errors' in parsed ? parsed.errors : referenceErrors(sql, next, parsed.data)
-      for (const [field, message] of Object.entries(errors)) {
+      for (const [path, message] of Object.entries(errors)) {
+        // Rows of one field are one conflict.
+        const field = path.replace(/\.\d+(?=\.|$)/g, '')
         const hit = byField.get(field) ?? { entries: new Set<number>(), example: message }
         hit.entries.add(row.id)
         byField.set(field, hit)
@@ -482,12 +505,11 @@ export function entryConflicts(sql: SqlStorage, before: Definition, next: Defini
   }
 
   const conflicts: DefinitionConflict[] = []
-  const oldFields = new Map(before.fields.map(field => [field.name, field]))
   for (const [field, { entries, example }] of byField) {
     const ids = [...entries]
-    const now = next.fields.find(f => f.name === field)
-    const was = oldFields.get(field)
-    const label = now?.label ?? was?.label ?? field
+    const now = fieldAt(next, field)
+    const was = fieldAt(before, field)
+    const label = pathLabel(next, field) ?? pathLabel(before, field) ?? field
     const message = !now
       ? `Field “${label}” dihapus, padahal ${ids.length} entri masih punya nilai. Ini perlu migrasi.`
       : was && was.type !== now.type

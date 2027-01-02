@@ -14,10 +14,11 @@ const SHIPPED: Record<string, Node> = {
   'kategori-detail': CATEGORY_PAGE_LAYOUT,
 }
 
-/** One field on an entry's page; left out when the entry has no value. */
-function block(field: Field): Node {
+/** One field on an entry's page; left out when the entry has no value. Nested fields come in step 10.4. */
+function block(field: Field): Node | null {
   const path = `entry.${field.name}`
   switch (field.type) {
+    case 'group': case 'repeater': case 'gallery': return null
     case 'image': return { type: 'image', props: { ratio: '16:9', rounded: true }, bind: { image: path }, when: path }
     // Long text keeps its paragraphs in a markdown node.
     case 'textarea': case 'markdown': return { type: 'markdown', bind: { source: path }, when: path }
@@ -48,7 +49,7 @@ export const listBackLink = (layout: Node): Node => ({
 export function standardDetail(definition: Definition): Node {
   const shipped = BUILTIN_TYPES.some(type => type.id === definition.id) ? SHIPPED[standardId(definition.id, 'detail')] : undefined
   if (shipped) {
-    const blocks = added(definition).map(block)
+    const blocks = added(definition).flatMap(field => block(field) ?? [])
     if (!blocks.length) return shipped
     // Above the related entries, when the page lists any.
     const children = [...shipped.children!]
@@ -62,7 +63,7 @@ export function standardDetail(definition: Definition): Node {
     type: 'section', props: { width: 'md' }, children: [
       ...(definition.hierarchical ? [{ type: 'breadcrumb', bind: { items: 'entry.ancestors' } }] : []),
       ...(title.public ? [{ type: 'heading', props: { level: 1 }, bind: { text: `entry.${title.name}` } }] : []),
-      ...definition.fields.filter(field => field.public && field.name !== title.name).map(block),
+      ...definition.fields.filter(field => field.public && field.name !== title.name).flatMap(field => block(field) ?? []),
       ...(definition.hierarchical ? [{
         type: 'stack', when: 'entry.children',
         children: [{ type: 'list', bind: { items: 'entry.children' }, children: [{ type: 'link', bind: { href: 'item.url', text: 'item.title' } }] }],

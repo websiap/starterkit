@@ -2,25 +2,33 @@
 // so that "who uses this" reads a few rows instead of every entry. Every write that changes a revision, the published
 // pointer, or a reference field's type or public flag calls `indexEntry` or `indexType` in the same transaction.
 // Deleting an entry removes its rows (ON DELETE CASCADE).
-import { isShown, type Definition } from '@/features/cms/content-types/contract'
+import { isContainer, leaves, type Definition, type Field } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import type { MediaUse } from '@/features/cms/media/contract'
 import { SEO_FIELD, type EntryData, type Seo } from './contract'
 
-/** `field` names the field that holds the value; a path inside text or nested values fits the same column. */
+/** `field` names the place that holds the value, without row numbers: `varian.foto`. */
 type Reference = { field: string; kind: 'media' | 'entry'; target: number; public: boolean }
 
+/** What one revision uses, each target once per place. */
 function referencesIn(definition: Definition, data: EntryData): Reference[] {
-  return definition.fields.flatMap((field): Reference[] => {
-    const value = data[field.name]
-    // A hidden value is still a use (the file cannot be deleted), but visitors get nothing through it.
-    const to = (kind: Reference['kind'], target: number): Reference => ({ field: field.name, kind, target, public: field.public === true && isShown(field, data) })
-    // The images written in a text use their media like an image field does (each once).
-    if (field.type === 'markdown') return typeof value === 'string' ? textImages(value).map(id => to('media', id)) : []
-    if ((field.type !== 'image' && field.type !== 'relation') || typeof value !== 'number') return []
-    return [to(field.type === 'image' ? 'media' : 'entry', value)]
-  })
+  const found = new Map<string, Reference>()
+  for (const leaf of leaves(definition, data)) {
+    const { field, value, name } = leaf
+    // The images written in a text use their media like an image field does.
+    const targets: unknown[] = field.type === 'markdown' ? (typeof value === 'string' ? textImages(value) : [])
+      : field.type === 'gallery' ? (Array.isArray(value) ? value : [])
+        : field.type === 'image' || field.type === 'relation' ? [value] : []
+    const kind = field.type === 'relation' ? 'entry' : 'media'
+    for (const target of targets) {
+      if (typeof target !== 'number') continue
+      const key = `${name} ${target}`
+      // A hidden or private value is still a use (the file cannot be deleted), but visitors get nothing through it.
+      found.set(key, { field: name, kind, target, public: leaf.public || found.get(key)?.public === true })
+    }
+  }
+  return [...found.values()]
 }
 
 /** Rewrites the rows of one entry from its draft and published revisions and the active definition. */
@@ -49,8 +57,16 @@ export function indexType(sql: SqlStorage, typeId: string) {
   for (const { id } of sql.exec<{ id: number }>('SELECT id FROM cms_entries WHERE type_id = ?', typeId).toArray()) indexEntry(sql, id)
 }
 
-const signature = (definition: Definition) => JSON.stringify(definition.fields
-  .flatMap(field => field.type === 'image' || field.type === 'relation' || field.type === 'markdown' ? [`${field.name} ${field.type} ${field.public === true} ${JSON.stringify(field.showIf)}`] : []).sort())
+const USES = new Set<Field['type']>(['image', 'relation', 'markdown', 'gallery'])
+/** What decides the rows: where each reference field is, whether visitors see it, and what hides it. */
+function rules(fields: Field[], at: { name: string; public: boolean; showIf?: Field['showIf'] }): string[] {
+  return fields.flatMap(field => {
+    const here = { name: at.name + field.name, public: at.public && field.public === true, showIf: at.showIf ?? field.showIf }
+    if (isContainer(field)) return rules(field.fields, { ...here, name: `${here.name}.` })
+    return USES.has(field.type) ? [`${here.name} ${field.type} ${here.public} ${JSON.stringify(here.showIf)}`] : []
+  })
+}
+const signature = (definition: Definition) => JSON.stringify(rules(definition.fields, { name: '', public: true }).sort())
 
 /** Whether two definitions of a type read the same rows from the same data. */
 export const sameReferences = (before: Definition, after: Definition) => signature(before) === signature(after)

@@ -1,5 +1,5 @@
 // The text a page is described with when its owner wrote none: the first public text of the entry, without formatting.
-import type { Definition } from '@/features/cms/content-types/contract'
+import { leaves, type Definition } from '@/features/cms/content-types/contract'
 import type { EntryData } from '@/features/cms/entries/contract'
 import { renderMarkdown } from '@/features/cms/markdown/render'
 
@@ -16,9 +16,8 @@ const plain = (markdown: string) => renderMarkdown(markdown)
 const shortened = (text: string) => text.length <= LENGTH ? text : `${text.slice(0, LENGTH - 1).replace(/\s+\S*$/, '')}…`
 
 export function firstText(definition: Definition, data: EntryData): string | undefined {
-  for (const field of definition.fields) {
-    const value = data[field.name]
-    if (!field.public || field.name === definition.titleField || typeof value !== 'string') continue
+  for (const { field, value, name, public: visible } of leaves(definition, data)) {
+    if (!visible || name === definition.titleField || typeof value !== 'string') continue
     if (field.type !== 'text' && field.type !== 'textarea' && field.type !== 'markdown') continue
     // A description needs the beginning only: do not render a whole long text for it.
     const text = field.type === 'markdown' ? plain(value.slice(0, 2000)) : value.replace(/\s+/g, ' ').trim()

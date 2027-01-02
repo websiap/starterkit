@@ -88,6 +88,10 @@ function fieldOf(row: Row, name: string, names: Map<string, string>): Field {
       field.target = row.target
       if (row.onDelete === 'clear' || was?.onDelete !== undefined) field.onDelete = row.onDelete
       break
+    // What is inside stays as it is stored.
+    case 'group': case 'repeater':
+      for (const key of ['singular', 'fields']) if (was?.[key] !== undefined) field[key] = was[key]
+      break
   }
   return field as Field
 }

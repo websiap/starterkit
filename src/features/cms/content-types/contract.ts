@@ -11,6 +11,12 @@ export const LIMITS = {
   optionLength: 200,
   labelLength: 100,
   helpLength: 300,
+  /** Rows of a repeated field, and pictures of a gallery. */
+  rows: 100,
+  /** Fields inside a group or a row. */
+  subFields: 20,
+  /** Groups and repeated fields inside each other. */
+  depth: 3,
   maxLength: {
     text: { default: 200, max: 2_000 },
     textarea: { default: 2_000, max: 20_000 },
@@ -34,7 +40,14 @@ export type Field =
   | (Base & { type: 'select'; options: string[]; default?: string })
   | (Base & { type: 'image' })
   | (Base & { type: 'relation'; target: string; onDelete?: 'restrict' | 'clear' })
+  /** Several pictures in order. */
+  | (Base & { type: 'gallery' })
+  /** Fields that belong together. Sub-fields have no `showIf`. */
+  | (Base & { type: 'group'; fields: Field[] })
+  /** Rows of the same fields, in order. `singular` is what one row is called, as in “Tambah varian”. */
+  | (Base & { type: 'repeater'; singular?: string; fields: Field[] })
 export type FieldType = Field['type']
+export type Container = Extract<Field, { fields: Field[] }>
 
 export type Definition = {
   formatVersion: 1
@@ -62,14 +75,14 @@ export type DefinitionConflict = { field?: string; message: string; entries: num
 
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: 'Teks', textarea: 'Teks panjang', markdown: 'Markdown', integer: 'Bilangan bulat', boolean: 'Ya/tidak',
-  date: 'Tanggal', select: 'Pilihan', image: 'Gambar', relation: 'Relasi',
+  date: 'Tanggal', select: 'Pilihan', image: 'Gambar', relation: 'Relasi', gallery: 'Galeri', group: 'Kelompok', repeater: 'Daftar berbaris',
 }
 
 // Extra properties per type, in the order Ruang writes them.
 const FIELD_PROPS: Record<FieldType, readonly string[]> = {
   text: ['maxLength', 'default'], textarea: ['maxLength', 'default'], markdown: ['maxLength'],
   integer: ['min', 'max', 'default', 'format'], boolean: ['default'], date: ['default'], select: ['options', 'default'],
-  image: [], relation: ['target', 'onDelete'],
+  image: [], relation: ['target', 'onDelete'], gallery: [], group: ['fields'], repeater: ['singular', 'fields'],
 }
 const BASE_PROPS = ['name', 'type', 'label', 'required', 'public', 'help', 'showIf']
 const TOP_KEYS = ['formatVersion', 'id', 'label', 'singular', 'titleField', 'hierarchical', 'fields']
@@ -98,10 +111,106 @@ export function isShown(field: Field, data: Record<string, unknown>): boolean {
   return (value === undefined || value === null || value === '' ? false : value) === field.showIf.value
 }
 
-/** The values of the fields that show: what visitors may get of an entry. */
+/** The values of the fields that show. */
 export function shownData<T>(definition: Definition, data: Record<string, T>): Record<string, T> {
   const hidden = new Set(definition.fields.filter(field => !isShown(field, data)).map(field => field.name))
   return hidden.size ? Object.fromEntries(Object.entries(data).filter(([name]) => !hidden.has(name))) : data
+}
+
+// ---- Nested values (SPEC §7.4) ------------------------------------------------------------------------------------
+
+export const isContainer = (field: Field): field is Container => field.type === 'group' || field.type === 'repeater'
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+/** What one row of a repeated field is called, as a message or a heading starts. */
+export const rowWord = (field: Extract<Field, { type: 'repeater' }>) => capitalized(field.singular ?? field.label)
+
+function publicValues(fields: Field[], data: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const field of fields) {
+    const value = data[field.name]
+    if (!field.public || value === undefined) continue
+    if (field.type === 'group') {
+      const inner = isRecord(value) ? publicValues(field.fields, value) : {}
+      if (Object.keys(inner).length) out[field.name] = inner
+    } else if (field.type === 'repeater') {
+      const rows = (Array.isArray(value) ? value : []).filter(isRecord).map(row => publicValues(field.fields, row)).filter(row => Object.keys(row).length)
+      if (rows.length) out[field.name] = rows
+    } else out[field.name] = value
+  }
+  return out
+}
+
+/**
+ * What visitors may get of an entry: public at every level, and shown. Rows and groups with nothing left are dropped.
+ * Everything that reaches a page, a list, a feed, or a preview goes through here.
+ */
+export function publicData<T>(definition: Definition, data: Record<string, T>): Record<string, T> {
+  return publicValues(definition.fields, shownData(definition, data)) as Record<string, T>
+}
+
+/** A value that is not a group or a list of rows, with where it is. */
+export type Leaf = {
+  field: Exclude<Field, Container>
+  value: unknown
+  /** Where the value is: `varian.1.foto`. */
+  path: string
+  /** The field's place in the definition, without row numbers: `varian.foto`. */
+  name: string
+  /** The rows and groups around it, as a message starts: “Varian 2: ”. */
+  prefix: string
+  /** Whether visitors may see it: public at every level, and shown. */
+  public: boolean
+}
+
+function walk(fields: Field[], data: Record<string, unknown>, at: Pick<Leaf, 'path' | 'name' | 'prefix' | 'public'>, found: Leaf[]) {
+  for (const field of fields) {
+    const value = data[field.name]
+    if (value === undefined || value === null) continue
+    const here = { path: at.path + field.name, name: at.name + field.name, prefix: at.prefix, public: at.public && field.public === true && isShown(field, data) }
+    if (field.type === 'group') {
+      if (isRecord(value)) walk(field.fields, value, { ...here, path: `${here.path}.`, name: `${here.name}.`, prefix: `${here.prefix}${field.label}: ` }, found)
+    } else if (field.type === 'repeater') {
+      if (Array.isArray(value)) value.forEach((row, index) => {
+        if (isRecord(row)) walk(field.fields, row, { ...here, path: `${here.path}.${index}.`, name: `${here.name}.`, prefix: `${here.prefix}${rowWord(field)} ${index + 1}: ` }, found)
+      })
+    } else found.push({ field, value, ...here })
+  }
+}
+
+/** Every value of an entry, however deep, in form order. A hidden or private one is there too, marked not public. */
+export function leaves(definition: Definition, data: Record<string, unknown>): Leaf[] {
+  const found: Leaf[] = []
+  walk(definition.fields, data, { path: '', name: '', prefix: '', public: true }, found)
+  return found
+}
+
+/** The field at a place in the definition, such as `varian.foto`. */
+export function fieldAt(definition: Definition, name: string): Field | undefined {
+  let fields = definition.fields
+  let found: Field | undefined
+  for (const part of name.split('.')) {
+    found = fields.find(field => field.name === part)
+    if (!found) return undefined
+    fields = isContainer(found) ? found.fields : []
+  }
+  return found
+}
+
+/** The labels down to a place, as the owner reads it: “Varian › Foto varian”. */
+export function pathLabel(definition: Definition, name: string): string | undefined {
+  const parts = name.split('.')
+  const labels = parts.map((_, index) => fieldAt(definition, parts.slice(0, index + 1).join('.'))?.label)
+  return labels.every(label => label !== undefined) ? labels.join(' › ') : undefined
+}
+
+/** Every field of a definition, sub-fields included, with its path in the file: `fields[2].fields[0]`. */
+export function* allFields(fields: Field[], path = 'fields'): Generator<{ field: Field; path: string }> {
+  for (const [index, field] of fields.entries()) {
+    yield { field, path: `${path}[${index}]` }
+    if (isContainer(field)) yield* allFields(field.fields, `${path}[${index}].fields`)
+  }
 }
 
 /**
@@ -177,7 +286,24 @@ function conditionProblem(field: Field, condition: ShowIf, above: Field[], title
   return source.options.includes(condition.value as string) ? null : `value harus salah satu pilihan field “${source.name}”.`
 }
 
-function parseField(raw: unknown, path: string, fail: (path: string, message: string) => void): Field | undefined {
+/** The fields of a group or a repeated field, `depth` containers down. */
+function parseSubFields(raw: unknown, path: string, depth: number, fail: (path: string, message: string) => void): Field[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > LIMITS.subFields) { fail(path, `fields berisi 1 sampai ${LIMITS.subFields} field.`); return undefined }
+  const fields: Field[] = []
+  const seen = new Set<string>()
+  let ok = true
+  for (const [index, item] of raw.entries()) {
+    const field = parseField(item, `${path}[${index}]`, fail, depth)
+    if (!field) { ok = false; continue }
+    if (seen.has(field.name)) { ok = false; fail(`${path}[${index}].name`, `Nama field “${field.name}” dipakai lebih dari sekali.`) }
+    seen.add(field.name)
+    if (field.showIf) { ok = false; fail(`${path}[${index}].showIf`, 'Field di dalam kelompok atau baris tidak bisa bersyarat.') }
+    fields.push(field)
+  }
+  return ok ? fields : undefined
+}
+
+function parseField(raw: unknown, path: string, fail: (path: string, message: string) => void, depth = 0): Field | undefined {
   if (!isObject(raw)) { fail(path, 'Field harus objek.'); return undefined }
   const type = raw.type as FieldType
   if (typeof raw.type !== 'string' || !has(FIELD_PROPS, raw.type)) {
@@ -191,7 +317,8 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
   for (const key of Object.keys(raw)) if (!BASE_PROPS.includes(key) && !props.includes(key)) bad(key, `Field ${type} tidak menerima “${key}”.`)
   const name = raw.name
   if (typeof name !== 'string' || !FIELD_NAME.test(name)) bad('name', 'Nama field harus huruf kecil, angka, atau garis bawah, diawali huruf, paling panjang 40 karakter.')
-  else if ((RESERVED_FIELDS as readonly string[]).includes(name)) bad('name', `“${name}” dipakai Ruang dan tidak boleh jadi nama field.`)
+  // Inside a group or a row nothing of Ruang's is in the way.
+  else if (!depth && (RESERVED_FIELDS as readonly string[]).includes(name)) bad('name', `“${name}” dipakai Ruang dan tidak boleh jadi nama field.`)
   const label = parseLabel(raw.label, `${path}.label`, fail)
   if (!label) ok = false
   for (const key of ['required', 'public']) if (has(raw, key) && typeof raw[key] !== 'boolean') bad(key, `${key} harus true atau false.`)
@@ -248,11 +375,19 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
       if (has(raw, 'onDelete') && raw.onDelete !== 'restrict' && raw.onDelete !== 'clear') bad('onDelete', 'onDelete harus restrict atau clear.')
       else if (raw.onDelete === 'clear' && raw.required === true) bad('onDelete', 'Relasi wajib tidak bisa memakai onDelete clear.')
       break
+    case 'group':
+    case 'repeater':
+      if (depth >= LIMITS.depth) bad('type', `Kelompok dan daftar berbaris paling dalam ${LIMITS.depth} tingkat.`)
+      break
   }
-  if (!ok) return undefined
+  const inner = ok && (type === 'group' || type === 'repeater') ? parseSubFields(raw.fields, `${path}.fields`, depth + 1, fail) : undefined
+  const singular = type === 'repeater' && has(raw, 'singular') ? parseLabel(raw.singular, `${path}.singular`, fail) : undefined
+  if (!ok || ((type === 'group' || type === 'repeater') && (!inner || (has(raw, 'singular') && !singular)))) return undefined
 
   const field: Record<string, unknown> = { name, type, label }
   for (const key of ['required', 'public', 'help', 'showIf', ...props]) if (has(raw, key)) field[key] = raw[key]
   if (field.showIf) field.showIf = { field: (raw.showIf as ShowIf).field, value: (raw.showIf as ShowIf).value }
+  if (inner) field.fields = inner
+  if (singular) field.singular = singular
   return field as Field
 }

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Copy, GripVertical, Trash2 } from 'lucide-react'
 import { LIMITS, type ContentTypeSummary, type FieldType } from '@/features/cms/content-types/contract'
-import { KINDS } from '@/features/cms/content-types/form'
+import { KINDS, OFFERED } from '@/features/cms/content-types/form'
 import { converterFor } from '@/features/cms/migrations/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -102,7 +102,7 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
         <Setting id={`${id}-type`} label="Jenis isian" hint={locked ? 'Isian bawaan: jenis dan wajibnya tetap, karena situs memakainya.' : saved && filled ? 'Sudah ada isinya: hanya jenis yang bisa menerima isi lama yang bisa dipilih.' : KINDS[row.type].about}>
           <select id={`${id}-type`} className={selectClass} value={row.type} disabled={locked || isTitle}
             onChange={event => onChange({ type: event.target.value as FieldType, initial: '', maxLength: '', min: '', max: '', rupiah: false })}>
-            {(Object.keys(KINDS) as FieldType[]).map(kind => <option key={kind} value={kind} disabled={!allowed(kind)}>{KINDS[kind].label}{allowed(kind) ? '' : ' (isi lama tidak bisa dipindah)'}</option>)}
+            {(OFFERED.includes(row.type) ? OFFERED : [row.type, ...OFFERED]).map(kind => <option key={kind} value={kind} disabled={!allowed(kind)}>{KINDS[kind].label}{allowed(kind) ? '' : ' (isi lama tidak bisa dipindah)'}</option>)}
           </select>
         </Setting>
         {row.type === 'select' && <Setting id={`${id}-options`} label="Pilihan" hint="Satu pilihan per baris." error={error('options')}>
@@ -154,7 +154,7 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
           </div>}
           {error('showIf') && <p className="text-sm text-destructive" id={`${id}-showIf-error`}>{error('showIf')}</p>}
         </div>}
-        {!['image', 'relation'].includes(row.type) && <details open={!!error('limits') || undefined}>
+        {!['image', 'relation', 'group', 'repeater', 'gallery'].includes(row.type) && <details open={!!error('limits') || undefined}>
           <summary className="cursor-pointer text-sm font-medium">Batas dan isi awal</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {['text', 'textarea', 'markdown'].includes(row.type) && <Setting id={`${id}-max-length`} label="Paling banyak huruf">

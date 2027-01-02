@@ -1,7 +1,7 @@
 // Migration drafts, their dry run, and activation (docs/cms/SPEC.md §1 "Schema migrations"). The dry run writes nothing;
 // activation repeats it in the same synchronous write and refuses when the state it saw has changed.
 import { activeDefinition } from '@/features/cms/content-types/server'
-import type { Definition } from '@/features/cms/content-types/contract'
+import { allFields, type Definition } from '@/features/cms/content-types/contract'
 import { parseEntryData, type EntryData } from '@/features/cms/entries/contract'
 import { indexEntry, indexType, sameReferences } from '@/features/cms/entries/references'
 import { insertRevision, referenceErrors, type Routing } from '@/features/cms/entries/server'
@@ -166,9 +166,9 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
   if (document.baseSchemaVersion !== active.schemaVersion) {
     failures.push({ entry: null, message: `Migrasi dibuat untuk skema v${document.baseSchemaVersion}, padahal skema ${document.type} sekarang v${active.schemaVersion}. Perbarui definisi dan baseSchemaVersion.` })
   }
-  for (const [index, field] of after.fields.entries()) {
+  for (const { field, path } of allFields(after.fields)) {
     if (field.type === 'relation' && field.target !== after.id && !activeDefinition(sql, field.target)) {
-      failures.push({ entry: null, field: field.name, message: `definition.fields[${index}].target: tipe “${field.target}” tidak ada.` })
+      failures.push({ entry: null, field: field.name, message: `definition.${path}.target: tipe “${field.target}” tidak ada.` })
     }
   }
   const planned = planMigration(before, after, document.operations)

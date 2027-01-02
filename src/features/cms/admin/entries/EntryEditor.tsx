@@ -5,8 +5,8 @@ import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type React
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { isShown, maxLengthOf, rupiah, shownData, singularOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
-import { slugify, type Entry, type FieldErrors } from '@/features/cms/entries/contract'
+import { isContainer, isShown, maxLengthOf, rupiah, shownData, singularOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
+import { slugify, type Entry, type FieldErrors, type FieldValue } from '@/features/cms/entries/contract'
 import Missing from '@/ui/Missing'
 import type { Binding } from '@/features/cms/templates/contract'
 import { RequestError, request, useUnsaved } from '@/ui/shared'
@@ -27,7 +27,7 @@ import { useAdvanced, useTimeZone } from '../NavSync'
 // The visual editor is large: only an entry screen with a Markdown field downloads it.
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
 
-export type Value = string | boolean | number | null
+export type Value = FieldValue | null
 type Form = { slug: string; parent: number | null; values: Record<string, Value>; seo: SearchForm }
 
 /** /admin/types/:id/new */
@@ -55,7 +55,8 @@ function formOf(definition: Definition, entry?: Entry): Form {
     const stored = entry?.draft.data[field.name]
     const fallback = entry ? undefined : 'default' in field ? field.default : undefined
     const value = stored ?? fallback
-    values[field.name] = field.type === 'boolean' ? value === true
+    values[field.name] = isContainer(field) || field.type === 'gallery' ? value ?? null
+      : field.type === 'boolean' ? value === true
       : field.type === 'relation' || field.type === 'image' ? (value as number | undefined) ?? null
       : value === undefined ? '' : String(value)
   }
@@ -370,6 +371,9 @@ export function FieldControl({ field, value, error, disabled, onChange }: { fiel
       return <Row id={id} label={label} error={error} hint={field.help}><EntryPicker id={id} typeId={field.target} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
     case 'image':
       return <Row id={id} label={label} error={error} hint={field.help}><ImagePicker id={id} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
+    // The rows come to this screen in step 10.5; until then what is stored is kept as it is.
+    case 'group': case 'repeater': case 'gallery':
+      return <Row id={id} label={label} error={error} hint="Belum bisa diubah di layar ini."><span id={id} className="text-sm text-muted-foreground">{value ? 'Terisi.' : 'Kosong.'}</span></Row>
   }
 }
 

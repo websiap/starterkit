@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isShown, singularOf, type ContentTypeSummary, type Definition, type DefinitionError, type FieldType } from '@/features/cms/content-types/contract'
-import { EXAMPLES, KINDS, pagesMark, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
+import { EXAMPLES, KINDS, OFFERED, pagesMark, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
 import { SitePreview } from '@/features/cms/admin/site/SitePreview'
 import { FieldControl, type Value } from '@/features/cms/admin/entries/EntryEditor'
 import Missing from '@/ui/Missing'
@@ -330,7 +330,7 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Tambah isian</DialogTitle><DialogDescription>Pilih jenis isiannya.</DialogDescription></DialogHeader>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {(Object.keys(KINDS) as FieldType[]).map(kind => <li key={kind}>
+          {OFFERED.map(kind => <li key={kind}>
             <button type="button" className="h-full w-full rounded-lg border p-3 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => add(kind)}>
               <span className="font-medium">{KINDS[kind].label}</span>
               <span className="block text-sm text-muted-foreground">{KINDS[kind].about}</span>

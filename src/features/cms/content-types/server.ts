@@ -1,7 +1,7 @@
 // Content types and their schema revisions (docs/cms/SPEC.md §1 "Import and activation"). The active definition is the
 // revision whose version equals cms_types.schema_version. Activation re-runs the dry run in the same synchronous write.
 import {
-  FIELD_TYPE_LABEL, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
+  FIELD_TYPE_LABEL, allFields, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
   type DefinitionError, type DryRun, type Field, parseDefinition,
 } from './contract'
 import { indexType, sameReferences } from '@/features/cms/entries/references'
@@ -57,12 +57,12 @@ export function dryRunContentType(sql: SqlStorage, value: unknown): { definition
   if ('errors' in parsed) return parsed
   const { definition } = parsed
   const errors: DefinitionError[] = []
-  definition.fields.forEach((field, index) => {
-    if (field.type !== 'relation' || field.target === definition.id) return
+  for (const { field, path } of allFields(definition.fields)) {
+    if (field.type !== 'relation' || field.target === definition.id) continue
     if (!sql.exec('SELECT 1 FROM cms_types WHERE id = ?', field.target).toArray().length) {
-      errors.push({ path: `fields[${index}].target`, message: `Tipe “${field.target}” tidak ada.` })
+      errors.push({ path: `${path}.target`, message: `Tipe “${field.target}” tidak ada.` })
     }
-  })
+  }
   if (errors.length) return { errors }
 
   const current = activeRow(sql, definition.id)
@@ -110,7 +110,7 @@ export function activateContentType(sql: SqlStorage, value: unknown, expectedSch
   return { type: getContentType(sql, definition.id)!, changed: true }
 }
 
-const RULE_KEYS = ['maxLength', 'min', 'max', 'default', 'options', 'target', 'onDelete', 'format', 'help', 'showIf'] as const
+const RULE_KEYS = ['maxLength', 'min', 'max', 'default', 'options', 'target', 'onDelete', 'format', 'help', 'showIf', 'singular', 'fields'] as const
 
 function diff(before: Definition, after: Definition): DefinitionChange[] {
   const changes: DefinitionChange[] = []

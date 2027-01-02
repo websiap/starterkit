@@ -12,7 +12,13 @@ export const KINDS: Record<FieldType, { label: string; about: string; example: s
   select: { label: 'Pilihan', about: 'Pilih satu dari daftar yang Anda tulis.', example: '200 gram, 500 gram, 1 kg' },
   image: { label: 'Gambar', about: 'Satu gambar dari Media.', example: 'Foto produk' },
   relation: { label: 'Ambil dari konten lain', about: 'Pilih satu isi dari jenis konten lain.', example: 'Kategori untuk artikel' },
+  group: { label: 'Kelompok isian', about: 'Beberapa isian yang selalu bersama.', example: 'Ukuran: panjang, lebar, tinggi' },
+  repeater: { label: 'Daftar berbaris', about: 'Baris yang bisa ditambah, diurutkan, dan dihapus.', example: 'Varian: ukuran dan harga' },
+  gallery: { label: 'Galeri', about: 'Beberapa gambar berurutan.', example: 'Foto produk dari beberapa sisi' },
 }
+
+/** The kinds the type form offers. Groups, rows, and galleries come to its screens in step 10.6. */
+export const OFFERED = (Object.keys(KINDS) as FieldType[]).filter(kind => !['group', 'repeater', 'gallery'].includes(kind))
 
 /** A label as a lowercase ASCII key: words joined by `joiner`, starting with a letter. */
 function keyOf(label: string, joiner: string, fallback: string): string {

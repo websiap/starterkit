@@ -1,6 +1,6 @@
 // How a message names content to the owner (SPEC §7.2): by title, or address when it has none, and by the labels of
 // its type and field, never by number. Runs in the Durable Object.
-import type { Definition } from '@/features/cms/content-types/contract'
+import { pathLabel, type Definition } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { SEO_FIELD, SEO_IMAGE_LABEL, type EntryData } from './contract'
 
@@ -29,7 +29,7 @@ export function listUses(sql: SqlStorage, uses: { entry: number; type: string; f
   return listNamed(uses, ({ entry, type, field }) => {
     let definition = definitions.get(type)
     if (!definition) definitions.set(type, definition = activeDefinition(sql, type)!.definition)
-    const label = field === SEO_FIELD ? SEO_IMAGE_LABEL : definition.fields.find(candidate => candidate.name === field)?.label
+    const label = field === SEO_FIELD ? SEO_IMAGE_LABEL : pathLabel(definition, field)
     return `${definition.label} ${quotedTitle(sql, definition.titleField, entry)}${label ? ` (${label})` : ''}`
   })
 }
