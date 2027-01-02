@@ -303,7 +303,7 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
             </> : <DeleteButton path={`/api/admin/type-editor/${info.definition.id}`} name={info.definition.label} label="Hapus jenis konten" done={`“${info.definition.label}” dihapus.`}
               title={`Hapus “${info.definition.label}”?`} onDeleted={() => { bypass.current = true; void navigate('/admin/content-types') }}>
               <p>Yang ikut hilang:</p>
-              <ul className="list-disc space-y-1 pl-5">
+              <ul className="list-disc space-y-1 pl-5 text-left">
                 <li>Menu “{info.definition.label}” di samping dan formulirnya ({info.definition.fields.length} isian).</li>
                 {info.deletion.removes.map(line => <li key={line}>{line}</li>)}
               </ul>
