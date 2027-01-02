@@ -8,6 +8,7 @@
 # pushes those after a push to main).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. scripts/lib/merge-lockfile.sh
 
 candidate="$(git rev-parse HEAD)"
 label="$(git branch --show-current)"; label="${label:-${candidate:0:7}}"
@@ -38,14 +39,16 @@ for branch in "${branches[@]}"; do
   merge="merged"
   if ! git -C "$tree" merge --no-edit -m "Merge branch '$label' into ${branch#origin/}" "$candidate" >>"$log" 2>&1; then
     conflicts="$(git -C "$tree" diff --name-only --diff-filter=U)"
-    if [ -n "$conflicts" ]; then
+    if merge_lockfile "$tree" >>"$log" 2>&1; then
+      merge="merged (bun.lock remade)"
+    elif [ -n "$conflicts" ]; then
       git -C "$tree" merge --abort >/dev/null 2>&1
       summary+=("$branch|CONFLICT in $(echo "$conflicts" | wc -l | tr -d ' ') file(s): $(echo "$conflicts" | tr '\n' ' ')")
       failed=1; continue
+    else # git rerere resolved every conflict the way it was resolved before.
+      git -C "$tree" commit --no-edit >>"$log" 2>&1
+      merge="merged (conflicts resolved by rerere)"
     fi
-    # git rerere resolved every conflict the way it was resolved before.
-    git -C "$tree" commit --no-edit >>"$log" 2>&1
-    merge="merged (conflicts resolved by rerere)"
   fi
 
   results=("$merge")
