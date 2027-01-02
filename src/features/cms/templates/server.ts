@@ -238,7 +238,8 @@ class PublicData {
   #definitions = new Map<string, Definition>()
   #bindings: Binding[] | null = null
   #relations = new Map<number, { text: string; url: string | null } | null>()
-  constructor(private sql: SqlStorage, private mode: Mode) {}
+  /** `around` is the mode of an entry's ancestors and subpages: an entry preview shows them as visitors see them. */
+  constructor(private sql: SqlStorage, private mode: Mode, private around: Mode = mode) {}
 
   /** Read once: every list item and relation asks for it. */
   bindings() {
@@ -315,10 +316,13 @@ class PublicData {
   detail(row: EntryRow): PublicRecord {
     const record = this.record(row)
     if (this.definition(row.type_id).hierarchical) {
-      const crumb = (r: EntryRow) => ({ title: this.title(r), url: this.url(r) })
-      record.ancestors = (this.chain(row) ?? [row]).slice(0, -1).map(crumb)
-      const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
-      record.children = rows(this.sql, this.mode, `e.${this.mode === 'published' ? 'published_parent_id' : 'parent_id'} = ?${published} ORDER BY e.id LIMIT 48`, row.id).map(crumb)
+      const others = this.around === this.mode ? this : new PublicData(this.sql, this.around)
+      const live = this.around === 'published'
+      const crumb = (r: EntryRow) => ({ title: others.title(r), url: others.url(r) })
+      // The chain above the parent as `others` has it; the parent itself comes from this revision's `parent_id`.
+      const parent = row.parent_id === null ? undefined : rows(this.sql, this.around, `e.id = ?${live ? ' AND e.published_revision IS NOT NULL' : ''}`, row.parent_id)[0]
+      record.ancestors = (parent ? others.chain(parent) ?? [] : []).map(crumb)
+      record.children = rows(this.sql, this.around, `e.${live ? 'published_parent_id' : 'parent_id'} = ?${live ? ' AND e.published_revision IS NOT NULL' : ''} ORDER BY e.id LIMIT 48`, row.id).map(crumb)
     }
     return record
   }
@@ -331,6 +335,28 @@ class PublicData {
     return rows(this.sql, this.mode, `e.type_id = ?${published} ORDER BY ${sort} LIMIT ?`, type, limit)
       .map(row => this.record(row)).filter(record => this.mode === 'preview' || record.url !== null)
   }
+}
+
+/**
+ * An entry's draft on the page visitors would get once it is published: its type's published detail template, with
+ * everything around it as it is live. Admins only (the route), never cached.
+ */
+export function previewEntry(sql: SqlStorage, id: number): RenderInput | { error: string } | null {
+  const row = rows(sql, 'preview', 'e.id = ?', id)[0]
+  if (!row) return null
+  const data = new PublicData(sql, 'preview', 'published')
+  const binding = data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
+  const template = binding && templateRow(sql, binding.template)
+  if (!template || template.published_revision === null) return { error: 'Jenis konten ini belum punya halaman di situs.' }
+  const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row) } }
+}
+
+/** The live address of a published entry; null when it is not live or its type has no page. */
+export function entryAddress(sql: SqlStorage, id: number): { url: string | null } | null {
+  if (!sql.exec('SELECT 1 FROM cms_entries WHERE id = ?', id).toArray().length) return null
+  const row = rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', id)[0]
+  return { url: row ? new PublicData(sql, 'published').url(row) : null }
 }
 
 /** The order of the first list node that shows `items`. */

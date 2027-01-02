@@ -12,6 +12,10 @@ export function StatusBadge({ status }: { status: EntryStatus }) {
 
 type Blocked = { blocked?: { children: number[]; references: { entry: number; type: string; field: string }[] } }
 
+const MOMENT = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+/** A stored instant as date and time, in the reader's own time zone. */
+export const when = (instant: string) => MOMENT.format(new Date(instant))
+
 /** Why a delete failed, with the entries that block it. */
 export function deleteMessage(error: unknown): string {
   if (!(error instanceof RequestError)) return 'Gagal menghapus entri.'

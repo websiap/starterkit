@@ -303,6 +303,11 @@ const plugin = definePlugin({
     cmsCreateEntry: write((ctx: RpcContext, typeId: string, input: EntryInput, userId: number) => atomic(ctx, sql => entries.createEntry(sql, typeId, input, userId))),
     cmsSaveEntryDraft: write((ctx: RpcContext, id: number, input: EntryInput, expected: number, userId: number) =>
       atomic(ctx, sql => entries.saveEntryDraft(sql, id, input, expected, userId))),
+    cmsSaveAndPublishEntry: write((ctx: RpcContext, id: number, input: EntryInput, expected: number, userId: number) =>
+      atomic(ctx, sql => entries.saveAndPublishEntry(sql, id, input, expected, userId))),
+    cmsCreateAndPublishEntry: write((ctx: RpcContext, typeId: string, input: EntryInput, userId: number) => atomic(ctx, sql => entries.createAndPublishEntry(sql, typeId, input, userId))),
+    cmsPreviewEntry: read(({ sql }: RpcContext, id: number) => templates.previewEntry(sql, id)),
+    cmsEntryAddress: read(({ sql }: RpcContext, id: number) => templates.entryAddress(sql, id)),
     cmsPublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.publishEntry(sql, id, expected))),
     cmsUnpublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.unpublishEntry(sql, id, expected))),
     cmsRestoreEntryRevision: write((ctx: RpcContext, id: number, revision: number, expected: number, userId: number) =>

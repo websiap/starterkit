@@ -14,12 +14,14 @@ export const GET: Handler<Env> = async (c) => {
   return page ? c.json(page) : c.json(typeNotFound, 404)
 }
 
-// Creates an entry with its first draft: { slug, parent, data }.
+// Creates an entry with its first draft: { slug, parent, data }, and publishes it at once with { publish: true }.
 export const POST = changesPages(async (c) => {
   const id = c.req.param('id') ?? ''
   if (!TYPE_ID.test(id)) return c.json(typeNotFound, 404)
-  const input = parseEntryInput(await c.req.json().catch(() => null))
+  const body = await c.req.json().catch(() => null) as { publish?: unknown } | null
+  const input = parseEntryInput(body)
   if (!input) return c.json({ error: 'Kirim slug, parent, dan data entri.' }, 400)
-  const result = await database(c.env).cmsCreateEntry(id, input, c.get('user').id)
+  const db = database(c.env)
+  const result = body?.publish === true ? await db.cmsCreateAndPublishEntry(id, input, c.get('user').id) : await db.cmsCreateEntry(id, input, c.get('user').id)
   return result ? writeResponse(c, result, 201) : c.json(typeNotFound, 404)
 })

@@ -19,7 +19,7 @@ Code state: at `e2c76519ae` the full test suite passed (934 passed, 9 skipped); 
 
 ## Next
 
-Steps 7.2 (`46b0f958b2`) and 7.3 are done and ticked. Next: 7.4 ("Terbitkan" in one write, "Pratinjau" in a new tab, "Lihat di situs", the conflict choices), then 7.5 (simple and advanced mode). Then the full suite, `bun run init-project --check`, the whole flow in the browser, and the report.
+Steps 7.2 to 7.4 are done and ticked. Next: 7.5 (advanced mode off by default, the owner's words, every type in the sidebar). Then the full suite, `bun run init-project --check`, the whole flow in the browser, and the report.
 
 ## What exists
 

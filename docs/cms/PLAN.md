@@ -82,7 +82,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 - [x] **7.1 Prototype** the editor, simple sidebar, menu and appearance screens, and block editor in `prototypes/`, and review them with the user.
 - [x] **7.2 Visual editor.** (`46b0f958b2`) Tiptap, with the toolbar of `src/features/siteposts/app/RichText.tsx` in `usecase/jagawp` as a model. First prove the Markdown round trip on a fixed set of documents; fall back to plain text when it would change one. Load the editor only on the entry screen.
 - [x] **7.3 Images in text** by media ID: renderer, alt text, and reference tracking.
-- [ ] **7.4 "Terbitkan", "Pratinjau", and "Lihat di situs".** One RPC method saves and publishes atomically.
+- [x] **7.4 "Terbitkan", "Pratinjau", and "Lihat di situs".** One RPC method saves and publishes atomically.
 - [ ] **7.5 Simple and advanced mode,** the owner's words, times in the history, and every type in the sidebar. Check first whether `navVisible` and `client.ts` can list types from the database; if not, this needs a slot in the starter first.
 
 **Exit:** an owner writes, previews, and publishes an illustrated article without technical words. **Tests:** CMS-15 to CMS-17.
@@ -139,6 +139,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 - 2027-01-02: step 7.1 (`30984e7a47`): the user approved the look and settled five design questions (SPEC §7, decisions 10 to 14); decision 5 (Markdown) confirmed with the plan.
 - 2027-01-02: step 7.2 (`46b0f958b2`, CMS-15 in part). The editor reads with the public renderer's tokens and writes with its own serializer; `markdown.test.ts` proves the round trip. Tiptap 3.35.4. Bundle (gzip): admin chunk 38.38 to 39.28 kB, plus a lazy editor chunk of 192.62 kB.
 - 2027-01-02: step 7.3 (CMS-15). Text images are `![alt](/media/ID)`, the only images the renderer shows; they count as uses through `cms_references`. `cms_0015_text_images` indexes those already written, with an upgrade test from 0.3.0.
+- 2027-01-02: step 7.4 (CMS-16). One write saves and publishes or changes nothing (`cmsSaveAndPublishEntry`, `cmsCreateAndPublishEntry`); the preview is an admin route (`/api/admin/entries/:id/preview`, `no-store`, `noindex`) that shows the draft with everything around it as it is live; conflicts offer the three choices.
 
 ## Verification per phase
 

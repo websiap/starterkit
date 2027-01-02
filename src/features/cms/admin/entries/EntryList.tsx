@@ -70,7 +70,7 @@ function Entries({ type }: { type: ContentType }) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Hapus “{removing?.title ?? removing?.slug}” beserta riwayatnya?</AlertDialogTitle>
-          <AlertDialogDescription>Entri dan semua revisinya hilang permanen. Relasi dengan onDelete clear di entri lain dikosongkan.</AlertDialogDescription>
+          <AlertDialogDescription>{definition.label} ini dan seluruh riwayatnya hilang permanen. Tautan ke sini dari konten lain dikosongkan bila boleh.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>

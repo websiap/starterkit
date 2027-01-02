@@ -1,23 +1,26 @@
 /** @jsxImportSource react */
 // The generated editor: the active definition chooses a control per field. Field errors show at their inputs, and a
 // rejected or stale save keeps what the editor typed.
-import { Suspense, lazy, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { maxLengthOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
 import { slugify, type Entry, type FieldErrors } from '@/features/cms/entries/contract'
 import Missing from '@/ui/Missing'
-import { RequestError, date, request, useUnsaved } from '@/ui/shared'
+import type { Binding } from '@/features/cms/templates/contract'
+import { RequestError, request, useUnsaved } from '@/ui/shared'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
-import { StatusBadge, deleteMessage, entryPath } from './shared'
+import { StatusBadge, deleteMessage, entryPath, when } from './shared'
 
 // The visual editor is large: only an entry screen with a Markdown field downloads it.
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
@@ -68,6 +71,9 @@ function dataOf(definition: Definition, values: Record<string, Value>): Record<s
   return data
 }
 
+/** A write that met a newer version: what is stored now, and the same write again over it, when that makes sense. */
+type Conflict = { current: Entry; over?: () => void }
+
 function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const { definition } = type
   const [entry, setEntry] = useState(initial)
@@ -75,126 +81,213 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const [baseline, setBaseline] = useState<Form>(form)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState('')
-  const [conflict, setConflict] = useState<Entry | null>(null)
+  const [conflict, setConflict] = useState<Conflict | null>(null)
   const [busy, setBusy] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [noPage, setNoPage] = useState(false)
   /** Counts the times the form was filled from the server: editors that read their value once start again. */
   const [loads, setLoads] = useState(0)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
   const bypass = useUnsaved(dirty, busy)
   const navigate = useNavigate()
+  const { data: bindings } = useQuery<Binding[]>({ queryKey: ['/api/admin/bindings'] })
+  const hasPage = !!bindings?.some(binding => binding.type === type.id && binding.view === 'detail')
+  const { data: live } = useQuery<{ url: string | null }>({
+    queryKey: [`/api/admin/entries/${entry?.id}/address`, entry?.publishedRevision, entry?.updatedAt], enabled: !!entry && entry.publishedRevision !== null, gcTime: 0,
+  })
+
+  // After a rejected write, the first field it marked takes the focus (once the form is enabled again).
+  const toError = useRef(false)
+  useEffect(() => {
+    if (busy || !toError.current) return
+    toError.current = false
+    document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus()
+  }, [busy, errors])
 
   function applied(saved: Entry) {
     const next = formOf(definition, saved)
     setEntry(saved); setForm(next); setBaseline(next); setErrors({}); setMessage(''); setConflict(null); setLoads(count => count + 1)
   }
 
-  /** Runs a write; field errors and conflicts keep the form as typed. */
-  async function run(write: () => Promise<Entry>, done: (saved: Entry) => void | Promise<void>) {
-    if (busy) return
-    setBusy(true); setMessage('')
-    try { const saved = await write(); applied(saved); await done(saved) }
-    catch (error) {
-      if (!(error instanceof RequestError)) { setMessage('Permintaan gagal. Coba lagi.'); return }
+  /** Runs a write; field errors and conflicts keep the form as typed. Returns what was stored, or null. */
+  async function run(write: () => Promise<Entry>, done: (saved: Entry) => void | Promise<void>, over?: (current: Entry) => void): Promise<Entry | null> {
+    if (busy) return null
+    setBusy(true); setMessage(''); setConflict(null)
+    try {
+      const saved = await write()
+      applied(saved)
+      await done(saved)
+      return saved
+    } catch (error) {
+      if (!(error instanceof RequestError)) { setMessage('Permintaan gagal. Coba lagi.'); return null }
       const data = error.data as { fields?: FieldErrors; current?: Entry }
-      setErrors(data.fields ?? {})
-      setMessage(error.message)
-      if (data.current) setConflict(data.current)
+      if (data.current) { const current = data.current; setConflict({ current, over: over && (() => over(current)) }) }
+      else { toError.current = true; setErrors(data.fields ?? {}); setMessage(error.message) }
+      return null
     } finally { setBusy(false) }
   }
 
   const body = () => ({ slug: form.slug.trim(), parent: form.parent, data: dataOf(definition, form.values) })
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (!entry) {
-      void run(() => request<Entry>(`/api/admin/types/${type.id}/entries`, 'POST', body()), async saved => {
+
+  /** "Simpan draf" and "Terbitkan". `expected` is the version this write may replace. */
+  function write(publish: boolean, expected = entry?.revision): Promise<Entry | null> {
+    const id = entry?.id
+    return run(
+      () => id === undefined
+        ? request<Entry>(`/api/admin/types/${type.id}/entries`, 'POST', { ...body(), publish })
+        : request<Entry>(`/api/admin/entries/${id}${publish ? '/publish' : ''}`, publish ? 'POST' : 'PUT', { expectedRevision: expected, ...body() }),
+      async saved => {
+        toast.success(publish ? (hasPage ? 'Terbit. Sudah bisa dilihat di situs.' : 'Terbit.') : 'Draf tersimpan. Situs tidak berubah.')
+        if (id !== undefined) return
         bypass.current = true
-        toast.success('Draf dibuat.')
         await navigate(entryPath(saved), { replace: true })
-      })
-    } else {
-      void run(() => request<Entry>(`/api/admin/entries/${entry.id}`, 'PUT', { expectedRevision: entry.revision, ...body() }), () => { toast.success('Draf tersimpan. Situs publik belum berubah.') })
-    }
+      },
+      current => void write(publish, current.revision),
+    )
   }
+
+  async function preview() {
+    if (!hasPage) { setNoPage(true); return }
+    // The tab is opened before saving: a browser blocks one opened after a wait.
+    const tab = window.open('', '_blank')
+    const saved = !entry || dirty ? await write(false) : entry
+    if (!saved) { tab?.close(); return }
+    if (!tab) { toast.error('Izinkan jendela baru di browser untuk membuka pratinjau.'); return }
+    tab.opener = null
+    tab.location.replace(`/api/admin/entries/${saved.id}/preview`)
+  }
+
   const act = (path: string, extra: Record<string, unknown>, notice: string) => {
     if (!entry) return
     void run(() => request<Entry>(`/api/admin/entries/${entry.id}/${path}`, 'POST', { expectedRevision: entry.revision, ...extra }), () => { toast.success(notice) })
   }
   async function remove() {
-    if (!entry || !window.confirm('Hapus entri ini beserta semua revisinya?')) return
-    setBusy(true)
+    if (!entry) return
+    setBusy(true); setMessage('')
     try {
       await request(`/api/admin/entries/${entry.id}?expectedRevision=${entry.revision}`, 'DELETE')
       bypass.current = true
-      toast.success('Entri dihapus.')
+      toast.success(`${definition.label} dihapus.`)
       await navigate(`/admin/types/${type.id}`)
-    } catch (error) { setMessage(deleteMessage(error)); if (error instanceof RequestError) { const current = (error.data as { current?: Entry }).current; if (current) setConflict(current) } }
-    finally { setBusy(false) }
+    } catch (error) {
+      const current = error instanceof RequestError ? (error.data as { current?: Entry }).current : undefined
+      if (current) setConflict({ current })
+      else setMessage(deleteMessage(error))
+    } finally { setBusy(false) }
   }
 
   const title = form.values[definition.titleField]
+  const heading = (entry && ((typeof title === 'string' && title) || entry.draft.slug)) || `${definition.label} baru`
   const suggested = typeof title === 'string' ? slugify(title) : ''
-  const set = (name: string, value: Value) => setForm(current => ({ ...current, values: { ...current.values, [name]: value } }))
+  /** An error clears when its field is edited. */
+  function edit(next: Form, field: string) {
+    setForm(next)
+    // An empty address is taken from the title, so editing the title answers an address error too.
+    const cleared = field === definition.titleField && !next.slug ? [field, 'slug'] : [field]
+    if (!cleared.some(name => errors[name])) return
+    const rest = Object.fromEntries(Object.entries(errors).filter(([name]) => !cleared.includes(name)))
+    setErrors(rest)
+    if (!Object.keys(rest).length) setMessage('')
+  }
+  const set = (name: string, value: Value) => edit({ ...form, values: { ...form.values, [name]: value } }, name)
+  const theirs = conflict?.current.draft.createdBy ?? 'Orang lain'
 
   return <>
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div>
-        <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground"><Link className="hover:underline" to={`/admin/types/${type.id}`}>{definition.label.toUpperCase()}</Link> / {entry ? `#${entry.id}` : 'BARU'}</p>
-        <h1 className="text-3xl font-semibold tracking-tight">{entry ? (typeof title === 'string' && title) || entry.draft.slug : `${definition.label} baru`}</h1>
-        {entry && <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><StatusBadge status={entry.status} /> Draf revisi {entry.revision}{entry.publishedRevision !== null && ` · terbit revisi ${entry.publishedRevision}`}</p>}
-      </div>
-      <Button variant="ghost" asChild><Link to={`/admin/types/${type.id}`}>← Semua {definition.label.toLowerCase()}</Link></Button>
+    <div className="mb-4">
+      <p className="mb-2 text-sm"><Link className="text-muted-foreground hover:underline" to={`/admin/types/${type.id}`}>← {definition.label}</Link></p>
+      <h1 className="text-3xl font-semibold tracking-tight break-words">{heading}</h1>
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+        {entry && <StatusBadge status={entry.status} />}
+        {dirty ? 'Ada perubahan yang belum disimpan.' : entry ? `Disimpan ${when(entry.draft.createdAt)}${entry.draft.createdBy ? ` oleh ${entry.draft.createdBy}` : ''}.` : 'Belum disimpan.'}
+      </p>
     </div>
 
     {message && <Alert variant="destructive" className="mb-4" role="alert"><AlertDescription>
       <p>{message}</p>
       {errors.data && <p>{errors.data}</p>}
-      {conflict && <div className="mt-3 space-y-2">
-        <p>Versi terbaru: draf revisi {conflict.revision}{conflict.draft.createdBy && ` oleh ${conflict.draft.createdBy}`}, {date.format(new Date(conflict.updatedAt))}. Isianmu masih ada di form.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => { setEntry(conflict); setConflict(null); setMessage('') }}>Pakai isianku di atas versi terbaru</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => applied(conflict)}>Buang isianku, muat versi terbaru</Button>
-        </div>
-      </div>}
     </AlertDescription></Alert>}
 
-    <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]" onSubmit={save} noValidate>
-      <Card className="min-w-0"><CardContent className="space-y-6">
-        {definition.fields.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
-        {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
-      </CardContent></Card>
-      <aside className="space-y-6">
-        <Card><CardHeader><CardTitle>Alamat</CardTitle></CardHeader><CardContent className="space-y-4">
-          <Row id="slug" label="Slug" error={errors.slug} hint="Huruf kecil, angka, dan tanda hubung. Kosongkan untuk memakai saran dari judul.">
-            <Input id="slug" value={form.slug} placeholder={suggested} maxLength={160} disabled={busy} aria-invalid={!!errors.slug} onChange={event => setForm({ ...form, slug: event.target.value })} />
-          </Row>
-          {definition.hierarchical && <Row id="parent" label="Induk" error={errors.parent} hint="Kosongkan untuk entri di tingkat atas.">
-            <EntryPicker id="parent" typeId={type.id} value={form.parent} exclude={entry?.id} invalid={!!errors.parent} disabled={busy} onChange={parent => setForm({ ...form, parent })} />
-          </Row>}
+    <form onSubmit={(event: FormEvent) => { event.preventDefault(); void write(false) }} noValidate>
+      <div className="sticky top-14 z-10 -mx-1 mb-4 flex flex-wrap items-center gap-2 bg-background px-1 py-2">
+        {/* First in the form, so that Enter in a field saves a draft and never publishes. */}
+        <Button type="submit" variant="outline" className="order-2" disabled={busy}>Simpan draf</Button>
+        <Button type="button" className="order-1" disabled={busy || (!dirty && entry?.status === 'published')} onClick={() => void write(true)}>{busy ? 'Memproses…' : 'Terbitkan'}</Button>
+        <Button type="button" variant="outline" className="order-3" disabled={busy || !bindings} onClick={() => void preview()}>Pratinjau</Button>
+        {live?.url && entry?.publishedRevision !== null && <Button variant="ghost" className="order-4" asChild><a href={live.url} target="_blank" rel="noreferrer">Lihat di situs</a></Button>}
+      </div>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <Card className="min-w-0"><CardContent className="space-y-6">
+          {definition.fields.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
+          {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
         </CardContent></Card>
-        <Card><CardHeader><CardTitle>Publikasi</CardTitle></CardHeader><CardContent className="space-y-3">
-          <Button className="w-full" type="submit" disabled={busy}>{busy ? 'Memproses…' : entry ? 'Simpan draf' : 'Buat draf'}</Button>
-          {entry && <Button className="w-full" type="button" variant="secondary" disabled={busy || dirty || entry.status === 'published'} onClick={() => act('publish', {}, 'Revisi ini sekarang tampil di situs.')}>Terbitkan revisi {entry.revision}</Button>}
-          {entry && entry.publishedRevision !== null && <Button className="w-full" type="button" variant="outline" disabled={busy || dirty} onClick={() => act('unpublish', {}, 'Entri ditarik dari situs. Draf tetap ada.')}>Tarik dari situs</Button>}
-          {dirty && <p className="text-xs text-amber-700" role="status">Ada perubahan belum disimpan. Simpan draf sebelum menerbitkan.</p>}
-          {entry && <Button className="w-full" type="button" variant="ghost" disabled={busy} onClick={() => void remove()}>Hapus entri</Button>}
-        </CardContent></Card>
-        {entry && <Card><CardHeader><CardTitle>Riwayat</CardTitle></CardHeader><CardContent>
-          <ol className="space-y-2 text-sm">
-            {entry.history.map(revision => <li key={revision.revision} className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-medium">Revisi {revision.revision}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
-                <p className="text-xs text-muted-foreground">{ACTION[revision.action]} · skema v{revision.schemaVersion} · {date.format(new Date(revision.createdAt))}{revision.createdBy && ` · ${revision.createdBy}`}</p>
-              </div>
-              {revision.revision !== entry.revision && <Button type="button" variant="ghost" size="sm" disabled={busy || dirty} onClick={() => act('restore', { revision: revision.revision }, `Revisi ${revision.revision} dipulihkan sebagai draf baru.`)}>Pulihkan</Button>}
-            </li>)}
-          </ol>
-        </CardContent></Card>}
-      </aside>
+        <aside className="space-y-6">
+          <Card><CardHeader><CardTitle>Alamat</CardTitle></CardHeader><CardContent className="space-y-4">
+            <Row id="slug" label="Alamat halaman" error={errors.slug} hint="Huruf kecil, angka, dan tanda hubung. Kosongkan untuk memakai saran dari judul.">
+              <Input id="slug" value={form.slug} placeholder={suggested} maxLength={160} disabled={busy} aria-invalid={!!errors.slug} onChange={event => edit({ ...form, slug: event.target.value }, 'slug')} />
+            </Row>
+            {definition.hierarchical && <Row id="parent" label="Induk" error={errors.parent} hint="Kosongkan untuk halaman di tingkat atas.">
+              <EntryPicker id="parent" typeId={type.id} value={form.parent} exclude={entry?.id} invalid={!!errors.parent} disabled={busy} onChange={parent => edit({ ...form, parent }, 'parent')} />
+            </Row>}
+          </CardContent></Card>
+          {entry && <Card><CardHeader><CardTitle>Riwayat</CardTitle></CardHeader><CardContent>
+            <ol className="max-h-80 space-y-2 overflow-y-auto text-sm">
+              {entry.history.map(revision => <li key={revision.revision} className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium">{when(revision.createdAt)}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
+                  <p className="text-xs text-muted-foreground">{ACTION[revision.action]}{revision.createdBy && ` oleh ${revision.createdBy}`}</p>
+                </div>
+                {revision.revision !== entry.revision && <Button type="button" variant="ghost" size="sm" disabled={busy || dirty} aria-label={`Kembalikan versi ${when(revision.createdAt)}`} onClick={() => act('restore', { revision: revision.revision }, `Versi ${when(revision.createdAt)} dikembalikan sebagai draf.`)}>Kembalikan</Button>}
+              </li>)}
+            </ol>
+          </CardContent></Card>}
+          {entry && <Card><CardContent className="flex flex-wrap gap-2">
+            {entry.publishedRevision !== null && <Button type="button" variant="outline" size="sm" disabled={busy || dirty} onClick={() => act('unpublish', {}, 'Tidak lagi tampil di situs. Draf tetap ada.')}>Tarik dari situs</Button>}
+            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => setRemoving(true)}>Hapus {definition.label.toLowerCase()}</Button>
+          </CardContent></Card>}
+        </aside>
+      </div>
     </form>
+
+    <Dialog open={conflict !== null} onOpenChange={open => { if (!open) setConflict(null) }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{definition.label} ini baru saja diubah orang lain</DialogTitle>
+          <DialogDescription>
+            {conflict && `${theirs} menyimpan perubahan pada ${when(conflict.current.updatedAt)}. `}
+            {conflict?.over ? 'Perubahan Anda belum disimpan. “Simpan versi saya” menggantikan versi mereka, yang tetap ada di riwayat. “Pakai versi mereka” membuang isian Anda.' : '“Pakai versi mereka” memuat versi itu dan membuang isian yang belum Anda simpan.'}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => setConflict(null)}>Kembali mengedit</Button>
+          <Button type="button" variant="outline" onClick={() => { if (conflict) applied(conflict.current) }}>Pakai versi mereka</Button>
+          {conflict?.over && <Button type="button" onClick={conflict.over}>Simpan versi saya</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <AlertDialog open={removing} onOpenChange={setRemoving}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Hapus “{heading}”?</AlertDialogTitle>
+          <AlertDialogDescription>{definition.label} ini dan seluruh riwayatnya hilang permanen.{entry && entry.publishedRevision !== null && ' Halamannya tidak bisa lagi dibuka pengunjung.'}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => void remove()}>Hapus</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <Dialog open={noPage} onOpenChange={setNoPage}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Pratinjau belum tersedia</DialogTitle><DialogDescription>Jenis konten ini belum punya halaman di situs.</DialogDescription></DialogHeader>
+        <DialogFooter><Button type="button" onClick={() => setNoPage(false)}>Mengerti</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </>
 }
 
-const ACTION = { save: 'Disimpan', restore: 'Dipulihkan', clear: 'Relasi dikosongkan', migrate: 'Dimigrasi' } as const
+const ACTION = { save: 'Disimpan', restore: 'Dikembalikan', clear: 'Tautan ke konten lain dikosongkan', migrate: 'Disesuaikan sistem' } as const
 
 function Row({ id, label, error, hint, children }: { id: string; label: ReactNode; error?: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-2">

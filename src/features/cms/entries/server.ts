@@ -223,14 +223,58 @@ export function publishEntry(sql: SqlStorage, id: number, expected: number): Wri
   const draft = revisionRow(sql, id, row.revision)!
   const checked = checkRevision(sql, row.type_id, active.definition, id, { slug: draft.slug, parent: draft.parent_id, data: JSON.parse(draft.data) }, 'published')
   if ('errors' in checked) return checked
-  const now = new Date().toISOString()
+  markPublished(sql, id, new Date().toISOString())
+  return { entry: getEntry(sql, id)! }
+}
+
+/** Makes the draft revision the live one. The publication date is set by the first publish only. */
+function markPublished(sql: SqlStorage, id: number, now: string) {
   sql.exec(
     `UPDATE cms_entries SET published_revision = revision, published_slug = slug, published_parent_id = parent_id, published_at = ?,
      first_published_at = COALESCE(first_published_at, ?), updated_at = ? WHERE id = ?`,
     now, now, now, id,
   )
   indexEntry(sql, id)
+}
+
+/** Both checks of "Terbitkan": what may be saved as the draft, and what may go live. Errors of both, or the revision. */
+function checkForPublish(sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput): { revision: Routing } | { errors: FieldErrors } {
+  const saved = checkRevision(sql, typeId, definition, id, input, 'draft')
+  const live = checkRevision(sql, typeId, definition, id, input, 'published')
+  if ('errors' in saved || 'errors' in live) return { errors: { ...('errors' in live ? live.errors : {}), ...('errors' in saved ? saved.errors : {}) } }
+  return saved
+}
+
+/**
+ * Saves the edits and publishes them (SPEC §7.2), or neither: both checks run before the first write. A new revision
+ * is added only when something was edited.
+ */
+export function saveAndPublishEntry(sql: SqlStorage, id: number, input: EntryInput, expected: number, userId: number): WriteResult | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row, active } = loaded
+  const checked = checkForPublish(sql, row.type_id, active.definition, id, input)
+  if ('errors' in checked) return checked
+  const draft = revisionRow(sql, id, row.revision)!
+  const { slug, parent, data } = checked.revision
+  const edited = draft.slug !== slug || draft.parent_id !== parent || draft.data !== JSON.stringify(data)
+  const now = new Date().toISOString()
+  if (edited) writeDraft(sql, row, active.schemaVersion, checked.revision, 'save', userId, now)
+  // Publishing what is already live changes nothing.
+  if (edited || row.published_revision !== row.revision) markPublished(sql, id, now)
   return { entry: getEntry(sql, id)! }
+}
+
+/** A new entry that is published at once, or not created at all. */
+export function createAndPublishEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | { errors: FieldErrors } | null {
+  const active = activeDefinition(sql, typeId)
+  if (!active) return null
+  const checked = checkForPublish(sql, typeId, active.definition, null, input)
+  if ('errors' in checked) return checked
+  const created = createEntry(sql, typeId, input, userId)
+  if (!created || 'errors' in created) return created
+  markPublished(sql, created.entry.id, new Date().toISOString())
+  return { entry: getEntry(sql, created.entry.id)! }
 }
 
 /** Takes the entry off the public site. The draft and history stay. */
