@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konten · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="row between"><h1 id="h"></h1><a id="add" class="btn primary"></a></div>
+    <div class="row" id="tools">
+      <label class="grow" style="min-width:200px"><span class="sr">Cari judul</span><input id="q" class="input" type="search" placeholder="Cari judul…"></label>
+      <div class="tabs" role="group" aria-label="Saring menurut status"><button type="button" data-s="" aria-pressed="true">Semua</button><button type="button" data-s="live" aria-pressed="false">Terbit</button><button type="button" data-s="draft" aria-pressed="false">Draf</button></div>
+    </div>
+    <ul id="list" class="items" aria-live="polite"></ul>
+  </div>
+</main>
+<script>
+(() => {
+const { db, TYPES, STATUS, esc, when, icon, shell } = O
+const type = new URLSearchParams(location.search).get('type')
+const id = TYPES[type] ? type : 'artikel', info = TYPES[id], word = info.label.toLowerCase()
+let filter = ''
+shell('type:' + id, [['Konten'], [info.label]])
+const $ = (s) => document.querySelector(s)
+$('#h').textContent = info.label
+$('#add').href = `owner-editor.html?type=${id}`
+$('#add').innerHTML = `${icon('plus')}Tambah ${esc(word)}`
+const depth = (e) => { let n = 0; for (let p = e.draft.parent; p && n < 10; p = db.entry(p)?.draft.parent) n++; return n }
+function paint() {
+  const q = $('#q').value.trim().toLowerCase()
+  const all = db.entries(id)
+  let shown = all.filter((e) => db.title(e).toLowerCase().includes(q) && (!filter || (filter === 'live') === !!e.live))
+  shown.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  // Pages read as a tree when nothing narrows the list.
+  if (id === 'halaman' && !q && !filter) {
+    const walk = (parent) => shown.filter((e) => (e.draft.parent || null) === parent).flatMap((e) => [e, ...walk(e.id)])
+    shown = walk(null)
+  }
+  $('#tools').hidden = !all.length
+  $('#add').hidden = !all.length
+  $('#list').innerHTML = !all.length
+    ? `<li class="empty">${icon(info.icon)}<strong>Belum ada ${esc(word)}</strong><span>${info.prefix === null ? 'Jenis konten ini belum punya halaman di situs, tetapi isinya sudah bisa dicatat.' : 'Yang Anda terbitkan akan tampil di situs.'}</span><a class="btn primary" href="owner-editor.html?type=${id}">${icon('plus')}Tambah ${esc(word)} pertama</a></li>`
+    : !shown.length ? `<li class="empty">${icon('search')}<strong>Tidak ada yang cocok</strong><button type="button" class="btn outline sm" id="clear">Tampilkan semua</button></li>`
+    : shown.map((e) => `<li><a class="item" href="owner-editor.html?id=${e.id}" style="margin-left:${id === 'halaman' && !q && !filter ? depth(e) * 20 : 0}px"><span class="grow"><span class="title">${esc(db.title(e))}</span><br><span class="small muted">Diubah ${when(e.updatedAt)}</span></span>${STATUS[db.status(e)]}</a></li>`).join('')
+}
+$('#q').addEventListener('input', paint)
+document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint() }))
+$('#list').addEventListener('click', (e) => { if (e.target.closest('#clear')) { $('#q').value = ''; document.querySelector('[data-s=""]').click(); $('#q').focus() } })
+paint()
+})()
+</script>
+</body>
+</html>

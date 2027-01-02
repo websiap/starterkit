@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tampilan · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="stack tight"><h1>Tampilan</h1><p class="muted">Warna, huruf, dan isi bagian bawah situs. Pratinjau berubah saat Anda mengubah isian.</p></div>
+    <div class="actions row"><button type="button" id="save" class="btn primary" disabled>Simpan tampilan</button><button type="button" id="cancel" class="btn outline" disabled>Batalkan perubahan</button><span id="state" class="small muted" role="status"></span></div>
+    <div class="composer" id="composer">
+      <div class="compose stack">
+        <div class="card stack">
+          <h2>Logo</h2><p class="muted">Logo dan ikon diatur di layar “Logo &amp; aplikasi” (bagian dari starter, tidak dibuat di prototipe ini).</p>
+        </div>
+        <fieldset class="card stack"><legend class="label">Warna utama</legend>
+          <div class="row" id="swatches"></div>
+          <label class="row">Warna lain <input type="color" id="accent"></label>
+          <p class="hint">Warna tulisan di atas warna ini diatur otomatis supaya tetap terbaca.</p>
+        </fieldset>
+        <fieldset class="card stack"><legend class="label">Huruf</legend><div id="fonts" class="stack tight"></div></fieldset>
+        <div class="card stack" id="texts"></div>
+      </div>
+      <div class="preview-pane"><div id="preview"></div></div>
+    </div>
+    <div class="view-tabs tabs" role="group" aria-label="Tampilan layar" style="position:fixed;left:12px;bottom:12px;z-index:25;box-shadow:0 4px 14px #0003"><button type="button" data-view="compose" aria-pressed="true">Isian</button><button type="button" data-view="preview" aria-pressed="false">Pratinjau</button></div>
+  </div>
+</main>
+<script>
+(() => {
+const { db, esc, safeUrl, icon, toast, shell } = O
+const $ = (s) => document.querySelector(s)
+let site = structuredClone(db.S.site), errors = {}
+shell('tampilan', [['Tampilan situs'], ['Tampilan']])
+const COLORS = [['#8a4b2a', 'Cokelat'], ['#296c4e', 'Hijau'], ['#1d4ed8', 'Biru'], ['#b3382b', 'Merah'], ['#6d28d9', 'Ungu'], ['#f2c14e', 'Kuning']]
+$('#swatches').innerHTML = COLORS.map(([c, name]) => `<label class="choice" style="padding:6px 10px;align-items:center"><input type="radio" name="accent" value="${c}" ${site.accent === c ? 'checked' : ''}><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;background:${c}"></span>${name}</label>`).join('')
+$('#fonts').innerHTML = Object.entries(Site.FONTS).map(([k, f]) => `<label class="choice"><input type="radio" name="font" value="${k}" ${site.font === k ? 'checked' : ''}><span style="font-family:${f.stack.replaceAll('"', '')}"><strong>${f.label}</strong><br><span class="small">Kopi segar disangrai setiap pekan.</span></span></label>`).join('')
+const TEXTS = [['name', 'Nama situs'], ['footer', 'Teks bagian bawah', 'area'], ['wa', 'Nomor WhatsApp', 'Dengan kode negara, misalnya 6281234567890.'], ['email', 'Email'], ['address', 'Alamat'], ['instagram', 'Instagram', 'Alamat lengkap, diawali https://'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']]
+function paintTexts() {
+  $('#texts').innerHTML = '<h2>Isi, kontak, dan media sosial</h2>' + TEXTS.map(([k, label, extra]) => `<div class="field" data-field="${k}"><label for="t-${k}">${label}</label>${extra === 'area'
+    ? `<textarea class="input" id="t-${k}" data-key="${k}" rows="2">${esc(site[k])}</textarea>` : `<input class="input" id="t-${k}" data-key="${k}" value="${esc(site[k])}" ${errors[k] ? 'aria-invalid="true"' : ''}>`}${errors[k] ? `<span class="err">${errors[k]}</span>` : extra && extra !== 'area' ? `<span class="hint">${extra}</span>` : ''}</div>`).join('')
+}
+const dirty = () => JSON.stringify(site) !== JSON.stringify(db.S.site)
+function paint() {
+  $('#save').disabled = $('#cancel').disabled = !dirty()
+  $('#state').textContent = dirty() ? 'Belum disimpan. Situs belum berubah.' : ''
+  $('#accent').value = site.accent
+  document.querySelectorAll('[name="accent"]').forEach((r) => (r.checked = r.value === site.accent))
+  document.querySelectorAll('[name="font"]').forEach((r) => (r.checked = r.value === site.font))
+  Site.render($('#preview'), { site, framed: true })
+}
+$('#composer').addEventListener('input', (e) => {
+  const t = e.target
+  if (t.name === 'accent' || t.id === 'accent') site.accent = t.value
+  else if (t.name === 'font') site.font = t.value
+  else if (t.dataset.key) {
+    site[t.dataset.key] = t.value
+    if (errors[t.dataset.key]) { delete errors[t.dataset.key]; t.removeAttribute('aria-invalid'); t.parentElement.querySelector('.err')?.remove() }
+  }
+  paint()
+})
+$('#save').addEventListener('click', () => {
+  errors = {}
+  if (!site.name.trim()) errors.name = 'Nama situs wajib diisi.'
+  if (site.wa && !/^\d{8,15}$/.test(site.wa)) errors.wa = 'Tulis angka saja, dengan kode negara.'
+  if (site.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(site.email)) errors.email = 'Alamat email belum lengkap.'
+  for (const k of ['instagram', 'facebook', 'tiktok']) if (site[k] && !(safeUrl(site[k]) && site[k].startsWith('https://'))) errors[k] = 'Alamat harus diawali https://'
+  paintTexts()
+  const first = Object.keys(errors)[0]
+  if (first) { showView('compose'); $('#t-' + first).focus(); return toast('Belum disimpan. Periksa isian yang ditandai.', 'error') }
+  db.S.site = structuredClone(site)
+  if (db.save()) { O.paintSidebar(); paint(); toast('Tampilan disimpan. Pengunjung sudah melihatnya.') }
+})
+$('#cancel').addEventListener('click', () => { site = structuredClone(db.S.site); errors = {}; paintTexts(); paint() })
+function showView(view) {
+  $('#composer').classList.toggle('show-preview', view === 'preview')
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)))
+}
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { showView(b.dataset.view); scrollTo(0, 0) }))
+addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault() })
+paintTexts(); paint()
+})()
+</script>
+</body>
+</html>

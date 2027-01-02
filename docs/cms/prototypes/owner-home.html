@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beranda · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="stack tight"><h1>Beranda</h1><p class="muted">Halaman pertama yang dilihat pengunjung.</p></div>
+    <div class="actions row"><button type="button" id="save" class="btn primary" disabled>Simpan beranda</button><span id="state" class="small muted" role="status"></span></div>
+    <div class="two">
+      <fieldset class="stack" id="choices" style="border:0;margin:0;padding:0;min-width:0"><legend class="sr">Isi beranda</legend></fieldset>
+      <div class="stack tight"><span class="label">Pratinjau</span><div id="preview" style="max-height:520px;overflow:auto"></div></div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+const { db, TYPES, esc, icon, toast, shell } = O
+const $ = (s) => document.querySelector(s)
+let home = structuredClone(db.S.home)
+shell('beranda', [['Tampilan situs'], ['Beranda']])
+const pages = db.entries('halaman')
+const live = pages.filter((e) => e.live)
+const choice = (value, title, about, checked, disabled = false, extra = '') => `<label class="choice"><input type="radio" name="home" value="${value}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="grow stack tight"><strong>${title}</strong><span class="small muted">${about}</span>${extra}</span></label>`
+$('#choices').insertAdjacentHTML('beforeend',
+  choice('list:artikel', 'Daftar artikel', 'Artikel terbaru di atas.', home.kind === 'list' && home.type === 'artikel') +
+  choice('list:produk', 'Daftar produk', 'Semua produk yang terbit.', home.kind === 'list' && home.type === 'produk') +
+  choice('page', 'Satu halaman pilihan', 'Misalnya halaman profil dengan pembuka dan tombol.', home.kind === 'page', !live.length,
+    live.length ? `<span class="field"><span class="sr">Halaman untuk beranda</span><select class="input" id="page-id" aria-label="Halaman untuk beranda">${pages.map((e) => `<option value="${e.id}" ${e.live ? '' : 'disabled'} ${home.id === e.id ? 'selected' : ''}>${esc(db.title(e))}${e.live ? '' : ' (belum terbit)'}</option>`).join('')}</select></span>`
+      : '<span class="small">Belum ada halaman yang terbit. <a href="owner-editor.html?type=halaman">Buat halaman</a></span>'))
+const dirty = () => JSON.stringify(home) !== JSON.stringify(db.S.home)
+function paint() {
+  $('#save').disabled = !dirty()
+  $('#state').textContent = dirty() ? 'Belum disimpan. Situs belum berubah.' : ''
+  Site.render($('#preview'), { home, framed: true })
+}
+$('#choices').addEventListener('change', (e) => {
+  const pick = () => ({ kind: 'page', id: +$('#page-id').value })
+  if (e.target.name === 'home') { const [kind, type] = e.target.value.split(':'); home = kind === 'list' ? { kind, type } : pick() }
+  else if (e.target.id === 'page-id') { home = pick(); document.querySelector('input[value="page"]').checked = true }
+  paint()
+})
+$('#save').addEventListener('click', () => { db.S.home = structuredClone(home); if (db.save()) { paint(); toast('Beranda disimpan.') } })
+addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault() })
+paint()
+})()
+</script>
+</body>
+</html>

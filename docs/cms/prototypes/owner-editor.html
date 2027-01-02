@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+<script src="assets/owner-editor.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="stack tight">
+      <a id="back" class="small"></a>
+      <h1 id="title"></h1>
+      <div class="row"><span id="status"></span><span id="state" class="small muted" role="status"></span></div>
+    </div>
+    <div class="actions row">
+      <button type="button" id="publish" class="btn primary">Terbitkan</button>
+      <button type="button" id="save" class="btn outline">Simpan draf</button>
+      <button type="button" id="preview" class="btn outline">Pratinjau</button>
+      <a id="view" class="btn" hidden>Lihat di situs</a>
+    </div>
+    <div id="summary" class="alert" role="alert" hidden></div>
+
+    <div id="layout">
+      <div class="stack">
+        <div class="card stack" id="fields"></div>
+        <div id="view-tabs" class="view-tabs tabs" role="group" aria-label="Tampilan editor halaman">
+          <button type="button" data-view="compose" aria-pressed="true">Susun</button>
+          <button type="button" data-view="preview" aria-pressed="false">Pratinjau</button>
+        </div>
+        <div id="composer" class="composer">
+          <div class="compose stack">
+            <div id="no-blocks" class="empty"><strong>Halaman ini masih kosong</strong><span>Susun halaman dari blok: pembuka, teks, foto, testimoni, dan lainnya.</span></div>
+            <ul id="blocks" class="items" data-list></ul>
+            <button type="button" id="add-block" class="btn outline">+ Tambah blok</button>
+            <p id="live" class="sr" aria-live="polite"></p>
+            <datalist id="site-pages"></datalist>
+          </div>
+          <div class="preview-pane"><div id="preview-frame"></div></div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card stack" id="address-card">
+          <div class="field" data-field="alamat">
+            <label for="f-alamat">Alamat halaman</label>
+            <div class="prefixed"><span id="prefix"></span><input class="input" id="f-alamat" autocomplete="off" spellcheck="false"></div>
+            <span class="hint" id="moved" hidden>Alamat lama akan diarahkan ke alamat baru setelah diterbitkan.</span>
+          </div>
+        </div>
+        <div class="card stack">
+          <h2>Di mesin pencari</h2>
+          <div id="snippet" style="overflow-wrap:anywhere"></div>
+          <div class="field">
+            <label for="f-deskripsi">Keterangan singkat</label>
+            <textarea class="input" id="f-deskripsi" rows="3" maxlength="160"></textarea>
+            <span class="hint">Boleh kosong: diambil dari awal tulisan. <span id="count"></span></span>
+          </div>
+          <div class="field"><span class="label">Gambar saat dibagikan</span><div class="row" id="share"></div></div>
+          <label class="row"><input type="checkbox" id="f-noindex"> Sembunyikan dari mesin pencari</label>
+        </div>
+        <div class="card"><h2>Riwayat</h2><ul id="history" class="items" style="gap:0;max-height:300px;overflow:auto"></ul></div>
+        <div class="card row">
+          <button type="button" id="unpublish" class="btn outline sm">Tarik dari situs</button>
+          <button type="button" id="delete" class="btn sm quiet-danger"></button>
+        </div>
+        <div class="proto stack tight">
+          <strong>Prototipe, untuk mencoba keadaan:</strong>
+          <button type="button" id="try-error" class="btn outline sm">Isi dengan data salah lalu terbitkan</button>
+          <button type="button" id="try-other" class="btn outline sm">Orang lain menyimpan dari perangkat lain</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

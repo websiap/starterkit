@@ -3,44 +3,77 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prototipe Ruang CMS</title>
-<script src="assets/theme.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
-<script src="assets/data.js"></script>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<style>
+  main { max-width: 1024px; margin: 0 auto; padding: 40px 16px 64px; display: flex; flex-direction: column; gap: 40px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+  .cards a { display: flex; gap: 12px; color: inherit; text-decoration: none; }
+  .cards a:hover { border-color: var(--primary); }
+  .cards .mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  ol.try { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+  ul.try { list-style: none; margin: 0; padding: 0; }
+  ul.try li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  ul.try b.id { flex: none; width: 56px; font: 12px/1.8 ui-monospace, monospace; }
+  code { overflow-wrap: anywhere; }
+</style>
 </head>
-<body class="bg-muted/40">
-<main class="mx-auto max-w-5xl space-y-10 px-5 py-12">
-  <div class="space-y-2">
-    <h1 class="text-3xl font-semibold tracking-tight">Prototipe Ruang CMS</h1>
-    <p class="text-muted-foreground">Acuan tampilan untuk konten berbasis skema, template publik, dan migrasi (<a class="text-primary underline underline-offset-2" href="../SPEC.md">SPEC.md</a>, <a class="text-primary underline underline-offset-2" href="../PLAN.md">PLAN.md</a>). Memakai tema dan resep komponen starter. Situsnya fiktif: “Kopi Lereng”, roastery kecil di Sleman.</p>
-    <p class="text-sm text-muted-foreground">Aturan tulis di <code>assets/data.js</code> meniru Durable Object: validasi skema, <code>expectedRevision</code>, cakupan slug, relasi <code>onDelete</code>, rute, dan migrasi. Perubahan disimpan di tab ini (sessionStorage). Ganti peran di menu akun kiri bawah. <button class="text-primary underline underline-offset-2" onclick="CMS.reset();location.reload()">Ulang dari awal</button></p>
+<body>
+<main>
+  <div class="stack">
+    <h1 style="font-size:30px">Prototipe Ruang CMS</h1>
+    <p class="muted">Acuan tampilan untuk <a href="../SPEC.md">SPEC.md</a> dan <a href="../PLAN.md">PLAN.md</a>. Situsnya fiktif: “Kopi Lereng”, roastery kecil di Sleman. Tidak ada server: semua data contoh.</p>
   </div>
 
-  <section class="space-y-3">
-    <h2 class="text-sm font-medium text-muted-foreground">Halaman</h2>
-    <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+  <section class="stack" aria-labelledby="h-owner">
+    <h2 id="h-owner" style="font-size:20px">Untuk pemilik situs</h2>
+    <p class="muted">Layar sehari-hari untuk orang yang bukan pengembang (SPEC §7.2 sampai §7.4). Data disimpan di peramban ini dan tidak memuat apa pun dari internet.</p>
+    <div class="cards" id="owner"></div>
+    <div class="card stack">
+      <h3>Coba ini</h3>
+      <ol class="try">
+        <li>Di editor artikel, ubah tulisan, sisipkan gambar, lalu tekan <strong>Terbitkan</strong> dan <strong>Lihat di situs</strong>.</li>
+        <li>Tekan <strong>Isi dengan data salah lalu terbitkan</strong>: tiap isian salah ditandai, dan tanda hilang saat diperbaiki.</li>
+        <li>Tekan <strong>Orang lain menyimpan dari perangkat lain</strong>, lalu <strong>Simpan draf</strong>.</li>
+        <li>Di editor halaman: tambah blok, pindahkan dengan seret atau Naik/Turun, sembunyikan, duplikat, hapus.</li>
+        <li>Di Beranda pilih “Tentang kami”, lalu coba tarik halaman itu dari situs: ditolak.</li>
+        <li>Di Pengaturan nyalakan <strong>Mode lanjutan</strong>: layar teknis muncul di menu.</li>
+      </ol>
+      <div class="row"><button type="button" class="btn outline sm" data-reset="sample">Kembalikan data contoh</button><button type="button" class="btn outline sm" data-reset="empty">Kosongkan semua (lihat keadaan kosong)</button></div>
+    </div>
   </section>
 
-  <section class="space-y-3">
-    <h2 class="text-sm font-medium text-muted-foreground">Skenario untuk dicoba (kriteria penerimaan)</h2>
-    <div class="card gap-0 overflow-hidden py-0"><table class="tbl"><thead><tr><th class="w-20">ID</th><th>Coba ini</th></tr></thead><tbody id="scen"></tbody></table></div>
+  <section class="stack" aria-labelledby="h-advanced">
+    <h2 id="h-advanced" style="font-size:20px">Mode lanjutan</h2>
+    <p class="muted">Layar teknis yang sudah ada, tidak berubah. Layar ini prototipe lama: memuat Tailwind, ikon, dan huruf dari internet, dan datanya terpisah dari layar pemilik situs. Aturan tulisnya ada di <code>assets/data.js</code> dan disimpan di tab ini. <button type="button" class="btn outline sm" id="reset-advanced">Ulang dari awal</button></p>
+    <div class="cards" id="advanced"></div>
+    <div class="card stack"><h3>Skenario untuk dicoba (kriteria penerimaan)</h3><ul class="try" id="scen"></ul></div>
   </section>
 </main>
 <script>
-const PAGES = [
-  ['Fase 1', 'app-tipe.html?type=produk', 'Tipe konten', 'Daftar field dari definisi JSON, riwayat skema, ekspor. Impor tipe baru atau ubah definisi: uji coba (kesalahan berkas, perubahan, bentrok data), lalu aktifkan dengan versi skema yang diharapkan.', 'blocks'],
-  ['Fase 1', 'app-entri.html?type=produk', 'Daftar entri', 'Kolom dipilih dari definisi; status Draf / Terbit / Terbit · ada draf; halaman berjenjang tampil sebagai pohon.', 'list'],
-  ['Fase 1', 'app-editor.html?type=produk&id=41', 'Editor entri', 'Formulir dibuat dari definisi: teks, Markdown dengan pratinjau, angka, pilihan, ya/tidak, gambar, relasi. Slug dan induk, error per field, konflik revisi, riwayat dan pulihkan, hapus.', 'file-pen-line'],
-  ['Fase 1', 'app-media.html', 'Media', 'Pustaka media (R2 + SQLite), status akses publik atau hanya admin, gambar yang dipakai tidak bisa dihapus.', 'image'],
-  ['Fase 2', 'app-template.html?id=produk-detail', 'Template', 'Editor JSON template dengan pemeriksaan binding langsung dan pratinjau. Draf dari AI yang memakai field privat tidak bisa terbit.', 'layout-template'],
-  ['Fase 2', 'app-rute.html', 'Rute', 'Binding pola ke template terbit, urutan resolusi, uji URL, tolak tabrakan dan route berkas.', 'route'],
-  ['Fase 2–3', 'pub.html?path=/produk', 'Situs publik', 'Yang dilayani Worker dari binding: beranda jurnal, toko, detail produk, halaman berjenjang dengan breadcrumb, 404.', 'globe'],
-  ['Fase 4', 'app-mcp.html', 'Koneksi MCP', 'Alat CMS per scope, grant baca-saja, akun anggota, cabut koneksi. Coba panggil alat sebagai agen.', 'plug'],
-  ['Fase 5', 'app-migrasi.html', 'Migrasi skema', 'Draf dari AI: ganti nama, teks harga ke angka, hapus field. Uji coba sebelum/sesudah, isi nilai yang gagal, aktifkan, migrasi balik.', 'git-merge'],
+const OWNER = [
+  ['owner-content.html?type=artikel', 'Daftar konten', 'Setiap jenis konten ada di menu. Cari, saring terbit atau draf, dan keadaan kosong (coba menu Acara).', 'news'],
+  ['owner-editor.html?id=12', 'Editor artikel', 'Editor teks visual dengan gambar di dalam tulisan, sampul, alamat, mesin pencari, satu tombol Terbitkan, dan riwayat.', 'edit'],
+  ['owner-editor.html?id=21', 'Editor halaman (blok)', 'Tambah blok bergambar, isi, urutkan, duplikat, sembunyikan, hapus, dengan pratinjau di samping.', 'layout'],
+  ['owner-menu.html', 'Menu', 'Menu atas dan bawah dengan satu tingkat submenu.', 'menu'],
+  ['owner-home.html', 'Beranda', 'Daftar atau satu halaman pilihan.', 'home'],
+  ['owner-look.html', 'Tampilan', 'Warna, huruf, teks bawah, kontak, dengan pratinjau langsung.', 'palette'],
+  ['owner-media.html', 'Media', 'Pustaka gambar; gambar yang dipakai tidak bisa dihapus.', 'image'],
+  ['owner-settings.html', 'Pengaturan', 'Zona waktu dan sakelar Mode lanjutan.', 'settings'],
+  ['owner-site.html', 'Situs publik', 'Yang dilihat pengunjung, mengikuti menu, beranda, tampilan, dan blok.', 'globe'],
 ]
-document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
-  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
-  <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+const ADVANCED = [
+  ['Fase 1', 'app-tipe.html?type=produk', 'Tipe konten', 'Daftar field dari definisi JSON, riwayat skema, ekspor. Impor tipe baru atau ubah definisi: uji coba (kesalahan berkas, perubahan, bentrok data), lalu aktifkan dengan versi skema yang diharapkan.', 'code'],
+  ['Fase 1', 'app-entri.html?type=produk', 'Daftar entri', 'Kolom dipilih dari definisi; status Draf / Terbit / Terbit · ada draf; halaman berjenjang tampil sebagai pohon.', 'news'],
+  ['Fase 1', 'app-editor.html?type=produk&id=41', 'Editor entri', 'Formulir dibuat dari definisi: teks, Markdown dengan pratinjau, angka, pilihan, ya/tidak, gambar, relasi. Slug dan induk, error per field, konflik revisi, riwayat dan pulihkan, hapus.', 'edit'],
+  ['Fase 1', 'app-media.html', 'Media', 'Pustaka media (R2 + SQLite), status akses publik atau hanya admin, gambar yang dipakai tidak bisa dihapus.', 'image'],
+  ['Fase 2', 'app-template.html?id=produk-detail', 'Template', 'Editor JSON template dengan pemeriksaan binding langsung dan pratinjau. Draf dari AI yang memakai field privat tidak bisa terbit.', 'layout'],
+  ['Fase 2', 'app-rute.html', 'Rute', 'Binding pola ke template terbit, urutan resolusi, uji URL, tolak tabrakan dan route berkas.', 'link'],
+  ['Fase 2–3', 'pub.html?path=/produk', 'Situs publik', 'Yang dilayani Worker dari binding: beranda jurnal, toko, detail produk, halaman berjenjang dengan breadcrumb, 404.', 'globe'],
+  ['Fase 4', 'app-mcp.html', 'Koneksi MCP', 'Alat CMS per scope, grant baca-saja, akun anggota, cabut koneksi. Coba panggil alat sebagai agen.', 'link'],
+  ['Fase 5', 'app-migrasi.html', 'Migrasi skema', 'Draf dari AI: ganti nama, teks harga ke angka, hapus field. Uji coba sebelum/sesudah, isi nilai yang gagal, aktifkan, migrasi balik.', 'code'],
+]
 const SCEN = [
   ['CMS-01', 'Tipe konten → <b>Impor tipe baru</b> → contoh “acara” → Uji coba → Aktifkan. Menu <b>Acara</b> muncul di sidebar; tambah entri dari formulir yang dibuat otomatis.'],
   ['CMS-02', 'Editor produk: kosongkan Nama, isi Stok “12 pcs”, atau pakai slug <code>kintamani-natural</code>. Lalu klik <b>Raka menyimpan dari tab lain</b> dan simpan: muncul dialog konflik, editan tetap ada. Hapus kategori “Cara seduh” (relasi <code>clear</code>) dan coba hapus halaman “Tentang kami” (punya anak).'],
@@ -53,8 +86,13 @@ const SCEN = [
   ['CMS-09', 'Media: hapus <code>gayo-wine.jpg</code> (dipakai) dan <code>draf-sampul.jpg</code> (hanya draf, akses admin).'],
   ['CMS-10', 'Migrasi: Jalankan uji coba → “hubungi kami” gagal dikonversi → isi nilai → uji coba lagi → Aktifkan → buka <code>/produk</code>. Coba juga <b>Simulasi: entri diubah</b> sebelum aktivasi, lalu buat migrasi balik.'],
 ]
-document.getElementById('scen').innerHTML = SCEN.map(([id, t]) => `<tr><td class="align-top font-mono text-xs">${id}</td><td class="whitespace-normal">${t}</td></tr>`).join('')
-lucide.createIcons()
+const card = (href, title, about, icon, area = '') => `<a class="card" href="${href}"><span class="mark">${O.icon(icon)}</span><span>${area ? `<span class="small muted">${area}</span><br>` : ''}<strong>${title}</strong><br><span class="muted">${about}</span></span></a>`
+document.getElementById('owner').innerHTML = OWNER.map(([h, t, d, i]) => card(h, t, d, i)).join('')
+document.getElementById('advanced').innerHTML = ADVANCED.map(([area, h, t, d, i]) => card(h, t, d, i, area)).join('')
+document.getElementById('scen').innerHTML = SCEN.map(([id, t]) => `<li><b class="id">${id}</b><span class="grow">${t}</span></li>`).join('')
+document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => { O.db.reset(b.dataset.reset === 'empty'); O.toast('Data prototipe diganti.') }))
+// The old screens keep their data in sessionStorage under their own keys (data.js).
+document.getElementById('reset-advanced').addEventListener('click', () => { Object.keys(sessionStorage).filter((k) => k.startsWith('cms-proto')).forEach((k) => sessionStorage.removeItem(k)); O.toast('Data layar lanjutan diulang.') })
 </script>
 </body>
 </html>

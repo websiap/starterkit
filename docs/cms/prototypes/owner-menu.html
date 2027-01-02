@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="stack tight"><h1>Menu</h1><p class="muted">Tautan yang dilihat pengunjung di bagian atas dan bawah situs.</p></div>
+    <div class="actions row"><button type="button" id="save" class="btn primary" disabled>Simpan menu</button><button type="button" id="cancel" class="btn outline" disabled>Batalkan perubahan</button><span id="state" class="small muted" role="status"></span></div>
+    <div class="two">
+      <div class="stack">
+        <div class="tabs" role="group" aria-label="Pilih menu"><button type="button" data-menu="header" aria-pressed="true">Menu atas</button><button type="button" data-menu="footer" aria-pressed="false">Menu bawah</button></div>
+        <ul id="menu" class="items" data-list></ul>
+        <button type="button" id="add" class="btn outline"></button>
+        <p id="live" class="sr" aria-live="polite"></p>
+      </div>
+      <div class="stack tight"><span class="label">Pratinjau</span><div id="preview"></div></div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+const { db, TYPES, esc, uid, safeUrl, icon, toast, dialog, confirmDialog, sortable, moveIn, shell } = O
+const $ = (s, root = document) => root.querySelector(s)
+let menus = structuredClone(db.S.menus), which = 'header', dirty = false
+shell('menu', [['Tampilan situs'], ['Menu']])
+
+const find = (id) => {
+  for (const [i, item] of menus[which].entries()) {
+    if (item.id === id) return { item, list: menus[which], i, parent: null }
+    const j = item.children.findIndex((c) => c.id === id)
+    if (j >= 0) return { item: item.children[j], list: item.children, i: j, parent: item }
+  }
+}
+const describe = (t) => t.kind === 'list' ? TYPES[t.type].listLabel : t.kind === 'url' ? t.url : db.entry(t.id) ? `${TYPES[db.entry(t.id).type].label}: ${db.title(db.entry(t.id))}` : 'Konten sudah dihapus'
+const hidden = (t) => t.kind === 'entry' && !db.entry(t.id)?.live
+
+const row = (item, i, list, parent) => `<li data-sort data-id="${item.id}" class="stack tight">
+  <div class="item">
+    <button type="button" class="handle" data-drag tabindex="-1" aria-hidden="true" title="Seret untuk memindahkan">${icon('grip')}</button>
+    <span class="grow" style="min-width:140px"><span class="title">${esc(item.label)}</span><br><span class="small muted">${esc(describe(item.target))}</span>${hidden(item.target) ? ' <span class="badge warning">Belum terbit, tidak tampil di situs</span>' : ''}</span>
+    <span class="row" style="gap:2px">
+      <button type="button" class="btn sm" data-act="up" ${i ? '' : 'disabled'} aria-label="Naik, ${esc(item.label)}">${icon('up')}Naik</button>
+      <button type="button" class="btn sm" data-act="down" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Turun, ${esc(item.label)}">${icon('down')}Turun</button>
+      ${parent ? `<button type="button" class="btn sm" data-act="out">${icon('outdent')}Keluarkan</button>`
+        : i && !item.children.length ? `<button type="button" class="btn sm" data-act="in" title="Jadikan bagian dari butir di atasnya">${icon('indent')}Jadikan submenu</button>` : ''}
+      <button type="button" class="btn sm icon" data-act="edit" title="Ubah" aria-label="Ubah ${esc(item.label)}">${icon('edit')}</button>
+      <button type="button" class="btn sm icon quiet-danger" data-act="remove" title="Hapus" aria-label="Hapus ${esc(item.label)}">${icon('trash')}</button>
+    </span>
+  </div>
+  ${item.children?.length ? `<ul class="items" data-list data-parent="${item.id}" style="margin-left:24px">${item.children.map((c, j) => row(c, j, item.children, item)).join('')}</ul>` : ''}</li>`
+
+function paint(focus, act) {
+  const list = menus[which]
+  $('#menu').innerHTML = list.length ? list.map((item, i) => row(item, i, list, null)).join('')
+    : `<li class="empty">${icon('menu')}<strong>Menu ini masih kosong</strong><span>${which === 'header' ? 'Pengunjung hanya melihat nama situs.' : 'Bagian bawah situs hanya berisi teks dan kontak.'}</span></li>`
+  for (const ul of $('#menu').querySelectorAll('ul[data-list]')) {
+    const children = list.find((x) => x.id === ul.dataset.parent).children
+    sortable(ul, (from, to) => { const id = children[from].id; moveIn(children, from, to); changed(id, 'edit') })
+  }
+  $('#add').innerHTML = `${icon('plus')}Tambah tautan ke ${which === 'header' ? 'menu atas' : 'menu bawah'}`
+  $('#save').disabled = $('#cancel').disabled = !dirty
+  $('#state').textContent = dirty ? 'Ada perubahan yang belum disimpan. Situs belum berubah.' : ''
+  Site.render($('#preview'), { menus, framed: true })
+  if (focus) { const li = $(`#menu [data-id="${focus}"]`); (li?.querySelector(`:scope > .item [data-act="${act}"]:not(:disabled)`) || li?.querySelector(':scope > .item [data-act="edit"]'))?.focus() }
+}
+const changed = (focus, act) => { dirty = true; paint(focus, act) }
+
+async function edit(found) {
+  const current = found?.item.target
+  const value = !current ? '' : current.kind === 'list' ? 'list:' + current.type : current.kind === 'entry' ? 'entry:' + current.id : 'url'
+  const option = (v, label) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`
+  let result = null
+  await dialog({ title: found ? 'Ubah tautan' : 'Tambah tautan', actions: [{ value: '', label: 'Batal' }],
+    body: `<form class="stack" novalidate>
+      <div class="field" data-field="target"><label for="m-target">Menuju</label><select class="input" id="m-target"><option value="">Pilih tujuan…</option>
+        <optgroup label="Daftar">${Object.entries(TYPES).filter(([, t]) => t.list).map(([k, t]) => option('list:' + k, t.listLabel)).join('')}</optgroup>
+        ${['halaman', 'artikel', 'produk', 'kategori'].map((type) => db.entries(type).length ? `<optgroup label="${TYPES[type].label}">${db.entries(type).map((e) => option('entry:' + e.id, db.title(e) + (e.live ? '' : ' (belum terbit)'))).join('')}</optgroup>` : '').join('')}
+        <optgroup label="Lainnya">${option('url', 'Alamat web lain')}</optgroup></select></div>
+      <div class="field" data-field="url" ${value === 'url' ? '' : 'hidden'}><label for="m-url">Alamat web</label><input class="input" id="m-url" placeholder="https://…" value="${esc(current?.url || '')}"></div>
+      <div class="field" data-field="label"><label for="m-label">Nama di menu</label><input class="input" id="m-label" maxlength="60" value="${esc(found?.item.label || '')}"></div>
+      <div class="row end"><button type="submit" class="btn primary">${found ? 'Terapkan' : 'Tambahkan'}</button></div></form>`,
+    setup(el, done) {
+      const target = $('#m-target', el), url = $('#m-url', el), label = $('#m-label', el)
+      const fail = (field, message) => {
+        const box = $(`[data-field="${field}"]`, el), control = box.querySelector('input, select')
+        box.querySelector('.err')?.remove(); box.insertAdjacentHTML('beforeend', `<span class="err">${message}</span>`)
+        control.setAttribute('aria-invalid', 'true'); control.focus()
+      }
+      el.addEventListener('input', (e) => { const box = e.target.closest('[data-field]'); box?.querySelector('.err')?.remove(); e.target.removeAttribute('aria-invalid') })
+      target.addEventListener('change', () => {
+        $('[data-field="url"]', el).hidden = target.value !== 'url'
+        if (!label.value && target.value && target.value !== 'url') label.value = target.selectedOptions[0].textContent.replace(' (belum terbit)', '').replace('Daftar ', '').replace(/^./, (c) => c.toUpperCase())
+      })
+      $('form', el).addEventListener('submit', (e) => {
+        e.preventDefault()
+        if (!target.value) return fail('target', 'Pilih tujuan tautan.')
+        if (target.value === 'url' && !safeUrl(url.value.trim())) return fail('url', 'Alamat harus diawali https://, mailto:, tel:, atau “/”.')
+        if (!label.value.trim()) return fail('label', 'Nama di menu wajib diisi.')
+        const [kind, ref] = target.value.split(':')
+        result = { label: label.value.trim(), target: kind === 'url' ? { kind, url: url.value.trim() } : kind === 'list' ? { kind, type: ref } : { kind, id: +ref } }
+        done('')
+      })
+    } })
+  return result
+}
+
+$('#menu').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act
+  if (!act) return
+  const id = e.target.closest('[data-sort]').dataset.id, found = find(id), { item, list, i, parent } = found
+  if (act === 'up' || act === 'down') { moveIn(list, i, i + (act === 'up' ? -1 : 1)); changed(id, act); $('#live').textContent = `${item.label} dipindah.` }
+  else if (act === 'in') { list.splice(i, 1); list[i - 1].children.push(item); changed(id, 'out') }
+  else if (act === 'out') { list.splice(i, 1); menus[which].splice(menus[which].indexOf(parent) + 1, 0, item); changed(id, 'in') }
+  else if (act === 'edit') { const next = await edit(found); if (next) { Object.assign(item, next); changed(id, 'edit') } }
+  else if (act === 'remove') {
+    const extra = item.children?.length ? ` beserta ${item.children.length} submenunya` : ''
+    if (!(await confirmDialog({ title: `Hapus “${item.label}” dari menu?`, body: `<p>Tautan ini${extra} hilang dari menu. Halaman yang dituju tidak ikut terhapus.</p>`, ok: 'Hapus', danger: true }))) return
+    list.splice(i, 1); changed(); $('#add').focus()
+  }
+})
+sortable($('#menu'), (from, to) => { const id = menus[which][from].id; moveIn(menus[which], from, to); changed(id, 'edit') })
+$('#add').addEventListener('click', async () => { const next = await edit(); if (!next) return; const item = { id: uid('n'), children: [], ...next }; menus[which].push(item); changed(item.id, 'edit') })
+document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', () => { which = b.dataset.menu; document.querySelectorAll('[data-menu]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint() }))
+$('#save').addEventListener('click', () => { db.S.menus = structuredClone(menus); if (db.save()) { dirty = false; paint(); toast('Menu disimpan. Pengunjung sudah melihat menu ini.') } })
+$('#cancel').addEventListener('click', () => { menus = structuredClone(db.S.menus); dirty = false; paint(); toast('Perubahan dibatalkan.') })
+addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault() })
+paint()
+})()
+</script>
+</body>
+</html>

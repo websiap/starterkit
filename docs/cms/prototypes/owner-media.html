@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="row between"><div class="stack tight"><h1>Media</h1><p class="muted">Gambar untuk artikel, halaman, dan produk.</p></div>
+      <label class="btn primary" id="upload-label">Unggah gambar<input type="file" id="upload" accept="image/*" class="sr"></label></div>
+    <ul id="grid" class="thumbs" style="list-style:none;margin:0;padding:0"></ul>
+  </div>
+</main>
+<script>
+(() => {
+const { db, esc, icon, toast, confirmDialog, addImage, shell, paintSidebar } = O
+const $ = (s) => document.querySelector(s)
+shell('media', [['Konten'], ['Media']])
+function paint() {
+  const grid = $('#grid'), list = db.S.media
+  grid.style.display = list.length ? '' : 'block'
+  grid.innerHTML = list.length ? list.map((m) => { const uses = db.mediaUses(m.id); return `<li class="thumb"><img src="${m.url}" alt="${esc(m.alt || m.name)}"><span><strong>${esc(m.name)}</strong></span><span class="muted">${uses ? `Dipakai ${uses} konten` : 'Belum dipakai'}</span>
+    ${uses ? '<span class="muted">Tidak bisa dihapus selama dipakai.</span>' : `<button type="button" class="btn sm quiet-danger" data-remove="${m.id}" aria-label="Hapus ${esc(m.name)}">${icon('trash')}Hapus</button>`}</li>` }).join('')
+    : `<li class="empty">${icon('image')}<strong>Belum ada gambar</strong><span>Unggah foto produk, kegiatan, atau tempat Anda.</span></li>`
+}
+$('#upload').addEventListener('change', async (e) => {
+  const file = e.target.files[0]
+  if (!file) return
+  try { if (await addImage(file)) { paint(); paintSidebar(); toast('Gambar diunggah.') } } catch (error) { toast(error.message, 'error') }
+  e.target.value = ''
+})
+$('#grid').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-remove]')?.dataset.remove
+  if (!id) return
+  if (!(await confirmDialog({ title: `Hapus “${db.media(id).name}”?`, body: '<p>Gambar ini dihapus dari pustaka. Tidak bisa dibatalkan.</p>', ok: 'Hapus', danger: true }))) return
+  db.S.media = db.S.media.filter((m) => m.id !== id); db.save(); paint(); paintSidebar(); $('#upload').focus()
+})
+paint()
+})()
+</script>
+</body>
+</html>

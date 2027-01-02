@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 6 done; Phase 7 is next and waits for the user (2027-01-02).
+Status: Phases 1 to 6 done; Phase 7 started: the 7.1 prototypes are built and wait for the user's review (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -135,6 +135,7 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 - 2027-01-02: steps 6.1 to 6.4 (CMS-11, CMS-12, CMS-14). Migrations `cms_0012` to `cms_0014`; 923 tests passed, 9 skipped. With 1,000 articles, uncached rows read went from 3,016 / 2,010 / 63,180 (`/`, one image, library page) to 71 / 2 / 83. CMS-13 waits for 6.5.
 - 2027-01-02: the user settled the three questions of that work: WIB now and a time zone setting in Phase 8; a root `/:slug` is refused beside `/*path` (built); the next release is 0.3.0, after step 6.5 (the latest tag is `cms/v0.2.3`).
 - 2027-01-02: step 6.5 (CMS-13) on the starter's `pageTitle` slot (starter PR 54, merged here). Phase 6 is done.
+- 2027-01-02: 0.3.0 tagged (`cms/v0.3.0` at `4c9f12e894`). Step 7.1 prototypes built (`prototypes/owner-*.html`), not ticked until the user reviews them.
 
 ## Verification per phase
 

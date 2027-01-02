@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack" style="max-width:720px">
+    <h1>Pengaturan</h1>
+    <div class="card stack">
+      <div class="field"><label for="tz">Zona waktu</label><select class="input" id="tz"><option value="WIB">WIB (Waktu Indonesia Barat)</option><option value="WITA">WITA (Waktu Indonesia Tengah)</option><option value="WIT">WIT (Waktu Indonesia Timur)</option></select>
+        <span class="hint">Menentukan tanggal terbit yang dilihat pengunjung dan waktu di riwayat.</span></div>
+    </div>
+    <div class="card">
+      <label class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><input type="checkbox" role="switch" class="switch" id="advanced" aria-describedby="advanced-about">
+        <span class="grow"><strong>Mode lanjutan</strong><br><span class="muted" id="advanced-about">Menampilkan layar teknis untuk pengembang: tipe konten, template, dan alamat di situs. Hanya menyembunyikan atau menampilkan layar, tidak mengubah hak siapa pun.</span></span></label>
+    </div>
+    <div class="proto stack tight"><strong>Prototipe:</strong>
+      <div class="row"><button type="button" class="btn outline sm" data-reset="sample">Kembalikan data contoh</button><button type="button" class="btn outline sm" data-reset="empty">Kosongkan semua (lihat keadaan kosong)</button></div></div>
+  </div>
+</main>
+<script>
+(() => {
+const { db, toast, confirmDialog, shell, paintSidebar } = O
+const $ = (s) => document.querySelector(s)
+shell('pengaturan', [['Kelola'], ['Pengaturan']])
+const load = () => { $('#tz').value = db.S.tz; $('#advanced').checked = db.S.advanced }
+$('#tz').addEventListener('change', (e) => { db.S.tz = e.target.value; db.save(); toast('Zona waktu disimpan.') })
+$('#advanced').addEventListener('change', (e) => { db.S.advanced = e.target.checked; db.save(); paintSidebar(); toast(e.target.checked ? 'Mode lanjutan menyala. Layar teknis ada di bagian bawah menu.' : 'Mode lanjutan mati.') })
+document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
+  if (!(await confirmDialog({ title: 'Ganti data prototipe?', body: '<p>Semua perubahan di prototipe ini hilang.</p>', ok: 'Ganti' }))) return
+  db.reset(b.dataset.reset === 'empty'); load(); paintSidebar(); toast('Data prototipe diganti.')
+}))
+load()
+})()
+</script>
+</body>
+</html>
