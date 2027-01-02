@@ -1,3 +1,16 @@
+## 0.6.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
+- Menu baru "Jenis konten": buat jenis konten sendiri, misalnya Produk, Testimoni, atau Acara, dari contoh atau dari kosong, tanpa kode. Isiannya bisa diberi teks bantuan, dan bisa ditampilkan hanya bila isian lain dipilih.
+- Angka bisa ditampilkan sebagai rupiah, misalnya "Rp 85.000".
+- Mengubah jenis yang sudah terisi aman: sebelum disimpan, layar menyebut apa yang berubah atau hilang, menurut judul isinya. Anda hanya ditanya untuk nilai yang tidak bisa diubah otomatis. Satu kali simpan mencakup sampai 1.000 isi.
+- Jenis baru bisa langsung punya halaman daftar dan halaman tiap isi, dengan pratinjau dan tombol untuk menambahkannya ke menu. Bila alamatnya diganti, alamat lama diarahkan ke yang baru.
+- Artikel, Halaman, dan Kategori bisa ditambah isian baru.
+- Jenis konten buatan Anda bisa dihapus setelah tidak dipakai. Gambar di Media tidak ikut terhapus.
+- Memulihkan versi lama dari riwayat menyebut isian yang sudah tidak cocok dengan formulir sekarang.
+- Tautan "← Semua catatan" di halaman artikel kini menuju daftar artikel, bila tampilan halaman itu belum Anda ubah.
+- Menu samping disusun ulang. Layar impor lewat JSON sekarang bernama "Impor & ekspor jenis" di Mode lanjutan.
+- Selain tautan itu, jenis konten, alamat, dan tampilan Anda tidak berubah saat diperbarui.
+
 ## 0.5.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
 - Menu baru "Tampilan situs": atur menu atas dan bawah, pilih beranda (daftar artikel atau salah satu halaman), dan ubah warna, jenis huruf, tulisan di bagian bawah, kontak, serta media sosial. Logo diambil dari "Logo & aplikasi". Menu, beranda, dan tampilan tidak berubah sebelum Anda menyimpan.

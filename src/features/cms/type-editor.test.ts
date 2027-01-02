@@ -66,6 +66,21 @@ describe('saving', () => {
     expect((await api('types/produk/export')).status).toBe(200)
   })
 
+  it('goes out as a definition file and comes back in', async () => {
+    const full = { ...produk, fields: [
+      produk.fields[0]!,
+      { name: 'dijual', type: 'boolean', label: 'Dijual', public: true },
+      { name: 'harga', type: 'integer', label: 'Harga', public: true, format: 'rupiah', help: 'Tanpa titik', showIf: { field: 'dijual', value: true } },
+    ] }
+    await make(full as Definition)
+    const file = await json<Definition>(await api('types/produk/export'))
+    expect(file).toMatchObject(full)
+    // Importing the file again changes nothing, and it makes the same type under another name.
+    expect((await json<ContentType>(await api('types', 'POST', { definition: file, expectedSchemaVersion: 1 }))).schemaVersion).toBe(1)
+    const copy = await json<ContentType>(await api('types', 'POST', { definition: { ...file, id: 'salinan', label: 'Salinan' }, expectedSchemaVersion: 0 }), 201)
+    expect(copy.definition.fields).toEqual(file.fields)
+  })
+
   it('is refused without the summary’s token, and after anything the summary saw changed', async () => {
     await make(produk)
     const next = { ...produk, fields: [produk.fields[0]!, { ...produk.fields[1]!, label: 'Harga jual' }] }
