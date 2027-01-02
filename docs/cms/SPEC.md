@@ -327,7 +327,7 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 
 1. **The audience is the non-technical site owner** (user, 2027-01-02). Changed on 2027-01-02 from an administrator who imports JSON files.
 2. **Blocks instead of a free-form builder** (user, 2027-01-02): owners arrange finished designs.
-3. **Blocks and starter sites come before the field builder** (user, 2027-01-02): owners want to fill a site, not design data.
+3. **The order after the site without code: content types without JSON, then blocks, then starter sites** (user, 2027-01-02; PLAN Phases 9 to 11). The type editor's standard pages use the lists, and a new type needs the menus, that come first. Changed on 2027-01-02 from blocks and starter sites before the field builder.
 4. **JSON, templates, and migrations move to an advanced mode, off by default** (user, 2027-01-02).
 5. **Markdown stays the stored text format** (user, 2027-01-02, with the plan). The Tiptap editors in `alurkerja`, `jagawp`, and `ruangtim` store JSON, so only their interface can be reused.
 6. **The first starter sites are company profile and katalog produk** (user, 2027-01-02). The others follow later.

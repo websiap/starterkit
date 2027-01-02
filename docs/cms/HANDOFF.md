@@ -7,19 +7,15 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction; [PLAN.md](PLAN.md) tracks step status. The audience is the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-**0.3.0 is released as a tag: `cms/v0.3.0` at `4c9f12e894`** (Phase 6). Do not move or delete tags.
+**Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6) and `cms/v0.4.0` at `8c04d984b7` (Phase 7). Do not move or delete tags. The orchestrator pushes and tags.
 
-**Phase 7 (7.1 to 7.5) is done; the orchestrator reviewed and accepted it, with one correction that is now in.** Commits from `30984e7a47` on are local: not pushed, not tagged. Nothing is uncommitted. The release notes for 0.4.0 are written; `installer.json` was not touched.
-
-Last results, with the correction: `bun run check` passed, the full suite passed (1056 passed, 9 skipped), `bun run init-project --check` passed.
+**Phase 8 (the site without code) is being built**, approved by the user on 2027-01-02. After it come content types without JSON (9), blocks (10), and starter sites (11). No push, tag, or deploy.
 
 The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5197`, open `index.html`); the `owner-*.html` screens are the reference for Phase 8.
 
 ## Next
 
-Nothing is approved for push or release: releasing 0.4.0 and starting Phase 8 (the site without code) both need the user's word.
-
-Not checked for Phase 7: a real phone or touch, a screen reader, Safari or Firefox, production limits, and a database upgraded from a real 0.3.0 installation (the upgrade test rewinds one).
+Step 8.1 (menus and home page), test first, then 8.2 to 8.5; PLAN has the steps and SPEC §7.3 the contract.
 
 ## What exists
 

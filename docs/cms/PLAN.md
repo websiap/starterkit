@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 6 done; Phase 7 done and reviewed (2027-01-02); 0.4.0 is not pushed or released.
+Status: Phases 1 to 7 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); Phase 8 in progress (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -97,33 +97,34 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 **Exit:** an owner runs a complete content site without the advanced mode. **Tests:** CMS-18 to CMS-20.
 
-## Phase 9: Compose pages from blocks
+## Phase 9: Make content types without JSON
 
-- [ ] **9.1 Nested fields.** `group`, `repeater`, and `gallery` in the definition contract, entry validation, and generated form, with limits, `public`, and row-level errors.
-- [ ] **9.2 Nested values everywhere else:** references, schema migrations, template bindings, and MCP schemas.
-- [ ] **9.3 Multiple relations, URL, email, and file fields.** Decide the allowed file types and size in SPEC first; files are never served as pages.
-- [ ] **9.4 `blocks` and the block editor** with the first half of the block catalog, usable at 360 px.
-- [ ] **9.5 The other blocks,** and the upgrade of `halaman`.
+- [ ] **9.1 Prototype the type editor** (`docs/cms/prototypes/`). The user reviews it before anything of this phase is built: no reviewed prototype has the type editor.
+- [ ] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.1.
+- [ ] **9.3 Automatic migrations** in plain words, asking only for values that cannot be converted.
+- [ ] **9.4 Standard list and detail pages** for a new type, with the lists of 8.4 and the menus of 8.1.
+- [ ] **9.5 Delete** unused types, templates, and migration drafts.
+
+**Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24.
+
+## Phase 10: Compose pages from blocks
+
+- [ ] **10.1 Nested fields.** `group`, `repeater`, and `gallery` in the definition contract, entry validation, generated form, and the type form of 9.2, with limits, `public`, and row-level errors.
+- [ ] **10.2 Nested values everywhere else:** references, schema migrations, template bindings, and MCP schemas.
+- [ ] **10.3 Multiple relations, URL, email, and file fields.** Decide the allowed file types and size in SPEC first; files are never served as pages.
+- [ ] **10.4 `blocks` and the block editor** with the first half of the block catalog, usable at 360 px.
+- [ ] **10.5 The other blocks,** and the upgrade of `halaman`.
 
 **Exit:** an owner builds a landing page from blocks. **Tests:** CMS-21 and CMS-22.
 
-## Phase 10: Offer starter sites
+## Phase 11: Offer starter sites
 
-- [ ] **10.1 The starter site format and installer,** in one write, with clash reporting.
-- [ ] **10.2 Company profile and katalog produk,** with images licensed for redistribution.
-- [ ] **10.3 First-run choice, dashboard checklist, and "Hapus isi contoh".**
-- [ ] **10.4 Watch a non-technical person** set up a site. Put what blocks them into this plan before adding more starter sites.
+- [ ] **11.1 The starter site format and installer,** in one write, with clash reporting.
+- [ ] **11.2 Company profile and katalog produk,** with images licensed for redistribution.
+- [ ] **11.3 First-run choice, dashboard checklist, and "Hapus isi contoh".**
+- [ ] **11.4 Watch a non-technical person** set up a site. Put what blocks them into this plan before adding more starter sites.
 
 **Exit:** a new installation becomes a presentable site in one sitting. **Tests:** CMS-23 and CMS-25.
-
-## Phase 11: Make content types without JSON
-
-- [ ] **11.1 Type and field form** on the existing dry run and activation, with help text and "show only when".
-- [ ] **11.2 Automatic migrations** in plain words, asking only for values that cannot be converted.
-- [ ] **11.3 Standard list and detail pages** for a new type.
-- [ ] **11.4 Delete** unused types, templates, and migration drafts.
-
-**Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24.
 
 ## Later
 
@@ -143,6 +144,8 @@ Scheduled publishing, an editor role, a contact form, public search, image resiz
 - 2027-01-02: step 7.5 (`de48df358c`). The sidebar lists types from the database without a slot in the starter: `client.ts` reads `nav` on every render, and `NavSync` in the top bar asks the shell to render again. `cms.advanced` (off unless saved) hides three screens and changes no permission.
 - 2027-01-02: Phase 7 verified at `de48df358c`: full suite 1050 passed, 9 skipped; `init-project --check` passed; an article page reads 13 rows uncached (14 with one image in the text), none when cached. Bundle (gzip): admin chunk 38.38 to 40.48 kB, lazy editor chunk 197.12 kB.
 - 2027-01-02: Phase 7 accepted after review, with one correction: the owner's messages name content by title and type and field labels (`entries/names.ts`, five at most), never by number; numbers stay in API data, MCP messages, and advanced mode. An image in a text now sits on its own line in the editor and on the page.
+- 2027-01-02: 0.4.0 released: the orchestrator pushed `usecase/cms` and the tag `cms/v0.4.0` at `8c04d984b7`; the Release workflow and the installer upload passed.
+- 2027-01-02: the user changed the order after Phase 8: content types without JSON (9), then blocks (10), then starter sites (11). The type editor's standard pages use the lists of 8.4, and a new type needs the menus of 8.1.
 
 ## Verification per phase
 
