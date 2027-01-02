@@ -130,6 +130,49 @@ describe('a migration of fields inside rows and groups', () => {
   })
 })
 
+describe('the type form and too many values to answer', () => {
+  const numbers = () => withRows([ukuran, number, stok])
+  const words = (count: number) => Array.from({ length: count }, (_, i) => ({ ukuran: `u${i}`, harga: 'mahal' }))
+  const preview = async (values?: unknown) => {
+    const response = await api('type-editor/preview', 'POST', { definition: numbers(), schemaVersion: 1, ...(values ? { values } : {}) })
+    const text = await response.clone().text()
+    return { plan: await json<TypePlan>(response), size: text.length }
+  }
+
+  it('asks at most 100, and refuses the save above that with a short reply', async () => {
+    await activate(produk)
+    const first = await create('penuh', { varian: words(100) })
+    const asked = await preview()
+    expect([asked.plan.blocked, asked.plan.questions.length]).toEqual([[], 100])
+
+    await create('satu', { varian: words(1) })
+    const refused = await preview()
+    expect(refused.plan.blocked).toEqual(['101 nilai di 2 produk tidak bisa diubah otomatis (isian “Varian › Harga”). Paling banyak 100 yang bisa dijawab sekaligus. Perbaiki dulu nilainya di tiap produk, lalu simpan lagi. Atau tambahkan isian baru dan biarkan isian lama apa adanya.'])
+    expect(refused.plan.questions).toEqual([])
+    expect(refused.size).toBeLessThan(600)
+
+    // The save is refused by the server too, and answering some of them does not get past it.
+    const values = { [first.id]: { both: { 'varian.0.harga': 1, 'varian.1.harga': '' } } }
+    expect((await preview(values)).plan.blocked).toEqual(refused.plan.blocked)
+    for (const sent of [undefined, values]) {
+      const response = await api('type-editor', 'POST', { definition: numbers(), schemaVersion: 1, token: (await preview(sent)).plan.token, values: sent })
+      expect(response.status).toBe(409)
+      expect(await response.text()).toContain('101 nilai di 2 produk')
+    }
+    expect((await read(first.id)).draft.data.varian).toEqual(words(100))
+  })
+
+  it('says what to do when the values are empty ones a newly required field asks for', async () => {
+    await activate(produk)
+    await create('penuh', { varian: words(100) })
+    await create('satu', { varian: words(1) })
+    const definition = withRows([ukuran, harga, stok, { name: 'sku', type: 'text', label: 'Kode', public: true, required: true }])
+    const plan = await json<TypePlan>(await api('type-editor/preview', 'POST', { definition, schemaVersion: 1 }))
+    expect(plan.blocked).toEqual(['101 isian kosong di 2 produk harus diisi (isian “Varian › Kode”). Paling banyak 100 yang bisa diisi sekaligus. Simpan dulu tanpa centang “Wajib diisi”, isi nilainya di tiap produk, lalu jadikan wajib.'])
+    expect(plan.questions).toEqual([])
+  })
+})
+
 describe('the type form on fields inside rows', () => {
   it('lists at most 2,000 values of one change and says how many more there are', async () => {
     await activate(produk)

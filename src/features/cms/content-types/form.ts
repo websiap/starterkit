@@ -100,6 +100,8 @@ export type PlanRow = { title: string; from: string; to: string; which?: 'draft'
 /** `more` is how many rows are counted but not listed. */
 export type PlanLine = { text: string; rows?: PlanRow[]; more?: number }
 /** What one line of a summary lists: as many as a top-level change can have (1,000 entries, draft and published). */
+/** More values than this to answer refuse the save: a dialog with thousands of inputs cannot be used. */
+export const QUESTION_LIMIT = 100
 export const LISTED_ROWS = 2_000
 /** A value the change cannot carry over by itself. */
 export type TypeQuestion = { entry: number; which: 'draft' | 'published' | 'both'; title: string; field: string; raw: string; problem: string }

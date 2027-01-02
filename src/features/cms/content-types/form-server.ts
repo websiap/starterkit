@@ -18,7 +18,7 @@ import {
   LIMITS, allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, publicData, rupiah, singularOf, valueAt,
   type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field, isRelation,
 } from './contract'
-import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave, LISTED_ROWS } from './form'
+import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave, LISTED_ROWS, QUESTION_LIMIT } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
 
@@ -241,7 +241,16 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
   plan.blocked = [...new Set(plan.blocked)]
   if (plan.blocked.length) return { definition, pages, plan }
 
-  plan.questions = questionsOf(sql, definition, change.prepared)
+  const questions = questionsOf(sql, definition, change.prepared)
+  // Counted without the answers, so that answering some of them does not get past the limit.
+  const all = Object.keys(save.values ?? {}).length
+    ? questionsOf(sql, definition, changeFor(sql, before, definition, save.schemaVersion, {}, standards).prepared)
+    : questions
+  if (all.length > QUESTION_LIMIT) {
+    plan.blocked.push(tooMany(definition, all, word))
+    return { definition, pages, plan }
+  }
+  plan.questions = questions
   const detail = effects(sql, before, definition, change.prepared, plan.questions)
   const touched = new Set([...change.prepared.dryRun.entries.map(entry => entry.id), ...plan.questions.map(question => question.entry)])
   // A removed field that loses values is told with its entries, in place of the plain line.
@@ -339,6 +348,18 @@ const entryRow = (sql: SqlStorage, id: number) => sql.exec<EntryRow>(
 
 /** The entry, and the row or group the value is in: “Kopi Gayo, Varian 2”. */
 const placed = (title: string, definition: Definition, path: string) => [title, placeOf(definition, path)].filter(Boolean).join(', ')
+
+/** Why so many values cannot be asked for one by one, and what the owner can do instead. */
+function tooMany(after: Definition, questions: TypeQuestion[], word: string): string {
+  const count = (n: number) => n.toLocaleString('id-ID')
+  const names = [...new Set(questions.map(question => `“${pathLabel(after, fieldPath(question.field))}”`))]
+  const named = `isian ${names.slice(0, 3).join(', ')}${names.length > 3 ? ', dan lainnya' : ''}`
+  const where = `di ${count(new Set(questions.map(question => question.entry)).size)} ${word}`
+  if (questions.every(question => question.raw === '')) {
+    return `${count(questions.length)} isian kosong ${where} harus diisi (${named}). Paling banyak ${QUESTION_LIMIT} yang bisa diisi sekaligus. Simpan dulu tanpa centang “Wajib diisi”, isi nilainya di tiap ${word}, lalu jadikan wajib.`
+  }
+  return `${count(questions.length)} nilai ${where} tidak bisa diubah otomatis (${named}). Paling banyak ${QUESTION_LIMIT} yang bisa dijawab sekaligus. Perbaiki dulu nilainya di tiap ${word}, lalu simpan lagi. Atau tambahkan isian baru dan biarkan isian lama apa adanya.`
+}
 
 /** The values the dry run could not carry over: one question per entry, version, and value. */
 function questionsOf(sql: SqlStorage, after: Definition, prepared: Prepared): TypeQuestion[] {
