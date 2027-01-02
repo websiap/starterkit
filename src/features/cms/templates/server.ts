@@ -7,6 +7,7 @@ import {
   PATTERN, checkLayout, firstSegment, itemsLimit, parseTemplateDocument,
   type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
 } from './contract'
+import type { HomeChoice, SiteFrame } from '@/features/cms/site/contract'
 
 type TemplateRow = { id: string; type_id: string; view: View; revision: number; published_revision: number | null; published_at: string | null; created_at: string; updated_at: string }
 type RevisionRow = { revision: number; layout: string; action: TemplateRevision['action']; created_at: string; username: string | null }
@@ -220,7 +221,8 @@ type Mode = 'published' | 'preview'
 /** What a template receives for one entry. Images and relations become objects; private fields never appear. */
 export type PublicRecord = Record<string, unknown> & { url: string | null }
 /** `title` names the page before the site's name (`c.set('pageTitle', ...)`); null leaves the site's name alone. */
-export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode }
+/** `site` holds the menus of the public frame (site/server.ts). */
+export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode; site?: SiteFrame }
 
 /** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), in WIB (UTC+7, no daylight saving). */
 const dayOf = (instant: string) => new Date(Date.parse(instant) + 7 * 3_600_000).toISOString().slice(0, 10)
@@ -234,7 +236,7 @@ function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageV
   ).toArray()
 }
 
-class PublicData {
+export class PublicData {
   #definitions = new Map<string, Definition>()
   #bindings: Binding[] | null = null
   #relations = new Map<number, { text: string; url: string | null } | null>()
@@ -387,25 +389,49 @@ function match(pattern: string, segments: string[]): { slug?: string; path?: str
   return parts.length === segments.length ? captured : null
 }
 
+const publishedLayout = (sql: SqlStorage, template: TemplateRow) => JSON.parse(revisionRow(sql, template.id, template.published_revision!)!.layout) as Node
+const listInput = (data: PublicData, template: TemplateRow, layout: Node, title: string | null): RenderInput =>
+  ({ layout, view: 'list', mode: 'published', title, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } })
+
 /**
- * The public fallback (SPEC §5): exact paths, then `:slug`, then `*path`. Only published templates and published
- * entries; a request no binding answers returns null and goes on to the 404 page.
+ * The home page the owner chose: a type's list, on the template a route uses for it, or one published page on its
+ * type's detail template. Null when it can no longer be shown, so that the route at `/` answers.
  */
-export function resolvePath(sql: SqlStorage, path: string): RenderInput | null {
+function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice): RenderInput | null {
+  if (home.kind === 'list') {
+    const template = sql.exec<TemplateRow>(
+      `SELECT * FROM cms_templates t WHERE type_id = ? AND view = 'list' AND published_revision IS NOT NULL
+       ORDER BY NOT EXISTS (SELECT 1 FROM cms_bindings b WHERE b.template_id = t.id), id LIMIT 1`, home.type,
+    ).toArray()[0]
+    return template ? listInput(data, template, publishedLayout(sql, template), null) : null
+  }
+  const row = rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', home.id)[0]
+  const binding = row && data.bindings().find(b => b.type === row.type_id && b.view === 'detail')
+  const template = binding && templateRow(sql, binding.template)
+  if (!template || template.published_revision === null) return null
+  return { layout: publishedLayout(sql, template), view: 'detail', mode: 'published', title: null, data: { entry: data.detail(row!) } }
+}
+
+/**
+ * The public fallback (SPEC §5): the chosen home page at `/`, then exact paths, then `:slug`, then `*path`. Only
+ * published templates and published entries; a request no binding answers returns null and goes on to the 404 page.
+ */
+export function resolvePath(sql: SqlStorage, path: string, home: HomeChoice | null = null): RenderInput | null {
   const clean = path.replace(/\/+$/, '') || '/'
   const segments = clean === '/' ? [] : clean.slice(1).split('/')
   if (segments.some(segment => !/^[a-z0-9-]+$/.test(segment))) return null
   const data = new PublicData(sql, 'published')
+  if (clean === '/' && home) {
+    const shown = homeInput(sql, data, home)
+    if (shown) return shown
+  }
   for (const binding of data.bindings()) {
     const captured = match(binding.pattern, segments)
     if (!captured) continue
     const template = templateRow(sql, binding.template)!
     if (template.published_revision === null) continue
-    const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
-    if (template.view === 'list') {
-      const title = clean === '/' ? null : data.definition(template.type_id).label
-      return { layout, view: 'list', mode: 'published', title, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
-    }
+    const layout = publishedLayout(sql, template)
+    if (template.view === 'list') return listInput(data, template, layout, clean === '/' ? null : data.definition(template.type_id).label)
     const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
     if (row) return { layout, view: 'detail', mode: 'published', title: data.title(row), data: { entry: data.detail(row) } }
   }

@@ -17,8 +17,12 @@ import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 
 /** Picks an entry of `typeId`, searched on the server. `exclude` hides one entry (an entry cannot be its own parent). */
-export function EntryPicker({ id, typeId, value, onChange, exclude, invalid, disabled }: {
+export function EntryPicker({ id, typeId, value, onChange, exclude, invalid, disabled, liveOnly, onPick }: {
   id: string; typeId: string; value: number | null; onChange: (value: number | null) => void; exclude?: number; invalid?: boolean; disabled?: boolean
+  /** Offer published entries only. */
+  liveOnly?: boolean
+  /** The chosen entry's title and whether visitors can see it, for a caller that names it. */
+  onPick?: (title: string, live: boolean) => void
 }) {
   const [selected, setSelected] = useState<ComboboxOption | null>(null)
   const advanced = useAdvanced()
@@ -35,12 +39,13 @@ export function EntryPicker({ id, typeId, value, onChange, exclude, invalid, dis
   async function search(query: string) {
     const params = new URLSearchParams({ size: '20', sort: 'title', ...(query ? { q: query } : {}) })
     const page = await request<ListPage<EntrySummary>>(`/api/admin/types/${typeId}/entries?${params}`)
-    return page.items.filter(entry => entry.id !== exclude).map(entry => entryOption(entry, advanced))
+    return page.items.filter(entry => entry.id !== exclude && !(liveOnly && entry.status === 'draft'))
+      .map(entry => ({ ...entryOption(entry, advanced), ...(entry.status === 'draft' ? { description: 'Belum terbit' } : {}) }))
   }
 
   return <Combobox id={id} value={value === null ? null : selected ?? unloadedOption(value, isError, advanced)} clearable invalid={invalid} disabled={disabled}
     placeholder={`Pilih ${type?.definition.label.toLowerCase() ?? 'konten'}…`} search={search}
-    onChange={option => { setSelected(option); onChange(option ? Number(option.value) : null) }} />
+    onChange={option => { setSelected(option); onChange(option ? Number(option.value) : null); if (option) onPick?.(option.label, option.description === undefined) }} />
 }
 
 /** Shows the chosen image and opens the media library to choose or upload another. */

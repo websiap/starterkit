@@ -105,7 +105,7 @@ describe('cached pages', () => {
 
   it('clears the pages after every CMS admin write route', () => {
     const modules = import.meta.glob<Record<string, { changesPages?: boolean }>>('/src/features/cms/routes/api/**/*.ts', { eager: true })
-    const unmarked = Object.entries(modules).flatMap(([file, module]) => file.endsWith('/dry-run.ts') ? []
+    const unmarked = Object.entries(modules).flatMap(([file, module]) => /\/(dry-run|site\/preview)\.ts$/.test(file) ? []
       : ['POST', 'PUT', 'PATCH', 'DELETE'].filter(method => module[method] && !module[method]!.changesPages).map(method => `${method} ${file}`))
     expect(Object.keys(modules).length).toBeGreaterThan(10)
     expect(unmarked).toEqual([])

@@ -89,7 +89,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 8: Run the site without code
 
-- [ ] **8.1 Menus and home page.**
+- [x] **8.1 Menus and home page.** Until the owner saves, the header keeps its one link to the articles and `/` answers as before; a page as home gives the list that was at `/` its own address (`/posts`) unless it is taken.
 - [ ] **8.2 Appearance, footer, and contact** through the plugin's settings and `src/project/public.tsx`. Reuse the starter's `brand` plugin for the logo. Add the time zone setting (WIB, WITA, WIT; default WIB) and use it for the publication day (`dayOf` in `templates/server.ts`); `usecase/blog` has such a setting (`src/features/blog/{contract,settings}.ts`).
 - [ ] **8.3 SEO, sitemap, robots, and feed.** Copy the approach and tests of `usecase/blog`: `src/project/page-head.ts`, `head.tsx`, and `src/features/blog/public/xml.ts`.
 - [ ] **8.4 List pages and relation archives,** with `/kategori/:slug` for new and upgraded sites. An upgrade leaves changed templates and taken addresses alone.

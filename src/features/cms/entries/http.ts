@@ -31,6 +31,8 @@ export function writeResponse(c: Context<Env>, result: WriteResult | null, statu
   return c.json(result.entry, status)
 }
 
+export const homePageResponse = (c: Context<Env>) => c.json({ error: 'Halaman ini dipakai sebagai beranda. Pilih beranda lain dulu.' }, 409)
+
 export const blockedResponse = (c: Context<Env>, blocked: DeleteBlock, named: string) => c.json({
   error: blocked.children.length
     ? `Halaman ini masih punya subhalaman. Pindahkan atau hapus subhalamannya dulu. Subhalaman: ${named}.`

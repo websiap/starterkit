@@ -42,3 +42,20 @@
 .page-breadcrumb{margin-bottom:32px;font-size:13px;overflow-wrap:anywhere}.page-breadcrumb ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}.page-breadcrumb li{display:flex;gap:8px;min-width:0;max-width:100%}.page-breadcrumb a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}.page-breadcrumb [aria-hidden]{color:#7b8476}
 /* The starter's src/style.css loads first; undo its rules that Ruang's design does not set. */
 .admin-link{font-size:inherit}.hero{min-height:0}.hero>p:not(.eyebrow){max-width:none}.hero h1,.not-found h1{overflow-wrap:normal}.not-found h1{line-height:normal}.site-footer{font-size:inherit;color:inherit}
+
+/* Menus (docs/cms/SPEC.md §7.3): a row of links, each with at most one level under it. Small screens show both levels;
+   with a pointer, the second level opens under its link on hover or focus. */
+.site-header{height:auto;min-height:112px;gap:20px;flex-wrap:wrap;padding:14px 0}
+.site-header nav{flex-wrap:wrap;justify-content:flex-end}
+.site-header nav ul,.site-footer nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 28px}
+.site-header nav li,.site-footer nav li{position:relative;overflow-wrap:anywhere}
+.site-header nav li ul,.site-footer nav li ul{flex-direction:column;gap:6px;padding:6px 0 0 12px}
+.site-header nav>ul>li>a{color:var(--accent)}
+.site-footer{flex-wrap:wrap;gap:18px}
+.site-footer nav{font-size:12px}
+@media(max-width:800px){.site-header{min-height:90px}}
+@media(max-width:520px){.site-header nav{gap:14px}.site-header nav ul{gap:8px 18px;justify-content:flex-end}}
+@media(hover:hover) and (min-width:700px){
+.site-header nav li ul{position:absolute;z-index:10;top:100%;left:-12px;min-width:180px;padding:12px;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px #0000001a;visibility:hidden}
+.site-header nav li:hover>ul,.site-header nav li:focus-within>ul{visibility:visible}
+}

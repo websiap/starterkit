@@ -1,5 +1,5 @@
 import type { Env } from '@/server/types'
-import { entryNotFound, expectedRevision, idParam, missingRevision, writeResponse } from '@/features/cms/entries/http'
+import { entryNotFound, expectedRevision, homePageResponse, idParam, missingRevision, writeResponse } from '@/features/cms/entries/http'
 import { database } from '@/server/db'
 import { changesPages } from '@/features/cms/pages/cache'
 
@@ -9,5 +9,6 @@ export const POST = changesPages(async (c) => {
   if (!id) return entryNotFound(c)
   const request = await expectedRevision(c)
   if (!request) return missingRevision(c)
-  return writeResponse(c, await database(c.env).cmsUnpublishEntry(id, request.expected))
+  const result = await database(c.env).cmsUnpublishEntry(id, request.expected)
+  return result && 'home' in result ? homePageResponse(c) : writeResponse(c, result)
 })

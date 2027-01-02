@@ -14,6 +14,7 @@ import {
 } from './contract'
 import { listNamed, listUses, quotedTitle } from './names'
 import { entryReferences, indexEntry } from './references'
+import { isHomePage, removeFromMenus } from '@/features/cms/site/server'
 
 type EntryRow = {
   id: number; type_id: string; revision: number; slug: string; parent_id: number | null
@@ -285,9 +286,10 @@ export function createAndPublishEntry(sql: SqlStorage, typeId: string, input: En
 }
 
 /** Takes the entry off the public site. The draft and history stay. */
-export function unpublishEntry(sql: SqlStorage, id: number, expected: number): WriteResult | null {
+export function unpublishEntry(sql: SqlStorage, id: number, expected: number): WriteResult | { home: true } | null {
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
+  if (isHomePage(sql, id)) return { home: true }
   sql.exec(
     'UPDATE cms_entries SET published_revision = NULL, published_slug = NULL, published_parent_id = NULL, published_at = NULL, updated_at = ? WHERE id = ?',
     new Date().toISOString(), id,
@@ -354,10 +356,11 @@ function clearReferences(sql: SqlStorage, id: number, fields: string[], target: 
 
 /** Deletes an entry and its revisions, after the children and relation `onDelete` rules. */
 export function deleteEntry(sql: SqlStorage, id: number, expected: number, userId: number):
-  { deleted: true; cleared: number[] } | { blocked: DeleteBlock; named: string } | { conflict: Entry } | null {
+  { deleted: true; cleared: number[] } | { blocked: DeleteBlock; named: string } | { conflict: Entry } | { home: true } | null {
   const row = entryRow(sql, id)
   if (!row) return null
   if (row.revision !== expected) return { conflict: getEntry(sql, id)! }
+  if (isHomePage(sql, id)) return { home: true }
   const children = sql.exec<{ id: number }>('SELECT id FROM cms_entries WHERE (parent_id = ? OR published_parent_id = ?) AND id <> ? ORDER BY id', id, id, id).toArray().map(r => r.id)
   const references = referencesTo(sql, row)
   const restricted = references.filter(reference => reference.onDelete === 'restrict')
@@ -374,6 +377,7 @@ export function deleteEntry(sql: SqlStorage, id: number, expected: number, userI
     clearReferences(sql, entryId, fields, id, userId, now)
     indexEntry(sql, entryId)
   }
+  removeFromMenus(sql, id)
   sql.exec('DELETE FROM cms_entries WHERE id = ?', id)
   return { deleted: true, cleared: [...byEntry.keys()].sort((a, b) => a - b) }
 }

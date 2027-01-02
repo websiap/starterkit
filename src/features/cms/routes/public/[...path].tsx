@@ -3,6 +3,7 @@ import type { Env, FallbackRoute } from '@/server/types'
 import { sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
 import { PAGE_CACHE, cachedPage, pageGeneration, storePage } from '@/features/cms/pages/cache'
+import { setSiteFrame } from '@/features/cms/site/frame'
 import { TemplatePage } from '@/features/cms/templates/TemplatePage'
 import type { RenderInput } from '@/features/cms/templates/server'
 
@@ -15,6 +16,7 @@ export const GET: FallbackRoute['GET'] = async (c) => {
     // The RPC stub type flattens this one to `never`: cast to what the server declares.
     const bound = await database(c.env).cmsResolvePath(c.req.path) as RenderInput | null
     if (!bound) return null
+    setSiteFrame(c, bound.site)
     c.set('pageTitle', bound.title ?? undefined)
     return c.render(<TemplatePage input={bound} />)
   }

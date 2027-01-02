@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { parseEntryInput } from '@/features/cms/entries/contract'
-import { blockedResponse, entryNotFound, expectedRevision, idParam, missingRevision, writeResponse } from '@/features/cms/entries/http'
+import { blockedResponse, entryNotFound, expectedRevision, homePageResponse, idParam, missingRevision, writeResponse } from '@/features/cms/entries/http'
 import { database } from '@/server/db'
 import { changesPages } from '@/features/cms/pages/cache'
 
@@ -30,6 +30,7 @@ export const DELETE = changesPages(async (c) => {
   if (!expected) return missingRevision(c)
   const result = await database(c.env).cmsDeleteEntry(id, expected, c.get('user').id)
   if (!result) return entryNotFound(c)
+  if ('home' in result) return homePageResponse(c)
   if ('blocked' in result) return blockedResponse(c, result.blocked, result.named)
   if ('conflict' in result) return writeResponse(c, result)
   return c.json(result)

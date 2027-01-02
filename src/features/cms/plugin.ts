@@ -7,11 +7,15 @@ import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
+import * as site from './site/server'
 import * as templates from './templates/server'
 import * as migrations from './migrations/server'
 
 // Content type and entry writes touch several rows: run each in one SQLite transaction so a failure leaves nothing.
 const atomic = <T>({ storage }: RpcContext, run: (sql: SqlStorage) => T) => storage.transactionSync(() => run(storage.sql))
+
+/** A preview carries the site's menus, as the page it previews will. */
+const framed = <T extends object | null>(sql: SqlStorage, input: T) => input && !('error' in input) ? { ...input, site: site.siteFrame(sql) } : input
 
 const plugin = definePlugin({
   name: 'cms',
@@ -290,6 +294,12 @@ const plugin = definePlugin({
   WHERE instr(head, '![') > 0 AND substr(rest, 1, 1) BETWEEN '1' AND '9'
     AND substr(rest, length(CAST(CAST(rest AS INTEGER) AS TEXT)) + 1, 1) IN (')', ' ', '>');`,
     },
+    {
+      // What the owner sets for the whole site, one JSON value per key: 'menu.header', 'menu.footer', 'home'. No row
+      // means nothing was saved: the site shows what it showed before.
+      name: 'cms_0016_site',
+      sql: `CREATE TABLE cms_site (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(length(value) <= 65536));`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
@@ -306,7 +316,7 @@ const plugin = definePlugin({
     cmsSaveAndPublishEntry: write((ctx: RpcContext, id: number, input: EntryInput, expected: number, userId: number) =>
       atomic(ctx, sql => entries.saveAndPublishEntry(sql, id, input, expected, userId))),
     cmsCreateAndPublishEntry: write((ctx: RpcContext, typeId: string, input: EntryInput, userId: number) => atomic(ctx, sql => entries.createAndPublishEntry(sql, typeId, input, userId))),
-    cmsPreviewEntry: read(({ sql }: RpcContext, id: number) => templates.previewEntry(sql, id)),
+    cmsPreviewEntry: read(({ sql }: RpcContext, id: number) => framed(sql, templates.previewEntry(sql, id))),
     cmsEntryAddress: read(({ sql }: RpcContext, id: number) => templates.entryAddress(sql, id)),
     cmsPublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.publishEntry(sql, id, expected))),
     cmsUnpublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.unpublishEntry(sql, id, expected))),
@@ -327,11 +337,16 @@ const plugin = definePlugin({
     cmsPublishTemplate: write((ctx: RpcContext, id: string, expected: number) => atomic(ctx, sql => templates.publishTemplate(sql, id, expected))),
     cmsRestoreTemplateRevision: write((ctx: RpcContext, id: string, revision: number, expected: number, userId: number) =>
       atomic(ctx, sql => templates.restoreTemplateRevision(sql, id, revision, expected, userId))),
-    cmsPreviewTemplate: read(({ sql }: RpcContext, id: string, options: { entry?: number; revision?: number }) => templates.previewTemplate(sql, id, options)),
+    cmsPreviewTemplate: read(({ sql }: RpcContext, id: string, options: { entry?: number; revision?: number }) => framed(sql, templates.previewTemplate(sql, id, options))),
     cmsListBindings: read(({ sql }: RpcContext) => templates.listBindings(sql)),
     cmsCreateBinding: write(({ sql }: RpcContext, pattern: string, templateId: string, userId: number) => templates.createBinding(sql, pattern, templateId, userId)),
     cmsDeleteBinding: write(({ sql }: RpcContext, id: number) => templates.deleteBinding(sql, id)),
-    cmsResolvePath: read(({ sql }: RpcContext, path: string) => templates.resolvePath(sql, path)),
+    cmsResolvePath: read(({ sql }: RpcContext, path: string) => site.resolvePublic(sql, path)),
+    cmsSiteFrame: read(({ sql }: RpcContext) => site.siteFrame(sql)),
+    cmsSitePreview: read(({ sql }: RpcContext, value: { menus?: unknown; home?: unknown }) => site.previewSite(sql, value)),
+    cmsSiteSettings: read(({ sql }: RpcContext) => site.siteSettings(sql)),
+    cmsSaveMenus: write((ctx: RpcContext, value: unknown) => atomic(ctx, sql => site.saveMenus(sql, value))),
+    cmsSaveHome: write((ctx: RpcContext, value: unknown, userId: number) => atomic(ctx, sql => site.saveHome(sql, value, userId))),
     cmsListMigrations: read(({ sql }: RpcContext) => migrations.listMigrations(sql)),
     cmsGetMigration: read(({ sql }: RpcContext, id: number) => migrations.getMigration(sql, id)),
     cmsDryRunMigration: read(({ sql }: RpcContext, id: number) => migrations.dryRunMigration(sql, id)),

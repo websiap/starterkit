@@ -15,7 +15,7 @@ The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --dire
 
 ## Next
 
-Step 8.1 (menus and home page), test first, then 8.2 to 8.5; PLAN has the steps and SPEC §7.3 the contract.
+8.1 is built. Step 8.2 (appearance, footer, contact, time zone), test first, then 8.3 to 8.5; PLAN has the steps and SPEC §7.3 the contract. Rows read per public page before Phase 8, to compare at the end (30 articles with category and image, page not cached, Durable Object warm): `/` 62, article 17, page 17, sub-page 20, 404 8.
 
 ## What exists
 
@@ -23,6 +23,7 @@ Step 8.1 (menus and home page), test first, then 8.2 to 8.5; PLAN has the steps 
 - `src/features/cms/entries/`: `contract.ts`, `server.ts` (write rules, slugs, `referenceErrors`, `insertRevision`), `http.ts`, and `references.ts`, which owns the `cms_references` table: which media and entries each draft and published revision uses. **Every write that changes a revision, the published pointer, or a reference field's type or `public` flag calls `indexEntry` or `indexType`** (`references.test.ts` compares the table with the revisions).
 - `src/features/cms/media/`: `contract.ts`, `server.ts` (the library page reads its total from `cms_media_total`, kept by triggers), `http.ts` (`304` on `If-None-Match`), and `testing.ts`.
 - `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`, `firstSegment`), `server.ts` (revisions, bindings, `coveredPage`, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts), and `http.ts`.
+- `src/features/cms/site/`: menus and the home page (`cms_site`, `cms_0016_site`; no row means the site shows what it showed before). `server.ts` resolves the public frame and keeps it in memory keyed by the cached public settings, which every write drops. `cmsResolvePath` returns the menus with the page (`RenderInput.site`); `frame.ts` hands them to `src/project/public.tsx`. Screens: `admin/site/`, with a server-drawn preview (`POST /api/admin/site/preview`, no write, scripts stripped, sandboxed frame).
 - Page titles: `RenderInput.title` (entry title, or the type's label for a list; null on `/`) is set as the starter's `pageTitle` by the public fallback and the template preview.
 - `src/features/cms/pages/cache.ts`: the isolate cache of anonymous bound pages (60 seconds, 100 pages of at most 100,000 characters). The public fallback `routes/public/[...path].tsx` uses it; signed-in visitors are never served from it. **A new CMS admin write route is wrapped in `changesPages`** (`caching.test.ts` fails otherwise). The plugin's `init` clears it when the Durable Object starts.
 - `src/features/cms/migrations/`: `contract.ts`, `server.ts` (drafts, `prepare` for the dry run, `activateMigration`), and `http.ts`. Activation needs the dry run's token.
@@ -33,7 +34,7 @@ Step 8.1 (menus and home page), test first, then 8.2 to 8.5; PLAN has the steps 
 - "Terbitkan" is `cmsSaveAndPublishEntry` / `cmsCreateAndPublishEntry`; "Pratinjau" is `routes/api/admin/entries/[id]/preview.ts`; "Lihat di situs" asks `.../[id]/address`.
 - The owner's messages name content by title and labels, never by number (`entries/names.ts` in the Durable Object, `admin/labels.ts` on the screens; `owner-messages.test.ts`). A new message follows this. Numbers stay in API data, MCP messages (`clash`), and advanced mode.
 - The sidebar: `client.ts` builds `nav` from `admin/sidebar.ts`, which `admin/NavSync.tsx` (a top bar component that draws nothing) fills from `/api/admin/types` and the `cms.advanced` setting (`settings.ts`). `useAdvanced()` gates technical words.
-- CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`, `cms_0015_text_images`.
+- CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`, `cms_0015_text_images`, `cms_0016_site`.
 - Public styles and fonts: `src/project/theme.css` and `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
 - Release metadata: `src/project/installer.json` and `src/project/release-notes.md`.
 - Tests: `src/features/cms/*.test.ts`. `upgrade.test.ts` rewinds to the 0.2.1 and 0.2.3 schemas: a new migration adds its undo to the 0.2.3 `rewind`. Test types must not use the built-in IDs.
