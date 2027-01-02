@@ -17,7 +17,7 @@ export const DELETE = changesPages(async (c) => {
   const id = idParam(c.req.param('id'))
   const result = id ? await database(c.env).cmsDeleteMedia(id) : null
   if (!result) return c.json(notFound, 404)
-  if ('inUse' in result) return c.json({ error: 'Gambar ini masih dipakai entri. Ganti gambarnya di entri itu dulu.', usedBy: result.inUse }, 409)
+  if ('inUse' in result) return c.json({ error: 'Gambar ini masih dipakai. Ganti gambarnya di konten yang memakainya dulu.', usedBy: result.inUse }, 409)
   await c.env.MEDIA.delete(result.key)
   return c.json({ deleted: true })
 })

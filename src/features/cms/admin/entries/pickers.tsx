@@ -38,7 +38,7 @@ export function EntryPicker({ id, typeId, value, onChange, exclude, invalid, dis
   }
 
   return <Combobox id={id} value={value === null ? null : selected ?? { value: String(value), label: `#${value}` }} clearable invalid={invalid} disabled={disabled}
-    placeholder={`Pilih ${type?.definition.label.toLowerCase() ?? 'entri'}…`} search={search}
+    placeholder={`Pilih ${type?.definition.label.toLowerCase() ?? 'konten'}…`} search={search}
     onChange={option => { setSelected(option); onChange(option ? Number(option.value) : null) }} />
 }
 

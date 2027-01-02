@@ -20,16 +20,16 @@ export async function expectedRevision(c: Context<Env>): Promise<{ expected: num
 }
 
 export const missingRevision = (c: Context<Env>) => c.json({ error: 'Kirim expectedRevision dari revisi draf yang sedang dibuka.' }, 400)
-export const entryNotFound = (c: Context<Env>) => c.json({ error: 'Entri tidak ditemukan.' }, 404)
+export const entryNotFound = (c: Context<Env>) => c.json({ error: 'Konten tidak ditemukan.' }, 404)
 
 export function writeResponse(c: Context<Env>, result: WriteResult | null, status: 200 | 201 = 200) {
   if (!result) return entryNotFound(c)
   if ('errors' in result) return c.json({ error: 'Periksa isian yang ditandai.', fields: result.errors }, 400)
   if ('conflict' in result) {
-    return c.json({ error: 'Entri sudah diubah orang lain sejak dibuka. Bandingkan dengan versi terbaru sebelum menyimpan lagi.', current: result.conflict }, 409)
+    return c.json({ error: 'Konten ini sudah diubah orang lain sejak dibuka. Bandingkan dengan versi terbaru sebelum menyimpan lagi.', current: result.conflict }, 409)
   }
   return c.json(result.entry, status)
 }
 
 export const blockedResponse = (c: Context<Env>, blocked: DeleteBlock) =>
-  c.json({ error: blocked.children.length ? 'Entri ini masih punya anak. Pindahkan atau hapus anaknya dulu.' : 'Entri ini masih dirujuk entri lain.', blocked }, 409)
+  c.json({ error: blocked.children.length ? 'Halaman ini masih punya subhalaman. Pindahkan atau hapus subhalamannya dulu.' : 'Konten ini masih ditautkan oleh konten lain.', blocked }, 409)

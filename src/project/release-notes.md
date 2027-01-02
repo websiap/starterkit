@@ -1,3 +1,13 @@
+## 0.4.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
+- Tulis isi artikel seperti di pengolah kata: judul, tebal, miring, daftar, kutipan, tautan, dan tabel, tanpa kode. Tulisan lama tidak berubah bila tidak Anda ubah.
+- Gambar dari pustaka media bisa disisipkan di tengah tulisan, dengan keterangan gambar.
+- Tombol "Terbitkan" sekarang menyimpan sekaligus menerbitkan. Bila ada isian yang salah, tidak ada yang berubah.
+- "Pratinjau" menampilkan draf seperti yang akan dilihat pengunjung, hanya untuk admin. "Lihat di situs" membuka halaman yang sudah terbit.
+- Bila orang lain menyimpan lebih dulu, Anda memilih: menyimpan versi Anda, memakai versi mereka, atau kembali mengedit. Keduanya tetap ada di riwayat.
+- Riwayat menampilkan tanggal dan jam.
+- Menu lebih sederhana dan memuat semua jenis konten. Layar "Tipe konten", "Template", dan "Migrasi skema" sekarang tersembunyi. Bila Anda memakainya, nyalakan "Mode lanjutan" di halaman Pengaturan.
+
 ## 0.3.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
 - Tanggal terbit sekarang tetap sejak pertama kali diterbitkan. Memperbaiki salah ketik lalu menerbitkan lagi tidak lagi memindahkan artikel lama ke atas daftar. Tanggal itu juga bisa ditampilkan di halaman lewat template.

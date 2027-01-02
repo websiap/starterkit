@@ -126,7 +126,7 @@ export function parseEntryData(definition: Definition, value: Record<string, unk
   }
   if (Object.keys(errors).length) return { errors }
   if (new TextEncoder().encode(JSON.stringify(data)).length > LIMITS.revisionBytes) {
-    return { errors: { data: `Isi entri melebihi ${format(LIMITS.revisionBytes / 1024)} KB.` } }
+    return { errors: { data: `Isi konten ini melebihi ${format(LIMITS.revisionBytes / 1024)} KB.` } }
   }
   return { data }
 }

@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { StatusBadge, deleteMessage, entryPath } from './shared'
+import { useAdvanced } from '../NavSync'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: [
   { value: 'draft', label: 'Draf' }, { value: 'published', label: 'Terbit' }, { value: 'changed', label: 'Ada perubahan' },
@@ -31,11 +32,12 @@ function Entries({ type }: { type: ContentType }) {
   const table = useDataTable<EntrySummary>({ endpoint: `/api/admin/types/${type.id}/entries`, facets: ['status'], defaultSort: '-updated_at' })
   const [removing, setRemoving] = useState<EntrySummary | null>(null)
   const { definition } = type
+  const advanced = useAdvanced()
 
   const columns: Column<EntrySummary>[] = [
     { id: 'title', header: definition.fields.find(field => field.name === definition.titleField)?.label ?? 'Judul', sortable: true, className: 'max-w-80', cell: entry => <>
       <Link className="block truncate font-medium hover:text-primary hover:underline" to={entryPath({ type: type.id, id: entry.id })}>{entry.title || `(${definition.label} tanpa judul)`}</Link>
-      <span className="block truncate text-xs text-muted-foreground">{entry.slug}{entry.parent !== null && ` · di bawah #${entry.parent}`}</span>
+      <span className="block truncate text-xs text-muted-foreground">{entry.slug}{entry.parent !== null && ' · subhalaman'}</span>
     </> },
     { id: 'status', header: 'Status', cell: entry => <StatusBadge status={entry.status} /> },
     { id: 'updated_at', header: 'Diperbarui', sortable: true, cell: entry => <span className="text-muted-foreground">{date.format(new Date(entry.updatedAt))}</span> },
@@ -44,20 +46,20 @@ function Entries({ type }: { type: ContentType }) {
   async function remove(entry: EntrySummary) {
     try {
       const result = await request<{ cleared: number[] }>(`/api/admin/entries/${entry.id}?expectedRevision=${entry.revision}`, 'DELETE')
-      toast.success(result.cleared.length ? `Entri dihapus. Relasi di ${result.cleared.length} entri lain dikosongkan.` : 'Entri dihapus.')
+      toast.success(result.cleared.length ? `${definition.label} dihapus. Tautan di ${result.cleared.length} konten lain dikosongkan.` : `${definition.label} dihapus.`)
     } catch (error) { toast.error(deleteMessage(error)) }
   }
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <p className="text-xs font-semibold tracking-widest text-muted-foreground"><Link to="/admin/types" className="hover:underline">TIPE KONTEN</Link> / {type.id.toUpperCase()}</p>
+        {advanced && <p className="text-xs font-semibold tracking-widest text-muted-foreground"><Link to="/admin/types" className="hover:underline">TIPE KONTEN</Link> / {type.id.toUpperCase()}</p>}
         <h1 className="text-2xl font-semibold tracking-tight">{definition.label}</h1>
-        <p className="text-sm text-muted-foreground">Skema v{type.schemaVersion} · {definition.fields.length} field{definition.hierarchical && ' · berjenjang'}</p>
+        {advanced && <p className="text-sm text-muted-foreground">Skema v{type.schemaVersion} · {definition.fields.length} field{definition.hierarchical && ' · berjenjang'}</p>}
       </div>
-      <Button asChild><Link to={`/admin/types/${type.id}/new`}><Plus />Entri baru</Link></Button>
+      <Button asChild><Link to={`/admin/types/${type.id}/new`}><Plus />{definition.label} baru</Link></Button>
     </div>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={entry => entry.id} searchPlaceholder="Cari judul atau slug…" empty={`Belum ada ${definition.label.toLowerCase()}.`}
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={entry => entry.id} searchPlaceholder="Cari judul atau alamat halaman…" empty={`Belum ada ${definition.label.toLowerCase()}.`}
       actions={entry => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${entry.title ?? entry.slug}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">

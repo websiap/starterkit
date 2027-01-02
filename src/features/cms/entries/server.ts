@@ -131,16 +131,16 @@ function checkRevision(
   const title = input.data[definition.titleField]
   const slug = input.slug || (typeof title === 'string' ? slugify(title) : '')
   const parent = input.parent
-  if (!slug) errors.slug = 'Slug wajib diisi.'
-  else if (slug.length > SLUG_MAX || !SLUG.test(slug)) errors.slug = `Slug hanya huruf kecil, angka, dan tanda hubung, paling panjang ${SLUG_MAX} karakter.`
+  if (!slug) errors.slug = 'Alamat halaman wajib diisi.'
+  else if (slug.length > SLUG_MAX || !SLUG.test(slug)) errors.slug = `Alamat halaman hanya huruf kecil, angka, dan tanda hubung, paling panjang ${SLUG_MAX} karakter.`
   else if (parent === null && (RESERVED_SEGMENTS as readonly string[]).includes(slug)) errors.slug = `“${slug}” dipakai aplikasi. Pilih slug lain.`
   else if (parent === null && boundSegments(sql, typeId).includes(slug)) errors.slug = `“${slug}” dipakai route lain di situs. Pilih slug lain.`
 
   if (parent !== null) {
     if (!definition.hierarchical) errors.parent = `${definition.label} tidak berjenjang, jadi tidak punya induk.`
-    else if (parent === id) errors.parent = 'Entri tidak bisa jadi induk dirinya sendiri.'
+    else if (parent === id) errors.parent = 'Halaman tidak bisa jadi induk dirinya sendiri.'
     else if (!sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', parent, typeId).toArray().length) errors.parent = 'Induk tidak ditemukan.'
-    else if (id !== null && hasAncestor(sql, parent, id, tree)) errors.parent = 'Induk ini ada di bawah entri ini, jadi akan membentuk lingkaran.'
+    else if (id !== null && hasAncestor(sql, parent, id, tree)) errors.parent = 'Induk ini ada di bawah halaman ini, jadi akan membentuk lingkaran.'
   }
 
   if (!errors.slug) {
@@ -149,7 +149,7 @@ function checkRevision(
        AND ((slug = ? AND parent_id IS ?) OR (published_slug = ? AND published_parent_id IS ?)) LIMIT 1`,
       typeId, id, slug, parent, slug, parent,
     ).toArray()[0]
-    if (clash) errors.slug = `Slug “${slug}” sudah dipakai entri #${clash.id}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
+    if (clash) errors.slug = `Alamat halaman “${slug}” sudah dipakai konten #${clash.id}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
   }
   if (Object.keys(errors).length || 'errors' in parsed) return { errors }
   return { revision: { slug, parent, data: parsed.data } }

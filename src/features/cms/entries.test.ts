@@ -153,7 +153,7 @@ describe('slug scope', () => {
     const kopi = await ok(await action(await created('produk', { slug: 'kopi', data: { nama: 'Kopi' } }), 'publish'))
     await ok(await save(kopi, { slug: 'kopi-baru', data: { nama: 'Kopi' } }))
 
-    expect(await fieldsOf(await create('produk', { slug: 'kopi', data: { nama: 'Lain' } }))).toEqual({ slug: `Slug “kopi” sudah dipakai entri #${kopi.id}.` })
+    expect(await fieldsOf(await create('produk', { slug: 'kopi', data: { nama: 'Lain' } }))).toEqual({ slug: `Alamat halaman “kopi” sudah dipakai konten #${kopi.id}.` })
     expect(await fieldsOf(await create('produk', { slug: 'kopi-baru', data: { nama: 'Lain' } }))).toHaveProperty('slug')
     await created('jasa', { slug: 'kopi', data: { nama: 'Jasa kopi' } })
   })
@@ -163,7 +163,7 @@ describe('slug scope', () => {
     const about = await created('dokumen', { slug: 'tentang', data: { judul: 'Tentang' } })
     const team = await created('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Tim' } })
     await created('dokumen', { slug: 'tim', data: { judul: 'Tim di akar' } })
-    expect(await fieldsOf(await create('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: `Slug “tim” sudah dipakai entri #${team.id} di tingkat yang sama.` })
+    expect(await fieldsOf(await create('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: `Alamat halaman “tim” sudah dipakai konten #${team.id} di tingkat yang sama.` })
     await created('dokumen', { slug: 'admin', parent: about.id, data: { judul: 'Admin di bawah' } })
 
     await ok(await action(team, 'publish'))
@@ -181,7 +181,7 @@ describe('parents', () => {
     const a = await created('dokumen', { slug: 'a', data: { judul: 'A' } })
     const b = await created('dokumen', { slug: 'b', parent: a.id, data: { judul: 'B' } })
     expect(await fieldsOf(await create('dokumen', { slug: 'c', parent: 999, data: { judul: 'C' } }))).toEqual({ parent: 'Induk tidak ditemukan.' })
-    expect(await fieldsOf(await save(a, { slug: 'a', parent: a.id, data: { judul: 'A' } }))).toEqual({ parent: 'Entri tidak bisa jadi induk dirinya sendiri.' })
+    expect(await fieldsOf(await save(a, { slug: 'a', parent: a.id, data: { judul: 'A' } }))).toEqual({ parent: 'Halaman tidak bisa jadi induk dirinya sendiri.' })
     expect(await fieldsOf(await save(a, { slug: 'a', parent: b.id, data: { judul: 'A' } }))).toHaveProperty('parent')
 
     // Published: A under B, while B's draft moves to the root and its published revision stays under A.

@@ -18,11 +18,11 @@ export const when = (instant: string) => MOMENT.format(new Date(instant))
 
 /** Why a delete failed, with the entries that block it. */
 export function deleteMessage(error: unknown): string {
-  if (!(error instanceof RequestError)) return 'Gagal menghapus entri.'
+  if (!(error instanceof RequestError)) return 'Gagal menghapus.'
   const blocked = (error.data as Blocked).blocked
   if (!blocked) return error.message
-  if (blocked.children.length) return `${error.message} Anak: #${blocked.children.join(', #')}.`
-  return `${error.message} Dirujuk oleh: ${blocked.references.map(ref => `#${ref.entry} (${ref.type}.${ref.field})`).join(', ')}.`
+  if (blocked.children.length) return `${error.message} Subhalaman: #${blocked.children.join(', #')}.`
+  return `${error.message} Ditautkan dari: ${blocked.references.map(ref => `#${ref.entry} (${ref.type}.${ref.field})`).join(', ')}.`
 }
 
 /** An entry's editor sits under its type, so the sidebar and breadcrumb show the type's entry. */

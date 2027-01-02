@@ -21,6 +21,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
 import { StatusBadge, deleteMessage, entryPath, when } from './shared'
+import { useAdvanced } from '../NavSync'
 
 // The visual editor is large: only an entry screen with a Markdown field downloads it.
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
@@ -45,7 +46,7 @@ export default function EditEntry() {
   return entry && type ? <Editor key={entry.id} type={type} initial={entry} /> : <Loading />
 }
 
-const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat entri…</p>
+const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
 
 function formOf(definition: Definition, entry?: Entry): Form {
   const values: Record<string, Value> = {}
@@ -85,6 +86,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [noPage, setNoPage] = useState(false)
+  const advanced = useAdvanced()
   /** Counts the times the form was filled from the server: editors that read their value once start again. */
   const [loads, setLoads] = useState(0)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
@@ -233,7 +235,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
             <ol className="max-h-80 space-y-2 overflow-y-auto text-sm">
               {entry.history.map(revision => <li key={revision.revision} className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-medium">{when(revision.createdAt)}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
+                  <p className="font-medium">{when(revision.createdAt)}{advanced && ` · revisi ${revision.revision}`}{revision.revision === entry.revision && ' · draf'}{revision.revision === entry.publishedRevision && ' · terbit'}</p>
                   <p className="text-xs text-muted-foreground">{ACTION[revision.action]}{revision.createdBy && ` oleh ${revision.createdBy}`}</p>
                 </div>
                 {revision.revision !== entry.revision && <Button type="button" variant="ghost" size="sm" disabled={busy || dirty} aria-label={`Kembalikan versi ${when(revision.createdAt)}`} onClick={() => act('restore', { revision: revision.revision }, `Versi ${when(revision.createdAt)} dikembalikan sebagai draf.`)}>Kembalikan</Button>}

@@ -40,7 +40,7 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
     try { await request(`/api/admin/media/${item.id}`, 'DELETE'); toast.success('Gambar dihapus.') }
     catch (error) {
       const uses = error instanceof RequestError ? (error.data as { usedBy?: MediaUse[] }).usedBy : undefined
-      toast.error(uses ? `${error instanceof Error ? error.message : ''} Dipakai di entri #${[...new Set(uses.map(use => use.entry))].join(', #')}.` : 'Gagal menghapus gambar.')
+      toast.error(uses ? `${error instanceof Error ? error.message : ''} Dipakai di konten #${[...new Set(uses.map(use => use.entry))].join(', #')}.` : 'Gagal menghapus gambar.')
     }
   }
 
@@ -67,7 +67,7 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
         <div className="flex items-start justify-between gap-2 p-2 text-xs">
           <div className="min-w-0">
             <p className="truncate font-medium" title={item.fileName}>{item.fileName}</p>
-            <p className="text-muted-foreground">#{item.id} · {fileSize(item.size)} · {item.uses ? `dipakai ${item.uses} entri` : 'belum dipakai'}</p>
+            <p className="text-muted-foreground">#{item.id} · {fileSize(item.size)} · {item.uses ? `dipakai ${item.uses} konten` : 'belum dipakai'}</p>
             {!onPick && <p className="text-muted-foreground">{date.format(new Date(item.createdAt))}{item.createdBy && ` · ${item.createdBy}`}</p>}
           </div>
           {!onPick && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Hapus ${item.fileName}`} disabled={item.uses > 0} title={item.uses ? 'Masih dipakai entri' : 'Hapus'} onClick={() => setRemoving(item)}><Trash2 /></Button>}
@@ -98,7 +98,7 @@ export default function MediaLibrary() {
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Media</h1>
-      <p className="text-sm text-muted-foreground">Gambar yang dipakai entri. Gambar yang masih dipakai draf atau revisi terbit tidak bisa dihapus.</p>
+      <p className="text-sm text-muted-foreground">Gambar untuk isi situsmu. Gambar yang masih dipakai draf atau halaman terbit tidak bisa dihapus.</p>
     </div>
     <MediaGrid />
   </div>
