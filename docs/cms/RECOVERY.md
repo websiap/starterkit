@@ -46,3 +46,5 @@ Open `GET /api/admin/media/check` as an administrator. It reads the records and 
 - `orphans`: objects without a record, for example from an interrupted upload or from a bucket copy that is newer than the SQL backup. They are never served. Delete them with `bunx wrangler r2 object delete ruang-cms-media/<key> --remote` once you are sure no older SQL backup needs them.
 
 `src/features/cms/media.test.ts` ("recovery") runs this check after an object is lost and after an orphan appears.
+
+`src/features/cms/backup-restore.test.ts` loads a full backup into an empty database and compares every `cms_` row, its triggers, and the public pages.
