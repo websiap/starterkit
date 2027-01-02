@@ -9,13 +9,15 @@ Branch: `usecase/cms`
 
 **Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6) and `cms/v0.4.0` at `8c04d984b7` (Phase 7). Do not move or delete tags. The orchestrator pushes and tags.
 
-**Phase 8 (the site without code) is being built**, approved by the user on 2027-01-02. After it come content types without JSON (9), blocks (10), and starter sites (11). No push, tag, or deploy.
+**Phase 8 (the site without code) is built** (2027-01-02), one commit per step from `c3e4aceae9`, not pushed or tagged. Release notes `## 0.5.0` are written. `bun run check`, `bun run init-project --check`, and the full suite in two shards (1,117 passed, 9 skipped) pass. After it come content types without JSON (9), blocks (10), and starter sites (11). No push, tag, or deploy.
 
 The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5197`, open `index.html`); the `owner-*.html` screens are the reference for Phase 8.
 
 ## Next
 
-Steps 8.1 to 8.5 are built. What is left is the end of the phase: release notes `## 0.5.0`, the checks, the walk through the app, and the report to the orchestrator; PLAN has the steps and SPEC §7.3 the contract. Rows read per public page before Phase 8, to compare at the end (30 articles with category and image, page not cached, Durable Object warm): `/` 62, article 17, page 17, sub-page 20, 404 8.
+The orchestrator reviews Phase 8 and releases 0.5.0. Then Phase 9 step 9.1: the prototype of the type editor, which the user reviews before anything of Phase 9 is built (PLAN).
+
+Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 
 ## What exists
 

@@ -1,3 +1,14 @@
+## 0.5.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
+- Menu baru "Tampilan situs": atur menu atas dan bawah, pilih beranda (daftar artikel atau salah satu halaman), dan ubah warna, jenis huruf, tulisan di bagian bawah, kontak, serta media sosial. Logo diambil dari "Logo & aplikasi". Menu, beranda, dan tampilan tidak berubah sebelum Anda menyimpan.
+- Tautan "Kelola konten" tidak lagi tampil di situs.
+- Zona waktu tanggal terbit (WIB, WITA, atau WIT) bisa dipilih di Pengaturan.
+- Di editor ada bagian "Di mesin pencari": keterangan singkat, gambar saat tautan dibagikan, dan pilihan menyembunyikan halaman dari mesin pencari.
+- Situs sekarang punya peta situs, umpan artikel (RSS), dan robots.txt.
+- Setiap kategori punya halaman berisi artikelnya di /kategori/nama-kategori, dan nama kategori pada artikel mengarah ke sana. Bila alamat /kategori sudah Anda pakai, tidak ada yang diubah.
+- Daftar artikel yang panjang dibagi per halaman, dengan tautan "Sebelumnya" dan "Berikutnya".
+- Bila alamat artikel atau halaman diubah, alamat lama otomatis mengarah ke yang baru. Ini berlaku untuk perubahan setelah pembaruan ini.
+
 ## 0.4.0
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke versi sebelumnya.
 - Tulis isi artikel seperti di pengolah kata: judul, tebal, miring, daftar, kutipan, tautan, dan tabel, tanpa kode. Tulisan lama tidak berubah bila tidak Anda ubah.
