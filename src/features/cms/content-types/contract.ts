@@ -205,12 +205,72 @@ export function pathLabel(definition: Definition, name: string): string | undefi
   return labels.every(label => label !== undefined) ? labels.join(' › ') : undefined
 }
 
-/** Every field of a definition, sub-fields included, with its path in the file: `fields[2].fields[0]`. */
-export function* allFields(fields: Field[], path = 'fields'): Generator<{ field: Field; path: string }> {
+/** Every field of a definition, sub-fields included: its name path (`varian.foto`) and its place in the file. */
+export function* allFields(fields: Field[], path = 'fields', within = ''): Generator<{ field: Field; name: string; path: string }> {
   for (const [index, field] of fields.entries()) {
-    yield { field, path: `${path}[${index}]` }
-    if (isContainer(field)) yield* allFields(field.fields, `${path}[${index}].fields`)
+    yield { field, name: within + field.name, path: `${path}[${index}]` }
+    if (isContainer(field)) yield* allFields(field.fields, `${path}[${index}].fields`, `${within}${field.name}.`)
   }
+}
+
+// ---- Paths ----------------------------------------------------------------------------------------------------------
+// A value is named by its path, `varian.1.foto`; a field by the same without row numbers, `varian.foto`.
+
+export const fieldPath = (path: string) => path.replace(/\.\d+(?=\.|$)/g, '')
+/** The path one level up, or '' at the top. */
+export const parentPath = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('.')))
+
+export const valueAt = (data: unknown, path: string): unknown => path.split('.').reduce<unknown>(
+  (value, part) => value && typeof value === 'object' && Object.hasOwn(value, part) ? (value as Record<string, unknown>)[part] : undefined, data)
+
+/** Puts a value at a path, making the groups on the way. False when a row or group on the way is not there. */
+export function setAt(data: Record<string, unknown>, path: string, value: unknown): boolean {
+  const parts = path.split('.')
+  if (parts.includes('__proto__')) return false
+  let holder: Record<string, unknown> = data
+  for (const [index, part] of parts.slice(0, -1).entries()) {
+    if (!Object.hasOwn(holder, part)) {
+      // Rows are never made: a number names one that is there.
+      if (Array.isArray(holder) || /^\d+$/.test(parts[index + 1]!)) return false
+      holder[part] = {}
+    }
+    const inner = holder[part]
+    if (!inner || typeof inner !== 'object') return false
+    holder = inner as Record<string, unknown>
+  }
+  if (Array.isArray(holder)) return false
+  holder[parts.at(-1)!] = value
+  return true
+}
+
+/** Where the field `name` can have a value: the entry itself, a group, or every row. */
+export function holdersOf(data: Record<string, unknown>, name: string): { holder: Record<string, unknown>; key: string; path: string }[] {
+  const parts = name.split('.')
+  const key = parts.pop()!
+  let found = [{ holder: data, path: '' }]
+  for (const part of parts) {
+    found = found.flatMap(({ holder, path }) => {
+      const value = holder[part]
+      if (Array.isArray(value)) return value.flatMap((row, index) => isRecord(row) ? [{ holder: row, path: `${path}${part}.${index}.` }] : [])
+      return isRecord(value) ? [{ holder: value, path: `${path}${part}.` }] : []
+    })
+  }
+  return found.map(({ holder, path }) => ({ holder, key, path: path + key }))
+}
+
+/** The rows and groups around a value, as a title says them: “Varian 2”, “Kontak”. '' at the top. */
+export function placeOf(definition: Definition, path: string): string {
+  const parts = path.split('.')
+  const places: string[] = []
+  let fields = definition.fields
+  for (let index = 0; index < parts.length - 1; index++) {
+    const field = fields.find(candidate => candidate.name === parts[index])
+    if (!field || !isContainer(field)) break
+    if (field.type === 'repeater' && /^\d+$/.test(parts[index + 1]!)) places.push(`${rowWord(field)} ${Number(parts[++index]) + 1}`)
+    else places.push(field.label)
+    fields = field.fields
+  }
+  return places.join(', ')
 }
 
 /**

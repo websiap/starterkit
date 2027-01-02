@@ -2,7 +2,7 @@
 // “Sebelum disimpan” (SPEC §7.6): what the change does, by entry title, and a question for each value it cannot carry
 // over. Nothing is written until the owner confirms.
 import { useState } from 'react'
-import type { Definition, Field } from '@/features/cms/content-types/contract'
+import { fieldAt, fieldPath, type Definition, type Field } from '@/features/cms/content-types/contract'
 import type { PlanRow, TypeAnswers, TypePlan, TypeQuestion } from '@/features/cms/content-types/form'
 import { FieldControl, type Value } from '@/features/cms/admin/entries/EntryEditor'
 import { Button } from '@/ui/components/button'
@@ -41,7 +41,7 @@ function Question({ question, field, value, onChange }: { question: TypeQuestion
       {question.raw && <>: sekarang {question.raw}</>}</p>
     <p className="text-sm text-muted-foreground">{question.problem}</p>
     {/* Each question has its own control ids: the same field can be asked about for many entries. */}
-    {!skipped && <FieldControl field={{ ...field, name: `answer-${question.entry}-${question.which}-${field.name}` }} value={value ?? null} disabled={false}
+    {!skipped && <FieldControl field={{ ...field, name: `answer-${question.entry}-${question.which}-${question.field}` }} value={value ?? null} disabled={false}
       onChange={next => onChange(next === null || next === '' ? undefined : next)} />}
     {!field.required && <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={skipped} onChange={event => onChange(event.target.checked ? '' : undefined)} />
@@ -84,7 +84,7 @@ export function SaveDialog({ plan, definition, busy, onClose, onSave }: Props) {
         <p className="text-sm text-muted-foreground">Nilai ini tidak bisa dipindahkan otomatis. {open ? `${open} belum dijawab.` : 'Semua sudah dijawab.'}</p>
         <ul className="space-y-2">
           {plan.questions.map(question => {
-            const field = definition.fields.find(field => field.name === question.field)!
+            const field = fieldAt(definition, fieldPath(question.field))!
             return <Question key={keyOf(question)} question={question} field={field}
               value={given[keyOf(question)]} onChange={value => answer(question, value)} />
           })}

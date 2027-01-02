@@ -77,7 +77,7 @@ describe('migration contract', () => {
     for (const text of ['hubungi kami', '85 ribu', '85,5', '', '8.50']) expect(convert('digits', text, field)).toHaveProperty('error')
     expect(convert('markdown', '*bukan* tebal', { name: 'x', type: 'markdown', label: 'X' })).toEqual({ value: '\\*bukan\\* tebal' })
     expect(convert('date', '29/11/2026', { name: 'x', type: 'date', label: 'X' })).toEqual({ value: '2026-11-29' })
-    expect(Object.keys(CONVERTERS).sort()).toEqual(['boolean', 'date', 'digits', 'markdown', 'select', 'text', 'textarea'])
+    expect(Object.keys(CONVERTERS).sort()).toEqual(['boolean', 'date', 'digits', 'gallery', 'markdown', 'select', 'text', 'textarea'])
   })
 
   it('needs an operation for every difference that touches data', () => {

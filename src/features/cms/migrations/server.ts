@@ -1,7 +1,7 @@
 // Migration drafts, their dry run, and activation (docs/cms/SPEC.md §1 "Schema migrations"). The dry run writes nothing;
 // activation repeats it in the same synchronous write and refuses when the state it saw has changed.
 import { activeDefinition } from '@/features/cms/content-types/server'
-import { allFields, type Definition } from '@/features/cms/content-types/contract'
+import { allFields, fieldAt, fieldPath, parentPath, pathLabel, setAt, valueAt, type Definition } from '@/features/cms/content-types/contract'
 import { parseEntryData, type EntryData } from '@/features/cms/entries/contract'
 import { indexEntry, indexType, sameReferences } from '@/features/cms/entries/references'
 import { insertRevision, referenceErrors, type Routing } from '@/features/cms/entries/server'
@@ -116,6 +116,23 @@ export function fingerprint(text: string): string {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+/** Equal whatever the order of keys: a change of the order of fields rewrites nothing. */
+const canonical = (value: unknown) => JSON.stringify(value, (_, inner) => isRecord(inner) ? Object.fromEntries(Object.entries(inner).sort()) : inner)
+
+/** The values of an entry by path: rows and groups taken apart, a gallery kept whole. */
+function flat(data: Record<string, unknown>, prefix = '', into = new Map<string, unknown>()): Map<string, unknown> {
+  for (const [key, value] of Object.entries(data)) {
+    if (isRecord(value)) flat(value, `${prefix}${key}.`, into)
+    else if (Array.isArray(value) && value.some(isRecord)) value.forEach((row, index) => { if (isRecord(row)) flat(row, `${prefix}${key}.${index}.`, into) })
+    else into.set(prefix + key, value)
+  }
+  return into
+}
+
+/** Where an answer for this error goes: a picture of a gallery is answered with the whole gallery. */
+export const questionPath = (definition: Definition, path: string) =>
+  fieldAt(definition, fieldPath(path))?.type === 'gallery' ? path.replace(/\.\d+$/, '') : path
 
 /**
  * Builds the dry run and, when it has no failures, the writes activation would make. `value` is the migration document,
@@ -187,7 +204,8 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
   }
 
   // Entries: each revision through the operations, then the supplied values, then the new definition's rules.
-  const original = new Map(Object.entries(plan.renames).map(([from, to]) => [to, from]))
+  // What was stored, under the new names: what a change is compared with.
+  const renaming = { operations: plan.operations.filter(operation => operation.op === 'rename'), renames: plan.renames }
   const entries: MigrationDryRun['entries'] = []
   const entryWrites: EntryWrite[] = []
   for (const entry of entryRows) {
@@ -198,24 +216,29 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
       const given = Object.keys({ ...supplied.both, ...supplied[which] })
       if (answersOnly && given.length) {
         // Anything else would change data the summary never named.
-        const carried = parseEntryData(after, { ...next })
-        const open = new Set([...lost.map(failure => failure.field), ...Object.keys('errors' in carried ? carried.errors : referenceErrors(sql, after, carried.data))])
+        const carried = parseEntryData(after, structuredClone(next))
+        const errors = 'errors' in carried ? carried.errors : referenceErrors(sql, after, carried.data)
+        const open = new Set([...lost.map(failure => failure.field), ...Object.keys(errors)].map(path => questionPath(after, path)))
         unasked ||= given.some(field => !open.has(field))
       }
-      Object.assign(next, supplied.both ?? {}, supplied[which] ?? {})
-      for (const failure of lost) if (next[failure.field] === undefined) failures.push({ entry: entry.id, which, field: failure.field, value: failure.value, message: `${failure.message} Isi nilainya di values.` })
+      for (const [path, value] of Object.entries({ ...supplied.both, ...supplied[which] })) {
+        if (!setAt(next, path, value)) failures.push({ entry: entry.id, which, field: path, value, message: `values: “${path}” menunjuk baris atau kelompok yang tidak ada.` })
+      }
+      const missing = (path: string) => lost.some(failure => failure.field === path) && valueAt(next, path) === undefined
+      for (const failure of lost) if (missing(failure.field)) failures.push({ entry: entry.id, which, field: failure.field, value: failure.value, message: `${failure.message} Isi nilainya di values.` })
       const checked = parseEntryData(after, next)
       const errors = 'errors' in checked ? checked.errors : referenceErrors(sql, after, checked.data)
       for (const [field, message] of Object.entries(errors)) {
-        if (!lost.some(failure => failure.field === field && next[field] === undefined)) failures.push({ entry: entry.id, which, field, value: next[field], message })
+        if (!missing(field)) failures.push({ entry: entry.id, which, field, value: valueAt(next, field), message })
       }
+      const result = ('data' in checked ? checked.data : next) as EntryData
+      const was = flat(transform(data, renaming, after).data)
+      const now = flat(result)
       const changes: ValueChange[] = []
-      for (const field of new Set([...Object.keys(data).map(name => plan.renames[name] ?? name), ...Object.keys(next)])) {
-        const was = data[original.get(field) ?? field]
-        const now = 'data' in checked ? checked.data[field] : next[field]
-        if (!same(was, now)) changes.push({ field, before: was ?? null, after: now ?? null })
+      for (const field of new Set([...was.keys(), ...now.keys()])) {
+        if (!same(was.get(field), now.get(field))) changes.push({ field, before: was.get(field) ?? null, after: now.get(field) ?? null })
       }
-      return { data: ('data' in checked ? checked.data : next) as EntryData, changes, changed: changes.length > 0 || !same(Object.keys(data).sort(), Object.keys(next).sort()) }
+      return { data: result, changes, changed: changes.length > 0 || canonical(data) !== canonical(result) }
     }
     const draft = run(entry.draft, 'draft')
     const shared = entry.published_revision === entry.revision
@@ -273,18 +296,26 @@ export function prepare(sql: SqlStorage, source: { id: number; revision: number 
 
 function diffFields(before: Definition, after: Definition, renames: Record<string, string>): MigrationDryRun['changes'] {
   const changes: MigrationDryRun['changes'] = []
-  const next = new Map(after.fields.map(field => [field.name, field]))
+  const next = new Map([...allFields(after.fields)].map(found => [found.name, found.field]))
   const kept = new Set<string>()
-  for (const field of before.fields) {
-    const name = renames[field.name] ?? field.name
+  for (const { field, name: was } of allFields(before.fields)) {
+    const name = renames[was] ?? was
     const now = next.get(name)
-    if (!now) { changes.push({ kind: 'remove', field: field.name, message: `Field “${field.label}” dihapus.` }); continue }
+    if (!now) {
+      // Inside a removed group or list, its own line says it.
+      const parent = parentPath(was)
+      if (!parent || next.has(renames[parent] ?? parent)) changes.push({ kind: 'remove', field: was, message: `Field “${pathLabel(before, was)}” dihapus.` })
+      continue
+    }
     kept.add(name)
-    if (name !== field.name) changes.push({ kind: 'change', field: name, message: `Field “${field.name}” menjadi “${name}”.` })
+    if (name !== was) changes.push({ kind: 'change', field: name, message: `Field “${was}” menjadi “${name}”.` })
     if (now.type !== field.type) changes.push({ kind: 'change', field: name, message: `Jenis field “${now.label}” berubah dari ${field.type} ke ${now.type}.` })
     if (!!now.required !== !!field.required) changes.push({ kind: 'change', field: name, message: `Field “${now.label}” ${now.required ? 'menjadi wajib' : 'tidak lagi wajib'}.` })
   }
-  for (const field of after.fields) if (!kept.has(field.name)) changes.push({ kind: 'add', field: field.name, message: `Field baru “${field.label}”.` })
+  for (const { name } of allFields(after.fields)) {
+    const parent = parentPath(name)
+    if (!kept.has(name) && (!parent || kept.has(parent))) changes.push({ kind: 'add', field: name, message: `Field baru “${pathLabel(after, name)}”.` })
+  }
   return changes
 }
 

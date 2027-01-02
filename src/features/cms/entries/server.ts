@@ -3,7 +3,9 @@
 // always the highest revision. Every check and the write that depends on it run in one synchronous call.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { fieldAt, leaves, pathLabel, publicData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
+import {
+  fieldAt, fieldPath, isContainer, leaves, pathLabel, publicData, rowWord, type Definition, type DefinitionConflict, type Field,
+} from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import { mediaExists } from '@/features/cms/media/server'
@@ -318,24 +320,58 @@ export function unpublishEntry(sql: SqlStorage, id: number, expected: number): W
   return { entry: getEntry(sql, id)! }
 }
 
-/**
- * The values of a past revision that the definition can still hold, and the labels, as they were then, of those it
- * cannot: a field that is gone, or a value its rules no longer accept.
- */
+type Values = Record<string, unknown>
+const isValues = (value: unknown): value is Values => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/** A copy without what the fields no longer name, in every group and row. */
+function known(fields: Field[], data: Values): Values {
+  const out: Values = {}
+  for (const field of fields) {
+    const value = data[field.name]
+    if (value === undefined) continue
+    if (field.type === 'group') { if (isValues(value)) out[field.name] = known(field.fields, value) }
+    else if (field.type === 'repeater') { if (Array.isArray(value) && value.every(isValues)) out[field.name] = value.map(row => known(field.fields, row)) }
+    else out[field.name] = value
+  }
+  return out
+}
+
+/** Takes the value out that an error is about. A wrong row or picture takes its whole list along, so no row moves. */
+function leaveOut(data: Values, path: string) {
+  const parts = path.split('.')
+  while (/^\d+$/.test(parts.at(-1)!)) parts.pop()
+  const key = parts.pop()!
+  const holder = parts.reduce<unknown>((value, part) => (value as Values | undefined)?.[part], data)
+  if (isValues(holder)) delete holder[key]
+}
+
+/** What was left out, named by the rows it was in, in the order of the definition it was saved under. */
+function lost(then: Field[], now: Field[], was: Values, kept: Values, prefix: string): string[] {
+  return then.flatMap(field => {
+    const value = was[field.name]
+    if (value === undefined) return []
+    const current = now.find(candidate => candidate.name === field.name)
+    const stays = kept[field.name]
+    if (current && isContainer(field) && current.type === field.type) {
+      if (field.type === 'group' && isValues(value)) return lost(field.fields, current.fields, value, isValues(stays) ? stays : {}, `${prefix}${field.label}: `)
+      if (field.type === 'repeater' && Array.isArray(stays)) {
+        return (value as Values[]).flatMap((row, index) => lost(field.fields, current.fields, row, stays[index] as Values, `${prefix}${rowWord(field)} ${index + 1}: `))
+      }
+    }
+    return stays === undefined ? [`${prefix}${field.label}`] : []
+  })
+}
+
+/** What of a past revision the active schema still takes, and the names of what it does not. */
 function stillFitting(sql: SqlStorage, typeId: string, definition: Definition, past: { schema_version: number }, data: Record<string, unknown>) {
-  const known = new Set(definition.fields.map(field => field.name))
-  const kept = Object.fromEntries(Object.entries(data).filter(([name]) => known.has(name)))
+  const kept = known(definition.fields, data)
   const parsed = parseEntryData(definition, kept)
-  // An error on a field without a value is "required": the restore then fails and names the field.
-  if ('errors' in parsed) for (const name of Object.keys(parsed.errors)) delete kept[name]
-  const gone = Object.keys(data).filter(name => !(name in kept))
-  if (!gone.length) return { data: kept, leftOut: [] }
+  // An error without a value is "required": the restore then fails and names the field.
+  if ('errors' in parsed) for (const path of Object.keys(parsed.errors)) leaveOut(kept, path)
   const then = JSON.parse(sql.exec<{ definition: string }>(
     'SELECT definition FROM cms_schema_revisions WHERE type_id = ? AND version = ?', typeId, past.schema_version,
   ).one().definition) as Definition
-  const order = then.fields.map(field => field.name)
-  const labels = gone.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(name => then.fields.find(field => field.name === name)?.label ?? name)
-  return { data: kept, leftOut: labels }
+  return { data: kept, leftOut: lost(then.fields, definition.fields, data, kept, '') }
 }
 
 /** Copies what still fits of a past revision into a new draft, checked against the active schema. It does not publish it. */
@@ -496,7 +532,7 @@ export function entryConflicts(sql: SqlStorage, before: Definition, next: Defini
       const errors = 'errors' in parsed ? parsed.errors : referenceErrors(sql, next, parsed.data)
       for (const [path, message] of Object.entries(errors)) {
         // Rows of one field are one conflict.
-        const field = path.replace(/\.\d+(?=\.|$)/g, '')
+        const field = fieldPath(path)
         const hit = byField.get(field) ?? { entries: new Set<number>(), example: message }
         hit.entries.add(row.id)
         byField.set(field, hit)

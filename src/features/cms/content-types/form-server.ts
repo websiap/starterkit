@@ -4,7 +4,7 @@ import { BUILTIN_TYPES } from '@/features/cms/builtin'
 import { typeDeletion } from './remove'
 import { quotedTitle } from '@/features/cms/entries/names'
 import { converterFor, MIGRATION_LIMITS, type MigrationDocument, type Operation } from '@/features/cms/migrations/contract'
-import { activatePrepared, fingerprint, prepare, type Prepared } from '@/features/cms/migrations/server'
+import { activatePrepared, fingerprint, prepare, questionPath, type Prepared } from '@/features/cms/migrations/server'
 import { listBindings } from '@/features/cms/templates/server'
 import type { Node } from '@/features/cms/templates/contract'
 import type { RenderInput } from '@/features/cms/templates/server'
@@ -14,7 +14,10 @@ import type { EntryData } from '@/features/cms/entries/contract'
 import { publicSettings } from '@/features/settings/read'
 import { applyPages, pagesState, planPages, type PagePlan } from '@/features/cms/templates/type-pages'
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
-import { isShown, parseDefinition, rupiah, shownData, singularOf, type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field } from './contract'
+import {
+  allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, rupiah, shownData, singularOf, valueAt,
+  type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field,
+} from './contract'
 import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
@@ -40,12 +43,32 @@ const textLength = (sql: SqlStorage, type: string, ids?: number[]) => sql.exec<{
    WHERE e.type_id = ?1 ${ids ? 'AND e.id IN (SELECT value FROM json_each(?2))' : ''}`, type, ...(ids ? [JSON.stringify(ids)] : []),
 ).one().total ?? 0
 
-/** Per field, the entries that hold a value in their draft or published version. */
-const filledCounts = (sql: SqlStorage, type: string): Record<string, number> => Object.fromEntries(sql.exec<{ field: string; entries: number }>(
-  `SELECT j.key AS field, count(DISTINCT e.id) AS entries FROM cms_entries e
-   JOIN cms_entry_revisions r ON r.entry_id = e.id AND (r.revision = e.revision OR r.revision = e.published_revision), json_each(r.data) j
-   WHERE e.type_id = ? AND j.value <> '' GROUP BY j.key`, type,
-).toArray().map(row => [row.field, row.entries]))
+/** Adds the names of the fields `value` holds something in: `varian`, `varian.harga`. */
+function filledNames(value: unknown, prefix: string, into: Set<string>) {
+  if (Array.isArray(value)) { for (const row of value) filledNames(row, prefix, into) }
+  else if (value && typeof value === 'object') {
+    for (const [key, inner] of Object.entries(value)) {
+      if (inner === '' || inner === null) continue
+      into.add(prefix + key)
+      filledNames(inner, `${prefix}${key}.`, into)
+    }
+  }
+}
+
+/** Per field, sub-fields by path, the entries that hold a value in their draft or published version. */
+function filledCounts(sql: SqlStorage, type: string): Record<string, number> {
+  const entries = new Map<string, Set<number>>()
+  // One revision at a time: a large type's values do not all sit in memory.
+  for (const row of sql.exec<{ id: number; data: string }>(
+    `SELECT e.id, r.data FROM cms_entries e
+     JOIN cms_entry_revisions r ON r.entry_id = e.id AND (r.revision = e.revision OR r.revision = e.published_revision) WHERE e.type_id = ?`, type,
+  )) {
+    const names = new Set<string>()
+    filledNames(JSON.parse(row.data), '', names)
+    for (const name of names) entries.set(name, (entries.get(name) ?? new Set()).add(row.id))
+  }
+  return Object.fromEntries([...entries].map(([name, ids]) => [name, ids.size]))
+}
 
 const entryCount = (sql: SqlStorage, type: string) => sql.exec<{ total: number }>('SELECT count(*) AS total FROM cms_entries WHERE type_id = ?', type).one().total
 
@@ -99,7 +122,6 @@ const conditionText = (definition: Definition, field: Field) => {
 function describe(before: Definition, after: Definition, entries: number): PlanLine[] {
   const lines: string[] = []
   const word = singularOf(before)
-  const old = new Map(before.fields.map(field => [field.name, field]))
   const next = new Map(after.fields.map(field => [field.name, field]))
   if (before.label !== after.label) lines.push(`Nama di menu berubah dari “${before.label}” menjadi “${after.label}”.`)
   if (singularOf(before) !== singularOf(after)) lines.push(`Tombol akan berbunyi “Tambah ${singularOf(after)}”.`)
@@ -107,29 +129,40 @@ function describe(before: Definition, after: Definition, entries: number): PlanL
   if ((before.hierarchical === true) !== (after.hierarchical === true)) {
     lines.push(after.hierarchical ? `Halaman ${word} bisa ditaruh di bawah halaman ${word} lain.` : `Halaman ${word} tidak lagi bisa bertingkat.`)
   }
-  for (const field of before.fields) if (!next.has(field.name)) lines.push(`Isian “${field.label}” dihapus.`)
-  for (const field of after.fields) {
-    const was = old.get(field.name)
-    if (!was) {
-      lines.push(`Isian baru “${field.label}” (${KINDS[field.type].label.toLowerCase()}).${entries && !field.required ? ` ${entries} ${word} yang sudah ada belum mengisinya.` : ''}`)
-      continue
+  /** The lines of one level: the entry's fields, or those of a group or a row, named with what is around them. */
+  const compare = (were: Field[], are: Field[], within: string) => {
+    const old = new Map(were.map(field => [field.name, field]))
+    const next = new Map(are.map(field => [field.name, field]))
+    for (const field of were) if (!next.has(field.name)) lines.push(`Isian “${within}${field.label}” dihapus.`)
+    for (const field of are) {
+      const was = old.get(field.name)
+      const label = `${within}${field.label}`
+      if (!was) {
+        lines.push(`Isian baru “${label}” (${KINDS[field.type].label.toLowerCase()}).${entries && !within && !field.required ? ` ${entries} ${word} yang sudah ada belum mengisinya.` : ''}`)
+        continue
+      }
+      const differs = (key: string) => JSON.stringify((was as Record<string, unknown>)[key]) !== JSON.stringify((field as Record<string, unknown>)[key])
+      if (was.label !== field.label) lines.push(`“${within}${was.label}” berganti nama menjadi “${field.label}”. Isinya tidak berpindah.`)
+      if (was.type !== field.type) lines.push(`“${label}” berubah dari ${KINDS[was.type].label.toLowerCase()} menjadi ${KINDS[field.type].label.toLowerCase()}.`)
+      if (!was.required && field.required) lines.push(`“${label}” menjadi wajib.`)
+      if (was.required && !field.required) lines.push(`“${label}” tidak wajib lagi.`)
+      if (!was.public && field.public) lines.push(`“${label}” mulai tampil di situs.`)
+      if (was.public && !field.public) lines.push(`“${label}” tidak lagi tampil di situs. Isinya tetap tersimpan.`)
+      if (differs('showIf')) lines.push(field.showIf ? conditionText(after, field) : `“${label}” selalu tampil.`)
+      if (differs('help')) lines.push(`Petunjuk “${label}” diperbarui.`)
+      if (was.type !== field.type) continue
+      if (differs('format')) lines.push(field.type === 'integer' && field.format ? `“${label}” tampil sebagai rupiah.` : `“${label}” tampil sebagai angka biasa.`)
+      if (differs('options')) lines.push(`Pilihan “${label}” diperbarui.`)
+      if (['maxLength', 'min', 'max', 'default', 'target', 'onDelete'].some(differs)) lines.push(`Batas atau isi awal “${label}” diperbarui.`)
+      if (isContainer(field) && isContainer(was)) {
+        if (differs('singular') && field.type === 'repeater') lines.push(`Tombol di “${label}” akan berbunyi “Tambah ${(field.singular ?? field.label).toLowerCase()}”.`)
+        compare(was.fields, field.fields, `${label} › `)
+      }
     }
-    const differs = (key: string) => JSON.stringify((was as Record<string, unknown>)[key]) !== JSON.stringify((field as Record<string, unknown>)[key])
-    if (was.label !== field.label) lines.push(`“${was.label}” berganti nama menjadi “${field.label}”. Isinya tidak berpindah.`)
-    if (was.type !== field.type) lines.push(`“${field.label}” berubah dari ${KINDS[was.type].label.toLowerCase()} menjadi ${KINDS[field.type].label.toLowerCase()}.`)
-    if (!was.required && field.required) lines.push(`“${field.label}” menjadi wajib.`)
-    if (was.required && !field.required) lines.push(`“${field.label}” tidak wajib lagi.`)
-    if (!was.public && field.public) lines.push(`“${field.label}” mulai tampil di situs.`)
-    if (was.public && !field.public) lines.push(`“${field.label}” tidak lagi tampil di situs. Isinya tetap tersimpan.`)
-    if (differs('showIf')) lines.push(field.showIf ? conditionText(after, field) : `“${field.label}” selalu tampil.`)
-    if (differs('help')) lines.push(`Petunjuk “${field.label}” diperbarui.`)
-    if (was.type !== field.type) continue
-    if (differs('format')) lines.push(field.type === 'integer' && field.format ? `“${field.label}” tampil sebagai rupiah.` : `“${field.label}” tampil sebagai angka biasa.`)
-    if (differs('options')) lines.push(`Pilihan “${field.label}” diperbarui.`)
-    if (['maxLength', 'min', 'max', 'default', 'target', 'onDelete'].some(differs)) lines.push(`Batas atau isi awal “${field.label}” diperbarui.`)
+    const order = (fields: Field[], other: Map<string, Field>) => fields.map(field => field.name).filter(name => other.has(name)).join()
+    if (order(were, next) !== order(are, old)) lines.push(within ? `Urutan isian di “${within.slice(0, -3)}” berubah.` : 'Urutan isian di formulir berubah.')
   }
-  const order = (from: Definition, other: Map<string, Field>) => from.fields.map(field => field.name).filter(name => other.has(name)).join()
-  if (order(before, next) !== order(after, old)) lines.push('Urutan isian di formulir berubah.')
+  compare(before.fields, after.fields, '')
   return (lines.length ? lines : ['Tidak ada yang berubah.']).map(text => ({ text }))
 }
 
@@ -198,7 +231,7 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
   const word = singularOf(before)
   // Failures that no answer can fix.
   for (const failure of change.prepared.dryRun.failures) {
-    if (failure.entry !== null && failure.field && definition.fields.some(field => field.name === failure.field)) continue
+    if (failure.entry !== null && failure.field && fieldAt(definition, fieldPath(failure.field))) continue
     plan.blocked.push(failure.template ? stillShows(sql, failure.template) : `Perubahan ini belum bisa disimpan: ${failure.message}`)
   }
   plan.blocked = [...new Set(plan.blocked)]
@@ -208,7 +241,7 @@ function planType(sql: SqlStorage, save: TypeSave): Checked {
   const detail = effects(sql, before, definition, change.prepared, plan.questions)
   const touched = new Set([...change.prepared.dryRun.entries.map(entry => entry.id), ...plan.questions.map(question => question.entry)])
   // A removed field that loses values is told with its entries, in place of the plain line.
-  const named = new Set(detail.removed.map(field => `Isian “${field.label}” dihapus.`))
+  const named = new Set(detail.removed.map(name => `Isian “${pathLabel(before, name)}” dihapus.`))
   plan.lines = [
     ...plan.lines.filter(line => !named.has(line.text) && line.text !== 'Tidak ada yang berubah.'),
     ...detail.lines,
@@ -230,10 +263,10 @@ function impossible(sql: SqlStorage, before: Definition, after: Definition, conf
   const nested = before.hierarchical && !after.hierarchical ? conflicts.find(conflict => !conflict.field && !conflict.templates) : undefined
   if (nested) blocked.push(`${nested.entries.length} ${word} masih berada di bawah halaman lain. Keluarkan dulu dari induknya.`)
   const filled = filledCounts(sql, before.id)
-  for (const field of before.fields) {
-    const now = after.fields.find(candidate => candidate.name === field.name)
-    if (!now || now.type === field.type || converterFor(field.type, now.type) || !filled[field.name]) continue
-    blocked.push(`“${field.label}” tidak bisa diubah menjadi ${KINDS[now.type].label.toLowerCase()} karena sudah ada isinya. Hapus isian itu, lalu buat isian baru.`)
+  for (const { field, name } of allFields(before.fields)) {
+    const now = fieldAt(after, name)
+    if (!now || now.type === field.type || converterFor(field.type, now.type) || !filled[name]) continue
+    blocked.push(`“${pathLabel(before, name)}” tidak bisa diubah menjadi ${KINDS[now.type].label.toLowerCase()} karena sudah ada isinya. Hapus isian itu, lalu buat isian baru.`)
   }
   const affected = [...new Set(conflicts.flatMap(conflict => conflict.entries))]
   if (affected.length > MIGRATION_LIMITS.entries) {
@@ -248,26 +281,31 @@ function impossible(sql: SqlStorage, before: Definition, after: Definition, conf
 function changeFor(
   sql: SqlStorage, before: Definition, after: Definition, schemaVersion: number, values: TypeAnswers, templates: Record<string, Node>,
 ): Change {
-  const next = new Map(after.fields.map(field => [field.name, field]))
-  const old = new Map(before.fields.map(field => [field.name, field]))
   const operations: Operation[] = []
+  const required: Operation[] = []
   // A kind without a converter reaches here only while empty: planned as if the field always had the new kind.
-  const replaced = new Map<string, Field>()
-  for (const field of before.fields) {
-    const now = next.get(field.name)
-    if (!now) operations.push({ op: 'remove', field: field.name })
-    else if (now.type !== field.type) {
-      const convert = converterFor(field.type, now.type)
-      if (convert) operations.push({ op: 'changeType', field: field.name, to: now.type, convert })
-      else replaced.set(field.name, now)
+  const compare = (were: Field[], are: Field[], within: string): Field[] => {
+    const old = new Map(were.map(field => [field.name, field]))
+    const next = new Map(are.map(field => [field.name, field]))
+    for (const field of are) {
+      const initial = 'default' in field ? field.default : undefined
+      if (field.required && !old.get(field.name)?.required) required.push({ op: 'require', field: within + field.name, ...(initial !== undefined ? { default: initial } : {}) })
     }
+    return were.map(field => {
+      const name = within + field.name
+      const now = next.get(field.name)
+      if (!now) operations.push({ op: 'remove', field: name })
+      else if (now.type !== field.type) {
+        const convert = converterFor(field.type, now.type)
+        if (convert) operations.push({ op: 'changeType', field: name, to: now.type, convert })
+        else return now
+      } else if (isContainer(field) && isContainer(now)) return { ...field, fields: compare(field.fields, now.fields, `${name}.`) }
+      return field
+    })
   }
-  for (const field of after.fields) {
-    const initial = 'default' in field ? field.default : undefined
-    if (field.required && !old.get(field.name)?.required) operations.push({ op: 'require', field: field.name, ...(initial !== undefined ? { default: initial } : {}) })
-  }
+  const planned = { ...before, fields: compare(before.fields, after.fields, '') }
+  operations.push(...required)
   const document: MigrationDocument = { formatVersion: 1, type: after.id, baseSchemaVersion: schemaVersion, definition: after, operations, values, templates }
-  const planned = { ...before, fields: before.fields.map(field => replaced.get(field.name) ?? field) }
   return { document, prepared: prepare(sql, { id: 0, revision: 1 }, document, planned, true) }
 }
 
@@ -275,6 +313,7 @@ const quote = (text: string) => `“${text.length > 80 ? `${text.slice(0, 79)}�
 
 /** A stored value as the owner reads it. */
 function shown(sql: SqlStorage, field: Field, value: unknown): string {
+  if (Array.isArray(value)) return `${value.length} gambar`
   if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak'
   if (typeof value === 'number') {
     if (field.type === 'image') return 'gambar'
@@ -292,25 +331,29 @@ const entryRow = (sql: SqlStorage, id: number) => sql.exec<EntryRow>(
    LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision WHERE e.id = ?`, id,
 ).one()
 
-/** The values the dry run could not carry over: one question per entry, version, and field. */
+/** The entry, and the row or group the value is in: “Kopi Gayo, Varian 2”. */
+const placed = (title: string, definition: Definition, path: string) => [title, placeOf(definition, path)].filter(Boolean).join(', ')
+
+/** The values the dry run could not carry over: one question per entry, version, and value. */
 function questionsOf(sql: SqlStorage, after: Definition, prepared: Prepared): TypeQuestion[] {
   const rows = new Map<number, EntryRow>()
   const questions = new Map<string, TypeQuestion>()
   for (const failure of prepared.dryRun.failures) {
-    const { entry, field: name, which } = failure
-    if (entry === null || !name || !which) continue
+    const { entry, field: path, which } = failure
+    if (entry === null || !path || !which) continue
     if (!rows.has(entry)) rows.set(entry, entryRow(sql, entry))
     const row = rows.get(entry)!
     const version = row.published_revision === row.revision ? 'both' : which
-    const key = `${entry} ${version} ${name}`
+    const asked = questionPath(after, path)
+    const key = `${entry} ${version} ${asked}`
     if (questions.has(key)) continue
     const stored = JSON.parse(which === 'published' ? row.published! : row.draft) as Record<string, unknown>
     const draft = JSON.parse(row.draft) as Record<string, unknown>
-    const field = after.fields.find(candidate => candidate.name === name)!
-    const raw = stored[name]
+    const field = fieldAt(after, fieldPath(asked))!
+    const raw = valueAt(stored, asked)
     const title = draft[after.titleField]
     questions.set(key, {
-      entry, which: version, field: name, title: typeof title === 'string' && title ? title : row.slug,
+      entry, which: version, field: asked, title: placed(typeof title === 'string' && title ? title : row.slug, after, asked),
       raw: raw === undefined || raw === '' ? '' : typeof raw === 'string' ? quote(raw) : shown(sql, field, raw),
       problem: failure.message.replace(' Isi nilainya di values.', ''),
     })
@@ -321,42 +364,43 @@ function questionsOf(sql: SqlStorage, after: Definition, prepared: Prepared): Ty
 /** What the change does to stored values, by entry title: what disappears, what is converted, what is filled in. */
 function effects(sql: SqlStorage, before: Definition, after: Definition, prepared: Prepared, questions: TypeQuestion[]) {
   const word = singularOf(before)
-  const old = new Map(before.fields.map(field => [field.name, field]))
-  const next = new Map(after.fields.map(field => [field.name, field]))
   const asked = new Set(questions.map(question => `${question.entry} ${question.field}`))
   type Group = { rows: PlanRow[]; entries: Set<number> }
   const groups = { removed: new Map<string, Group>(), converted: new Map<string, Group>(), filled: new Map<string, Group>() }
   for (const entry of prepared.dryRun.entries) {
     for (const revision of entry.revisions) {
       for (const change of revision.changes) {
-        const was = old.get(change.field)
-        const now = next.get(change.field)
+        const name = fieldPath(change.field)
+        const was = fieldAt(before, name)
+        const now = fieldAt(after, name)
         const empty = (value: unknown) => value === null || value === ''
         const kind = !now ? (empty(change.before) ? null : 'removed')
           : empty(change.before) ? (empty(change.after) ? null : 'filled')
             : empty(change.after) ? (asked.has(`${entry.id} ${change.field}`) ? null : 'removed') : 'converted'
         if (!kind) continue
-        const group = groups[kind].get(change.field) ?? { rows: [], entries: new Set<number>() }
+        const group = groups[kind].get(name) ?? { rows: [], entries: new Set<number>() }
         group.entries.add(entry.id)
         group.rows.push({
-          title: entry.title, from: empty(change.before) ? '' : shown(sql, was ?? now!, change.before),
+          title: placed(entry.title, now ? after : before, change.field), from: empty(change.before) ? '' : shown(sql, was ?? now!, change.before),
           to: empty(change.after) ? '' : shown(sql, now ?? was!, change.after),
           ...(revision.which === 'both' ? {} : { which: revision.which }),
         })
-        groups[kind].set(change.field, group)
+        groups[kind].set(name, group)
       }
     }
   }
-  const label = (name: string) => (next.get(name) ?? old.get(name))!.label
+  const label = (name: string) => pathLabel(after, name) ?? pathLabel(before, name)!
+  const kept = (name: string) => !!fieldAt(after, name)
   const lines: PlanLine[] = [
     ...[...groups.removed].map(([name, group]) => ({
-      text: next.has(name) ? `Isi “${label(name)}” dikosongkan pada ${group.entries.size} ${word}:` : `Isian “${label(name)}” dihapus. Isinya hilang dari ${group.entries.size} ${word}:`,
+      text: kept(name) ? `Isi “${label(name)}” dikosongkan pada ${group.entries.size} ${word}:` : `Isian “${label(name)}” dihapus. Isinya hilang dari ${group.entries.size} ${word}:`,
       rows: group.rows,
     })),
     ...[...groups.converted].map(([name, group]) => ({ text: `Diubah otomatis di “${label(name)}” (${group.entries.size} ${word}):`, rows: group.rows })),
     ...[...groups.filled].map(([name, group]) => ({ text: `“${label(name)}” diisi otomatis pada ${group.entries.size} ${word} yang belum mengisinya:`, rows: group.rows })),
   ]
-  return { lines, removed: [...groups.removed.keys()].filter(name => !next.has(name)).map(name => old.get(name)!) }
+  // A gone group or list is said once, not sub-field by sub-field.
+  return { lines, removed: [...groups.removed.keys()].filter(name => !kept(name) && (!parentPath(name) || kept(parentPath(name)))) }
 }
 
 export type SaveResult = { type: ContentType; isNew: boolean } | { errors: DefinitionError[] } | { conflict: string } | { blocked: string } | { questions: TypeQuestion[] }

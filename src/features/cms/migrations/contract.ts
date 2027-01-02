@@ -2,7 +2,9 @@
 // parse and plan with the same functions. A migration moves one content type from its base schema version to a new
 // definition, with ordered operations, fixed converters, and per-entry values. Checks that need the database live in
 // server.ts.
-import { isDate, parseDefinition, type Definition, type DefinitionError, type Field, type FieldType } from '@/features/cms/content-types/contract'
+import {
+  allFields, fieldAt, holdersOf, isContainer, isDate, parentPath, parseDefinition, type Definition, type DefinitionError, type Field, type FieldType,
+} from '@/features/cms/content-types/contract'
 import type { EntryData } from '@/features/cms/entries/contract'
 import type { Node } from '@/features/cms/templates/contract'
 
@@ -39,9 +41,12 @@ export const CONVERTERS = {
   boolean: { from: ['text', 'select', 'integer'], to: 'boolean', label: 'Ya atau tidak' },
   /** A text value kept when it is one of the new options. */
   select: { from: ['text'], to: 'select', label: 'Pilihan dari teks' },
+  /** One picture → a gallery holding it. */
+  gallery: { from: ['image'], to: 'gallery', label: 'Galeri dari gambar' },
 } as const satisfies Record<string, { from: readonly FieldType[]; to: FieldType; label: string }>
 export type ConverterName = keyof typeof CONVERTERS
 
+/** `field`, `from`, and `to` are field names, with a dot for a sub-field: `varian.harga`. */
 export type Operation =
   | { op: 'rename'; from: string; to: string }
   | { op: 'remove'; field: string }
@@ -64,7 +69,7 @@ export type MigrationDocument = {
 export type MigrationError = { path: string; message: string }
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
-const FIELD = /^[a-z][a-z0-9_]{0,39}$/
+const FIELD = /^[a-z][a-z0-9_]{0,39}(\.[a-z][a-z0-9_]{0,39}){0,3}$/
 
 /** Checks the document's shape and its definition. The plan (`planMigration`) checks the operations against the types. */
 export function parseMigrationDocument(value: unknown): { document: MigrationDocument } | { errors: MigrationError[] } {
@@ -157,51 +162,59 @@ export function parseMigrationDocument(value: unknown): { document: MigrationDoc
 /** What the operations do, checked against the old and new definitions. */
 export type Plan = {
   operations: Operation[]
-  /** Old field name → new name, after renames. */
+  /** Old field name → new name, after renames. Sub-fields by path. */
   renames: Record<string, string>
 }
+
+const fieldsByName = (definition: Definition) => new Map([...allFields(definition.fields)].map(found => [found.name, found.field]))
+/** Inside `name`, or `name` itself. */
+const within = (path: string, name: string) => path === name || path.startsWith(`${name}.`)
 
 /**
  * Checks that the operations explain every difference between `before` and `after`: a field that disappears needs
  * `rename` or `remove`, a type change needs `changeType`, and a field that becomes required (or is new and required)
- * needs `require`. Other changes (labels, rules, public) are checked on the data.
+ * needs `require`. Sub-fields follow the same rules, inside a group or a row that stays. Other changes (labels, rules,
+ * public) are checked on the data.
  */
 export function planMigration(before: Definition, after: Definition, operations: Operation[]): { plan: Plan } | { errors: MigrationError[] } {
   const errors: MigrationError[] = []
   const fail = (path: string, message: string) => { errors.push({ path, message }) }
-  const old = new Map(before.fields.map(field => [field.name, field]))
-  const next = new Map(after.fields.map(field => [field.name, field]))
+  const old = fieldsByName(before)
+  const next = fieldsByName(after)
   // The name each old field has now, as the operations run; null once removed.
-  const current = new Map<string, string | null>(before.fields.map(field => [field.name, field.name]))
-  const live = () => new Set([...current.values()].filter((name): name is string => name !== null))
-  const typeOf = new Map<string, FieldType>(before.fields.map(field => [field.name, field.type]))
-  const renames: Record<string, string> = {}
+  const current = new Map<string, string | null>([...old.keys()].map(name => [name, name]))
+  const originalOf = (name: string) => [...current].find(([, now]) => now === name)?.[0]
+  const typeOf = new Map<string, FieldType>([...old].map(([name, field]) => [name, field.type]))
   const required = new Set<string>()
 
   operations.forEach((operation, index) => {
     const at = `operations[${index}]`
     switch (operation.op) {
       case 'rename': {
-        const original = [...current.entries()].find(([, name]) => name === operation.from)?.[0]
-        if (!original) { fail(`${at}.from`, `Field “${operation.from}” tidak ada di titik ini.`); return }
-        if (live().has(operation.to)) { fail(`${at}.to`, `Field “${operation.to}” sudah ada.`); return }
-        if (!next.has(operation.to)) { fail(`${at}.to`, `Field “${operation.to}” tidak ada di definisi baru.`); return }
-        current.set(original, operation.to)
-        typeOf.set(operation.to, typeOf.get(operation.from)!)
-        renames[original] = operation.to
+        const { from, to } = operation
+        if (originalOf(from) === undefined) { fail(`${at}.from`, `Field “${from}” tidak ada di titik ini.`); return }
+        if (parentPath(from) !== parentPath(to)) { fail(`${at}.to`, 'Isian hanya bisa diganti nama, tidak dipindahkan.'); return }
+        if (originalOf(to) !== undefined) { fail(`${at}.to`, `Field “${to}” sudah ada.`); return }
+        if (!next.has(to)) { fail(`${at}.to`, `Field “${to}” tidak ada di definisi baru.`); return }
+        // A renamed group or list takes its sub-fields along.
+        for (const [original, now] of current) {
+          if (now === null || !within(now, from)) continue
+          const renamed = to + now.slice(from.length)
+          current.set(original, renamed)
+          typeOf.set(renamed, typeOf.get(now)!)
+        }
         return
       }
       case 'remove': {
-        const original = [...current.entries()].find(([, name]) => name === operation.field)?.[0]
-        if (!original) { fail(`${at}.field`, `Field “${operation.field}” tidak ada di titik ini.`); return }
+        if (originalOf(operation.field) === undefined) { fail(`${at}.field`, `Field “${operation.field}” tidak ada di titik ini.`); return }
         if (next.has(operation.field)) { fail(`${at}.field`, `Field “${operation.field}” masih ada di definisi baru. Hapus dari definisi atau ganti dengan rename.`); return }
-        current.set(original, null)
+        for (const [original, now] of current) if (now !== null && within(now, operation.field)) current.set(original, null)
         return
       }
       case 'changeType': {
         const field = next.get(operation.field)
         const from = typeOf.get(operation.field)
-        if (!live().has(operation.field) || !from) { fail(`${at}.field`, `Field “${operation.field}” tidak ada di titik ini.`); return }
+        if (originalOf(operation.field) === undefined || !from) { fail(`${at}.field`, `Field “${operation.field}” tidak ada di titik ini.`); return }
         if (!field || field.type !== operation.to) { fail(`${at}.to`, `Di definisi baru, “${operation.field}” harus berjenis ${operation.to}.`); return }
         if (!(CONVERTERS[operation.convert].from as readonly string[]).includes(from)) {
           fail(`${at}.convert`, `Konverter ${operation.convert} tidak bisa mengubah ${from}. Bisa dari: ${CONVERTERS[operation.convert].from.join(', ')}.`)
@@ -219,20 +232,28 @@ export function planMigration(before: Definition, after: Definition, operations:
     }
   })
 
+  /** Whether the fields around `name` are still there: inside a gone or a new group, its own line says it all. */
+  const stays = (name: string, survivors: Map<string, string>) => {
+    const parent = parentPath(name)
+    const field = parent ? next.get(parent) : undefined
+    return !parent || (!!field && isContainer(field) && survivors.has(parent))
+  }
+  const survivors = new Map([...current].filter(([, name]) => name !== null).map(([original, name]) => [name!, original]))
   // Every difference needs an operation.
   for (const [original, name] of current) {
-    if (name !== null && !next.has(name)) fail('definition', `Field “${original}” tidak ada di definisi baru. Tambahkan operasi rename atau remove.`)
+    if (name !== null && !next.has(name) && stays(name, survivors)) fail('definition', `Field “${original}” tidak ada di definisi baru. Tambahkan operasi rename atau remove.`)
   }
-  const survivors = new Map([...current.entries()].filter(([, name]) => name !== null).map(([original, name]) => [name!, original]))
-  for (const field of after.fields) {
-    const original = survivors.get(field.name)
+  for (const [name, field] of next) {
+    if (!stays(name, survivors)) continue
+    const original = survivors.get(name)
     if (original === undefined) {
-      if (field.required && !required.has(field.name)) fail('definition', `Field baru “${field.name}” wajib. Tambahkan operasi require (boleh dengan default).`)
+      if (field.required && !required.has(name)) fail('definition', `Field baru “${name}” wajib. Tambahkan operasi require (boleh dengan default).`)
       continue
     }
-    if (typeOf.get(field.name) !== field.type) fail('definition', `Jenis field “${field.name}” berubah. Tambahkan operasi changeType dengan konverter.`)
-    if (field.required && !old.get(original)!.required && !required.has(field.name)) fail('definition', `Field “${field.name}” menjadi wajib. Tambahkan operasi require.`)
+    if (typeOf.get(name) !== field.type) fail('definition', `Jenis field “${name}” berubah. Tambahkan operasi changeType dengan konverter.`)
+    if (field.required && !old.get(original)!.required && !required.has(name)) fail('definition', `Field “${name}” menjadi wajib. Tambahkan operasi require.`)
   }
+  const renames = Object.fromEntries([...current].flatMap(([original, name]) => name !== null && name !== original ? [[original, name]] : []))
   return errors.length ? { errors } : { plan: { operations, renames } }
 }
 
@@ -243,6 +264,7 @@ function valueFits(field: Field, value: unknown): boolean {
     case 'date': return isDate(value)
     case 'select': return typeof value === 'string' && field.options.includes(value)
     case 'image': case 'relation': return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    case 'gallery': case 'group': case 'repeater': return false
     default: return typeof value === 'string'
   }
 }
@@ -277,26 +299,30 @@ export function convert(name: ConverterName, value: unknown, field: Field): { va
     }
     case 'select':
       return field.type === 'select' && typeof text === 'string' && field.options.includes(text) ? { value: text } : { error: `“${String(value)}” bukan salah satu pilihan.` }
+    case 'gallery':
+      return typeof value === 'number' ? { value: [value] } : { error: `“${String(value)}” bukan gambar.` }
   }
 }
 
 export type ConversionFailure = { field: string; value: unknown; message: string }
 
-/** Applies the operations to one revision's data, in order. Values that a converter cannot read are left out and reported. */
+/** Applies the operations to one revision's data, in order, in every row. Values that a converter cannot read are left out and reported by path. */
 export function transform(data: EntryData, plan: Plan, after: Definition): { data: Record<string, unknown>; failures: ConversionFailure[] } {
-  const out: Record<string, unknown> = { ...data }
+  const out = structuredClone(data) as Record<string, unknown>
   const failures: ConversionFailure[] = []
-  const fields = new Map(after.fields.map(field => [field.name, field]))
   for (const operation of plan.operations) {
-    if (operation.op === 'rename') {
-      if (operation.from in out) { out[operation.to] = out[operation.from]; delete out[operation.from] }
-    } else if (operation.op === 'remove') delete out[operation.field]
-    else if (operation.op === 'changeType') {
-      if (!(operation.field in out)) continue
-      const result = convert(operation.convert, out[operation.field], fields.get(operation.field)!)
-      if ('error' in result) { failures.push({ field: operation.field, value: out[operation.field], message: result.error }); delete out[operation.field] }
-      else out[operation.field] = result.value
-    } else if (operation.default !== undefined && (out[operation.field] === undefined || out[operation.field] === '')) out[operation.field] = operation.default
+    const name = operation.op === 'rename' ? operation.from : operation.field
+    for (const { holder, key, path } of holdersOf(out, name)) {
+      if (operation.op === 'rename') {
+        if (key in holder) { holder[operation.to.split('.').at(-1)!] = holder[key]; delete holder[key] }
+      } else if (operation.op === 'remove') delete holder[key]
+      else if (operation.op === 'changeType') {
+        if (!(key in holder)) continue
+        const result = convert(operation.convert, holder[key], fieldAt(after, operation.field)!)
+        if ('error' in result) { failures.push({ field: path, value: holder[key], message: result.error }); delete holder[key] }
+        else holder[key] = result.value
+      } else if (operation.default !== undefined && (holder[key] === undefined || holder[key] === '')) holder[key] = operation.default
+    }
   }
   return { data: out, failures }
 }
