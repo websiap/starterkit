@@ -24,12 +24,15 @@ export const renderer = jsxRenderer(({ children }) => {
   const path = c.req.path
   // SPA areas, account screens, and other spaPage() pages use the Tailwind theme; public SSR pages use the plain stylesheet.
   const spa = c.get('spa') === true || /^\/(app|admin)(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
+  // A server-rendered page's own title (`c.set('pageTitle', ...)`), before the site's name. SPA pages name their tab themselves.
+  const site = siteTitle(c.get('publicSettings'))
+  const own = spa ? '' : c.get('pageTitle')?.trim()
   return (
     <html lang={LANG}>
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-        <title>{siteTitle(c.get('publicSettings'))}</title>
+        <title>{own ? `${own} · ${site}` : site}</title>
         {spa && <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />}
         <ViteClient />
         {(projectHead?.starterStylesheet?.(path) ?? true) && (spa ? <Link href="/src/ui/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />)}
