@@ -5,9 +5,11 @@
 # `bun run sync-upstream --verify [ref]`: only verify, e.g. after resolving the conflicts of a merge this script stopped on.
 # Verify = install dependencies, project identity and no edited file from the starter (scripts/init-project.mjs --check),
 # typecheck, tests.
+# A conflict in bun.lock alone is solved here (scripts/lib/merge-lockfile.sh).
 # Turns on git rerere for this repo, so a conflict resolved once is resolved the same way the next time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/lib/merge-lockfile.sh
 
 fail() { echo "$1" >&2; exit 1; }
 verify() {
@@ -31,7 +33,7 @@ remote="$(bun scripts/starter.ts remote "$ref")"
 [ -z "$remote" ] || git fetch "$remote" "${ref#"$remote"/}"
 bun scripts/starter.ts check-ref "$ref"
 
-if git merge --no-edit "$ref"; then
+if git merge --no-edit "$ref" || merge_lockfile .; then
   verify "$ref"
 else
   cat >&2 <<MSG
