@@ -6,7 +6,8 @@ import type { ContentTypeSummary } from '@/features/cms/content-types/contract'
 import { showInSidebar, sidebar } from '@/features/cms/admin/sidebar'
 import client from '@/features/cms/client'
 import type { SettingsMap } from '@/features/settings/contract'
-import { navGroups } from '@/ui/pages'
+import project from '@/project/config'
+import { navGroups, type ClientPlugin } from '@/ui/pages'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 let admin = ''
@@ -45,6 +46,13 @@ describe('Mode lanjutan', () => {
     await advanced(false)
     showInSidebar(await types(), await settings())
     expect(menu()['Mode lanjutan']).toBeUndefined()
+  })
+
+  it('puts the starter screens under “Kelola”, so that “Menu” names the site menus only', () => {
+    const clients = import.meta.glob<{ default: ClientPlugin }>('/src/features/*/client.ts', { eager: true })
+    const groups = Object.fromEntries(navGroups('admin', owner, clients, project).map(group => [group.label, group.items.map(item => item.label)]))
+    expect(Object.keys(groups)).toEqual(['Konten', 'Tampilan situs', 'Kelola'])
+    expect(groups.Kelola).toEqual(['Pengguna', 'Pengaturan', 'Logo & aplikasi', 'Backup'])
   })
 
   it('hides screens only: the API answers an admin the same either way', async () => {

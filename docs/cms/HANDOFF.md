@@ -9,13 +9,13 @@ Branch: `usecase/cms`
 
 **Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6) and `cms/v0.4.0` at `8c04d984b7` (Phase 7). Do not move or delete tags. The orchestrator pushes and tags.
 
-**Phase 8 (the site without code) is built** (2027-01-02), one commit per step from `c3e4aceae9`, not pushed or tagged. Release notes `## 0.5.0` are written. `bun run check`, `bun run init-project --check`, and the full suite in two shards (1,117 passed, 9 skipped) pass. After it come content types without JSON (9), blocks (10), and starter sites (11). No push, tag, or deploy.
+**Phase 8 (the site without code) is built, reviewed, and accepted** (2027-01-02), one commit per step from `c3e4aceae9`. **0.5.0 is ready locally, not pushed or tagged:** the release waits for the user's answer. `origin/usecase/cms` (the starter with wrangler 4.177) is merged, release notes `## 0.5.0` are written, and `bun run check`, `bun run init-project --check`, `bun run build`, and the full suite in two shards (1,118 passed, 9 skipped) pass. After it come content types without JSON (9), blocks (10), and starter sites (11). No push, tag, or deploy.
 
 The 7.1 prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5197`, open `index.html`); the `owner-*.html` screens are the reference for Phase 8.
 
 ## Next
 
-The orchestrator reviews Phase 8 and releases 0.5.0. Then Phase 9 step 9.1: the prototype of the type editor, which the user reviews before anything of Phase 9 is built (PLAN).
+The orchestrator releases 0.5.0 when the user says so. Then Phase 9 step 9.1: the prototype of the type editor, which the user reviews before anything of Phase 9 is built (PLAN).
 
 Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 
@@ -52,7 +52,7 @@ Rows read per public page that is not cached, Durable Object warm, before and af
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
-- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0019`, with text, table, and image edits in article 5 from the browser checks, and saved menu, home, and appearance rows equal to the defaults. "Mode lanjutan" was found on during the Phase 8 checks (not turned on by the build session) and left on. The dev server's port varies (5175, later 5174): check which one serves this worktree.
+- Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0019`, with text, table, and image edits in article 5 from the browser checks, and saved menu, home, and appearance rows equal to the defaults. "Mode lanjutan" was found on during the Phase 8 checks (not turned on by the build session) and left on; the orchestrator said to leave it. The dev server's port varies (5175, later 5174): check which one serves this worktree.
 - The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`); a URL whose type does not match the entry shows the 404 page.
 - The starter's `request()` refetches every mounted query after a write, so deleting an entry logs two harmless 404s from the editor that is closing.
 - Field errors come back as `{ error, fields }` with status 400. A stale write returns 409 with `current`. A blocked delete returns 409 with `blocked: { children, references }`. A migration activation that fails returns 409 with `dryRun`.
