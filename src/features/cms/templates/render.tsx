@@ -1,16 +1,8 @@
 // Renders a checked layout with the data the Durable Object supplied (RenderInput). It reads nothing itself: list data
 // arrives in one bounded query. JSX escapes every text value; URLs are checked again here; Markdown has no raw HTML.
 import type { JSX } from 'hono/jsx/jsx-runtime'
-import MarkdownIt from 'markdown-it'
+import { renderMarkdown } from '@/features/cms/markdown/render'
 import { CATALOG, TEMPLATE_LIMITS, safeUrl, type Node } from './contract'
-
-const md = new MarkdownIt({ html: false, linkify: false, typographer: false })
-// Images come through image fields only; a Markdown image could load any outside URL.
-md.disable('image')
-md.validateLink = (url: string) => safeUrl(url)
-
-/** Markdown to HTML without raw HTML: markdown-it escapes tags, and links pass the same URL rule as templates. */
-export const renderMarkdown = (source: string) => md.render(source)
 
 type Context = Record<string, unknown>
 

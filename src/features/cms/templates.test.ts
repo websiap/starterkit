@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { DryRun } from '@/features/cms/content-types/contract'
 import type { Entry } from '@/features/cms/entries/contract'
 import type { Template, TemplateError } from '@/features/cms/templates/contract'
-import { renderMarkdown } from '@/features/cms/templates/render'
+import { renderMarkdown } from '@/features/cms/markdown/render'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { PNG, uploadFile } from './media/testing'
 

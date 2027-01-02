@@ -19,7 +19,12 @@ Code state: at `e2c76519ae` the full test suite passed (934 passed, 9 skipped); 
 
 ## Next
 
-Steps 7.2 to 7.5 in order, one commit each, test first, with the prototype and SPEC §7.2 as the contract.
+**Stopped mid-step 7.2 (usage limit, 2027-01-02).** 7.2 is built and committed: `markdown/{render,schema,document}.ts`, `admin/entries/MarkdownEditor.tsx`, `markdown.test.ts`. `bun run check`, the cms tests (171), and `bun run build` passed. Not done, so 7.2 is not ticked:
+
+1. Browser check of the editor on port 5199 (desktop and 360 px, keyboard, link dialog, table buttons, an old article saved without edits). Never opened in a browser yet.
+2. Tick 7.2 in PLAN with its commit, then 7.3, 7.4, 7.5.
+
+Bundle (gzip): the admin chunk went from 38.38 to 39.28 kB; the editor is a lazy chunk of 192.62 kB (573 kB raw), loaded only for a Markdown field. For 7.3: the renderer still disables images; the planned stored form is `![alt](/media/ID)`, and old entries need an SQL backfill migration (`cms_0015`) into `cms_references`, because a textarea or MCP could already hold it. A `!` typed before a link to `/media/` must then be escaped by the writer.
 
 ## What exists
 

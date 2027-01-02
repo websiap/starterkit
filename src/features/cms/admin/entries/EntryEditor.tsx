@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The generated editor: the active definition chooses a control per field. Field errors show at their inputs, and a
 // rejected or stale save keeps what the editor typed.
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -18,6 +18,9 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
 import { StatusBadge, deleteMessage, entryPath } from './shared'
+
+// The visual editor is large: only an entry screen with a Markdown field downloads it.
+const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
 
 type Value = string | boolean | number | null
 type Form = { slug: string; parent: number | null; values: Record<string, Value> }
@@ -74,13 +77,15 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const [message, setMessage] = useState('')
   const [conflict, setConflict] = useState<Entry | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Counts the times the form was filled from the server: editors that read their value once start again. */
+  const [loads, setLoads] = useState(0)
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
   const bypass = useUnsaved(dirty, busy)
   const navigate = useNavigate()
 
   function applied(saved: Entry) {
     const next = formOf(definition, saved)
-    setEntry(saved); setForm(next); setBaseline(next); setErrors({}); setMessage(''); setConflict(null)
+    setEntry(saved); setForm(next); setBaseline(next); setErrors({}); setMessage(''); setConflict(null); setLoads(count => count + 1)
   }
 
   /** Runs a write; field errors and conflicts keep the form as typed. */
@@ -154,7 +159,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
 
     <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]" onSubmit={save} noValidate>
       <Card className="min-w-0"><CardContent className="space-y-6">
-        {definition.fields.map(field => <FieldControl key={field.name} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
+        {definition.fields.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
         {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
       </CardContent></Card>
       <aside className="space-y-6">
@@ -193,7 +198,7 @@ const ACTION = { save: 'Disimpan', restore: 'Dipulihkan', clear: 'Relasi dikoson
 
 function Row({ id, label, error, hint, children }: { id: string; label: ReactNode; error?: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-2">
-    <Label htmlFor={id}>{label}</Label>
+    <Label htmlFor={id} id={`${id}-label`}>{label}</Label>
     {children}
     {error ? <p className="text-sm text-destructive" id={`${id}-error`}>{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
   </div>
@@ -211,9 +216,14 @@ function FieldControl({ field, value, error, disabled, onChange }: { field: Fiel
     case 'text':
       return <Row id={id} label={label} error={error} hint={`Paling panjang ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}><Input {...common} value={text} onChange={event => onChange(event.target.value)} /></Row>
     case 'textarea':
+      return <Row id={id} label={label} error={error} hint={`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}>
+        <Textarea {...common} className="min-h-28" value={text} onChange={event => onChange(event.target.value)} />
+      </Row>
     case 'markdown':
-      return <Row id={id} label={label} error={error} hint={`${field.type === 'markdown' ? 'Markdown, tanpa HTML. ' : ''}${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}>
-        <Textarea {...common} className={field.type === 'markdown' ? 'min-h-64 font-mono text-sm' : 'min-h-28'} value={text} onChange={event => onChange(event.target.value)} />
+      return <Row id={id} label={label} error={error} hint={`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}>
+        <Suspense fallback={<div role="status" className="min-h-64 rounded-md border border-input p-3 text-sm text-muted-foreground">Memuat editor…</div>}>
+          <MarkdownEditor id={id} value={text} disabled={disabled} invalid={!!error} describedBy={common['aria-describedby']} onChange={onChange} />
+        </Suspense>
       </Row>
     case 'integer':
       return <Row id={id} label={label} error={error} hint={[field.min !== undefined && `min ${field.min.toLocaleString('id-ID')}`, field.max !== undefined && `maks ${field.max.toLocaleString('id-ID')}`].filter(Boolean).join(', ') || 'Bilangan bulat.'}>
