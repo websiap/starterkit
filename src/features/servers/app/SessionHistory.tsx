@@ -245,7 +245,7 @@ function DeletionLog({ serverId, deleted }: { serverId: ServerScope; deleted: bo
     {data.length === 0
       ? <p className="text-xs text-muted-foreground">Belum ada penghapusan.</p>
       : <ul className="space-y-1 text-xs text-muted-foreground">
-          {data.map((entry) => <li key={entry.id}>
+          {data.map((entry) => <li key={entry.id} className="break-words">
             <span className="whitespace-nowrap">{formatDateTime(entry.at)}</span> · {deletionSummary(entry, deleted)}
           </li>)}
         </ul>}
@@ -273,37 +273,69 @@ export function SessionHistory({ serverId, admin }: { serverId: ServerScope; adm
     </div>}
     {!data.length
       ? <p className="text-sm text-muted-foreground">{deleted ? 'Tidak ada sesi dari server yang dihapus.' : admin ? 'Belum ada sesi terminal di server ini.' : 'Anda belum pernah membuka terminal di server ini.'}</p>
-      : <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted-foreground">
-              <tr>{deleted && <th className="py-2 pr-4 font-medium">Server</th>}<th className="py-2 pr-4 font-medium">Pengguna</th><th className="py-2 pr-4 font-medium">Akun</th><th className="py-2 pr-4 font-medium">Mulai</th><th className="py-2 pr-4 font-medium">Selesai</th><th className="py-2 pr-4 font-medium">Keterangan</th><th className="py-2" /></tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.map((session) => <tr key={session.id}>
-                {deleted && <td className="py-2 pr-4">{session.server_name}</td>}
-                <td className="py-2 pr-4 font-medium">{session.user_name}</td>
-                <td className="py-2 pr-4"><Badge variant={session.linux_user === 'root' ? 'outline' : 'secondary'} className="font-mono text-xs">{session.linux_user}</Badge></td>
-                <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(session.started_at)}</td>
-                <td className="py-2 pr-4 whitespace-nowrap">{session.ended_at ? formatDateTime(session.ended_at) : '-'}</td>
-                <td className="py-2 pr-4">{session.end_reason ? END_LABELS[session.end_reason] : <Badge variant="success">Berjalan</Badge>}</td>
-                <td className="py-2 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center justify-end gap-1.5">
-                    {session.recording
-                      ? <Button size="sm" variant="outline" asChild><Link to={`/app/servers/${serverId}/sessions/${session.id}`}><Play />Putar</Link></Button>
-                      : <span className="text-xs text-muted-foreground">Rekaman dihapus</span>}
-                    {admin && session.ended_at && (
-                      <Button size="sm" variant="ghost" aria-label={`Hapus sesi #${session.id}`} title="Hapus sesi"
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting({ id: session.id, user_name: session.user_name, started_at: session.started_at, server_name: session.server_name })}>
-                        <Trash2 />
-                      </Button>
-                    )}
-                  </div>
-                </td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>}
+      : <>
+          <ul role="list" className="divide-y sm:hidden">
+            {data.map((session) => <li key={session.id} className="min-w-0 space-y-2.5 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-medium break-words">{session.user_name}</p>
+                {deleted && <p className="text-xs break-words text-muted-foreground">{session.server_name}</p>}
+              </div>
+              <dl className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Akun</dt>
+                <dd className="min-w-0"><Badge variant={session.linux_user === 'root' ? 'outline' : 'secondary'} className="max-w-full font-mono text-xs break-all whitespace-normal">{session.linux_user}</Badge></dd>
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Mulai</dt>
+                <dd className="min-w-0 break-words">{formatDateTime(session.started_at)}</dd>
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Selesai</dt>
+                <dd className="min-w-0 break-words">{session.ended_at ? formatDateTime(session.ended_at) : '-'}</dd>
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Keterangan</dt>
+                <dd className="min-w-0 break-words">{session.end_reason ? END_LABELS[session.end_reason] : <Badge variant="success">Berjalan</Badge>}</dd>
+              </dl>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                {session.recording
+                  ? <Button size="sm" variant="outline" asChild><Link to={`/app/servers/${serverId}/sessions/${session.id}`}><Play />Putar</Link></Button>
+                  : <span className="text-xs text-muted-foreground">Rekaman dihapus</span>}
+                {admin && session.ended_at && (
+                  <Button size="sm" variant="ghost" aria-label={`Hapus sesi #${session.id}`} title="Hapus sesi"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => setDeleting({ id: session.id, user_name: session.user_name, started_at: session.started_at, server_name: session.server_name })}>
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            </li>)}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted-foreground">
+                <tr>{deleted && <th className="py-2 pr-4 font-medium">Server</th>}<th className="py-2 pr-4 font-medium">Pengguna</th><th className="py-2 pr-4 font-medium">Akun</th><th className="py-2 pr-4 font-medium">Mulai</th><th className="py-2 pr-4 font-medium">Selesai</th><th className="py-2 pr-4 font-medium">Keterangan</th><th className="py-2" /></tr>
+              </thead>
+              <tbody className="divide-y">
+                {data.map((session) => <tr key={session.id}>
+                  {deleted && <td className="py-2 pr-4">{session.server_name}</td>}
+                  <td className="py-2 pr-4 font-medium">{session.user_name}</td>
+                  <td className="py-2 pr-4"><Badge variant={session.linux_user === 'root' ? 'outline' : 'secondary'} className="font-mono text-xs">{session.linux_user}</Badge></td>
+                  <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(session.started_at)}</td>
+                  <td className="py-2 pr-4 whitespace-nowrap">{session.ended_at ? formatDateTime(session.ended_at) : '-'}</td>
+                  <td className="py-2 pr-4">{session.end_reason ? END_LABELS[session.end_reason] : <Badge variant="success">Berjalan</Badge>}</td>
+                  <td className="py-2 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      {session.recording
+                        ? <Button size="sm" variant="outline" asChild><Link to={`/app/servers/${serverId}/sessions/${session.id}`}><Play />Putar</Link></Button>
+                        : <span className="text-xs text-muted-foreground">Rekaman dihapus</span>}
+                      {admin && session.ended_at && (
+                        <Button size="sm" variant="ghost" aria-label={`Hapus sesi #${session.id}`} title="Hapus sesi"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting({ id: session.id, user_name: session.user_name, started_at: session.started_at, server_name: session.server_name })}>
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </>}
     {admin && <DeletionLog serverId={serverId} deleted={deleted} />}
     {deleting && <DeleteSessionDialog serverId={serverId} target={deleting} onClose={() => setDeleting(null)} />}
     {bulkOpen && <BulkDeleteDialog serverId={serverId} deletedScope={deleted} onClose={() => setBulkOpen(false)} />}

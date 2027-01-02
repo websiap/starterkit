@@ -56,24 +56,41 @@ export default function AlertsPage() {
       <CardContent>
         {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat…</p>}
         {data?.log.length === 0 && <p className="text-sm text-muted-foreground">Belum ada peringatan.</p>}
-        {!!data?.log.length && <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted-foreground">
-              <tr><th className="py-2 pr-4 font-medium">Waktu</th><th className="py-2 pr-4 font-medium">Kejadian</th><th className="py-2 pr-4 font-medium">Server</th><th className="py-2 font-medium">Telegram</th></tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.log.map((entry) => <tr key={entry.id}>
-                <td className="py-2 pr-4 whitespace-nowrap">{dateTime.format(new Date(entry.created_at))}</td>
-                <td className="py-2 pr-4">{KIND_LABELS[entry.kind]}</td>
-                <td className="py-2 pr-4">{entry.server_id === null ? '-' : <Link className="hover:text-primary hover:underline" to={`/app/servers/${entry.server_id}`}>{entry.server_name ?? `#${entry.server_id}`}</Link>}</td>
-                <td className="py-2">
-                  <Badge variant={STATUS[entry.status].variant}>{STATUS[entry.status].label}</Badge>
-                  {entry.error && <span className="ml-2 text-xs text-muted-foreground">{entry.error}</span>}
-                </td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>}
+        {!!data?.log.length && <>
+          <ul role="list" className="divide-y sm:hidden">
+            {data.log.map((entry) => <li key={entry.id} className="min-w-0 space-y-2.5 py-3 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 text-sm font-medium break-words">{KIND_LABELS[entry.kind]}</p>
+                <Badge className="shrink-0" variant={STATUS[entry.status].variant}>{STATUS[entry.status].label}</Badge>
+              </div>
+              <dl className="grid grid-cols-[minmax(0,4.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Waktu</dt>
+                <dd className="min-w-0 break-words">{dateTime.format(new Date(entry.created_at))}</dd>
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">Server</dt>
+                <dd className="min-w-0 break-words">{entry.server_id === null ? '-' : <Link className="break-words hover:text-primary hover:underline" to={`/app/servers/${entry.server_id}`}>{entry.server_name ?? `#${entry.server_id}`}</Link>}</dd>
+              </dl>
+              {entry.error && <p className="text-xs break-words text-muted-foreground">{entry.error}</p>}
+            </li>)}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted-foreground">
+                <tr><th className="py-2 pr-4 font-medium">Waktu</th><th className="py-2 pr-4 font-medium">Kejadian</th><th className="py-2 pr-4 font-medium">Server</th><th className="py-2 font-medium">Telegram</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {data.log.map((entry) => <tr key={entry.id}>
+                  <td className="py-2 pr-4 whitespace-nowrap">{dateTime.format(new Date(entry.created_at))}</td>
+                  <td className="py-2 pr-4">{KIND_LABELS[entry.kind]}</td>
+                  <td className="py-2 pr-4">{entry.server_id === null ? '-' : <Link className="hover:text-primary hover:underline" to={`/app/servers/${entry.server_id}`}>{entry.server_name ?? `#${entry.server_id}`}</Link>}</td>
+                  <td className="py-2">
+                    <Badge variant={STATUS[entry.status].variant}>{STATUS[entry.status].label}</Badge>
+                    {entry.error && <span className="ml-2 text-xs text-muted-foreground">{entry.error}</span>}
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </>}
       </CardContent>
     </Card>
   </div>

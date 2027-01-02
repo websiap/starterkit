@@ -1,5 +1,10 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.6.1
+- Di HP, riwayat sesi terminal (termasuk di Server yang dihapus) dan catatan peringatan Telegram sekarang tampil sebagai kartu ke bawah, jadi mudah dibaca tanpa menggeser layar ke samping.
+- Semua tombol dan tautan tetap bisa dipakai langsung dari kartu, dan nama server atau akun yang panjang otomatis turun baris.
+- Tampilan di layar komputer tidak berubah. Agent di server tidak perlu diperbarui.
+
 ## 0.6.0
 - Saat memilih "Hapus server" pada server online dengan agent terbaru, opsi "Copot juga agent dari server" langsung tercentang.
 - Agent menghapus berkas dan layanannya sendiri lalu mengirim konfirmasi. Server baru dihapus setelah konfirmasi diterima.
