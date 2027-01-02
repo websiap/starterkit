@@ -65,10 +65,37 @@ describe('standard pages of a type with nested fields', () => {
     expect(list).not.toContain(`/media/${second}`)
   })
 
-  it('keep the values of one row together, apart from the next row', () => {
-    const find = (node: Node): Node | undefined => node.type === 'list' && node.bind?.items === 'entry.varian' ? node : node.children?.map(find).find(Boolean)
-    const rows = find(standardDetail(produk))!
-    expect(rows.children!.map(child => [child.type, child.props?.gap])).toEqual([['stack', 'sm']])
+  it('draw each row as a card, a group in a frame, and a link as a button', async () => {
+    const withLink: Definition = { ...produk, fields: [...produk.fields, { name: 'beli', type: 'link', label: 'Beli di sini', public: true }] }
+    await withPages(withLink)
+    const picture = await media()
+    await publishEntry({ nama: 'Gayo', beli: 'https://toko.id', ukuran: { lebar: 12 }, varian: [{ isi: '200 g', gambar: [picture] }, { isi: '1 kg' }] })
+    const page = await html('/katalog/gayo')
+
+    expect(page.match(/class="cms-list cms-cards gap-md"/g)).toHaveLength(1)
+    expect(page.match(/class="cms-item cms-card"/g)).toHaveLength(2)
+    expect(page).toContain('class="cms-stack gap-sm cms-frame"')
+    expect(page).toContain('<a class="cms-button cms-link-button" href="https://toko.id">Beli di sini</a>')
+  })
+
+  it('keep a picture in a row and a gallery in a row to the size of a card', () => {
+    const find = (node: Node, test: (node: Node) => boolean): Node | undefined => test(node) ? node : node.children?.map(child => find(child, test)).find(Boolean)
+    const photos: Definition = { ...produk, fields: [text('nama', 'Nama'), { name: 'foto', type: 'gallery', label: 'Foto', public: true },
+      { name: 'varian', type: 'repeater', label: 'Varian', public: true, fields: [{ name: 'gambar', type: 'image', label: 'Gambar', public: true }, { name: 'lain', type: 'gallery', label: 'Lain', public: true }] }] }
+    const layout = standardDetail(photos)
+    expect(find(layout, node => node.bind?.image === 'item.gambar')!.props!.ratio).toBe('4:3')
+    expect(find(layout, node => node.bind?.items === 'item.lain')!.props!.columns).toBe(2)
+    expect(find(layout, node => node.bind?.items === 'entry.foto')!.props!.columns).toBe(3)
+  })
+
+  it('take the card, frame, and button props in a template of one’s own, and nothing else there', () => {
+    const layout = (props: Record<string, unknown>[]): Node => ({ type: 'section', children: [
+      { type: 'stack', props: props[0] as Node['props'], children: [] },
+      { type: 'list', props: props[1] as Node['props'], bind: { items: 'entry.varian' }, children: [] },
+      { type: 'link', props: props[2] as Node['props'] },
+    ] })
+    expect(checkLayout(layout([{ frame: true }, { cards: true }, { look: 'button', href: '/x', text: 'X' }]), produk, 'detail')).toEqual([])
+    expect(checkLayout(layout([{ frame: 'ya' }, { cards: 1 }, { look: 'besar' }]), produk, 'detail').map(error => error.path.split('.').at(-1))).toEqual(['frame', 'cards', 'look'])
   })
 
   it('leave out what an entry does not have', async () => {

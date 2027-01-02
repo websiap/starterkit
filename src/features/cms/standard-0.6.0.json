@@ -1,0 +1,718 @@
+{
+ "layouts": [
+  {
+   "type": "section",
+   "props": {
+    "width": "md"
+   },
+   "children": [
+    {
+     "type": "breadcrumb",
+     "bind": {
+      "items": "entry.ancestors"
+     }
+    },
+    {
+     "type": "heading",
+     "props": {
+      "level": 1
+     },
+     "bind": {
+      "text": "entry.nama"
+     }
+    },
+    {
+     "type": "markdown",
+     "bind": {
+      "source": "entry.ringkas"
+     },
+     "when": "entry.ringkas"
+    },
+    {
+     "type": "markdown",
+     "bind": {
+      "source": "entry.isi"
+     },
+     "when": "entry.isi"
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.kursi",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Kursi",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "text",
+       "props": {
+        "format": "number"
+       },
+       "bind": {
+        "text": "entry.kursi"
+       }
+      }
+     ]
+    },
+    {
+     "type": "badge",
+     "props": {
+      "text": "Online"
+     },
+     "bind": {
+      "show": "entry.online"
+     },
+     "when": "entry.online"
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.tanggal",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Tanggal",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "text",
+       "props": {
+        "format": "date"
+       },
+       "bind": {
+        "text": "entry.tanggal"
+       }
+      }
+     ]
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.biaya",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Biaya",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "text",
+       "props": {},
+       "bind": {
+        "text": "entry.biaya"
+       }
+      }
+     ]
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.tiket",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Tiket",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "text",
+       "props": {
+        "format": "rupiah"
+       },
+       "bind": {
+        "text": "entry.tiket"
+       }
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "props": {
+      "ratio": "16:9",
+      "rounded": true
+     },
+     "bind": {
+      "image": "entry.foto"
+     },
+     "when": "entry.foto"
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.kategori",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Kategori",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "link",
+       "props": {
+        "tone": "accent"
+       },
+       "bind": {
+        "href": "entry.kategori",
+        "text": "entry.kategori"
+       }
+      }
+     ]
+    },
+    {
+     "type": "stack",
+     "when": "entry.children",
+     "children": [
+      {
+       "type": "list",
+       "bind": {
+        "items": "entry.children"
+       },
+       "children": [
+        {
+         "type": "link",
+         "bind": {
+          "href": "item.url",
+          "text": "item.title"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "link",
+     "props": {
+      "text": "← Semua acara"
+     },
+     "bind": {
+      "href": "list.url"
+     }
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "lg"
+   },
+   "children": [
+    {
+     "type": "heading",
+     "props": {
+      "level": 1,
+      "text": "Acara"
+     }
+    },
+    {
+     "type": "list",
+     "props": {
+      "limit": 24,
+      "columns": 3,
+      "gap": "lg",
+      "order": "newest"
+     },
+     "bind": {
+      "items": "items"
+     },
+     "children": [
+      {
+       "type": "link",
+       "bind": {
+        "href": "item.url"
+       },
+       "children": [
+        {
+         "type": "image",
+         "props": {
+          "ratio": "4:3",
+          "rounded": true
+         },
+         "bind": {
+          "image": "item.foto"
+         }
+        },
+        {
+         "type": "heading",
+         "props": {
+          "level": 3
+         },
+         "bind": {
+          "text": "item.nama"
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "tone": "muted"
+         },
+         "bind": {
+          "text": "item.ringkas"
+         },
+         "when": "item.ringkas"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "md"
+   },
+   "children": [
+    {
+     "type": "link",
+     "props": {
+      "text": "← Semua catatan"
+     },
+     "bind": {
+      "href": "list.url"
+     }
+    },
+    {
+     "type": "link",
+     "props": {
+      "tone": "accent"
+     },
+     "bind": {
+      "href": "entry.kategori",
+      "text": "entry.kategori"
+     },
+     "when": "entry.kategori"
+    },
+    {
+     "type": "heading",
+     "props": {
+      "level": 1
+     },
+     "bind": {
+      "text": "entry.judul"
+     }
+    },
+    {
+     "type": "image",
+     "props": {
+      "ratio": "16:9",
+      "rounded": true
+     },
+     "bind": {
+      "image": "entry.sampul"
+     },
+     "when": "entry.sampul"
+    },
+    {
+     "type": "markdown",
+     "bind": {
+      "source": "entry.isi"
+     }
+    },
+    {
+     "type": "stack",
+     "props": {
+      "gap": "sm"
+     },
+     "when": "entry.sumber",
+     "children": [
+      {
+       "type": "text",
+       "props": {
+        "text": "Sumber",
+        "tone": "muted",
+        "size": "sm"
+       }
+      },
+      {
+       "type": "text",
+       "props": {},
+       "bind": {
+        "text": "entry.sumber"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "lg"
+   },
+   "children": [
+    {
+     "type": "text",
+     "props": {
+      "text": "CATATAN & CERITA",
+      "tone": "accent",
+      "size": "sm"
+     }
+    },
+    {
+     "type": "heading",
+     "props": {
+      "level": 1,
+      "text": "Ide yang tumbuh. Cerita yang tinggal."
+     }
+    },
+    {
+     "type": "text",
+     "props": {
+      "text": "Tempat sederhana untuk menyimpan pemikiran, berbagi pengalaman, dan menemukan perspektif baru.",
+      "tone": "muted",
+      "size": "lg"
+     }
+    },
+    {
+     "type": "heading",
+     "props": {
+      "level": 2,
+      "text": "Catatan terbaru"
+     }
+    },
+    {
+     "type": "list",
+     "props": {
+      "limit": 24,
+      "columns": 2,
+      "gap": "lg",
+      "order": "newest"
+     },
+     "bind": {
+      "items": "items"
+     },
+     "children": [
+      {
+       "type": "link",
+       "bind": {
+        "href": "item.url"
+       },
+       "children": [
+        {
+         "type": "text",
+         "props": {
+          "tone": "accent",
+          "size": "sm"
+         },
+         "bind": {
+          "text": "item.kategori"
+         },
+         "when": "item.kategori"
+        },
+        {
+         "type": "heading",
+         "props": {
+          "level": 3
+         },
+         "bind": {
+          "text": "item.judul"
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "tone": "muted"
+         },
+         "bind": {
+          "text": "item.ringkasan"
+         },
+         "when": "item.ringkasan"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "md"
+   },
+   "children": [
+    {
+     "type": "breadcrumb",
+     "bind": {
+      "items": "entry.ancestors"
+     }
+    },
+    {
+     "type": "heading",
+     "props": {
+      "level": 1
+     },
+     "bind": {
+      "text": "entry.judul"
+     }
+    },
+    {
+     "type": "markdown",
+     "bind": {
+      "source": "entry.isi"
+     }
+    },
+    {
+     "type": "image",
+     "props": {
+      "ratio": "16:9",
+      "rounded": true
+     },
+     "bind": {
+      "image": "entry.gambar_kepala"
+     },
+     "when": "entry.gambar_kepala"
+    },
+    {
+     "type": "stack",
+     "when": "entry.children",
+     "children": [
+      {
+       "type": "heading",
+       "props": {
+        "level": 2,
+        "text": "Di bagian ini"
+       }
+      },
+      {
+       "type": "list",
+       "bind": {
+        "items": "entry.children"
+       },
+       "children": [
+        {
+         "type": "link",
+         "bind": {
+          "href": "item.url",
+          "text": "item.title"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "lg"
+   },
+   "children": [
+    {
+     "type": "heading",
+     "props": {
+      "level": 1,
+      "text": "Halaman"
+     }
+    },
+    {
+     "type": "list",
+     "props": {
+      "limit": 24,
+      "columns": 3,
+      "gap": "lg",
+      "order": "newest"
+     },
+     "bind": {
+      "items": "items"
+     },
+     "children": [
+      {
+       "type": "link",
+       "bind": {
+        "href": "item.url"
+       },
+       "children": [
+        {
+         "type": "image",
+         "props": {
+          "ratio": "4:3",
+          "rounded": true
+         },
+         "bind": {
+          "image": "item.gambar_kepala"
+         }
+        },
+        {
+         "type": "heading",
+         "props": {
+          "level": 3
+         },
+         "bind": {
+          "text": "item.judul"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "props": {
+    "width": "sm"
+   },
+   "children": [
+    {
+     "type": "stack",
+     "props": {
+      "gap": "lg"
+     },
+     "when": "entry.nama",
+     "children": [
+      {
+       "type": "heading",
+       "props": {
+        "level": 3,
+        "text": "Tetap"
+       }
+      },
+      {
+       "type": "text",
+       "props": {
+        "tone": "accent",
+        "size": "lg",
+        "format": "date"
+       },
+       "bind": {
+        "text": "entry.tanggal"
+       }
+      },
+      {
+       "type": "badge",
+       "props": {
+        "text": "Baru",
+        "tone": "accent"
+       },
+       "bind": {
+        "show": "entry.online"
+       }
+      },
+      {
+       "type": "button",
+       "props": {
+        "text": "Daftar",
+        "href": "/daftar"
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "props": {
+      "columns": 3,
+      "gap": "md"
+     },
+     "children": [
+      {
+       "type": "image",
+       "props": {
+        "ratio": "1:1",
+        "rounded": true
+       },
+       "bind": {
+        "image": "entry.foto"
+       }
+      },
+      {
+       "type": "image",
+       "props": {
+        "ratio": "4:3"
+       },
+       "bind": {
+        "image": "entry.tidak_ada"
+       }
+      },
+      {
+       "type": "link",
+       "props": {
+        "text": "Surat",
+        "href": "mailto:a@b.id",
+        "tone": "accent"
+       }
+      },
+      {
+       "type": "link",
+       "bind": {
+        "href": "entry.url"
+       },
+       "children": [
+        {
+         "type": "markdown",
+         "bind": {
+          "source": "entry.isi"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "props": {
+      "limit": 1,
+      "columns": 2,
+      "gap": "sm",
+      "order": "title"
+     },
+     "bind": {
+      "items": "items"
+     },
+     "children": [
+      {
+       "type": "link",
+       "bind": {
+        "href": "item.url",
+        "text": "item.nama"
+       }
+      }
+     ]
+    },
+    {
+     "type": "breadcrumb",
+     "bind": {
+      "items": "entry.ancestors"
+     }
+    }
+   ]
+  }
+ ],
+ "html": [
+  "<section class=\"cms-section width-md\"><nav class=\"cms-breadcrumb\" aria-label=\"Breadcrumb\"><ol><li><a href=\"/acara\">Induk</a></li></ol></nav><h1 class=\"cms-heading level-1\">Pameran</h1><div class=\"cms-markdown\"><p>Ringkasan.</p>\n</div><div class=\"cms-markdown\"><p>Teks <strong>tebal</strong></p>\n</div><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Kursi</p><p class=\"cms-text tone-default size-md\">40</p></div><span class=\"cms-badge tone-default\">Online</span><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Tanggal</p><p class=\"cms-text tone-default size-md\">4 Maret 2026</p></div><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Biaya</p><p class=\"cms-text tone-default size-md\">Berbayar</p></div><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Tiket</p><p class=\"cms-text tone-default size-md\">Rp 25.000</p></div><img class=\"cms-image ratio-16-9 rounded\" src=\"/media/1\" alt=\"Pameran\" loading=\"lazy\"/><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Kategori</p><a class=\"cms-link tone-accent\" href=\"/kategori/jenis\">Jenis</a></div><div class=\"cms-stack gap-md\"><div class=\"cms-list cms-stack gap-md\"><div class=\"cms-item\"><a class=\"cms-link tone-default\" href=\"/acara/pameran/sesi\">Sesi</a></div></div></div><a class=\"cms-link tone-default\" href=\"/acara\">← Semua acara</a></section>",
+  "<section class=\"cms-section width-lg\"><h1 class=\"cms-heading level-1\">Acara</h1><div class=\"cms-list cms-grid cols-3 gap-lg\"><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><img class=\"cms-image ratio-4-3 rounded\" src=\"/media/1\" alt=\"Pameran\" loading=\"lazy\"/><h3 class=\"cms-heading level-3\">Pameran</h3><p class=\"cms-text tone-muted size-md\">Ringkasan.</p></a></div><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><div class=\"cms-image empty ratio-4-3 rounded\">Tanpa gambar</div><h3 class=\"cms-heading level-3\">Lain</h3><p class=\"cms-text tone-muted size-md\">Ringkasan.</p></a></div></div></section>",
+  "<section class=\"cms-section width-md\"><a class=\"cms-link tone-default\" href=\"/acara\">← Semua catatan</a><a class=\"cms-link tone-accent\" href=\"/kategori/jenis\">Jenis</a><h1 class=\"cms-heading level-1\">Judul</h1><div class=\"cms-markdown\"><p>Teks <strong>tebal</strong></p>\n</div><div class=\"cms-stack gap-sm\"><p class=\"cms-text tone-muted size-sm\">Sumber</p><p class=\"cms-text tone-default size-md\">Arsip</p></div></section>",
+  "<section class=\"cms-section width-lg\"><p class=\"cms-text tone-accent size-sm\">CATATAN &amp; CERITA</p><h1 class=\"cms-heading level-1\">Ide yang tumbuh. Cerita yang tinggal.</h1><p class=\"cms-text tone-muted size-lg\">Tempat sederhana untuk menyimpan pemikiran, berbagi pengalaman, dan menemukan perspektif baru.</p><h2 class=\"cms-heading level-2\">Catatan terbaru</h2><div class=\"cms-list cms-grid cols-2 gap-lg\"><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><p class=\"cms-text tone-accent size-sm\">Jenis</p><h3 class=\"cms-heading level-3\">Judul</h3><p class=\"cms-text tone-muted size-md\">Ringkasan.</p></a></div><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><p class=\"cms-text tone-accent size-sm\">Jenis</p><h3 class=\"cms-heading level-3\">Judul</h3><p class=\"cms-text tone-muted size-md\">Ringkasan.</p></a></div></div></section>",
+  "<section class=\"cms-section width-md\"><nav class=\"cms-breadcrumb\" aria-label=\"Breadcrumb\"><ol><li><a href=\"/acara\">Induk</a></li></ol></nav><h1 class=\"cms-heading level-1\">Judul</h1><div class=\"cms-markdown\"><p>Teks <strong>tebal</strong></p>\n</div><img class=\"cms-image ratio-16-9 rounded\" src=\"/media/2\" alt=\"Judul\" loading=\"lazy\"/><div class=\"cms-stack gap-md\"><h2 class=\"cms-heading level-2\">Di bagian ini</h2><div class=\"cms-list cms-stack gap-md\"><div class=\"cms-item\"><a class=\"cms-link tone-default\" href=\"/acara/pameran/sesi\">Sesi</a></div></div></div></section>",
+  "<section class=\"cms-section width-lg\"><h1 class=\"cms-heading level-1\">Halaman</h1><div class=\"cms-list cms-grid cols-3 gap-lg\"><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><img class=\"cms-image ratio-4-3 rounded\" src=\"/media/2\" alt=\"Judul\" loading=\"lazy\"/><h3 class=\"cms-heading level-3\">Judul</h3></a></div><div class=\"cms-item\"><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><img class=\"cms-image ratio-4-3 rounded\" src=\"/media/2\" alt=\"Judul\" loading=\"lazy\"/><h3 class=\"cms-heading level-3\">Judul</h3></a></div></div></section>",
+  "<section class=\"cms-section width-sm\"><div class=\"cms-stack gap-lg\"><h3 class=\"cms-heading level-3\">Tetap</h3><p class=\"cms-text tone-accent size-lg\">4 Maret 2026</p><span class=\"cms-badge tone-accent\">Baru</span><a class=\"cms-button\" href=\"/daftar\">Daftar</a></div><div class=\"cms-grid cols-3 gap-md\"><img class=\"cms-image ratio-1-1 rounded\" src=\"/media/1\" alt=\"Pameran\" loading=\"lazy\"/><div class=\"cms-image empty ratio-4-3\">Tanpa gambar</div><a class=\"cms-link tone-accent\" href=\"mailto:a@b.id\">Surat</a><a class=\"cms-link block tone-default\" href=\"/acara/pameran\"><div class=\"cms-markdown\"><p>Teks <strong>tebal</strong></p>\n</div></a></div><div class=\"cms-list cms-grid cols-2 gap-sm\"><div class=\"cms-item\"><a class=\"cms-link tone-default\" href=\"/acara/pameran\">Pameran</a></div></div><nav class=\"cms-breadcrumb\" aria-label=\"Breadcrumb\"><ol><li><a href=\"/acara\">Induk</a></li></ol></nav></section>"
+ ],
+ "css": "/* Classes the CMS template renderer emits (src/features/cms/templates/render.tsx). Each named layout value has one rule. */\n.cms-page{min-height:60vh;padding:40px 0 70px}\n.cms-preview-note{margin:16px 0 0;padding:10px 14px;border:1px dashed #c9a227;border-radius:6px;background:#fffbea;color:#7a5d00;font-size:13px}\n.cms-section{margin:0 auto;display:flex;flex-direction:column;gap:24px}\n.cms-section.width-sm{max-width:680px}.cms-section.width-md{max-width:860px}.cms-section.width-lg{max-width:1100px}\n.cms-stack{display:flex;flex-direction:column}\n.cms-grid{display:grid;grid-template-columns:minmax(0,1fr)}\n.gap-sm{gap:8px}.gap-md{gap:16px}.gap-lg{gap:32px}\n@media(min-width:640px){.cms-grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.cms-grid.cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}}\n@media(min-width:960px){.cms-grid.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}}\n.cms-heading{margin:0;overflow-wrap:anywhere;letter-spacing:-.5px;line-height:1.25}\n.cms-heading.level-1{font-size:clamp(30px,5vw,46px);letter-spacing:-1.5px}.cms-heading.level-2{font-size:22px}.cms-heading.level-3{font-size:17px}\n.cms-text{margin:0;line-height:1.75;overflow-wrap:anywhere}\n.cms-text.size-sm{font-size:13px}.cms-text.size-lg{font-size:20px;font-weight:600}\n.cms-text.tone-muted{color:var(--muted,#667361)}.cms-text.tone-accent{color:var(--accent-ink,var(--accent,#296c4e));font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}\n.cms-image{display:block;width:100%;object-fit:cover;background:#eef1ec}\n.cms-image.ratio-1-1{aspect-ratio:1/1}.cms-image.ratio-4-3{aspect-ratio:4/3}.cms-image.ratio-16-9{aspect-ratio:16/9}\n.cms-image.rounded{border-radius:10px}.cms-image.empty{display:flex;align-items:center;justify-content:center;color:#9aa18e;font-size:12px}\n.cms-link{color:var(--accent-ink,var(--accent,#296c4e))}.cms-link:hover{text-decoration:underline}\n.cms-link.block{display:block;color:inherit}.cms-link.block:hover{text-decoration:none}.cms-link.block:hover .cms-heading{color:var(--accent-ink,var(--accent,#296c4e))}\n.cms-link.tone-accent{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}\n.cms-markdown{line-height:1.85;font-size:16px;overflow-wrap:anywhere}\n.cms-markdown img{display:block;max-width:100%;height:auto;border-radius:6px;margin:12px 0}\n.cms-markdown table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:16px 0}.cms-markdown :is(th,td){border:1px solid #dfe3da;padding:6px 12px;text-align:left;vertical-align:top}\n.cms-markdown a{color:var(--accent-ink,var(--accent,#296c4e));text-decoration:underline}.cms-markdown code{background:#eef1ec;border-radius:4px;padding:0 4px}\n.cms-markdown h2{font-size:22px;margin:28px 0 8px}.cms-markdown h3{font-size:18px;margin:22px 0 6px}\n.cms-item{min-width:0}\n.cms-badge{display:inline-flex;width:fit-content;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:#eef1ec;color:#4a5546}\n.cms-badge.tone-accent{background:var(--accent-soft,#dcefe4);color:var(--accent-ink,#1f5a3f)}.cms-badge.tone-muted{background:#f1f1ef;color:#80887a}\n.cms-button{display:inline-flex;width:fit-content;align-items:center;background:var(--accent,#296c4e);color:var(--on-accent,#fff);border-radius:7px;padding:11px 18px;font-size:13px;font-weight:600}\n.cms-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted,#667361)}\n.cms-pager a{color:var(--accent-ink,var(--accent,#296c4e));font-weight:700;padding:8px 0}\n.cms-pager span{margin-inline:auto}\n.cms-breadcrumb ol{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted,#667361)}\n.cms-breadcrumb li:not(:last-child)::after{content:'/';margin-left:6px}\n"
+}

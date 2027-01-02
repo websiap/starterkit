@@ -33,14 +33,14 @@ type NodeSpec = { props: Record<string, PropRule>; bind?: Record<string, readonl
 const TEXTY: readonly Kind[] = ['text', 'textarea', 'integer', 'select', 'date', 'relation', 'link', 'email', 'title']
 export const CATALOG: Record<string, NodeSpec> = {
   section: { props: { width: WIDTHS }, children: true },
-  stack: { props: { gap: GAPS }, children: true },
+  stack: { props: { gap: GAPS, frame: 'boolean' }, children: true },
   grid: { props: { columns: COLUMNS, gap: GAPS }, children: true },
   heading: { props: { level: ['1', '2', '3'], text: 'text' }, bind: { text: TEXTY } },
   text: { props: { tone: TONES, size: SIZES, text: 'text', format: ['date', 'number', 'rupiah'] }, bind: { text: TEXTY } },
   image: { props: { ratio: RATIOS, rounded: 'boolean' }, bind: { image: ['image'] } },
-  link: { props: { text: 'text', href: 'url', tone: ['default', 'accent'] }, bind: { href: ['url', 'relation', 'link', 'email'], text: TEXTY }, children: true },
+  link: { props: { text: 'text', href: 'url', tone: ['default', 'accent'], look: ['button'] }, bind: { href: ['url', 'relation', 'link', 'email'], text: TEXTY }, children: true },
   markdown: { props: {}, bind: { source: ['markdown', 'textarea', 'text'] } },
-  list: { props: { limit: 'limit', columns: COLUMNS, gap: GAPS, order: ['newest', 'oldest', 'title'] }, bind: { items: ['list'] }, children: true, scope: true },
+  list: { props: { limit: 'limit', columns: COLUMNS, gap: GAPS, order: ['newest', 'oldest', 'title'], cards: 'boolean' }, bind: { items: ['list'] }, children: true, scope: true },
   badge: { props: { text: 'text', tone: ['default', 'muted', 'accent'] }, bind: { show: ['boolean'] } },
   button: { props: { text: 'text', href: 'url' } },
   breadcrumb: { props: {}, bind: { items: ['list'] } },

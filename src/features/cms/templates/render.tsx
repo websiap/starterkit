@@ -49,7 +49,7 @@ export function RenderNode({ node, context, imageUrl, pager }: { node: Node; con
   const children = (scope: Context = context) => (node.children ?? []).map(child => <RenderNode node={child} context={scope} imageUrl={imageUrl} pager={pager} />)
   switch (node.type) {
     case 'section': return <section class={`cms-section width-${props.width ?? 'md'}`}>{children()}</section>
-    case 'stack': return <div class={`cms-stack gap-${props.gap ?? 'md'}`}>{children()}</div>
+    case 'stack': return <div class={`cms-stack gap-${props.gap ?? 'md'}${props.frame ? ' cms-frame' : ''}`}>{children()}</div>
     case 'grid': return <div class={`cms-grid cols-${props.columns ?? 2} gap-${props.gap ?? 'md'}`}>{children()}</div>
     case 'heading': {
       const text = bind.text ? textOf(get(context, bind.text)) : String(props.text ?? '')
@@ -75,7 +75,8 @@ export function RenderNode({ node, context, imageUrl, pager }: { node: Node; con
       const text = bind.text ? textOf(get(context, bind.text)) : String(props.text ?? '')
       const inner = node.children?.length ? children() : text
       if (!node.children?.length && !text) return null
-      return href ? <a class={`cms-link${node.children?.length ? ' block' : ''} tone-${props.tone ?? 'default'}`} href={href}>{inner}</a> : <span class="cms-link">{inner}</span>
+      const look = props.look === 'button' ? 'cms-button cms-link-button' : `cms-link${node.children?.length ? ' block' : ''} tone-${props.tone ?? 'default'}`
+      return href ? <a class={look} href={href}>{inner}</a> : <span class="cms-link">{inner}</span>
     }
     case 'markdown': {
       const source = get(context, bind.source ?? '')
@@ -87,8 +88,10 @@ export function RenderNode({ node, context, imageUrl, pager }: { node: Node; con
       const most = props.limit === undefined && isRowList(bind.items ?? '') ? LIMITS.rows : Math.min(Number(props.limit ?? 12), TEMPLATE_LIMITS.listItems)
       const items = Array.isArray(all) ? all.slice(0, most) : []
       if (!items.length) return <p class="cms-text tone-muted">Belum ada isi.</p>
-      const list = <div class={`cms-list ${props.columns ? `cms-grid cols-${props.columns}` : 'cms-stack'} gap-${props.gap ?? 'md'}`}>
-        {items.map(item => <div class="cms-item">{children({ ...context, item })}</div>)}
+      // Cards sit side by side as far as there is room for them, whatever the columns say.
+      const layout = props.cards ? 'cms-cards' : props.columns ? `cms-grid cols-${props.columns}` : 'cms-stack'
+      const list = <div class={`cms-list ${layout} gap-${props.gap ?? 'md'}`}>
+        {items.map(item => <div class={props.cards ? 'cms-item cms-card' : 'cms-item'}>{children({ ...context, item })}</div>)}
       </div>
       return pager && pager.source === bind.items && pager.size === Number(props.limit ?? 12) ? <>{list}<PagerNav pager={pager} /></> : list
     }

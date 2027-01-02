@@ -27,12 +27,12 @@ function block(field: Field, path: string, labelled = true, level = 1): Node | n
       const inside = field.fields.filter(inner => inner.public)
         .flatMap(inner => block(inner, `${rows ? 'item' : path}.${inner.name}`, labelled && level < 3, level + 1) ?? [])
       if (!inside.length) return null
-      // The values of one row stay together. Only at the top: a template may not nest much deeper.
-      const row = level === 1 && inside.length > 1 ? [{ type: 'stack', props: { gap: 'sm' }, children: inside }] : inside
-      return { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, ...(rows ? [{ type: 'list', props: { gap: 'lg' }, bind: { items: path }, children: row }] : inside)] }
+      // Each row is a card and a group has a frame, so that one set of values is told apart from the next.
+      return { type: 'stack', props: { gap: 'sm', ...(rows ? {} : { frame: true }) }, when: path, children: [label, ...(rows ? [{ type: 'list', props: { cards: true, gap: 'md' }, bind: { items: path }, children: inside }] : inside)] }
     }
     case 'gallery': {
-      const pictures: Node = { type: 'list', props: { columns: 3, gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'image', props: { ratio: '4:3', rounded: true }, bind: { image: 'item.image' } }] }
+      // A card is narrow: two pictures side by side there, three on the page itself.
+      const pictures: Node = { type: 'list', props: { columns: path.startsWith('item.') ? 2 : 3, gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'image', props: { ratio: '4:3', rounded: true }, bind: { image: 'item.image' } }] }
       return labelled ? { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, { ...pictures, when: undefined }] } : pictures
     }
     case 'relations': {
@@ -40,8 +40,8 @@ function block(field: Field, path: string, labelled = true, level = 1): Node | n
       return labelled ? { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, { ...chosen, when: undefined }] } : chosen
     }
     // The owner's name for the link is what a visitor presses, not the address.
-    case 'link': return { type: 'link', props: { text: field.label }, bind: { href: path }, when: path }
-    case 'image': return { type: 'image', props: { ratio: '16:9', rounded: true }, bind: { image: path }, when: path }
+    case 'link': return { type: 'link', props: { text: field.label, look: 'button' }, bind: { href: path }, when: path }
+    case 'image': return { type: 'image', props: { ratio: path.startsWith('item.') ? '4:3' : '16:9', rounded: true }, bind: { image: path }, when: path }
     // Long text keeps its paragraphs in a markdown node.
     case 'textarea': case 'markdown': return { type: 'markdown', bind: { source: path }, when: path }
     // A badge shows only for "Ya".
