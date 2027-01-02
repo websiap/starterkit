@@ -96,7 +96,7 @@ export default function CostsPage() {
               value={budgetInput}
               onChange={e => setBudgetInput(e.target.value)}
               placeholder={data ? String(data.monthlyBudgetUsd) : '10'}
-              className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
+              className="min-w-0 flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
             />
             <Button type="submit" size="sm" disabled={savingBudget}>Simpan</Button>
           </div>
@@ -140,32 +140,62 @@ export default function CostsPage() {
         {byModel.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">Belum ada catatan pemakaian token AI.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2">Model</th>
-                  <th className="px-4 py-2">Permintaan</th>
-                  <th className="px-4 py-2">Input</th>
-                  <th className="px-4 py-2">Cached</th>
-                  <th className="px-4 py-2">Output</th>
-                  <th className="px-4 py-2">Biaya (USD)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {byModel.map(r => (
-                  <tr key={r.model}>
-                    <td className="px-4 py-2 font-mono text-xs">{r.model}</td>
-                    <td className="px-4 py-2">{r.calls}</td>
-                    <td className="px-4 py-2">{r.input_tokens.toLocaleString('id-ID')}</td>
-                    <td className="px-4 py-2">{r.cached_tokens.toLocaleString('id-ID')}</td>
-                    <td className="px-4 py-2">{r.output_tokens.toLocaleString('id-ID')}</td>
-                    <td className="px-4 py-2 font-medium">${r.cost_usd.toFixed(5)}</td>
+          <>
+            <ul role="list" className="divide-y sm:hidden" data-slot="costs-model-cards">
+              {byModel.map(r => (
+                <li key={r.model} className="space-y-2.5 p-4 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 break-all font-mono text-xs font-medium">{r.model}</span>
+                    <span className="shrink-0 font-medium tabular-nums">${r.cost_usd.toFixed(5)}</span>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-muted-foreground">Permintaan</dt>
+                      <dd className="tabular-nums">{r.calls.toLocaleString('id-ID')}</dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-muted-foreground">Input</dt>
+                      <dd className="tabular-nums">{r.input_tokens.toLocaleString('id-ID')}</dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-muted-foreground">Cached</dt>
+                      <dd className="tabular-nums">{r.cached_tokens.toLocaleString('id-ID')}</dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-muted-foreground">Output</dt>
+                      <dd className="tabular-nums">{r.output_tokens.toLocaleString('id-ID')}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2">Model</th>
+                    <th className="px-4 py-2">Permintaan</th>
+                    <th className="px-4 py-2">Input</th>
+                    <th className="px-4 py-2">Cached</th>
+                    <th className="px-4 py-2">Output</th>
+                    <th className="px-4 py-2">Biaya (USD)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y">
+                  {byModel.map(r => (
+                    <tr key={r.model}>
+                      <td className="px-4 py-2 font-mono text-xs">{r.model}</td>
+                      <td className="px-4 py-2">{r.calls}</td>
+                      <td className="px-4 py-2">{r.input_tokens.toLocaleString('id-ID')}</td>
+                      <td className="px-4 py-2">{r.cached_tokens.toLocaleString('id-ID')}</td>
+                      <td className="px-4 py-2">{r.output_tokens.toLocaleString('id-ID')}</td>
+                      <td className="px-4 py-2 font-medium">${r.cost_usd.toFixed(5)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -205,11 +235,11 @@ export default function CostsPage() {
         {customPrices.length > 0 && (
           <div className="divide-y rounded border">
             {customPrices.map(p => (
-              <div key={p.model_id} className="flex items-center justify-between px-3 py-2 text-xs">
-                <span className="font-mono">{p.model_id}</span>
-                <div className="flex items-center gap-3">
-                  <span>In: ${p.input_per_1m} · Cache: ${p.cached_per_1m} · Out: ${p.output_per_1m}</span>
-                  <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removePrice(p.model_id)}>
+              <div key={p.model_id} className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0 break-all font-mono">{p.model_id}</span>
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <span className="text-muted-foreground sm:text-foreground">In: ${p.input_per_1m} · Cache: ${p.cached_per_1m} · Out: ${p.output_per_1m}</span>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label={`Hapus tarif ${p.model_id}`} onClick={() => removePrice(p.model_id)}>
                     <Trash2 className="h-3.5 w-3.5 text-destructive" />
                   </Button>
                 </div>

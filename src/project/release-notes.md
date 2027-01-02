@@ -1,5 +1,11 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.9
+Tampilan tabel biaya AI di ponsel lebih mudah dibaca.
+- Di halaman Biaya AI, tabel pemakaian 30 hari terakhir per model kini tampil sebagai kartu di layar kecil sehingga tidak perlu digeser ke samping.
+- Nama model panjang pada daftar tarif model kustom kini turun baris dengan rapi, dan tombol hapus tetap mudah dijangkau.
+- Tampilan di layar desktop tetap sama.
+
 ## 0.1.8
 Perbaikan saat jawaban AI kosong atau pesan gagal sampai ke pelanggan.
 - Jika AI tidak memberi jawaban teks atau berhenti sebelum selesai, bot mengirim pesan maaf dan menu. Satu tiket dibuka di Tiket Eskalasi, dan Biaya AI tetap dihitung.
