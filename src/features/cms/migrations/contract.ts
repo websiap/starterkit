@@ -7,8 +7,14 @@ import type { EntryData } from '@/features/cms/entries/contract'
 import type { Node } from '@/features/cms/templates/contract'
 
 export const MIGRATION_LIMITS = {
-  /** Entries one migration may change, so that activation fits in one write (measured in migrations.test.ts). */
-  entries: 200,
+  /**
+   * What one migration may rewrite, so that it fits in one write. Both were measured in local workerd (SPEC §1): memory
+   * is what runs out, not the row quota. Up to about 8 million characters a save takes a few seconds; at twice that it
+   * takes tens of seconds.
+   */
+  entries: 1000,
+  /** Characters of the stored values (draft and published) of the entries rewritten. */
+  textLength: 8_000_000,
   operations: 50,
   /** The whole document, serialized. */
   fileBytes: 512 * 1024,

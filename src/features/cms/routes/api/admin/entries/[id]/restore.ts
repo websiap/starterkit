@@ -13,5 +13,7 @@ export const POST = changesPages(async (c) => {
   if (!isRevision(request.body.revision)) return c.json({ error: 'Pilih versi yang akan dikembalikan.' }, 400)
   const result = await database(c.env).cmsRestoreEntryRevision(id, request.body.revision as number, request.expected, c.get('user').id)
   if (result && 'error' in result) return c.json({ error: 'Versi itu tidak ditemukan.' }, 404)
+  // `leftOut` names what the restored version held that the type no longer can.
+  if (result && 'entry' in result) return c.json({ ...result.entry, leftOut: 'leftOut' in result ? result.leftOut : [] })
   return writeResponse(c, result)
 })

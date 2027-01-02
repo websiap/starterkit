@@ -1,10 +1,12 @@
 // The type form in the Durable Object (SPEC §7.6): what a change would do in plain words, and one write that does it.
 // A save is the existing dry run and activation of §1. It is refused when the summary it follows is out of date.
 import { BUILTIN_TYPES } from '@/features/cms/builtin'
-import { fingerprint } from '@/features/cms/migrations/server'
+import { quotedTitle } from '@/features/cms/entries/names'
+import { converterFor, MIGRATION_LIMITS, type MigrationDocument, type Operation } from '@/features/cms/migrations/contract'
+import { activatePrepared, fingerprint, prepare, type Prepared } from '@/features/cms/migrations/server'
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
-import { singularOf, type ContentType, type Definition, type DefinitionError, type Field } from './contract'
-import { KINDS, type PlanLine, type TypeInfo, type TypePlan, type TypeSave } from './form'
+import { rupiah, singularOf, type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field } from './contract'
+import { KINDS, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
 
@@ -12,24 +14,36 @@ export function typeInfo(sql: SqlStorage, id: string): TypeInfo | null {
   const active = activeDefinition(sql, id)
   if (!active) return null
   const shipped = shippedFields(id)
-  const filled = sql.exec<{ field: string; entries: number }>(
-    `SELECT j.key AS field, count(DISTINCT e.id) AS entries FROM cms_entries e
-     JOIN cms_entry_revisions r ON r.entry_id = e.id AND (r.revision = e.revision OR r.revision = e.published_revision), json_each(r.data) j
-     WHERE e.type_id = ? GROUP BY j.key`, id,
-  ).toArray()
   return {
     definition: active.definition, schemaVersion: active.schemaVersion,
     builtin: shipped.size > 0, locked: active.definition.fields.map(field => field.name).filter(name => shipped.has(name)),
-    entries: entryCount(sql, id), filled: Object.fromEntries(filled.map(row => [row.field, row.entries])),
+    entries: entryCount(sql, id), filled: filledCounts(sql, id),
+    large: entryCount(sql, id) > MIGRATION_LIMITS.entries || textLength(sql, id) > MIGRATION_LIMITS.textLength,
   }
 }
+
+/** Characters of the stored values of a type's entries, or of some of them: their draft and published versions. */
+const textLength = (sql: SqlStorage, type: string, ids?: number[]) => sql.exec<{ total: number | null }>(
+  `SELECT sum(length(r.data)) AS total FROM cms_entries e
+   JOIN cms_entry_revisions r ON r.entry_id = e.id AND (r.revision = e.revision OR r.revision = e.published_revision)
+   WHERE e.type_id = ?1 ${ids ? 'AND e.id IN (SELECT value FROM json_each(?2))' : ''}`, type, ...(ids ? [JSON.stringify(ids)] : []),
+).one().total ?? 0
+
+/** Per field, the entries that hold a value in their draft or published version. */
+const filledCounts = (sql: SqlStorage, type: string): Record<string, number> => Object.fromEntries(sql.exec<{ field: string; entries: number }>(
+  `SELECT j.key AS field, count(DISTINCT e.id) AS entries FROM cms_entries e
+   JOIN cms_entry_revisions r ON r.entry_id = e.id AND (r.revision = e.revision OR r.revision = e.published_revision), json_each(r.data) j
+   WHERE e.type_id = ? AND j.value <> '' GROUP BY j.key`, type,
+).toArray().map(row => [row.field, row.entries]))
 
 const entryCount = (sql: SqlStorage, type: string) => sql.exec<{ total: number }>('SELECT count(*) AS total FROM cms_entries WHERE type_id = ?', type).one().total
 
 const STALE = 'Jenis konten ini sudah diubah orang lain. Muat versi terbaru, lalu ulangi perubahan Anda.'
 const MOVED = 'Isi atau jenis ini berubah sejak ringkasan dibuat. Periksa ringkasan yang baru, lalu simpan lagi.'
 
-type Checked = { plan: TypePlan; definition: Definition } | { errors: DefinitionError[] } | { conflict: string }
+/** A change the entries or templates must follow: the migration document it becomes, and its dry run. */
+type Change = { document: MigrationDocument; prepared: Prepared }
+type Checked = { plan: TypePlan; definition: Definition; change?: Change } | { errors: DefinitionError[] } | { conflict: string }
 
 /** What the form asks beyond a valid definition, in the owner's words. */
 function formErrors(sql: SqlStorage, next: Definition, current: Definition | null): DefinitionError[] {
@@ -122,8 +136,15 @@ function tokenOf(sql: SqlStorage, definition: Definition, schemaVersion: number)
   ].join('|'))
 }
 
-/** The summary of a save. Writes nothing. */
-export function planType(sql: SqlStorage, save: TypeSave): Checked {
+export type Preview = { plan: TypePlan } | { errors: DefinitionError[] } | { conflict: string }
+
+/** The summary of a save. Writes nothing. The writes it was made from stay in here: they can be many megabytes. */
+export function previewType(sql: SqlStorage, save: TypeSave): Preview {
+  const checked = planType(sql, save)
+  return 'plan' in checked ? { plan: checked.plan } : checked
+}
+
+function planType(sql: SqlStorage, save: TypeSave): Checked {
   const parsed = dryRunContentType(sql, save.definition)
   if ('errors' in parsed) return parsed
   const { definition, dryRun } = parsed
@@ -135,29 +156,191 @@ export function planType(sql: SqlStorage, save: TypeSave): Checked {
   const token = tokenOf(sql, definition, save.schemaVersion)
   if (!active) {
     const lines = [{ text: `Jenis konten baru “${definition.label}” dengan ${definition.fields.length} isian.` }]
-    return { definition, plan: { token, isNew: true, lines, blocked: [], entries: 0 } }
+    return { definition, plan: { token, isNew: true, lines, blocked: [], questions: [], entries: 0 } }
   }
+  const before = active.definition
   const entries = entryCount(sql, definition.id)
-  const blocked = dryRun.conflicts.map(conflict => {
-    if (conflict.templates) return 'Halaman situs jenis ini masih memakai isian yang berubah.'
-    if (!conflict.field) return `${conflict.entries.length} ${singularOf(active.definition)} masih berada di bawah halaman lain. Keluarkan dulu dari induknya.`
-    const field = definition.fields.find(field => field.name === conflict.field) ?? active.definition.fields.find(field => field.name === conflict.field)
-    return `Isian “${field?.label ?? conflict.field}” belum bisa diubah begitu: ${conflict.entries.length} ${singularOf(active.definition)} yang sudah ada tidak cocok.`
-  })
-  return { definition, plan: { token, isNew: false, lines: describe(active.definition, definition, entries), blocked, entries } }
+  const plan: TypePlan = { token, isNew: false, lines: describe(before, definition, entries), blocked: [], questions: [], entries }
+  // Nothing stored has to change: the compatible activation of §1 is all it takes.
+  if (!dryRun.conflicts.length) return { definition, plan }
+
+  plan.blocked = impossible(sql, before, definition, dryRun.conflicts)
+  if (plan.blocked.length) return { definition, plan }
+
+  const change = changeFor(sql, before, definition, save.schemaVersion, save.values ?? {})
+  const word = singularOf(before)
+  // Failures that no answer can fix.
+  for (const failure of change.prepared.dryRun.failures) {
+    if (failure.entry !== null && failure.field && definition.fields.some(field => field.name === failure.field)) continue
+    plan.blocked.push(failure.template
+      ? 'Halaman situs jenis ini masih memakai isian yang berubah. Ubah halamannya di mode lanjutan dulu.'
+      : `Perubahan ini belum bisa disimpan: ${failure.message}`)
+  }
+  plan.blocked = [...new Set(plan.blocked)]
+  if (plan.blocked.length) return { definition, plan }
+
+  plan.questions = questionsOf(sql, definition, change.prepared)
+  const detail = effects(sql, before, definition, change.prepared, plan.questions)
+  const touched = new Set([...change.prepared.dryRun.entries.map(entry => entry.id), ...plan.questions.map(question => question.entry)])
+  // A removed field that loses values is told with its entries, in place of the plain line.
+  const named = new Set(detail.removed.map(field => `Isian “${field.label}” dihapus.`))
+  plan.lines = [
+    ...plan.lines.filter(line => !named.has(line.text) && line.text !== 'Tidak ada yang berubah.'),
+    ...detail.lines,
+    ...(touched.size ? [{ text: `${touched.size} ${word} yang sudah ada ikut disesuaikan. Yang terbit tetap terbit.` }] : []),
+  ]
+  return { definition, plan, change }
 }
 
-export type SaveResult = { type: ContentType; isNew: boolean } | { errors: DefinitionError[] } | { conflict: string } | { blocked: string }
+/** What neither the form nor an answer can do. Found before the dry run, which reads every entry. */
+function impossible(sql: SqlStorage, before: Definition, after: Definition, conflicts: DefinitionConflict[]): string[] {
+  const word = singularOf(before)
+  const blocked: string[] = []
+  const nested = before.hierarchical && !after.hierarchical ? conflicts.find(conflict => !conflict.field && !conflict.templates) : undefined
+  if (nested) blocked.push(`${nested.entries.length} ${word} masih berada di bawah halaman lain. Keluarkan dulu dari induknya.`)
+  const filled = filledCounts(sql, before.id)
+  for (const field of before.fields) {
+    const now = after.fields.find(candidate => candidate.name === field.name)
+    if (!now || now.type === field.type || converterFor(field.type, now.type) || !filled[field.name]) continue
+    blocked.push(`“${field.label}” tidak bisa diubah menjadi ${KINDS[now.type].label.toLowerCase()} karena sudah ada isinya. Hapus isian itu, lalu buat isian baru.`)
+  }
+  const affected = [...new Set(conflicts.flatMap(conflict => conflict.entries))]
+  if (affected.length > MIGRATION_LIMITS.entries) {
+    blocked.push(`Perubahan ini menyentuh ${affected.length.toLocaleString('id-ID')} ${word}, terlalu banyak untuk disimpan sekaligus (paling banyak ${MIGRATION_LIMITS.entries.toLocaleString('id-ID')}).`)
+  } else if (textLength(sql, before.id, affected) > MIGRATION_LIMITS.textLength) {
+    blocked.push(`Isi ${affected.length.toLocaleString('id-ID')} ${word} yang ikut berubah terlalu besar untuk disimpan sekaligus.`)
+  }
+  return blocked
+}
+
+/** The migration that does what the form changed (SPEC §1). */
+function changeFor(sql: SqlStorage, before: Definition, after: Definition, schemaVersion: number, values: TypeAnswers): Change {
+  const next = new Map(after.fields.map(field => [field.name, field]))
+  const old = new Map(before.fields.map(field => [field.name, field]))
+  const operations: Operation[] = []
+  // A kind without a converter reaches here only while empty: planned as if the field always had the new kind.
+  const replaced = new Map<string, Field>()
+  for (const field of before.fields) {
+    const now = next.get(field.name)
+    if (!now) operations.push({ op: 'remove', field: field.name })
+    else if (now.type !== field.type) {
+      const convert = converterFor(field.type, now.type)
+      if (convert) operations.push({ op: 'changeType', field: field.name, to: now.type, convert })
+      else replaced.set(field.name, now)
+    }
+  }
+  for (const field of after.fields) {
+    const initial = 'default' in field ? field.default : undefined
+    if (field.required && !old.get(field.name)?.required) operations.push({ op: 'require', field: field.name, ...(initial !== undefined ? { default: initial } : {}) })
+  }
+  const document: MigrationDocument = { formatVersion: 1, type: after.id, baseSchemaVersion: schemaVersion, definition: after, operations, values, templates: {} }
+  const planned = { ...before, fields: before.fields.map(field => replaced.get(field.name) ?? field) }
+  return { document, prepared: prepare(sql, { id: 0, revision: 1 }, document, planned) }
+}
+
+const quote = (text: string) => `“${text.length > 80 ? `${text.slice(0, 79)}…` : text}”`
+
+/** A stored value as the owner reads it. */
+function shown(sql: SqlStorage, field: Field, value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak'
+  if (typeof value === 'number') {
+    if (field.type === 'image') return 'gambar'
+    if (field.type !== 'relation') return field.type === 'integer' && field.format ? rupiah(value) : value.toLocaleString('id-ID')
+    const target = activeDefinition(sql, field.target)
+    return target ? quotedTitle(sql, target.definition.titleField, value) : 'pilihan lama'
+  }
+  return quote(String(value))
+}
+
+type EntryRow = { id: number; revision: number; published_revision: number | null; slug: string; draft: string; published: string | null }
+const entryRow = (sql: SqlStorage, id: number) => sql.exec<EntryRow>(
+  `SELECT e.id, e.revision, e.published_revision, d.slug, d.data AS draft, p.data AS published FROM cms_entries e
+   JOIN cms_entry_revisions d ON d.entry_id = e.id AND d.revision = e.revision
+   LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision WHERE e.id = ?`, id,
+).one()
+
+/** The values the dry run could not carry over: one question per entry, version, and field. */
+function questionsOf(sql: SqlStorage, after: Definition, prepared: Prepared): TypeQuestion[] {
+  const rows = new Map<number, EntryRow>()
+  const questions = new Map<string, TypeQuestion>()
+  for (const failure of prepared.dryRun.failures) {
+    const { entry, field: name, which } = failure
+    if (entry === null || !name || !which) continue
+    if (!rows.has(entry)) rows.set(entry, entryRow(sql, entry))
+    const row = rows.get(entry)!
+    const version = row.published_revision === row.revision ? 'both' : which
+    const key = `${entry} ${version} ${name}`
+    if (questions.has(key)) continue
+    const stored = JSON.parse(which === 'published' ? row.published! : row.draft) as Record<string, unknown>
+    const draft = JSON.parse(row.draft) as Record<string, unknown>
+    const field = after.fields.find(candidate => candidate.name === name)!
+    const raw = stored[name]
+    const title = draft[after.titleField]
+    questions.set(key, {
+      entry, which: version, field: name, title: typeof title === 'string' && title ? title : row.slug,
+      raw: raw === undefined || raw === '' ? '' : typeof raw === 'string' ? quote(raw) : shown(sql, field, raw),
+      problem: failure.message.replace(' Isi nilainya di values.', ''),
+    })
+  }
+  return [...questions.values()]
+}
+
+/** What the change does to stored values, by entry title: what disappears, what is converted, what is filled in. */
+function effects(sql: SqlStorage, before: Definition, after: Definition, prepared: Prepared, questions: TypeQuestion[]) {
+  const word = singularOf(before)
+  const old = new Map(before.fields.map(field => [field.name, field]))
+  const next = new Map(after.fields.map(field => [field.name, field]))
+  const asked = new Set(questions.map(question => `${question.entry} ${question.field}`))
+  type Group = { rows: PlanRow[]; entries: Set<number> }
+  const groups = { removed: new Map<string, Group>(), converted: new Map<string, Group>(), filled: new Map<string, Group>() }
+  for (const entry of prepared.dryRun.entries) {
+    for (const revision of entry.revisions) {
+      for (const change of revision.changes) {
+        const was = old.get(change.field)
+        const now = next.get(change.field)
+        const empty = (value: unknown) => value === null || value === ''
+        const kind = !now ? (empty(change.before) ? null : 'removed')
+          : empty(change.before) ? (empty(change.after) ? null : 'filled')
+            : empty(change.after) ? (asked.has(`${entry.id} ${change.field}`) ? null : 'removed') : 'converted'
+        if (!kind) continue
+        const group = groups[kind].get(change.field) ?? { rows: [], entries: new Set<number>() }
+        group.entries.add(entry.id)
+        group.rows.push({
+          title: entry.title, from: empty(change.before) ? '' : shown(sql, was ?? now!, change.before),
+          to: empty(change.after) ? '' : shown(sql, now ?? was!, change.after),
+          ...(revision.which === 'both' ? {} : { which: revision.which }),
+        })
+        groups[kind].set(change.field, group)
+      }
+    }
+  }
+  const label = (name: string) => (next.get(name) ?? old.get(name))!.label
+  const lines: PlanLine[] = [
+    ...[...groups.removed].map(([name, group]) => ({
+      text: next.has(name) ? `Isi “${label(name)}” dikosongkan pada ${group.entries.size} ${word}:` : `Isian “${label(name)}” dihapus. Isinya hilang dari ${group.entries.size} ${word}:`,
+      rows: group.rows,
+    })),
+    ...[...groups.converted].map(([name, group]) => ({ text: `Diubah otomatis di “${label(name)}” (${group.entries.size} ${word}):`, rows: group.rows })),
+    ...[...groups.filled].map(([name, group]) => ({ text: `“${label(name)}” diisi otomatis pada ${group.entries.size} ${word} yang belum mengisinya:`, rows: group.rows })),
+  ]
+  return { lines, removed: [...groups.removed.keys()].filter(name => !next.has(name)).map(name => old.get(name)!) }
+}
+
+export type SaveResult = { type: ContentType; isNew: boolean } | { errors: DefinitionError[] } | { conflict: string } | { blocked: string } | { questions: TypeQuestion[] }
 
 /** Does what the summary with `save.token` said, in this call (one transaction), or nothing. */
 export function saveType(sql: SqlStorage, save: TypeSave, userId: number): SaveResult {
   const checked = planType(sql, save)
   if (!('plan' in checked)) return checked
-  const { plan, definition } = checked
+  const { plan, definition, change } = checked
   if (plan.token !== save.token) return { conflict: MOVED }
   if (plan.blocked.length) return { blocked: plan.blocked[0]! }
-  const result = activateContentType(sql, definition, save.schemaVersion, userId)
-  // The summary was made from this state, so nothing but a bug lands here: fail, and the transaction undoes everything.
-  if (!('type' in result)) throw new Error(`type save: activation refused ${definition.id}`)
+  if (plan.questions.length) return { questions: plan.questions }
+  if (change) activatePrepared(sql, change.document, change.prepared, userId)
+  else {
+    const result = activateContentType(sql, definition, save.schemaVersion, userId)
+    // The summary was made from this state, so nothing but a bug lands here: fail, and the transaction undoes everything.
+    if (!('type' in result)) throw new Error(`type save: activation refused ${definition.id}`)
+  }
   return { type: getContentType(sql, definition.id)!, isNew: plan.isNew }
 }

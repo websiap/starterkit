@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isShown, singularOf, type ContentTypeSummary, type Definition, type DefinitionError, type FieldType } from '@/features/cms/content-types/contract'
-import { EXAMPLES, KINDS, type TypeInfo, type TypePlan } from '@/features/cms/content-types/form'
+import { EXAMPLES, KINDS, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
 import { FieldControl, type Value } from '@/features/cms/admin/entries/EntryEditor'
 import Missing from '@/ui/Missing'
 import { RequestError, request, useUnsaved } from '@/ui/shared'
@@ -16,9 +16,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Check, FieldCard, Setting } from './FieldCard'
+import { SaveDialog } from './SaveDialog'
 import { addRow, definitionOf, draftErrors, draftOf, newRow, type Draft, type Row } from './draft'
 
 const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
@@ -162,14 +163,22 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
     } catch (error) { failed(error) } finally { setBusy(false) }
   }
 
-  async function save({ plan, definition }: Asked) {
+  async function save({ plan, definition }: Asked, values: TypeAnswers) {
     setBusy(true); setMessage('')
     try {
-      await request('/api/admin/type-editor', 'POST', { definition, schemaVersion: info?.schemaVersion ?? 0, token: plan.token })
+      await request('/api/admin/type-editor', 'POST', { definition, schemaVersion: info?.schemaVersion ?? 0, token: plan.token, values })
       setAsked(null)
       if (info) { toast.success('Perubahan tersimpan.'); await reload!() }
       else { bypass.current = true; void navigate(`/admin/content-types/${definition.id}?baru=1`) }
-    } catch (error) { setAsked(null); failed(error) } finally { setBusy(false) }
+    } catch (error) {
+      // An answer the field does not accept: the dialog stays, with the reason next to the question.
+      const unanswered = error instanceof RequestError ? (error.data as { questions?: TypeQuestion[] }).questions : undefined
+      if (unanswered) {
+        const problems = new Map(unanswered.map(question => [`${question.entry} ${question.which} ${question.field}`, question.problem]))
+        setAsked({ definition, plan: { ...plan, questions: plan.questions.map(question => ({ ...question, problem: problems.get(`${question.entry} ${question.which} ${question.field}`) ?? question.problem })) } })
+        toast.error((error as RequestError).message)
+      } else { setAsked(null); failed(error) }
+    } finally { setBusy(false) }
   }
 
   const name = draft.label.trim() || 'Jenis konten baru'
@@ -204,6 +213,9 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
           <Button type="submit" disabled={busy || (!!info && !dirty)}>{busy ? 'Memproses…' : 'Simpan'}</Button>
           {info && <Button type="button" variant="outline" asChild><Link to={`/admin/types/${info.definition.id}`}>Lihat isi</Link></Button>}
         </div>
+        {info?.large && <Alert><AlertDescription>
+          Isi jenis ini sudah terlalu banyak untuk disesuaikan sekaligus ({info.entries.toLocaleString('id-ID')} {singularOf(info.definition)}). Mengganti nama, mengubah urutan, atau menambah isian yang tidak wajib tetap bisa. Mengubah atau menghapus isian yang sudah terisi mungkin ditolak.
+        </AlertDescription></Alert>}
         <Card><CardContent className="space-y-4">
           {builtin && <p className="text-sm text-muted-foreground">Ini jenis bawaan. Anda bisa menambah isian dan mengganti nama isiannya; nama dan susunannya tetap.</p>}
           <Setting id="type-label" label="Nama jenis konten" error={errors.label} hint="Tampil di menu samping, misalnya “Produk”.">
@@ -275,26 +287,6 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
       </AlertDialogContent>
     </AlertDialog>
 
-    <Dialog open={asked !== null} onOpenChange={value => { if (!value && !busy) setAsked(null) }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        {asked && <>
-          <DialogHeader>
-            <DialogTitle>{asked.plan.blocked.length ? 'Belum bisa disimpan' : asked.plan.isNew ? `Buat jenis konten “${asked.definition.label}”?` : 'Sebelum disimpan'}</DialogTitle>
-            <DialogDescription>{asked.plan.blocked.length ? 'Belum ada yang diubah.' : 'Belum ada yang diubah sampai Anda menyetujuinya.'}</DialogDescription>
-          </DialogHeader>
-          <ul className="list-disc space-y-2 pl-5 text-sm">
-            {(asked.plan.blocked.length ? asked.plan.blocked.map(text => ({ text })) : asked.plan.lines).map((line, index) => <li key={index}>{line.text}</li>)}
-          </ul>
-          <DialogFooter>
-            {asked.plan.blocked.length
-              ? <Button type="button" onClick={() => setAsked(null)}>Kembali</Button>
-              : <>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => setAsked(null)}>Batal</Button>
-                  <Button type="button" disabled={busy} onClick={() => void save(asked)}>{busy ? 'Menyimpan…' : asked.plan.isNew ? 'Buat jenis konten' : 'Simpan perubahan'}</Button>
-                </>}
-          </DialogFooter>
-        </>}
-      </DialogContent>
-    </Dialog>
+    {asked && <SaveDialog plan={asked.plan} definition={asked.definition} busy={busy} onClose={() => setAsked(null)} onSave={values => void save(asked, values)} />}
   </>
 }

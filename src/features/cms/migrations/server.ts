@@ -97,7 +97,7 @@ const seoOf = (stored: string | null): Routing['seo'] => stored ? JSON.parse(sto
 /** An affected entry: the revision(s) to add on top. `published` null keeps an unpublished entry unpublished. */
 type EntryWrite = { id: number; revision: number; published: RevisionWrite | null; draft: RevisionWrite; shared: boolean }
 type TemplateWrite = { id: string; revision: number; published: Node | null; draft: Node; shared: boolean }
-type Prepared = { dryRun: MigrationDryRun; definition: Definition | null; entries: EntryWrite[]; templates: TemplateWrite[] }
+export type Prepared = { dryRun: MigrationDryRun; definition: Definition | null; entries: EntryWrite[]; templates: TemplateWrite[] }
 
 /** FNV-1a: a short fingerprint of the rows a dry run saw. A concurrency check, not a security boundary. */
 export function fingerprint(text: string): string {
@@ -108,13 +108,17 @@ export function fingerprint(text: string): string {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Builds the dry run and, when it has no failures, the writes activation would make. */
-function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
+/**
+ * Builds the dry run and, when it has no failures, the writes activation would make. `value` is the migration document,
+ * `source` the draft it came from. `old` replaces the stored definition for the plan only: the type form uses it for a
+ * field that changes kind while no entry holds a value, where there is nothing to convert.
+ */
+export function prepare(sql: SqlStorage, source: { id: number; revision: number }, value: unknown, old?: Definition): Prepared {
   const failures: MigrationFailure[] = []
   const base = (token: string, extra: Partial<MigrationDryRun> = {}): MigrationDryRun => ({
-    migration: row.id, revision: row.revision, baseVersion: 0, token, changes: [], entries: [], templates: [], failures, limit: MIGRATION_LIMITS.entries, ...extra,
+    migration: source.id, revision: source.revision, baseVersion: 0, token, changes: [], entries: [], templates: [], failures, limit: MIGRATION_LIMITS.entries, ...extra,
   })
-  const parsed = parseMigrationDocument(JSON.parse(raw))
+  const parsed = parseMigrationDocument(value)
   if ('errors' in parsed) {
     failures.push(...parsed.errors.map(error => ({ entry: null, message: `${error.path}: ${error.message}` })))
     return { dryRun: base(''), definition: null, entries: [], templates: [] }
@@ -125,7 +129,7 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
     failures.push({ entry: null, message: `Tipe “${document.type}” tidak ada.` })
     return { dryRun: base(''), definition: null, entries: [], templates: [] }
   }
-  const before = active.definition
+  const before = old ?? active.definition
   const after = document.definition
 
   const entryRows = sql.exec<EntryState>(
@@ -143,7 +147,7 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
      ORDER BY t.id`, document.type,
   ).toArray()
   const token = fingerprint([
-    active.schemaVersion, row.id, row.revision,
+    active.schemaVersion, source.id, source.revision,
     ...entryRows.map(e => `e${e.id}:${e.revision}:${e.published_revision}`),
     ...templateRows.map(t => `t${t.id}:${t.revision}:${t.published_revision}`),
   ].join('|'))
@@ -213,6 +217,11 @@ function prepare(sql: SqlStorage, row: MigrationRow, raw: string): Prepared {
   if (entries.length > MIGRATION_LIMITS.entries) {
     failures.push({ entry: null, message: `Migrasi ini mengubah ${entries.length} entri, padahal batasnya ${MIGRATION_LIMITS.entries} per migrasi. Pecah menjadi beberapa migrasi.` })
   }
+  const rewritten = new Set(entries.map(entry => entry.id))
+  const text = entryRows.reduce((sum, e) => sum + (rewritten.has(e.id) ? e.draft.length + (e.published_revision === e.revision ? 0 : e.published?.length ?? 0) : 0), 0)
+  if (text > MIGRATION_LIMITS.textLength) {
+    failures.push({ entry: null, message: `Isi entri yang diubah migrasi ini ${Math.ceil(text / 1_000_000)} juta karakter, terlalu besar untuk satu migrasi (paling banyak ${MIGRATION_LIMITS.textLength / 1_000_000} juta).` })
+  }
 
   // Templates: renamed bindings, or the layouts the document supplies, checked against the new definition.
   const own = new Set(templateRows.map(t => t.id))
@@ -266,7 +275,7 @@ export function dryRunMigration(sql: SqlStorage, id: number): MigrationDryRun | 
   const row = migrationRow(sql, id)
   if (!row) return null
   if (row.activated_at) return { error: 'Migrasi ini sudah diaktifkan.' }
-  return prepare(sql, row, documentOf(sql, id, row.revision)!).dryRun
+  return prepare(sql, row, JSON.parse(documentOf(sql, id, row.revision)!)).dryRun
 }
 
 // ---- Activation ---------------------------------------------------------------------------------------------------
@@ -288,14 +297,39 @@ export function activateMigration(sql: SqlStorage, id: number, revision: number,
   if (row.revision !== revision) return { conflict: { message: `Draf migrasi sudah berubah (sekarang revisi ${row.revision}). Jalankan uji coba lagi.`, dryRun: null } }
   const active = activeDefinition(sql, row.type_id)!
   if (active.schemaVersion !== expectedSchemaVersion) return { conflict: { message: `Skema ${row.type_id} sudah berubah ke v${active.schemaVersion}. Perbarui migrasi dan uji coba lagi.`, dryRun: null } }
-  const prepared = prepare(sql, row, documentOf(sql, id, revision)!)
+  const prepared = prepare(sql, row, JSON.parse(documentOf(sql, id, revision)!))
   if (prepared.dryRun.token !== token) return { conflict: { message: 'Entri atau template berubah sejak uji coba. Jalankan uji coba lagi.', dryRun: prepared.dryRun } }
   if (prepared.dryRun.failures.length || !prepared.definition) return { failed: prepared.dryRun }
 
   const now = new Date().toISOString()
+  const version = apply(sql, row.type_id, active, prepared, userId, now)
+  sql.exec('UPDATE cms_migrations SET activated_schema_version = ?, activated_at = ?, updated_at = ? WHERE id = ?', version, now, now, id)
+  return { migration: getMigration(sql, id)!, schemaVersion: version }
+}
+
+/**
+ * The writes of a dry run without failures. A change made in the type form goes through here too, and is recorded like
+ * any migration when it has operations or rewrites entries.
+ */
+export function activatePrepared(sql: SqlStorage, document: MigrationDocument, prepared: Prepared, userId: number): number {
+  const now = new Date().toISOString()
+  const version = apply(sql, document.type, activeDefinition(sql, document.type)!, prepared, userId, now)
+  if (document.operations.length || prepared.entries.length) {
+    const { id } = sql.exec<{ id: number }>(
+      `INSERT INTO cms_migrations (type_id, revision, base_schema_version, activated_schema_version, activated_at, created_at, updated_at)
+       VALUES (?, 1, ?, ?, ?, ?, ?) RETURNING id`,
+      document.type, document.baseSchemaVersion, version, now, now, now,
+    ).one()
+    sql.exec('INSERT INTO cms_migration_revisions (migration_id, revision, document, created_by, created_at) VALUES (?, 1, ?, ?, ?)', id, JSON.stringify(document), userId, now)
+  }
+  return version
+}
+
+/** Writes the new schema version, entry revisions, and template revisions. Returns the version. */
+function apply(sql: SqlStorage, type: string, active: { definition: Definition; schemaVersion: number }, prepared: Prepared, userId: number, now: string): number {
   const version = active.schemaVersion + 1
-  sql.exec('UPDATE cms_types SET schema_version = ?, updated_at = ? WHERE id = ?', version, now, row.type_id)
-  sql.exec('INSERT INTO cms_schema_revisions (type_id, version, definition, created_by, created_at) VALUES (?, ?, ?, ?, ?)', row.type_id, version, JSON.stringify(prepared.definition), userId, now)
+  sql.exec('UPDATE cms_types SET schema_version = ?, updated_at = ? WHERE id = ?', version, now, type)
+  sql.exec('INSERT INTO cms_schema_revisions (type_id, version, definition, created_by, created_at) VALUES (?, ?, ?, ?, ?)', type, version, JSON.stringify(prepared.definition), userId, now)
 
   for (const entry of prepared.entries) {
     let next = entry.revision
@@ -308,7 +342,7 @@ export function activateMigration(sql: SqlStorage, id: number, revision: number,
     sql.exec('UPDATE cms_entries SET revision = ?, published_revision = COALESCE(?, published_revision), updated_at = ? WHERE id = ?', next, published, now, entry.id)
   }
   // A field that changed name, type, or public flag changes the rows of entries the migration did not rewrite too.
-  if (!sameReferences(active.definition, prepared.definition)) indexType(sql, row.type_id)
+  if (!sameReferences(active.definition, prepared.definition!)) indexType(sql, type)
   else for (const entry of prepared.entries) indexEntry(sql, entry.id)
 
   for (const template of prepared.templates) {
@@ -322,6 +356,5 @@ export function activateMigration(sql: SqlStorage, id: number, revision: number,
     sql.exec('UPDATE cms_templates SET revision = ?, published_revision = COALESCE(?, published_revision), updated_at = ? WHERE id = ?', next, published, now, template.id)
   }
 
-  sql.exec('UPDATE cms_migrations SET activated_schema_version = ?, activated_at = ?, updated_at = ? WHERE id = ?', version, now, now, id)
-  return { migration: getMigration(sql, id)!, schemaVersion: version }
+  return version
 }

@@ -137,7 +137,17 @@ Activation takes the migration draft's revision and the expected schema version.
 ### Migration contract
 
 - Converters (Step 5.1): `digits` (text, long text, or select to integer: `85000`, `85.000`, `Rp 85.000`; words or decimals fail), `text` and `textarea` (any value as text), `markdown` (plain text to Markdown, with Markdown characters escaped), `date` (`YYYY-MM-DD` or `DD/MM/YYYY`), `boolean` (`ya`/`tidak`, `true`/`false`, `1`/`0`), and `select` (text that is one of the new options).
-- One migration changes at most 200 entries and holds at most 50 operations, in a document of at most 512 KB. Activating 200 entries took about 10 ms in local workerd (`migrations.test.ts`).
+- One migration rewrites at most 1,000 entries and at most 8 million characters of their stored values (draft and published), and holds at most 50 operations, in a document of at most 512 KB. The dry run says when a limit is passed, and the type form says so before the owner starts. Memory is what runs out, not the row quota. Measured in local workerd (2027-01-02), for one save from the form that removes a field and turns a text price into a number:
+
+  | Entries × characters each | Summary | Save | Rows read | Rows written |
+  |---|---|---|---|---|
+  | 200 × 1,000 | 0.02 s | 0.05 s | 8,000 | 1,100 |
+  | 1,000 × 1,000 | 0.7 s | 1.5 s | 40,000 | 5,500 |
+  | 1,000 × 5,000 | 1.2 s | 3.4 s | 40,000 | 5,500 |
+  | 2,000 × 1,000 | 3 s | 8 s | 79,000 | 11,000 |
+  | 500 × 20,000 | 9 to 25 s | 17 to 34 s | 20,000 | 2,800 |
+
+  On the Free Plan (5M rows read and 100k written a day) a save at the limit costs under 1% of the reads and about 6% of the writes. Splitting a larger change into batches would need the type to hold two shapes at once, so it is not offered.
 - The dry run also returns a token: a fingerprint of the schema version, the draft revision, and the revisions of the type's entries and templates. Activation takes the draft revision, the expected schema version, and that token. It refuses with a conflict when any of them changed, including an entry saved or created after the dry run.
 - An entry whose published revision is also its draft gets one new revision when both values agree. Otherwise it gets a new published revision and a new draft on top. Both have action `migrate` and the new schema version. Templates get new revisions the same way.
 - `templates` in the document gives new layouts by template ID. Without one, a template's bindings follow the renames. Either way, the result must pass the new definition.
@@ -336,7 +346,8 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 
 - It uses the dry run, token, and activation of §1. Ruang writes the migration itself and asks only for the values it cannot convert, or lets the owner leave them empty.
 - The server refuses when anything the summary was made from has changed since. Somebody else’s change to the same type is never saved over: the owner loads the latest version and makes the change again (entries differ: decision 13).
-- One save converts at most the entries of one migration (§1). A type with more says so on its screen before the owner starts, and takes only changes that rewrite no entry.
+- One save rewrites at most what one migration may (§1: 1,000 entries, 8 million characters). A type with more says so on its screen before the owner starts; a change that rewrites few entries, or none, still saves.
+- A change of kind that no converter can read (to a picture, say) is taken only while no entry holds a value in the field.
 
 **Standard pages.** A type with pages gets a list at `/<alamat>` and a page per published entry at `/<alamat>/:slug` (`/<alamat>/*path` when nested), showing the fields marked for the site in form order.
 

@@ -141,8 +141,10 @@ describe('drafts and publication', () => {
     const entry = await created('produk', { slug: 'kopi', data: { nama: 'Kopi', harga: 5 } })
     const draft = await ok(await save(entry, { slug: 'kopi', data: { nama: 'Kopi' } }))
     await activate({ ...produk, fields: produk.fields.map(field => field.name === 'harga' ? { ...field, min: 10 } : field) })
-    expect(await fieldsOf(await action(draft, 'restore', { revision: 1 }))).toEqual({ harga: 'Harga paling kecil 10.' })
-    expect((await action(draft, 'publish')).status).toBe(200)
+    // The old price no longer fits: the restore leaves it out and says so.
+    const restored = await ok(await action(draft, 'restore', { revision: 1 }))
+    expect([restored.draft.data, (restored as Entry & { leftOut: string[] }).leftOut]).toEqual([{ nama: 'Kopi' }, ['Harga']])
+    expect((await action(restored, 'publish')).status).toBe(200)
   })
 })
 

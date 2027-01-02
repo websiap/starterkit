@@ -317,17 +317,39 @@ export function unpublishEntry(sql: SqlStorage, id: number, expected: number): W
   return { entry: getEntry(sql, id)! }
 }
 
-/** Copies a past revision into a new draft, checked against the active schema. It does not publish it. */
-export function restoreEntryRevision(sql: SqlStorage, id: number, revision: number, expected: number, userId: number): WriteResult | { error: 'revision_not_found' } | null {
+/**
+ * The values of a past revision that the definition can still hold, and the labels, as they were then, of those it
+ * cannot: a field that is gone, or a value its rules no longer accept.
+ */
+function stillFitting(sql: SqlStorage, typeId: string, definition: Definition, past: { schema_version: number }, data: Record<string, unknown>) {
+  const known = new Set(definition.fields.map(field => field.name))
+  const kept = Object.fromEntries(Object.entries(data).filter(([name]) => known.has(name)))
+  const parsed = parseEntryData(definition, kept)
+  // An error on a field without a value is "required": the restore then fails and names the field.
+  if ('errors' in parsed) for (const name of Object.keys(parsed.errors)) delete kept[name]
+  const gone = Object.keys(data).filter(name => !(name in kept))
+  if (!gone.length) return { data: kept, leftOut: [] }
+  const then = JSON.parse(sql.exec<{ definition: string }>(
+    'SELECT definition FROM cms_schema_revisions WHERE type_id = ? AND version = ?', typeId, past.schema_version,
+  ).one().definition) as Definition
+  const order = then.fields.map(field => field.name)
+  const labels = gone.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(name => then.fields.find(field => field.name === name)?.label ?? name)
+  return { data: kept, leftOut: labels }
+}
+
+/** Copies what still fits of a past revision into a new draft, checked against the active schema. It does not publish it. */
+export function restoreEntryRevision(sql: SqlStorage, id: number, revision: number, expected: number, userId: number): WriteResult | { entry: Entry; leftOut: string[] } | { error: 'revision_not_found' } | null {
   const loaded = forWrite(sql, id, expected)
   if (!loaded || 'conflict' in loaded) return loaded
   const { row, active } = loaded
   const past = revisionRow(sql, id, revision)
   if (!past) return { error: 'revision_not_found' }
-  const checked = checkRevision(sql, row.type_id, active.definition, id, inputOf(past), 'draft')
+  const input = inputOf(past)
+  const { data, leftOut } = stillFitting(sql, row.type_id, active.definition, past, input.data)
+  const checked = checkRevision(sql, row.type_id, active.definition, id, { ...input, data }, 'draft')
   if ('errors' in checked) return checked
   writeDraft(sql, row, active.schemaVersion, checked.revision, 'restore', userId, new Date().toISOString())
-  return { entry: getEntry(sql, id)! }
+  return { entry: getEntry(sql, id)!, leftOut }
 }
 
 type Reference = { id: number; field: string; onDelete: 'restrict' | 'clear'; type: string }

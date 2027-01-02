@@ -205,7 +205,7 @@ function seed(count: number) {
         `INSERT INTO cms_entries (type_id, revision, slug, published_revision, published_slug, published_at, created_at, updated_at)
          VALUES ('produk', 1, ?, 1, ?, ?, ?, ?) RETURNING id`, slug, slug, now, now, now).one()
       sql.exec(`INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, data, action, created_at) VALUES (?, 1, ?, ?, ?, 'save', ?)`,
-        id, version, slug, JSON.stringify({ nama: `Seed ${i}`, harga: `${10 + i}.000` }), now)
+        id, version, slug, JSON.stringify({ nama: `Seed ${i}`, harga: `${10 + (i % 900)}.000` }), now)
     }
   })
 }

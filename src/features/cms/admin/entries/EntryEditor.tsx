@@ -164,7 +164,12 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
 
   const act = (path: string, extra: Record<string, unknown>, notice: string) => {
     if (!entry) return
-    void run(() => request<Entry>(`/api/admin/entries/${entry.id}/${path}`, 'POST', { expectedRevision: entry.revision, ...extra }), () => { toast.success(notice) })
+    void run(() => request<Entry & { leftOut?: string[] }>(`/api/admin/entries/${entry.id}/${path}`, 'POST', { expectedRevision: entry.revision, ...extra }), saved => {
+      // A restored version can hold values the content type no longer has room for.
+      const { leftOut } = saved as Entry & { leftOut?: string[] }
+      if (leftOut?.length) toast.warning(`${notice} Tidak ikut dikembalikan: ${leftOut.join(', ')}.`, { duration: 10_000 })
+      else toast.success(notice)
+    })
   }
   async function remove() {
     if (!entry) return

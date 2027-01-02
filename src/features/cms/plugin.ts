@@ -329,7 +329,7 @@ const plugin = definePlugin({
     cmsActivateContentType: write((ctx: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
       atomic(ctx, sql => contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId))),
     cmsTypeInfo: read(({ sql }: RpcContext, id: string) => typeForm.typeInfo(sql, id)),
-    cmsPlanType: read(({ sql }: RpcContext, save: TypeSave) => typeForm.planType(sql, save)),
+    cmsPlanType: read(({ sql }: RpcContext, save: TypeSave) => typeForm.previewType(sql, save)),
     cmsSaveType: write((ctx: RpcContext, save: TypeSave, userId: number) => atomic(ctx, sql => typeForm.saveType(sql, save, userId))),
     cmsListEntries: read(({ sql }: RpcContext, typeId: string, search: string) => entries.listEntries(sql, typeId, search)),
     cmsGetEntry: read(({ sql }: RpcContext, id: number) => entries.getEntry(sql, id)),

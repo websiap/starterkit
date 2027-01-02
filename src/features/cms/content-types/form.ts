@@ -75,10 +75,15 @@ export const EXAMPLES: Example[] = [
 // ---- What the form sends and gets back ---------------------------------------------------------------------------
 
 /** A save of the form. `schemaVersion` is the version the owner loaded (0 for a new type), `token` that of the summary. */
-export type TypeSave = { definition: unknown; schemaVersion: number; token?: string }
+/** `values` answers the summary's questions, per entry: what the field holds instead; "" leaves it empty. */
+export type TypeSave = { definition: unknown; schemaVersion: number; token?: string; values?: TypeAnswers }
+export type TypeAnswers = Record<string, Partial<Record<'draft' | 'published' | 'both', Record<string, unknown>>>>
+/** An entry a line is about. `which` is absent when the draft and the published version are the same. */
 export type PlanRow = { title: string; from: string; to: string; which?: 'draft' | 'published' }
-export type PlanLine = { text: string; rows?: PlanRow[]; more?: number }
-export type TypePlan = { token: string; isNew: boolean; lines: PlanLine[]; blocked: string[]; entries: number }
+export type PlanLine = { text: string; rows?: PlanRow[] }
+/** A value the change cannot carry over by itself. */
+export type TypeQuestion = { entry: number; which: 'draft' | 'published' | 'both'; title: string; field: string; raw: string; problem: string }
+export type TypePlan = { token: string; isNew: boolean; lines: PlanLine[]; blocked: string[]; questions: TypeQuestion[]; entries: number }
 export type TypeInfo = {
   definition: Definition
   schemaVersion: number
@@ -86,6 +91,8 @@ export type TypeInfo = {
   builtin: boolean
   locked: string[]
   entries: number
+  /** More than one save may rewrite (MIGRATION_LIMITS): only a change that rewrites few of them, or none, saves. */
+  large: boolean
   /** Per field, the entries that hold a value in their draft or published version. */
   filled: Record<string, number>
 }
