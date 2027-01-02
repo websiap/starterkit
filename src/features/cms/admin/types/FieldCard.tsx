@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Copy, GripVertical, Trash2 } from 'lucide-react'
 import { LIMITS, type ContentTypeSummary, type FieldType } from '@/features/cms/content-types/contract'
-import { KINDS, OFFERED } from '@/features/cms/content-types/form'
+import { KINDS } from '@/features/cms/content-types/form'
 import { converterFor } from '@/features/cms/migrations/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -12,7 +12,8 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
-import { conditionSources, optionsOf, type Draft, type Row } from './draft'
+import { conditionSources, optionsOf, startInside, type Draft, type Row } from './draft'
+import { InsideFields } from './InsideFields'
 
 export const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive'
 
@@ -44,6 +45,8 @@ type Props = {
   pages: boolean
   /** How many entries hold a value in it. */
   filled: number
+  /** The same for a field inside it, by stored name. */
+  subFilled: (name: string) => number
   /** How many entries the type has. */
   entries: number
   types: ContentTypeSummary[]
@@ -58,7 +61,7 @@ type Props = {
   onRemove: () => void
 }
 
-export function FieldCard({ row, draft, index, open, locked, builtin, pages, filled, entries, types, errors, onToggle, onChange, onTitle, onMove, onDrag, onDrop, onCopy, onRemove }: Props) {
+export function FieldCard({ row, draft, index, open, locked, builtin, pages, filled, subFilled, entries, types, errors, onToggle, onChange, onTitle, onMove, onDrag, onDrop, onCopy, onRemove }: Props) {
   const id = `row-${row.key}`
   const name = row.label.trim() || 'Isian tanpa nama'
   const isTitle = row.key === draft.titleKey
@@ -101,8 +104,11 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
         </Setting>
         <Setting id={`${id}-type`} label="Jenis isian" hint={locked ? 'Isian bawaan: jenis dan wajibnya tetap, karena situs memakainya.' : saved && filled ? 'Sudah ada isinya: hanya jenis yang bisa menerima isi lama yang bisa dipilih.' : KINDS[row.type].about}>
           <select id={`${id}-type`} className={selectClass} value={row.type} disabled={locked || isTitle}
-            onChange={event => onChange({ type: event.target.value as FieldType, initial: '', maxLength: '', min: '', max: '', rupiah: false })}>
-            {(OFFERED.includes(row.type) ? OFFERED : [row.type, ...OFFERED]).map(kind => <option key={kind} value={kind} disabled={!allowed(kind)}>{KINDS[kind].label}{allowed(kind) ? '' : ' (isi lama tidak bisa dipindah)'}</option>)}
+            onChange={event => {
+              const type = event.target.value as FieldType
+              onChange({ type, initial: '', maxLength: '', min: '', max: '', rupiah: false, ...(row.inside.length ? {} : { inside: startInside(type, row.public) }) })
+            }}>
+            {(Object.keys(KINDS) as FieldType[]).map(kind => <option key={kind} value={kind} disabled={!allowed(kind)}>{KINDS[kind].label}{allowed(kind) ? '' : ' (isi lama tidak bisa dipindah)'}</option>)}
           </select>
         </Setting>
         {row.type === 'select' && <Setting id={`${id}-options`} label="Pilihan" hint="Satu pilihan per baris." error={error('options')}>
@@ -121,6 +127,7 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
             <label className="flex gap-2"><input type="radio" name={`${id}-delete`} checked={row.onDelete === 'clear'} disabled={locked || row.required} onChange={() => onChange({ onDelete: 'clear' })} /><span>Boleh, isian ini jadi kosong.{row.required && <span className="text-muted-foreground"> Tidak bisa untuk isian wajib.</span>}</span></label>
           </fieldset>
         </>}
+        {(row.type === 'group' || row.type === 'repeater') && <InsideFields row={row} errors={errors} shown={pages} filled={subFilled} onChange={onChange} />}
         {row.type === 'integer' && <Check id={`${id}-rupiah`} checked={row.rupiah} disabled={locked} onChange={rupiah => onChange({ rupiah })} title="Tampilkan sebagai rupiah" about="Angka 85000 tampil sebagai “Rp 85.000”." />}
         <Setting id={`${id}-help`} label="Petunjuk pengisian" hint="Tampil di bawah isian pada formulir. Boleh kosong.">
           <Input id={`${id}-help`} value={row.help} maxLength={LIMITS.helpLength} onChange={event => onChange({ help: event.target.value })} />

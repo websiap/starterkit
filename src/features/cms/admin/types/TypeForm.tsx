@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isShown, singularOf, type ContentTypeSummary, type Definition, type DefinitionError, type FieldType } from '@/features/cms/content-types/contract'
-import { EXAMPLES, KINDS, OFFERED, pagesMark, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
+import { EXAMPLES, KINDS, pagesMark, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion } from '@/features/cms/content-types/form'
 import { SitePreview } from '@/features/cms/admin/site/SitePreview'
 import { FieldControl } from '@/features/cms/admin/entries/FieldControl'
 import type { Value } from '@/features/cms/admin/entries/values'
@@ -24,7 +24,7 @@ import { Check, FieldCard, Setting } from './FieldCard'
 import { SaveDialog } from './SaveDialog'
 import { CreatedPanel } from './CreatedPanel'
 import { DeleteButton } from './DeleteButton'
-import { addRow, definitionOf, draftErrors, draftOf, newRow, type Draft, type Row } from './draft'
+import { addRow, definitionOf, draftErrors, draftOf, newKey, newRow, startInside, type Draft, type Row } from './draft'
 
 const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
 const useTypes = () => useQuery<ContentTypeSummary[]>({ queryKey: ['/api/admin/types'] })
@@ -81,7 +81,7 @@ function serverErrors(errors: DefinitionError[], draft: Draft): Record<string, s
   return Object.fromEntries(errors.map(error => {
     const field = /^fields\[(\d+)\]\.(\w+)/.exec(error.path)
     const row = field && draft.rows[Number(field[1])]
-    return [row ? `${row.key}.${field![2] === 'label' ? 'label' : 'limits'}` : error.path, error.message]
+    return [row ? `${row.key}.${field![2] === 'label' ? 'label' : field![2] === 'fields' ? 'inside' : 'limits'}` : error.path, error.message]
   }))
 }
 
@@ -162,7 +162,7 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
   }
   function add(type: FieldType) {
     // A new field is on the site by default when the type has pages (SPEC §7.6).
-    const next = addRow(draft, type, { public: pages.on })
+    const next = addRow(draft, type, { public: pages.on, inside: startInside(type, pages.on) })
     const key = next.rows.at(-1)!.key
     change(next); setOpen(new Set([...open, key])); setAdding(false)
     focus.current = `row-${key}-label`
@@ -281,13 +281,13 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
         <ol className="space-y-2">
           {draft.rows.map((row, index) => <li key={row.key}>
             <FieldCard row={row} draft={draft} index={index} open={open.has(row.key)} builtin={builtin} locked={info?.locked.includes(row.key) ?? false} pages={pages.on}
-              filled={row.stored ? info?.filled[row.stored.name] ?? 0 : 0} entries={info?.entries ?? 0} types={types} errors={errors}
+              filled={row.stored ? info?.filled[row.stored.name] ?? 0 : 0} subFilled={name => row.stored ? info?.filled[`${row.stored.name}.${name}`] ?? 0 : 0} entries={info?.entries ?? 0} types={types} errors={errors}
               onToggle={() => setOpen(new Set(open.has(row.key) ? [...open].filter(key => key !== row.key) : [...open, row.key]))}
               onChange={part => changeRow(row.key, part)}
               onTitle={() => change({ ...draft, titleKey: row.key, rows: draft.rows.map(candidate => candidate.key === row.key ? { ...candidate, required: true, public: true, showIf: null } : candidate) })}
               onMove={to => move(row.key, to)} onDrag={key => { dragged.current = key }} onDrop={() => { if (dragged.current) move(dragged.current, index) }}
               onCopy={() => {
-                const copy = { ...row, key: newRow(row.type).key, stored: null, label: `${row.label} (salinan)`.slice(0, 100) }
+                const copy = { ...row, key: newKey(), stored: null, label: `${row.label} (salinan)`.slice(0, 100), inside: row.inside.map(inner => ({ ...inner, key: newKey() })) }
                 change({ ...draft, rows: draft.rows.flatMap(candidate => candidate.key === row.key ? [candidate, copy] : [candidate]) })
                 setOpen(new Set([...open, copy.key])); focus.current = `row-${copy.key}-label`
               }}
@@ -331,7 +331,7 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Tambah isian</DialogTitle><DialogDescription>Pilih jenis isiannya.</DialogDescription></DialogHeader>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {OFFERED.map(kind => <li key={kind}>
+          {(Object.keys(KINDS) as FieldType[]).map(kind => <li key={kind}>
             <button type="button" className="h-full w-full rounded-lg border p-3 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => add(kind)}>
               <span className="font-medium">{KINDS[kind].label}</span>
               <span className="block text-sm text-muted-foreground">{KINDS[kind].about}</span>

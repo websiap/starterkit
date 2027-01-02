@@ -22,11 +22,14 @@ type Props<T> = {
   /** What a deleted row held, for its placeholder. */
   named?: (item: T) => string
   disabled: boolean
+  max?: number
+  /** What “Duplikat” puts in the new row, when a plain copy will not do. */
+  clone?: (item: T) => T
 }
 
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
-export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = true, kept, named, disabled }: Props<T>) {
+export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = true, kept, named, disabled, max = LIMITS.rows, clone = item => structuredClone(item) }: Props<T>) {
   const list = useId()
   // A key per row, moved with it: a control that reads its value once keeps the right one.
   const next = useRef(items.length)
@@ -60,7 +63,7 @@ export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = 
   const insert = (index: number, rows: T[], ids: number[]) => change(
     [...items.slice(0, index), ...rows, ...items.slice(index)], [...keys.slice(0, index), ...ids, ...keys.slice(index)])
   const add = (rows: T[]) => {
-    const more = rows.slice(0, LIMITS.rows - items.length)
+    const more = rows.slice(0, max - items.length)
     if (!more.length) return
     const ids = more.map(() => next.current++)
     const added = `li[data-rows="${list}"][data-key="${ids.at(-1)}"]`
@@ -72,7 +75,7 @@ export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = 
     const id = next.current++
     focus.current = [button(id, 'copy'), button(id, 'remove')]
     setSaid(`${Noun} ${index + 1} diduplikat.`)
-    insert(index + 1, [structuredClone(items[index]!)], [id])
+    insert(index + 1, [clone(items[index]!)], [id])
   }
   const remove = (index: number) => {
     const item = items[index]!, key = keys[index]!
@@ -94,7 +97,7 @@ export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = 
   const holes = (at: number) => removed.map((row, position) => Math.min(row.index, items.length) !== at ? null
     : <li key={`gone-${row.key}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
       <span className="min-w-0 break-words">{Noun} dihapus{named?.(row.item) ? `: “${named(row.item)}”` : ''}.</span>
-      <Button type="button" variant="outline" size="sm" disabled={disabled || items.length >= LIMITS.rows} data-undo={row.key} onClick={() => undo(position)}>Urungkan</Button>
+      <Button type="button" variant="outline" size="sm" disabled={disabled || items.length >= max} data-undo={row.key} onClick={() => undo(position)}>Urungkan</Button>
     </li>)
 
   return <div ref={box} className="space-y-3">
@@ -108,7 +111,7 @@ export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = 
             onClick={() => { const id = move(index, index - 1); focus.current = [button(id, 'up'), button(id, 'down')] }}><ArrowUp />Naik</Button>
           <Button type="button" variant="ghost" size="sm" {...act('down')} disabled={disabled || index === items.length - 1} aria-label={`Turunkan ${label}`}
             onClick={() => { const id = move(index, index + 1); focus.current = [button(id, 'down'), button(id, 'up')] }}><ArrowDown />Turun</Button>
-          {copy && <Button type="button" variant="ghost" size="icon" className="size-8" {...act('copy')} disabled={disabled || items.length >= LIMITS.rows} aria-label={`Duplikat ${label}`} title="Duplikat" onClick={() => duplicate(index)}><Copy /></Button>}
+          {copy && <Button type="button" variant="ghost" size="icon" className="size-8" {...act('copy')} disabled={disabled || items.length >= max} aria-label={`Duplikat ${label}`} title="Duplikat" onClick={() => duplicate(index)}><Copy /></Button>}
           <Button type="button" variant="ghost" size="icon" className="size-8 text-destructive" {...act('remove')} disabled={disabled} aria-label={`Hapus ${label}`} title="Hapus" onClick={() => remove(index)}><Trash2 /></Button>
         </div>
         const grip = <span draggable={!disabled} aria-hidden="true" title="Seret untuk memindahkan" className="cursor-grab text-muted-foreground"
@@ -133,8 +136,8 @@ export function Rows<T>({ items, onChange, noun, render, adder, compact, copy = 
       })}
       {holes(items.length)}
     </ol>
-    {adder(add, { disabled: disabled || items.length >= LIMITS.rows, 'data-rows': list, 'data-act': 'add' })}
-    {items.length >= LIMITS.rows && <p className="text-xs text-muted-foreground">Paling banyak {LIMITS.rows} {noun}.</p>}
+    {adder(add, { disabled: disabled || items.length >= max, 'data-rows': list, 'data-act': 'add' })}
+    {items.length >= max && <p className="text-xs text-muted-foreground">Paling banyak {max} {noun}.</p>}
     <p className="sr-only" role="status">{said}</p>
   </div>
 }

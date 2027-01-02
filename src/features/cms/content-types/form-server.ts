@@ -86,12 +86,16 @@ function formErrors(sql: SqlStorage, next: Definition, current: Definition | nul
   const name = next.label.toLowerCase()
   const namesake = listContentTypes(sql).find(type => type.id !== next.id && type.label.toLowerCase() === name)
   if (namesake && current?.label.toLowerCase() !== name) errors.push({ path: 'label', message: `Sudah ada jenis konten bernama “${next.label}”.` })
-  const labels = new Set<string>()
-  next.fields.forEach((field, index) => {
-    const label = field.label.toLowerCase()
-    if (labels.has(label)) errors.push({ path: `fields[${index}].label`, message: `Sudah ada isian bernama “${field.label}”.` })
-    labels.add(label)
-  })
+  const unique = (fields: Field[], path: string) => {
+    const labels = new Set<string>()
+    fields.forEach((field, index) => {
+      const label = field.label.toLowerCase()
+      if (labels.has(label)) errors.push({ path: `${path}[${index}].label`, message: `Sudah ada isian bernama “${field.label}”.` })
+      labels.add(label)
+      if (isContainer(field)) unique(field.fields, `${path}[${index}].fields`)
+    })
+  }
+  unique(next.fields, 'fields')
   if (current) errors.push(...builtinErrors(current, next))
   return errors
 }

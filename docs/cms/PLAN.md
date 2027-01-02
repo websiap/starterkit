@@ -129,7 +129,8 @@ Two releases: the new field kinds first, useful on their own for the owner’s t
   Done: templates bind `entry.group.sub`, and lists `entry.rows`, `entry.gallery` (`item.image`), and nested ones; a list of rows shows all rows (a list of entries keeps its page size). Standard pages label every value down to two containers, and drop field names, then fields, rather than pass the 200-node limit. `nested-pages.test.ts`.
 - [x] **10.5 Rows in the entry form:** add, order by button and drag, duplicate, delete with undo; usable at 360 px.
   Done: `admin/entries/{Rows,FieldControl,values}.tsx`; a gallery takes several pictures at once. Found and fixed on the way: since 0.6.0 the save dialog sent a typed number as text, so a question about a number field could not be answered there.
-- [ ] **10.6 The type form for group, repeater, and gallery,** with the change summary that names rows.
+- [x] **10.6 The type form for group, repeater, and gallery,** with the change summary that names rows.
+  Done: the form edits one level inside a group or a row (short text, long text, number, yes or no, date, choice, picture; each with “required” and “shown on the site”), with delete then “Urungkan”. A removed name is never given to another sub-field; two sub-fields of one label are refused by the server too. What only a JSON file can make inside (deeper groups, relations, Markdown) stays as it is. `nested-form.test.ts`.
 - [ ] **10.7 Multiple relations, link, and email,** in data and screens; picture shrinking at upload if confirmed. Release.
 
 **Exit:** an owner gives a product variants and a gallery in the browser, and a migration keeps them. **Tests:** CMS-22 for nested fields.

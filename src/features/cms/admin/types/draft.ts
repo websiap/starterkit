@@ -1,6 +1,6 @@
 // What the type form holds while it is edited, and the definition it stands for. A stored definition that nobody
 // touched comes back as it was, so saving it changes nothing. Pure.
-import { singularOf, type Definition, type Field, type FieldType } from '@/features/cms/content-types/contract'
+import { isContainer, singularOf, type Definition, type Field, type FieldType } from '@/features/cms/content-types/contract'
 import { fieldName, typeId } from '@/features/cms/content-types/form'
 
 export type Row = {
@@ -23,6 +23,10 @@ export type Row = {
   min: string
   max: string
   initial: string
+  /** What one row of a repeated field is called; empty takes the field's name. */
+  noun: string
+  /** The fields of a group or a row. */
+  inside: Row[]
 }
 export type Draft = { label: string; singular: string; hierarchical: boolean; titleKey: string; rows: Row[] }
 
@@ -36,13 +40,23 @@ function rowOf(field: Field): Row {
     showIf: field.showIf ? { source: field.showIf.field, value: field.showIf.value } : null,
     options: (values.options ?? []).join('\n'), target: values.target ?? '', onDelete: values.onDelete ?? 'restrict',
     rupiah: values.format === 'rupiah', maxLength: text(values.maxLength), min: text(values.min), max: text(values.max), initial: text(values.default),
+    noun: field.type === 'repeater' ? field.singular ?? '' : '', inside: isContainer(field) ? field.fields.map(rowOf) : [],
   }
 }
 
 let counter = 0
+export const newKey = () => `baru-${++counter}`
 export function newRow(type: FieldType): Row {
-  return { key: `baru-${++counter}`, stored: null, type, label: '', help: '', required: false, public: false, showIf: null, options: '', target: '', onDelete: 'restrict', rupiah: false, maxLength: '', min: '', max: '', initial: '' }
+  return { key: newKey(), stored: null, type, label: '', help: '', required: false, public: false, showIf: null, options: '', target: '', onDelete: 'restrict', rupiah: false, maxLength: '', min: '', max: '', initial: '', noun: '', inside: [] }
 }
+/** A new group or list starts with one field inside, to be renamed. */
+export const startInside = (type: FieldType, shown: boolean): Row[] => type === 'group' || type === 'repeater'
+  ? [{ ...newRow('text'), label: 'Nama', required: type === 'repeater', public: shown }] : []
+
+/** The kinds the form offers inside a group or a row. Anything else there comes from a JSON file and stays as it is. */
+export const INSIDE: FieldType[] = ['text', 'textarea', 'integer', 'boolean', 'date', 'select', 'image']
+export const fromFile = (row: Row) => !!row.stored && !INSIDE.includes(row.stored.type)
+
 export const addRow = (draft: Draft, type: FieldType, values: Partial<Row> = {}): Draft => ({ ...draft, rows: [...draft.rows, { ...newRow(type), ...values }] })
 
 /** The draft of a stored type, or of a new one (null): one title field. */
@@ -60,8 +74,21 @@ export function draftOf(definition: Definition | null): Draft {
 export const optionsOf = (row: Row) => row.options.split('\n').map(line => line.trim()).filter(Boolean)
 const whole = (value: string) => /^-?\d{1,15}$/.test(value.trim())
 
+/** The sub-fields a group or a row stands for: stored ones keep their names, new ones are named from their labels. */
+function fieldsInside(row: Row): Field[] {
+  const was = row.stored && isContainer(row.stored) ? row.stored.fields : []
+  // A name that is gone is not given to another field, which would take over its values.
+  const taken = new Set(was.map(field => field.name))
+  const used = new Set<string>()
+  return row.inside.map(inner => {
+    const name = inner.stored && !used.has(inner.stored.name) ? inner.stored.name : fieldName(inner.label, new Set([...taken, ...used]))
+    used.add(name)
+    return fieldOf(inner, name, new Map(), false)
+  })
+}
+
 /** One field as the definition stores it. A property the stored field spelled out stays spelled out. */
-function fieldOf(row: Row, name: string, names: Map<string, string>): Field {
+function fieldOf(row: Row, name: string, names: Map<string, string>, top = true): Field {
   const was = row.stored as Record<string, unknown> | null
   const field: Record<string, unknown> = { name, type: row.type, label: row.label.trim() }
   const flag = (key: 'required' | 'public') => { if (row[key] || was?.[key] === false) field[key] = row[key] }
@@ -88,9 +115,10 @@ function fieldOf(row: Row, name: string, names: Map<string, string>): Field {
       field.target = row.target
       if (row.onDelete === 'clear' || was?.onDelete !== undefined) field.onDelete = row.onDelete
       break
-    // What is inside stays as it is stored.
     case 'group': case 'repeater':
-      for (const key of ['singular', 'fields']) if (was?.[key] !== undefined) field[key] = was[key]
+      // The form edits one level; what is deeper stays as it is stored.
+      field.fields = top ? fieldsInside(row) : was?.fields
+      if (row.type === 'repeater' && row.noun.trim()) field.singular = row.noun.trim()
       break
   }
   return field as Field
@@ -150,6 +178,21 @@ export function draftErrors(draft: Draft): Record<string, string> {
       else if (options.length > 100 || options.some(option => option.length > 200)) fail('options', 'Paling banyak 100 pilihan, masing-masing 200 huruf.')
     }
     if (row.type === 'relation' && !row.target) fail('target', 'Pilih dari jenis konten mana.')
+    if (row.type === 'group' || row.type === 'repeater') {
+      if (!row.inside.length) fail('inside', 'Tambah minimal satu isian di dalamnya.')
+      const inner = new Set<string>()
+      for (const sub of row.inside) {
+        const name = sub.label.trim().toLowerCase()
+        if (!name) fail(`inside.${sub.key}.label`, 'Beri nama isian ini.')
+        else if (inner.has(name)) fail(`inside.${sub.key}.label`, `Sudah ada isian bernama “${sub.label.trim()}” di sini.`)
+        inner.add(name)
+        if (sub.type === 'select') {
+          const options = optionsOf(sub)
+          if (!options.length) fail(`inside.${sub.key}.options`, 'Tulis minimal satu pilihan.')
+          else if (new Set(options).size !== options.length) fail(`inside.${sub.key}.options`, 'Ada pilihan yang ditulis dua kali.')
+        }
+      }
+    }
     if (row.showIf) {
       const source = conditionSources(draft, row).find(candidate => candidate.key === row.showIf!.source)
       if (!source) fail('showIf', 'Isian syaratnya harus berada di atas isian ini.')

@@ -17,9 +17,6 @@ export const KINDS: Record<FieldType, { label: string; about: string; example: s
   gallery: { label: 'Galeri', about: 'Beberapa gambar berurutan.', example: 'Foto produk dari beberapa sisi' },
 }
 
-/** The kinds the type form offers. Groups, rows, and galleries come to its screens in step 10.6. */
-export const OFFERED = (Object.keys(KINDS) as FieldType[]).filter(kind => !['group', 'repeater', 'gallery'].includes(kind))
-
 /** A label as a lowercase ASCII key: words joined by `joiner`, starting with a letter. */
 function keyOf(label: string, joiner: string, fallback: string): string {
   const words = label.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
