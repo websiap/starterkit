@@ -1,7 +1,7 @@
 // Content types and their schema revisions (docs/cms/SPEC.md §1 "Import and activation"). The active definition is the
 // revision whose version equals cms_types.schema_version. Activation re-runs the dry run in the same synchronous write.
 import {
-  FIELD_TYPE_LABEL, allFields, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
+  FIELD_TYPE_LABEL, allFields, isRelation, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
   type DefinitionError, type DryRun, type Field, parseDefinition,
 } from './contract'
 import { indexType, sameReferences } from '@/features/cms/entries/references'
@@ -58,7 +58,7 @@ export function dryRunContentType(sql: SqlStorage, value: unknown): { definition
   const { definition } = parsed
   const errors: DefinitionError[] = []
   for (const { field, path } of allFields(definition.fields)) {
-    if (field.type !== 'relation' || field.target === definition.id) continue
+    if (!isRelation(field) || field.target === definition.id) continue
     if (!sql.exec('SELECT 1 FROM cms_types WHERE id = ?', field.target).toArray().length) {
       errors.push({ path: `${path}.target`, message: `Tipe “${field.target}” tidak ada.` })
     }

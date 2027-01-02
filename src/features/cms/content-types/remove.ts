@@ -1,7 +1,7 @@
 // Deleting a content type (SPEC §7.6): with its pages, migrations, and definition history in one write, or refused with
 // every reason named. Media files stay. Runs inside the Durable Object.
 import { BUILTIN_IDS, type TypeDeletion } from './form'
-import { allFields, singularOf, type Definition } from './contract'
+import { allFields, singularOf, type Definition, isRelation } from './contract'
 import { activeDefinition, activeDefinitions } from './server'
 import { storedHome, typeInMenus } from '@/features/cms/site/server'
 import { listBindings } from '@/features/cms/templates/server'
@@ -22,7 +22,7 @@ export function typeDeletion(sql: SqlStorage, definition: Definition): TypeDelet
   const isHome = home ? home.kind === 'list' && home.type === id : bindings.some(binding => binding.pattern === '/' && binding.type === id)
   if (isHome) blocked.push('Halaman beranda menampilkan daftarnya. Pilih beranda lain dulu.')
   for (const other of activeDefinitions(sql)) {
-    const field = other.id !== id && [...allFields(other.fields)].map(found => found.field).find(field => field.type === 'relation' && field.target === id)
+    const field = other.id !== id && [...allFields(other.fields)].map(found => found.field).find(field => isRelation(field) && field.target === id)
     if (field) blocked.push(`Jenis “${other.label}” masih mengambil pilihan dari sini (isian “${field.label}”). Hapus isian itu dulu.`)
   }
 

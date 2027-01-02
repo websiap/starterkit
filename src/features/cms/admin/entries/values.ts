@@ -13,7 +13,7 @@ export function formValue(field: Field, stored: unknown, fresh: boolean): Value 
   switch (field.type) {
     case 'group': return formValues(field.fields, isValues(value) ? value : {}, fresh)
     case 'repeater': return Array.isArray(value) ? value.map(row => formValues(field.fields, isValues(row) ? row : {}, false)) : []
-    case 'gallery': return Array.isArray(value) ? value as number[] : []
+    case 'gallery': case 'relations': return Array.isArray(value) ? value as number[] : []
     case 'boolean': return value === true
     case 'relation': case 'image': return (value as number | undefined) ?? null
     default: return value === undefined ? '' : String(value)
@@ -33,7 +33,7 @@ export function dataValue(field: Field, value: Value | undefined): unknown {
     }
     // Every row is sent, also an empty one, so that an error names the row the owner sees.
     case 'repeater': return (value as Values[]).length ? (value as Values[]).map(row => dataValues(field.fields, row)) : undefined
-    case 'gallery': return (value as number[]).length ? value : undefined
+    case 'gallery': case 'relations': return (value as number[]).length ? value : undefined
     case 'integer': return typeof value === 'string' && /^-?\d+$/.test(value.trim()) ? Number(value.trim()) : value
     default: return value
   }

@@ -9,15 +9,15 @@ Branch: `usecase/cms`
 
 **Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6), `cms/v0.4.0` at `8c04d984b7` (Phase 7), `cms/v0.5.0` at `c2c8c45c4c` (Phase 8), and `cms/v0.6.0` at `63576ddb9e` (Phase 9, content types without JSON; pushed by the orchestrator, CI and the Release workflow green, three files uploaded). Do not move or delete tags. The orchestrator pushes and tags. The trial on a real Cloudflare site is still to come.
 
-**Phase 10 (blocks):** the user approved the 10.1 proposals (SPEC §7.4, decisions 23 to 26): two releases, 0.7.0 nested data and 0.8.0 blocks. Release A is being built (PLAN 10.2 to 10.7): **10.2 to 10.6 done** and committed, not pushed; 10.7 next, then version 0.7.0 with release notes. Do not start block work (10.8 on).
+**Phase 10 (blocks):** the user approved the 10.1 proposals (SPEC §7.4, decisions 23 to 26): two releases, 0.7.0 nested data and 0.8.0 blocks. Release A is being built (PLAN 10.2 to 10.7): **10.2 to 10.7 done** and committed, not pushed, then version 0.7.0 with release notes. Do not start block work (10.8 on).
 
-Last check: `bun run check`, `init-project --check`, and the CMS tests (366 passed). The full suite and the build run once at the end of release A.
+Last check: `bun run check`, `init-project --check`, and the CMS tests (376 passed). The full suite and the build run once at the end of release A.
 
 The orchestrator accepted two edge cases of the one-row type redirect (an old address with the slug of a newer entry leads to that entry; another type that takes an old address ends the redirect under it) and will mention them to the user.
 
 ## Next
 
-PLAN 10.7 (multiple relations, link, email; picture shrinking before upload), then the 0.7.0 release notes and version, the full suite, the build, the measurements, and a browser pass.
+Finish release A: measurements near the limits, the 0.6.0 upgrade proof and nested values in `backup-restore.test.ts`, the 0.7.0 release notes, the full suite, the build, and a last browser pass.
 
 Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. Phase 9 adds none on the same data; each further type with pages adds about 6 rows to every uncached page (all routes are read). The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 

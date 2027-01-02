@@ -61,7 +61,7 @@ export function MediaGrid({ onPick, selected, chosen }: {
         </label>
       </Button>
     </div>
-    <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, GIF, atau AVIF, paling besar 5 MB.</p>
+    <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, GIF, atau AVIF, paling besar 5 MB. Foto besar diperkecil dulu sebelum diunggah.</p>
     {data?.items.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{q ? 'Tidak ada gambar yang cocok.' : 'Pustaka media masih kosong.'}</p>}
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
       {data?.items.map(item => <li key={item.id} className={`overflow-hidden rounded-lg border bg-card ${selected === item.id || chosen?.includes(item.id) ? 'ring-2 ring-primary' : ''}`}>

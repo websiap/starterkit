@@ -2,7 +2,7 @@
 // so that "who uses this" reads a few rows instead of every entry. Every write that changes a revision, the published
 // pointer, or a reference field's type or public flag calls `indexEntry` or `indexType` in the same transaction.
 // Deleting an entry removes its rows (ON DELETE CASCADE).
-import { isContainer, leaves, type Definition, type Field } from '@/features/cms/content-types/contract'
+import { isContainer, isRelation, leaves, type Definition, type Field } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import type { MediaUse } from '@/features/cms/media/contract'
@@ -18,9 +18,9 @@ function referencesIn(definition: Definition, data: EntryData): Reference[] {
     const { field, value, name } = leaf
     // The images written in a text use their media like an image field does.
     const targets: unknown[] = field.type === 'markdown' ? (typeof value === 'string' ? textImages(value) : [])
-      : field.type === 'gallery' ? (Array.isArray(value) ? value : [])
+      : field.type === 'gallery' || field.type === 'relations' ? (Array.isArray(value) ? value : [])
         : field.type === 'image' || field.type === 'relation' ? [value] : []
-    const kind = field.type === 'relation' ? 'entry' : 'media'
+    const kind = isRelation(field) ? 'entry' : 'media'
     for (const target of targets) {
       if (typeof target !== 'number') continue
       const key = `${name} ${target}`
@@ -57,7 +57,7 @@ export function indexType(sql: SqlStorage, typeId: string) {
   for (const { id } of sql.exec<{ id: number }>('SELECT id FROM cms_entries WHERE type_id = ?', typeId).toArray()) indexEntry(sql, id)
 }
 
-const USES = new Set<Field['type']>(['image', 'relation', 'markdown', 'gallery'])
+const USES = new Set<Field['type']>(['image', 'relation', 'relations', 'markdown', 'gallery'])
 /** What decides the rows: where each reference field is, whether visitors see it, and what hides it. */
 function rules(fields: Field[], at: { name: string; public: boolean; showIf?: Field['showIf'] }): string[] {
   return fields.flatMap(field => {

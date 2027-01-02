@@ -2,9 +2,8 @@
 // parse and plan with the same functions. A migration moves one content type from its base schema version to a new
 // definition, with ordered operations, fixed converters, and per-entry values. Checks that need the database live in
 // server.ts.
-import {
-  allFields, fieldAt, holdersOf, isContainer, isDate, parentPath, parseDefinition, type Definition, type DefinitionError, type Field, type FieldType,
-} from '@/features/cms/content-types/contract'
+import { isAddress } from '@/features/mail/contract'
+import { allFields, fieldAt, holdersOf, isContainer, isDate, parentPath, parseDefinition, type Definition, type DefinitionError, type Field, type FieldType, safeUrl } from '@/features/cms/content-types/contract'
 import type { EntryData } from '@/features/cms/entries/contract'
 import type { Node } from '@/features/cms/templates/contract'
 
@@ -30,9 +29,9 @@ export const CONVERTERS = {
   /** "85000", "85.000", "Rp 85.000" → 85000. Text with words or decimals fails. */
   digits: { from: ['text', 'textarea', 'select'], to: 'integer', label: 'Angka dari teks' },
   /** Any value as plain text. */
-  text: { from: ['textarea', 'markdown', 'integer', 'date', 'select', 'boolean'], to: 'text', label: 'Teks' },
+  text: { from: ['textarea', 'markdown', 'integer', 'date', 'select', 'boolean', 'link', 'email'], to: 'text', label: 'Teks' },
   /** Text or long text as a long text, unchanged. */
-  textarea: { from: ['text', 'markdown', 'select', 'integer', 'date'], to: 'textarea', label: 'Teks panjang' },
+  textarea: { from: ['text', 'markdown', 'select', 'integer', 'date', 'link', 'email'], to: 'textarea', label: 'Teks panjang' },
   /** Plain text as Markdown, with Markdown characters escaped so the text reads the same. */
   markdown: { from: ['text', 'textarea'], to: 'markdown', label: 'Markdown dari teks biasa' },
   /** "2026-11-29" or "29/11/2026" → 2026-11-29. */
@@ -43,6 +42,12 @@ export const CONVERTERS = {
   select: { from: ['text'], to: 'select', label: 'Pilihan dari teks' },
   /** One picture → a gallery holding it. */
   gallery: { from: ['image'], to: 'gallery', label: 'Galeri dari gambar' },
+  /** A text kept when it is a web address or a site path. */
+  link: { from: ['text', 'textarea'], to: 'link', label: 'Tautan dari teks' },
+  /** A text kept when it is an email address. */
+  email: { from: ['text', 'textarea'], to: 'email', label: 'Email dari teks' },
+  /** One chosen entry → a list holding it. */
+  relations: { from: ['relation'], to: 'relations', label: 'Beberapa isi dari satu' },
 } as const satisfies Record<string, { from: readonly FieldType[]; to: FieldType; label: string }>
 export type ConverterName = keyof typeof CONVERTERS
 
@@ -264,7 +269,9 @@ function valueFits(field: Field, value: unknown): boolean {
     case 'date': return isDate(value)
     case 'select': return typeof value === 'string' && field.options.includes(value)
     case 'image': case 'relation': return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-    case 'gallery': case 'group': case 'repeater': return false
+    case 'gallery': case 'group': case 'repeater': case 'relations': return false
+    case 'link': return safeUrl(value)
+    case 'email': return isAddress(value)
     default: return typeof value === 'string'
   }
 }
@@ -301,6 +308,12 @@ export function convert(name: ConverterName, value: unknown, field: Field): { va
       return field.type === 'select' && typeof text === 'string' && field.options.includes(text) ? { value: text } : { error: `“${String(value)}” bukan salah satu pilihan.` }
     case 'gallery':
       return typeof value === 'number' ? { value: [value] } : { error: `“${String(value)}” bukan gambar.` }
+    case 'link':
+      return safeUrl(text) ? { value: text } : { error: `“${String(value)}” bukan alamat yang bisa dipakai. Awali dengan https:// atau “/”.` }
+    case 'email':
+      return isAddress(text) ? { value: text } : { error: `“${String(value)}” bukan alamat email.` }
+    case 'relations':
+      return typeof value === 'number' ? { value: [value] } : { error: `“${String(value)}” bukan pilihan.` }
   }
 }
 

@@ -1,5 +1,6 @@
 // Renders a checked layout with the data the Durable Object supplied (RenderInput). It reads nothing itself: list data
 // arrives in one bounded query. JSX escapes every text value; URLs are checked again here; Markdown has no raw HTML.
+import { isAddress } from '@/features/mail/contract'
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderMarkdown } from '@/features/cms/markdown/render'
 import type { Pager } from './server'
@@ -68,7 +69,9 @@ export function RenderNode({ node, context, imageUrl, pager }: { node: Node; con
       return <img class={`cms-image ratio-${ratio}${props.rounded ? ' rounded' : ''}`} src={url} alt={textOf(image?.alt)} loading="lazy" />
     }
     case 'link': {
-      const href = urlOf(bind.href ? get(context, bind.href) : props.href)
+      const bound = bind.href ? get(context, bind.href) : props.href
+      // Only an email field gives a bare address: every other link target starts with a scheme or “/”.
+      const href = urlOf(bound) ?? (isAddress(bound) ? `mailto:${encodeURIComponent(bound).replace('%40', '@')}` : null)
       const text = bind.text ? textOf(get(context, bind.text)) : String(props.text ?? '')
       const inner = node.children?.length ? children() : text
       if (!node.children?.length && !text) return null

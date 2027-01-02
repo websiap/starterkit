@@ -40,6 +40,11 @@ export type Field =
   | (Base & { type: 'select'; options: string[]; default?: string })
   | (Base & { type: 'image' })
   | (Base & { type: 'relation'; target: string; onDelete?: 'restrict' | 'clear' })
+  /** Several entries of another type, in order. */
+  | (Base & { type: 'relations'; target: string; onDelete?: 'restrict' | 'clear' })
+  /** A web address or a site path. */
+  | (Base & { type: 'link' })
+  | (Base & { type: 'email' })
   /** Several pictures in order. */
   | (Base & { type: 'gallery' })
   /** Fields that belong together. Sub-fields have no `showIf`. */
@@ -75,14 +80,14 @@ export type DefinitionConflict = { field?: string; message: string; entries: num
 
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: 'Teks', textarea: 'Teks panjang', markdown: 'Markdown', integer: 'Bilangan bulat', boolean: 'Ya/tidak',
-  date: 'Tanggal', select: 'Pilihan', image: 'Gambar', relation: 'Relasi', gallery: 'Galeri', group: 'Kelompok', repeater: 'Daftar berbaris',
+  date: 'Tanggal', select: 'Pilihan', image: 'Gambar', relation: 'Relasi', relations: 'Beberapa relasi', link: 'Tautan', email: 'Email', gallery: 'Galeri', group: 'Kelompok', repeater: 'Daftar berbaris',
 }
 
 // Extra properties per type, in the order Ruang writes them.
 const FIELD_PROPS: Record<FieldType, readonly string[]> = {
   text: ['maxLength', 'default'], textarea: ['maxLength', 'default'], markdown: ['maxLength'],
   integer: ['min', 'max', 'default', 'format'], boolean: ['default'], date: ['default'], select: ['options', 'default'],
-  image: [], relation: ['target', 'onDelete'], gallery: [], group: ['fields'], repeater: ['singular', 'fields'],
+  image: [], relation: ['target', 'onDelete'], relations: ['target', 'onDelete'], link: [], email: [], gallery: [], group: ['fields'], repeater: ['singular', 'fields'],
 }
 const BASE_PROPS = ['name', 'type', 'label', 'required', 'public', 'help', 'showIf']
 const TOP_KEYS = ['formatVersion', 'id', 'label', 'singular', 'titleField', 'hierarchical', 'fields']
@@ -90,6 +95,10 @@ const TOP_KEYS = ['formatVersion', 'id', 'label', 'singular', 'titleField', 'hie
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const has = (object: object, key: string) => Object.hasOwn(object, key)
 /** A valid calendar date written as YYYY-MM-DD. */
+/** A link target a template may use: https, mailto, tel, or a site path. Never javascript:, data:, or `//host`. */
+export const safeUrl = (url: unknown): url is string =>
+  typeof url === 'string' && url.length <= 2000 && (/^(https?:\/\/|mailto:|tel:)/i.test(url) || /^\/(?!\/)[^\s\\]*$/.test(url))
+
 export const isDate = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00Z`)
@@ -120,6 +129,8 @@ export function shownData<T>(definition: Definition, data: Record<string, T>): R
 // ---- Nested values (SPEC §7.4) ------------------------------------------------------------------------------------
 
 export const isContainer = (field: Field): field is Container => field.type === 'group' || field.type === 'repeater'
+/** A field that chooses entries of another type, one or several. */
+export const isRelation = (field: Field): field is Extract<Field, { type: 'relation' | 'relations' }> => field.type === 'relation' || field.type === 'relations'
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
@@ -431,6 +442,7 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
       break
     }
     case 'relation':
+    case 'relations':
       if (typeof raw.target !== 'string' || !TYPE_ID.test(raw.target)) bad('target', 'target harus ID tipe konten.')
       if (has(raw, 'onDelete') && raw.onDelete !== 'restrict' && raw.onDelete !== 'clear') bad('onDelete', 'onDelete harus restrict atau clear.')
       else if (raw.onDelete === 'clear' && raw.required === true) bad('onDelete', 'Relasi wajib tidak bisa memakai onDelete clear.')

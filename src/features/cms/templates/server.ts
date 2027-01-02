@@ -356,6 +356,9 @@ export class PublicData {
       else if (field.type === 'relation') {
         const target = this.relation(value as number)
         if (target) out[field.name] = target
+      } else if (field.type === 'relations') {
+        const targets = (value as number[]).flatMap(id => { const entry = this.relation(id); return entry ? [{ entry }] : [] })
+        if (targets.length) out[field.name] = targets
       } else if (field.type === 'group') {
         const inner = this.#shown(field.fields, value as Record<string, unknown>, title)
         if (Object.keys(inner).length) out[field.name] = inner

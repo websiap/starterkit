@@ -54,7 +54,7 @@ export const startInside = (type: FieldType, shown: boolean): Row[] => type === 
   ? [{ ...newRow('text'), label: 'Nama', required: type === 'repeater', public: shown }] : []
 
 /** The kinds the form offers inside a group or a row. Anything else there comes from a JSON file and stays as it is. */
-export const INSIDE: FieldType[] = ['text', 'textarea', 'integer', 'boolean', 'date', 'select', 'image']
+export const INSIDE: FieldType[] = ['text', 'textarea', 'integer', 'boolean', 'date', 'select', 'image', 'link', 'email']
 export const fromFile = (row: Row) => !!row.stored && !INSIDE.includes(row.stored.type)
 
 export const addRow = (draft: Draft, type: FieldType, values: Partial<Row> = {}): Draft => ({ ...draft, rows: [...draft.rows, { ...newRow(type), ...values }] })
@@ -111,7 +111,7 @@ function fieldOf(row: Row, name: string, names: Map<string, string>, top = true)
       if (row.initial && (field.options as string[]).includes(row.initial)) field.default = row.initial
       break
     }
-    case 'relation':
+    case 'relation': case 'relations':
       field.target = row.target
       if (row.onDelete === 'clear' || was?.onDelete !== undefined) field.onDelete = row.onDelete
       break
@@ -177,7 +177,7 @@ export function draftErrors(draft: Draft): Record<string, string> {
       else if (new Set(options).size !== options.length) fail('options', 'Ada pilihan yang ditulis dua kali.')
       else if (options.length > 100 || options.some(option => option.length > 200)) fail('options', 'Paling banyak 100 pilihan, masing-masing 200 huruf.')
     }
-    if (row.type === 'relation' && !row.target) fail('target', 'Pilih dari jenis konten mana.')
+    if ((row.type === 'relation' || row.type === 'relations') && !row.target) fail('target', 'Pilih dari jenis konten mana.')
     if (row.type === 'group' || row.type === 'repeater') {
       if (!row.inside.length) fail('inside', 'Tambah minimal satu isian di dalamnya.')
       const inner = new Set<string>()

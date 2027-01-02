@@ -1,6 +1,7 @@
 // Entries of a content type (docs/cms/SPEC.md §1 and §2). Pure: shared by the Durable Object, and later by the generated
 // form and the MCP tools. Checks that need the database (relation targets, slug scope, parents) live in server.ts.
-import { LIMITS, isDate, isShown, maxLengthOf, rowWord, type Definition, type Field } from '@/features/cms/content-types/contract'
+import { LIMITS, isDate, isShown, maxLengthOf, rowWord, safeUrl, type Definition, type Field } from '@/features/cms/content-types/contract'
+import { isAddress } from '@/features/mail/contract'
 
 /** A stored value: one of the plain ones, pictures of a gallery, a group, or the rows of a repeated field. */
 export type FieldValue = string | number | boolean | number[] | EntryData | EntryData[]
@@ -120,6 +121,10 @@ function problem(field: Field, raw: unknown): string | undefined {
       return isDate(raw) ? undefined : `${field.label} harus tanggal yang valid (YYYY-MM-DD).`
     case 'select':
       return typeof raw === 'string' && field.options.includes(raw) ? undefined : `${field.label} harus salah satu dari: ${field.options.join(', ')}.`
+    case 'link':
+      return safeUrl(raw) ? undefined : `${field.label}: alamat harus diawali https:// atau “/”.`
+    case 'email':
+      return isAddress(raw) ? undefined : `${field.label}: alamat email belum lengkap.`
     case 'relation':
       return isId(raw) ? undefined : `${field.label} harus ID entri.`
     case 'image':
@@ -142,12 +147,14 @@ function parseFields(fields: Field[], value: Record<string, unknown>, at: Place,
   for (const key of Object.keys(value)) if (!known.has(key)) errors[at.path + key] = `Ada isian yang sudah tidak dipakai di ${label}. Muat ulang halaman ini, lalu coba lagi.`
 
   for (const field of fields) {
-    const raw = value[field.name]
+    // Spaces around a pasted address are not part of it.
+    const typed = value[field.name]
+    const raw = (field.type === 'link' || field.type === 'email') && typeof typed === 'string' ? typed.trim() : typed
     const path = at.path + field.name
     const named = `${at.prefix}${field.label}`
     // A hidden field is not required. Its value, when it has one, is kept and checked like any other.
     const lenient = at.lenient || !isShown(field, value)
-    const list = field.type === 'gallery' || field.type === 'repeater'
+    const list = field.type === 'gallery' || field.type === 'repeater' || field.type === 'relations'
     if (raw === undefined || raw === null || raw === '' || (list && Array.isArray(raw) && !raw.length)) {
       if (field.required && !lenient) errors[path] = field.type === 'repeater' ? `${named}: tambahkan paling sedikit satu ${rowWord(field).toLowerCase()}.` : `${named} wajib diisi.`
       continue
@@ -169,6 +176,11 @@ function parseFields(fields: Field[], value: Record<string, unknown>, at: Place,
         errors[`${path}.${index}`] = `${prefix}baris harus berupa isian.`
         return {}
       })
+    } else if (field.type === 'relations') {
+      if (!Array.isArray(raw) || !raw.every(isId)) errors[path] = `${named} harus berupa daftar ID entri.`
+      else if (raw.length > LIMITS.rows) errors[path] = `${named} paling banyak ${LIMITS.rows} pilihan (sekarang ${format(raw.length)}).`
+      else if (new Set(raw).size !== raw.length) errors[path] = `${named}: satu isi dipilih dua kali.`
+      else data[field.name] = raw as number[]
     } else if (field.type === 'gallery') {
       if (!Array.isArray(raw)) errors[path] = `${named} harus berupa daftar gambar.`
       else if (raw.length > LIMITS.rows) errors[path] = `${named} paling banyak ${LIMITS.rows} gambar (sekarang ${format(raw.length)}).`

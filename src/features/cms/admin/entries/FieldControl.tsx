@@ -8,7 +8,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
-import { EntryPicker, GalleryAdder, ImagePicker } from './pickers'
+import { EntryPicker, GalleryAdder, ImagePicker, EntriesAdder, EntryName } from './pickers'
 import { AddButton, Rows } from './Rows'
 import { filled, formValue, type Value, type Values } from './values'
 
@@ -90,6 +90,18 @@ export function FieldControl({ field, value, path = field.name, errors = {}, dis
           {field.options.map(option => <option key={option} value={option}>{option}</option>)}
         </select>
       </Row>
+    case 'link':
+      return <Row id={id} label={label} error={error} hint={field.help}><Input {...common} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="https://… atau /nama-halaman" value={text} onChange={event => onChange(event.target.value)} /></Row>
+    case 'email':
+      return <Row id={id} label={label} error={error} hint={field.help}><Input {...common} type="email" autoCapitalize="off" spellCheck={false} maxLength={254} value={text} onChange={event => onChange(event.target.value)} /></Row>
+    case 'relations': {
+      const chosen = (Array.isArray(value) ? value : []) as number[]
+      return <ListFrame id={id} label={label} error={error} hint={field.help}>
+        <Rows items={chosen} onChange={onChange} noun="pilihan" compact copy={false} disabled={disabled} kept={() => true}
+          adder={(add, props) => <EntriesAdder {...props} typeId={field.target} chosen={chosen} onAdd={add} />}
+          render={entry => <EntryName typeId={field.target} id={entry} />} />
+      </ListFrame>
+    }
     case 'relation':
       return <Row id={id} label={label} error={error} hint={field.help}><EntryPicker id={id} typeId={field.target} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
     case 'image':

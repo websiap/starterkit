@@ -1,7 +1,7 @@
 // Public templates (docs/cms/SPEC.md §3): a JSON document with a layout tree drawn from a fixed node catalog. Bindings
 // are typed paths into data the server supplies; nothing in a template runs as code. Pure: the Durable Object, the
 // renderer, the admin, and the MCP tools share it.
-import { LIMITS as TYPE_LIMITS, TYPE_ID, type Definition, type Field, type FieldType } from '@/features/cms/content-types/contract'
+import { LIMITS as TYPE_LIMITS, TYPE_ID, type Definition, type Field, type FieldType, isRelation, safeUrl } from '@/features/cms/content-types/contract'
 
 export const TEMPLATE_LIMITS = { fileBytes: TYPE_LIMITS.fileBytes, nodes: 200, depth: 8, listItems: 48, textLength: 500 } as const
 export const TEMPLATE_ID = /^[a-z][a-z0-9-]{0,59}$/
@@ -30,7 +30,7 @@ export type Kind = FieldType | 'url' | 'list' | 'title'
 type PropRule = readonly string[] | 'text' | 'url' | 'boolean' | 'limit'
 type NodeSpec = { props: Record<string, PropRule>; bind?: Record<string, readonly Kind[]>; children?: boolean; scope?: boolean }
 
-const TEXTY: readonly Kind[] = ['text', 'textarea', 'integer', 'select', 'date', 'relation', 'title']
+const TEXTY: readonly Kind[] = ['text', 'textarea', 'integer', 'select', 'date', 'relation', 'link', 'email', 'title']
 export const CATALOG: Record<string, NodeSpec> = {
   section: { props: { width: WIDTHS }, children: true },
   stack: { props: { gap: GAPS }, children: true },
@@ -38,7 +38,7 @@ export const CATALOG: Record<string, NodeSpec> = {
   heading: { props: { level: ['1', '2', '3'], text: 'text' }, bind: { text: TEXTY } },
   text: { props: { tone: TONES, size: SIZES, text: 'text', format: ['date', 'number', 'rupiah'] }, bind: { text: TEXTY } },
   image: { props: { ratio: RATIOS, rounded: 'boolean' }, bind: { image: ['image'] } },
-  link: { props: { text: 'text', href: 'url', tone: ['default', 'accent'] }, bind: { href: ['url', 'relation'], text: TEXTY }, children: true },
+  link: { props: { text: 'text', href: 'url', tone: ['default', 'accent'] }, bind: { href: ['url', 'relation', 'link', 'email'], text: TEXTY }, children: true },
   markdown: { props: {}, bind: { source: ['markdown', 'textarea', 'text'] } },
   list: { props: { limit: 'limit', columns: COLUMNS, gap: GAPS, order: ['newest', 'oldest', 'title'] }, bind: { items: ['list'] }, children: true, scope: true },
   badge: { props: { text: 'text', tone: ['default', 'muted', 'accent'] }, bind: { show: ['boolean'] } },
@@ -47,9 +47,7 @@ export const CATALOG: Record<string, NodeSpec> = {
 }
 const NODE_KEYS = ['type', 'props', 'bind', 'when', 'children']
 
-/** A link target a template may use: https, mailto, tel, or a site path. Never javascript:, data:, or `//host`. */
-export const safeUrl = (url: unknown): url is string =>
-  typeof url === 'string' && url.length <= 2000 && (/^(https?:\/\/|mailto:|tel:)/i.test(url) || /^\/(?!\/)[^\s\\]*$/.test(url))
+export { safeUrl }
 
 /**
  * A relation seen from its target (SPEC §7.3): the entries of `type` whose public field `field` points to one entry,
@@ -57,7 +55,7 @@ export const safeUrl = (url: unknown): url is string =>
  */
 export type Archive = { source: string; type: string; field: string; definition: Definition }
 export const archivesOf = (target: string, definitions: Definition[]): Archive[] => definitions.flatMap(definition => definition.fields
-  .filter(field => field.type === 'relation' && field.public && field.target === target)
+  .filter(field => isRelation(field) && field.public && field.target === target)
   .map(field => ({ source: `related.${definition.id}.${field.name}`, type: definition.id, field: field.name, definition })))
 
 /**
@@ -78,6 +76,9 @@ function scopeOf(fields: Field[], base: Record<string, Kind> = {}): Scope {
       else if (field.type === 'gallery') {
         scope.paths[name] = 'list'; scope.paths[`${name}.0.image`] = 'image'
         scope.lists[name] = { paths: { image: 'image' }, lists: {}, hidden: new Set() }
+      } else if (field.type === 'relations') {
+        scope.paths[name] = 'list'
+        scope.lists[name] = { paths: { entry: 'relation' }, lists: {}, hidden: new Set() }
       } else scope.paths[name] = field.type
     }
   }

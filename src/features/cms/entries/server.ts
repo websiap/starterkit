@@ -3,9 +3,7 @@
 // always the highest revision. Every check and the write that depends on it run in one synchronous call.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import {
-  fieldAt, fieldPath, isContainer, leaves, pathLabel, publicData, rowWord, type Definition, type DefinitionConflict, type Field,
-} from '@/features/cms/content-types/contract'
+import { fieldAt, fieldPath, isContainer, leaves, pathLabel, publicData, rowWord, type Definition, type DefinitionConflict, type Field, isRelation, setAt } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import { mediaExists } from '@/features/cms/media/server'
@@ -100,6 +98,10 @@ export function referenceErrors(sql: SqlStorage, definition: Definition, data: E
     const named = `${prefix}${field.label}`
     if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', value as number, field.target).toArray().length) {
       errors[path] = `${named} yang dipilih tidak ada.`
+    }
+    if (field.type === 'relations') {
+      const gone = (value as number[]).findIndex(id => !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', id, field.target).toArray().length)
+      if (gone >= 0) errors[path] = `${named}: pilihan ${gone + 1} sudah tidak ada.`
     }
     if (field.type === 'image' && !mediaExists(sql, value as number)) errors[path] = `${named} sudah tidak ada di pustaka media.`
     if (field.type === 'gallery') (value as number[]).forEach((id, index) => {
@@ -397,7 +399,7 @@ function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
   return entryReferences(sql, target.id).flatMap(({ id, type, field: name }) => {
     if (!definitions.has(type)) definitions.set(type, activeDefinition(sql, type)!.definition)
     const field = fieldAt(definitions.get(type)!, name)
-    return field?.type === 'relation' && field.target === target.type_id ? [{ id, type, field: name, onDelete: field.onDelete ?? 'restrict' }] : []
+    return field && isRelation(field) && field.target === target.type_id ? [{ id, type, field: name, onDelete: field.onDelete ?? 'restrict' }] : []
   })
 }
 
@@ -405,6 +407,13 @@ function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
 function clearAt(holder: EntryData, [name, ...rest]: string[], target: number): boolean {
   const value = holder[name!]
   if (!rest.length) {
+    // One of a list of relations goes; the others stay.
+    if (Array.isArray(value) && (value as unknown[]).includes(target)) {
+      const left = (value as number[]).filter(id => id !== target)
+      if (left.length) holder[name!] = left
+      else delete holder[name!]
+      return true
+    }
     if (value !== target) return false
     delete holder[name!]
     return true
@@ -508,6 +517,11 @@ export function findPublishedEntry(sql: SqlStorage, typeId: string, path: string
   // Relations to entries that are not published are left out, wherever they are.
   for (const { field, value, path } of leaves(active.definition, data)) {
     if (field.type === 'relation' && !published(value)) deleteAt(data, path.split('.'))
+    if (field.type === 'relations') {
+      const live = (value as number[]).filter(published)
+      if (!live.length) deleteAt(data, path.split('.'))
+      else setAt(data, path, live)
+    }
   }
   return { id: row!.id, type: typeId, slug: row!.published_slug!, path, publishedAt: row!.first_published_at!, data }
 }

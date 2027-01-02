@@ -14,6 +14,7 @@ import { useAdvanced } from '@/features/cms/admin/NavSync'
 import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { request } from '@/ui/shared'
 import { AddButton } from './Rows'
+import { Input } from '@/ui/components/input'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 
@@ -94,6 +95,57 @@ export function GalleryAdder({ onAdd, ...props }: { onAdd: (ids: number[]) => vo
         <DialogFooter className="sticky -bottom-6 bg-background py-3">
           <Button type="button" variant="outline" onClick={close}>Batal</Button>
           <Button type="button" disabled={!chosen.length} onClick={() => { onAdd(chosen); close() }}>{chosen.length ? `Tambahkan ${chosen.length} gambar` : 'Tambahkan'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>
+}
+
+/** One chosen entry, by its title. */
+export function EntryName({ typeId, id }: { typeId: string; id: number }) {
+  const { data: type } = useQuery<ContentType>({ queryKey: [`/api/admin/types/${typeId}`] })
+  const { data: entry, isError } = useQuery<Entry>({ queryKey: [`/api/admin/entries/${id}`] })
+  const title = entry && type ? entry.draft.data[type.definition.titleField] : null
+  return <span className="block text-sm break-words">
+    {typeof title === 'string' && title ? title : isError ? 'Pilihan yang sudah tidak ada' : entry?.draft.slug ?? 'Memuat…'}
+    {entry?.status === 'draft' && <span className="ml-2 text-xs text-muted-foreground">Belum terbit</span>}
+  </span>
+}
+
+/** Adds entries to a list of relations: several at once, searched on the server. */
+export function EntriesAdder({ typeId, chosen, onAdd, ...props }: { typeId: string; chosen: number[]; onAdd: (ids: number[]) => void } & Omit<React.ComponentProps<typeof AddButton>, 'label'>) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<number[]>([])
+  const advanced = useAdvanced()
+  const params = new URLSearchParams({ size: '50', sort: 'title', ...(query.trim() ? { q: query.trim() } : {}) })
+  const { data } = useQuery<ListPage<EntrySummary>>({ queryKey: [`/api/admin/types/${typeId}/entries?${params}`], enabled: open })
+  const offered = data?.items.filter(entry => !chosen.includes(entry.id)) ?? []
+  const close = () => { setOpen(false); setPicked([]); setQuery('') }
+  return <>
+    <AddButton label="Tambah pilihan" {...props} onClick={() => setOpen(true)} />
+    <Dialog open={open} onOpenChange={value => { if (!value) close() }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Pilih isi</DialogTitle>
+          <DialogDescription>Centang semua yang mau ditambahkan.</DialogDescription>
+        </DialogHeader>
+        <Input aria-label="Cari" placeholder="Cari…" value={query} onChange={event => setQuery(event.target.value)} />
+        <ul className="space-y-1">
+          {offered.map(entry => {
+            const option = entryOption(entry, advanced)
+            return <li key={entry.id}><label className="flex cursor-pointer items-center gap-3 rounded-md p-2 text-sm hover:bg-accent">
+              <input type="checkbox" className="size-4 shrink-0" checked={picked.includes(entry.id)}
+                onChange={event => setPicked(current => event.target.checked ? [...current, entry.id] : current.filter(id => id !== entry.id))} />
+              <span className="min-w-0 break-words">{option.label}{entry.status === 'draft' && <span className="ml-2 text-xs text-muted-foreground">Belum terbit</span>}</span>
+            </label></li>
+          })}
+        </ul>
+        {data && !offered.length && <p className="text-sm text-muted-foreground">{query.trim() ? 'Tidak ada yang cocok.' : 'Belum ada lagi yang bisa dipilih.'}</p>}
+        {data && data.total > data.items.length && <p className="text-xs text-muted-foreground">Tampil {data.items.length} dari {data.total.toLocaleString('id-ID')}. Cari untuk menemukan yang lain.</p>}
+        <DialogFooter className="sticky -bottom-6 bg-background py-3">
+          <Button type="button" variant="outline" onClick={close}>Batal</Button>
+          <Button type="button" disabled={!picked.length} onClick={() => { onAdd(picked); close() }}>{picked.length ? `Tambahkan ${picked.length}` : 'Tambahkan'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

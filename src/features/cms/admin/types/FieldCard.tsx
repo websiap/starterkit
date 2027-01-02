@@ -114,7 +114,7 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
         {row.type === 'select' && <Setting id={`${id}-options`} label="Pilihan" hint="Satu pilihan per baris." error={error('options')}>
           <Textarea id={`${id}-options`} className="min-h-24" value={row.options} disabled={locked} {...invalid('options')} onChange={event => onChange({ options: event.target.value })} />
         </Setting>}
-        {row.type === 'relation' && <>
+        {(row.type === 'relation' || row.type === 'relations') && <>
           <Setting id={`${id}-target`} label="Ambil dari" error={error('target')}>
             <select id={`${id}-target`} className={selectClass} value={row.target} disabled={locked || fixedTarget} {...invalid('target')} onChange={event => onChange({ target: event.target.value })}>
               <option value="">Pilih jenis konten…</option>
@@ -161,7 +161,7 @@ export function FieldCard({ row, draft, index, open, locked, builtin, pages, fil
           </div>}
           {error('showIf') && <p className="text-sm text-destructive" id={`${id}-showIf-error`}>{error('showIf')}</p>}
         </div>}
-        {!['image', 'relation', 'group', 'repeater', 'gallery'].includes(row.type) && <details open={!!error('limits') || undefined}>
+        {!['image', 'relation', 'relations', 'link', 'email', 'group', 'repeater', 'gallery'].includes(row.type) && <details open={!!error('limits') || undefined}>
           <summary className="cursor-pointer text-sm font-medium">Batas dan isi awal</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {['text', 'textarea', 'markdown'].includes(row.type) && <Setting id={`${id}-max-length`} label="Paling banyak huruf">

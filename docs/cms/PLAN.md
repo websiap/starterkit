@@ -131,7 +131,8 @@ Two releases: the new field kinds first, useful on their own for the owner’s t
   Done: `admin/entries/{Rows,FieldControl,values}.tsx`; a gallery takes several pictures at once. Found and fixed on the way: since 0.6.0 the save dialog sent a typed number as text, so a question about a number field could not be answered there.
 - [x] **10.6 The type form for group, repeater, and gallery,** with the change summary that names rows.
   Done: the form edits one level inside a group or a row (short text, long text, number, yes or no, date, choice, picture; each with “required” and “shown on the site”), with delete then “Urungkan”. A removed name is never given to another sub-field; two sub-fields of one label are refused by the server too. What only a JSON file can make inside (deeper groups, relations, Markdown) stays as it is. `nested-form.test.ts`.
-- [ ] **10.7 Multiple relations, link, and email,** in data and screens; picture shrinking at upload if confirmed. Release.
+- [x] **10.7 Multiple relations, link, and email,** in data and screens; picture shrinking at upload if confirmed. Release.
+  Done: kinds `relations` (ordered, unique, at most 100; `restrict` or `clear`), `link` (the URL rule of §3), and `email`, at top level and in rows; converters `link`, `email`, and `relations`, and back to text; a link shows as a link named like the field, an email as a `mailto:` link, relations as a list of the published ones, with archives on the target's page for top-level fields. Pictures over 1600 px are shrunk in the browser (`admin/media/shrink.ts`): transparency kept, animations untouched, EXIF rotation applied, the original when shrinking fails or gains nothing. `nested-kinds.test.ts`, `shrink.test.ts`.
 
 **Exit:** an owner gives a product variants and a gallery in the browser, and a migration keeps them. **Tests:** CMS-22 for nested fields.
 

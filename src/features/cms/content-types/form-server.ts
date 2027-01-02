@@ -16,7 +16,7 @@ import { applyPages, pagesState, planPages, type PagePlan } from '@/features/cms
 import { activateContentType, activeDefinition, dryRunContentType, getContentType, listContentTypes } from './server'
 import {
   LIMITS, allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, publicData, rupiah, singularOf, valueAt,
-  type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field,
+  type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field, isRelation,
 } from './contract'
 import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
 
@@ -317,11 +317,13 @@ const quote = (text: string) => `â€œ${text.length > 80 ? `${text.slice(0, 79)}â€
 
 /** A stored value as the owner reads it. */
 function shown(sql: SqlStorage, field: Field, value: unknown): string {
-  if (Array.isArray(value)) return `${value.length} gambar`
+  if (Array.isArray(value)) return field.type === 'relations'
+    ? value.length > 3 ? `${value.length} pilihan` : value.map(id => shown(sql, { ...field, type: 'relation' }, id)).join(', ')
+    : `${value.length} gambar`
   if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak'
   if (typeof value === 'number') {
     if (field.type === 'image') return 'gambar'
-    if (field.type !== 'relation') return field.type === 'integer' && field.format ? rupiah(value) : value.toLocaleString('id-ID')
+    if (!isRelation(field)) return field.type === 'integer' && field.format ? rupiah(value) : value.toLocaleString('id-ID')
     const target = activeDefinition(sql, field.target)
     return target ? quotedTitle(sql, target.definition.titleField, value) : 'pilihan lama'
   }
@@ -450,6 +452,9 @@ export function samplePage(sql: SqlStorage, sample: PageSample): (RenderInput & 
       else if (field.type === 'group') out[field.name] = drawn(field.fields, (value ?? {}) as Record<string, unknown>)
       else if (field.type === 'repeater') out[field.name] = (Array.isArray(value) ? value as Record<string, unknown>[] : [{}]).slice(0, LIMITS.rows).map(row => drawn(field.fields, row))
       else if (field.type === 'relation') out[field.name] = { text: 'Contoh pilihan', url: '#' }
+      else if (field.type === 'relations') out[field.name] = [{ entry: { text: 'Contoh pilihan', url: '#' } }]
+      else if (field.type === 'link') out[field.name] = value ?? 'https://contoh.id'
+      else if (field.type === 'email') out[field.name] = value ?? 'halo@contoh.id'
       else if (field.type === 'boolean') out[field.name] = value ?? true
       else if (field.type === 'integer') out[field.name] = value ?? 25_000
       else if (field.type === 'date') out[field.name] = value ?? '2026-01-31'
