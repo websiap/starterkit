@@ -38,26 +38,30 @@ A content type definition is a JSON document that describes a record and its adm
 
 ### Definition contract
 
-Top-level keys are `formatVersion` (must be `1`), `id`, `label`, `titleField`, `hierarchical` (optional boolean), and `fields`. Any other key is rejected.
+Top-level keys are `formatVersion` (must be `1`), `id`, `label`, `singular` (optional: what one entry is called, as in “Tambah produk”; the label in lowercase when absent), `titleField`, `hierarchical` (optional boolean), and `fields`. Any other key is rejected.
 
 - `id` matches `^[a-z][a-z0-9-]{0,39}$`. A field `name` matches `^[a-z][a-z0-9_]{0,39}$`.
 - `label` is a non-empty string, for the type and for each field.
 - `fields` holds 1 to 50 fields.
 - These field names are reserved: `id`, `slug`, `parent`, `status`, `revision`, `created_at`, `updated_at`, `published_at`.
 
-Every field accepts `name`, `type`, `label`, `required`, and `public`. Each type adds only these properties:
+Every field accepts `name`, `type`, `label`, `required`, `public`, `help` (optional: a hint under the input, at most 300 characters), and `showIf` (optional, below). Each type adds only these properties:
 
 | Type | Extra properties | Rules |
 |---|---|---|
 | `text` | `maxLength`, `default` | |
 | `textarea` | `maxLength`, `default` | |
 | `markdown` | `maxLength` | Rendered without raw HTML. |
-| `integer` | `min`, `max`, `default` | `min` ≤ `max`. `default` is an integer within the bounds. |
+| `integer` | `min`, `max`, `default`, `format` | `min` ≤ `max`. `default` is an integer within the bounds. `format` may only be `rupiah`: the value shows as “Rp 85.000”, and stays a plain integer. |
 | `boolean` | `default` | `default` is `true` or `false`. |
 | `date` | `default` | |
 | `select` | `options`, `default` | `options` is a non-empty list. `default` is one of the options. |
 | `image` | none | Refers to a media record. |
 | `relation` | `target`, `onDelete` | `target` names an existing type. `onDelete` is `restrict` or `clear`. A required relation cannot use `clear`. |
+
+`showIf` is `{ "field": "<name>", "value": <option or boolean> }`: the field shows only while that field holds that value. The named field is a `select` or `boolean` field earlier in `fields` that has no `showIf` itself; the title field has none. An empty `boolean` counts as `false`. A hidden field keeps its value, is not required, and is left out of everything visitors get: pages, lists and archives, the public content API, the feed, the sitemap, the share description and image, media access, and the entry preview.
+
+`singular`, `help`, `showIf`, and `format` came with 0.6.0. They are optional: every definition, draft, and file that worked before still does.
 
 Limits (set in Step 1.1, `src/features/cms/content-types/contract.ts`):
 
@@ -94,6 +98,8 @@ Administrators import and export JSON files. The database stores the active defi
 Import starts with a dry run, which reports changes and conflicts without writing. Activation checks the expected schema version and repeats the compatibility checks before it writes. A stale dry run cannot authorize a change against a newer schema.
 
 The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field, changing a label, and reordering fields are examples. Adding a required field, or making a field required, is rejected while a draft or published entry has no value for it. A rename, deletion, or type change that affects existing data requires an explicit migration (below). Until Phase 5 delivers migrations, activation rejects these changes. A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
+
+Restoring an entry revision from before a change copies what still fits the active definition into a new draft. A field that is gone, or whose old value no longer fits, is left out and the answer names it. If that would leave a required field empty, the restore is refused and names the field.
 
 ### Schema migrations
 
@@ -190,7 +196,7 @@ An administrator imports or edits a template draft, previews it with sample data
 ### Template contract
 
 - Nodes: `section` (width), `stack` (gap), `grid` (columns 1 to 4, gap), `heading` (level 1 to 3), `text` (tone, size, format `date`, `number`, or `rupiah`), `image` (ratio, rounded), `link`, `markdown`, `list` (limit, columns, gap, order `newest`, `oldest`, or `title`), `badge`, `button` (a fixed `href`), and `breadcrumb`. Each node lists its props with named or bounded values. An unknown node, prop, or key is an error.
-- Bindings: a detail template binds `entry.<public field>` and `entry.url`. A hierarchical type adds the lists `entry.ancestors` and `entry.children` (`title`, `url`). A list template binds `items`; inside a `list`, `item.<public field>` and `item.url`. A detail template of a type that public relation fields point to also binds the list `related.<type>.<field>` (a category's articles: `related.artikel.kategori`). The list bound to `items`, or the first `related` list, is split into pages of its `limit` (`?halaman=2`). A binding names a path, never an expression. Its kind must fit the node: an `image` binds an image field, and a `markdown` node binds a Markdown field. `when` names a path, and the node renders only when that value is present.
+- Bindings: a detail template binds `entry.<public field>`, `entry.url`, and `list.url` (where the type’s list is, `/` while it is the home page or the type has no list). A hierarchical type adds the lists `entry.ancestors` and `entry.children` (`title`, `url`). A list template binds `items`; inside a `list`, `item.<public field>` and `item.url`. A detail template of a type that public relation fields point to also binds the list `related.<type>.<field>` (a category's articles: `related.artikel.kategori`). The list bound to `items`, or the first `related` list, is split into pages of its `limit` (`?halaman=2`). A binding names a path, never an expression. Its kind must fit the node: an `image` binds an image field, and a `markdown` node binds a Markdown field. `when` names a path, and the node renders only when that value is present.
 - A relation renders as the title and URL of its target, and only when the target is published. An image renders as `/media/:id`.
 - Limits: 200 nodes, depth 8, 48 list items, 500 characters of fixed text, and the same 64 KB file limit as definitions.
 - URLs: a relative path (`/x`, not `//x`), `https:`, `http:`, or `mailto:`. They are checked when a template is saved and again when it renders.
@@ -214,7 +220,7 @@ The starter's `mcp` plugin ([MCP specification](../mcp/SPEC.md)) gives AI client
 
 The CMS plugin owns route bindings between published templates and public paths. A binding is the explicit assignment of a path pattern to a view. Templates do not register routes by themselves. The route patterns are a collection list, a detail route with `:slug`, and, for a hierarchical type, a detail route with `*path` that matches the slug chain. Public lookups use only published entries and templates.
 
-Bindings live in the database, so the CMS plugin's public fallback (`routes/public/[...path].tsx`) serves them. File routes of every plugin answer first, so a binding can never shadow them. Activation rejects a pattern that a file route already serves, because the binding would never answer. It also rejects a pattern that overlaps another binding. The fallback resolves bindings in a fixed order: exact paths, then `:slug` patterns, then `*path` patterns. A request that no binding matches goes on to the 404 page.
+Bindings live in the database, so the CMS plugin's public fallback (`routes/public/[...path].tsx`) serves them. File routes of every plugin answer first, so a binding can never shadow them. Activation rejects a pattern that a file route already serves, because the binding would never answer. It also rejects a pattern that overlaps another binding. A prefixed `*path` pattern, such as `/layanan/*path`, does not overlap the root `/*path`: no root page can take the slug `layanan` while it is bound (§7.1). The fallback resolves bindings in a fixed order: exact paths, then `:slug` patterns, then `*path` patterns. A request that no binding matches goes on to the 404 page.
 
 ### Replacing the legacy feature
 
@@ -318,10 +324,30 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 
 ### 7.6 Making a content type without JSON
 
-- An admin makes a type and its fields in a form: name, kind, required, shown on the site, help text, and "show only when". IDs are made from the label and then stay fixed.
-- Saving describes the effect in plain words before it happens. When existing data must change, Ruang writes the migration itself and asks only for the values it cannot convert. It runs the same dry run and activation as §1.
-- A new type can get a list page and a detail page from standard templates in the same step.
-- A type without entries, routes, or incoming relations can be deleted, with its templates. So can an unused template and a migration draft. Otherwise the message names what still uses it.
+“Jenis konten”, under “Konten”, is where an admin makes and changes types. It needs no JSON and uses no technical word. The JSON screen stays in advanced mode as “Impor & ekspor jenis”, and the definition it exports is the one the form edits.
+
+**The form.** Name, what one entry is called, whether the type has pages on the site and at which address, whether a page can sit under another, and its fields: name, kind, required, shown on the site, help text, “show only when” (§1), and rupiah for a whole number. The kinds are those of §1; `group`, `repeater`, and `gallery` join in Phase 10.
+
+- The type ID comes from its name, and a field name from the field’s label. Both stay when the label changes, so renaming moves no data. Ruang avoids reserved and used names. Two types, or two fields of a type, cannot have the same label.
+- A new field is shown on the site by default when the type has pages, with a switch per field.
+- **Built-in types** (Artikel, Halaman, Kategori) take new fields, and new labels, help texts, and order. Their name, address, and nesting, and every shipped field’s kind, requirement, visibility, and limits, stay. They cannot be deleted. The advanced screens behave as before.
+
+**Saving.** First the effect in plain words: what is added or renamed, what stops showing, what disappears (counted and named by entry title, for the draft and for the published version), which values convert to what, which values need an answer, and which pages change. Then one write holds the definition, the entry revisions, the templates, the routes, the menus, and the redirects. A failure leaves everything as it was.
+
+- It uses the dry run, token, and activation of §1. Ruang writes the migration itself and asks only for the values it cannot convert, or lets the owner leave them empty.
+- The server refuses when anything the summary was made from has changed since. Somebody else’s change to the same type is never saved over: the owner loads the latest version and makes the change again (entries differ: decision 13).
+- One save converts at most the entries of one migration (§1). A type with more says so on its screen before the owner starts, and takes only changes that rewrite no entry.
+
+**Standard pages.** A type with pages gets a list at `/<alamat>` and a page per published entry at `/<alamat>/:slug` (`/<alamat>/*path` when nested), showing the fields marked for the site in form order.
+
+- Ruang remembers the templates it wrote. Saving the type remakes them while their draft and published layouts are still those. A template changed in advanced mode is the admin’s and is never remade: the summary says a new field will not appear on it, and removing or converting a field it shows is refused, naming the page.
+- The shipped templates of the built-in types count as Ruang’s while unchanged. Their standard layout is the shipped one with blocks added for new fields. An upgrade changes no type, template, route, or page by itself.
+- “← Semua catatan” on the shipped article page goes to the article list (`list.url`), not to `/`. An unchanged shipped page does so without a new template revision.
+- After making a type with pages, the owner can add its list to the top menu.
+- **Changed address.** Only for a type that is not built in. The old list address and every published entry address redirect (301) to the new ones. Routes that advanced mode arranged otherwise are shown but not edited in the form.
+- **Pages turned off.** The routes and Ruang’s templates go, with the menu items that point at the list; entries stay, and changed templates stay unused. Refused while the home page is the list or a page of this type.
+
+**Deleting.** A type goes with its pages (routes and templates, changed ones without a route too), its migrations, and its definition history, in one write; the confirmation names them. It is refused, naming each reason, for a built-in type, while it has entries, a menu points at its list, the home page shows it, another type takes a relation from it, or a changed template of it still has a route. Media files stay. In advanced mode, a template with no route that the home page does not use, and a migration draft that was never activated, can be deleted.
 
 ### Decisions
 
@@ -339,6 +365,14 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 12. **The "Di mesin pencari" card is closed by default** (user, 2027-01-02), because its values fill themselves.
 13. **An edit conflict may be saved over** (user, 2027-01-02), by a second request that names the version seen.
 14. **Only the "Teks" block formats text** (user, 2027-01-02).
+15. **Standard pages follow the fields** while their template was not changed in advanced mode (user, 2027-01-02, after the type prototypes).
+16. **Built-in types take new fields and new labels only** (user, 2027-01-02): no deletion and no change of kind.
+17. **A type’s standard pages go with it** (user, 2027-01-02). It is refused while it has entries or a menu, the home page, or another type uses it.
+18. **A new field shows on the site by default** when the type has pages, with a switch per field (user, 2027-01-02).
+19. **A type change is never saved over another** (user, 2027-01-02), unlike entries (decision 13).
+20. **A whole number can show as rupiah** on the site and in the admin; the stored value stays an integer (user, 2027-01-02).
+21. **The sidebar reads** Konten, Tampilan situs, Kelola (Pengaturan first), Mode lanjutan (user, 2027-01-02, as in the prototype).
+22. **A type’s page address changes only with redirects** for its list and entries, and a value hidden by “show only when” never reaches public data (user, 2027-01-02).
 
 ### Open questions
 
@@ -363,6 +397,10 @@ None. The details marked "proposed" are settled when their phase starts.
 | CMS-23 | A starter site installs completely on an empty site, and installs nothing when an address is taken. Edited samples survive "Hapus isi contoh". |
 | CMS-24 | An admin makes a type with pages, then renames and converts a field, without JSON. Entries keep their values. |
 | CMS-25 | A person who is not technical goes from a new installation to a published company profile without help. (Observed with a real person.) |
+| CMS-26 | A value hidden by “show only when” appears in no public page, list, API answer, feed, sitemap, share tag, or visitor preview, and its image is not public through it. |
+| CMS-27 | Changing a type’s address redirects its list and every published entry. |
+| CMS-28 | A type in use is not deleted, and the message names why; an unused one goes with its pages in one write. |
+| CMS-29 | Upgrading from 0.5.0 changes no type, template, route, or page by itself, and every 0.5.0 definition and template still works. |
 
 ## References
 

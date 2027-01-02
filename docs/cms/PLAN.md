@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9 started: the 9.1 prototype waits for the user's review (2027-01-02).
+Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9: 9.1 reviewed and approved, building 9.2 to 9.5 (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -99,13 +99,14 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 9: Make content types without JSON
 
-- [ ] **9.1 Prototype the type editor** (`docs/cms/prototypes/`). The user reviews it before anything of this phase is built: no reviewed prototype has the type editor.
+- [x] **9.1 Prototype the type editor** (`docs/cms/prototypes/`). The user reviews it before anything of this phase is built: no reviewed prototype has the type editor.
+  Done: `owner-types.html` and `owner-type.html` (`88ca6933e9`). The user approved the look on 2027-01-02; SPEC §7.6 and decisions 15 to 22 record the answers.
 - [ ] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.1.
 - [ ] **9.3 Automatic migrations** in plain words, asking only for values that cannot be converted.
 - [ ] **9.4 Standard list and detail pages** for a new type, with the lists of 8.4 and the menus of 8.1. Also point the built-in article page’s “← Semua catatan” at the article list: it goes to `/`, which is not the list when a page is the home page.
 - [ ] **9.5 Delete** unused types, templates, and migration drafts.
 
-**Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24.
+**Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24, CMS-26 to CMS-29.
 
 ## Phase 10: Compose pages from blocks
 
@@ -164,3 +165,4 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - 2027-01-02: step 8.4 (CMS-19 in part). A list is split by its node's `limit`; a relation archive is the template list `related.<type>.<field>`; `cms_0018_category_pages` adds `kategori-detail` at `/kategori/:slug` unless the address, the template name, or the fields were taken or changed. An archive's entries are read once and kept in memory until a write (1,000 articles in one category: about 3,100 rows once, then about 125 a page).
 - 2027-01-02: step 8.5 (CMS-20 in part). `cms_0019_redirects` maps an old address to the entry, not to a destination, so redirects cannot chain; it is read only for a path nothing else answers. Publishing and unpublishing remember the old addresses of the entry and its subpages.
 - 2027-01-02: Phase 8 reviewed and accepted. The sidebar group of the starter's screens is “Kelola” (`nav.group` in `src/project/config.ts`).
+- 2027-01-02: step 9.1 approved. What the prototype needed beyond the product (help text, “show only when”, the singular name, rupiah, standard pages, address redirects, deleting) is settled in SPEC §1, §3, §5, and §7.6 before the build.
