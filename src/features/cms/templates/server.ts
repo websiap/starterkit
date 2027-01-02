@@ -219,6 +219,7 @@ type EntryRow = { id: number; type_id: string; slug: string; parent_id: number |
 type Mode = 'published' | 'preview'
 /** What a template receives for one entry. Images and relations become objects; private fields never appear. */
 export type PublicRecord = Record<string, unknown> & { url: string | null }
+/** `title` names the page before the site's name (`c.set('pageTitle', ...)`); null leaves the site's name alone. */
 export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode }
 
 /** The calendar day of a stored instant, as templates bind dates (`YYYY-MM-DD`), in WIB (UTC+7, no daylight saving). */
@@ -376,7 +377,8 @@ export function resolvePath(sql: SqlStorage, path: string): RenderInput | null {
     if (template.published_revision === null) continue
     const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
     if (template.view === 'list') {
-      return { layout, view: 'list', mode: 'published', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
+      const title = clean === '/' ? null : data.definition(template.type_id).label
+      return { layout, view: 'list', mode: 'published', title, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
     }
     const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
     if (row) return { layout, view: 'detail', mode: 'published', title: data.title(row), data: { entry: data.detail(row) } }

@@ -4,6 +4,7 @@ import { sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
 import { PAGE_CACHE, cachedPage, pageGeneration, storePage } from '@/features/cms/pages/cache'
 import { TemplatePage } from '@/features/cms/templates/TemplatePage'
+import type { RenderInput } from '@/features/cms/templates/server'
 
 const anonymous = (c: Context<Env>, html: string, maxAge: number) =>
   c.html(html, 200, { 'Cache-Control': `public, max-age=${maxAge}`, Vary: 'Cookie' })
@@ -11,8 +12,11 @@ const anonymous = (c: Context<Env>, html: string, maxAge: number) =>
 /** Data pages before the 404 page: route bindings, with published templates and entries only (SPEC §5). */
 export const GET: FallbackRoute['GET'] = async (c) => {
   const render = async () => {
-    const bound = await database(c.env).cmsResolvePath(c.req.path)
-    return bound ? c.render(<TemplatePage input={bound} />) : null
+    // The RPC stub type flattens this one to `never`: cast to what the server declares.
+    const bound = await database(c.env).cmsResolvePath(c.req.path) as RenderInput | null
+    if (!bound) return null
+    c.set('pageTitle', bound.title ?? undefined)
+    return c.render(<TemplatePage input={bound} />)
   }
   // A signed-in visitor (the owner checking a change) always gets the page as it is now (SPEC §7.1).
   if (sessionToken(c) !== null) return render()

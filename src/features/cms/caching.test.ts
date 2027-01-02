@@ -70,7 +70,7 @@ describe('cached pages', () => {
     expect((await call('/posts/belum-ada')).status).toBe(200)
 
     await json(await api('settings/site', 'PUT', { changes: { 'site.title': 'Toko Baru' } }))
-    expect(await (await call('/posts/belum-ada')).text()).toContain('<title>Toko Baru</title>')
+    expect(await (await call('/posts/belum-ada')).text()).toContain('<title>Akhirnya Ada · Toko Baru</title>')
   })
 
   it('does not keep a page across a new database', async () => {

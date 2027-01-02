@@ -7,19 +7,20 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction; [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-The audience is now the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). **Phase 6 steps 6.1 to 6.4 are built, accepted, and committed locally, not pushed**, including the later rule that a root `/:slug` is refused beside `/*path`. Step 6.5 (page titles) waits for the starter. Nothing of Phases 7 to 11 is built.
+The audience is now the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). **Phase 6 is done (steps 6.1 to 6.5), committed locally, not pushed**; the orchestrator pushes after checking. The starter's `main` with the page title slot is merged. Nothing of Phases 7 to 11 is built.
 
-At the last commit: `bun run check`, `bun run test --maxWorkers=2 --testTimeout=20000 --hookTimeout=30000` (924 passed, 9 skipped), and `bun run init-project --check` passed.
+At the last commit: `bun run check`, the full test suite (934 passed, 9 skipped), and `bun run init-project --check` passed.
 
-Checked in the running app on the old local data (upgraded by the new migrations): `/`, `/katalog`, `/katalog/kopi-gayo-arabika` with its image, `/tentang`, `/admin/media`, a `304` for an image, a refused `/tentang` route (before the root `/:slug` rule, which tests cover), and a downloaded backup that loads into `sqlite3` with the new tables and triggers.
+Checked in the running app on the old local data (upgraded by the new migrations): `/`, `/katalog`, `/katalog/kopi-gayo-arabika` with its image, `/tentang`, `/admin/media`, a `304` for an image, a refused `/tentang` route (before the root `/:slug` rule, which tests cover), and a downloaded backup that loads into `sqlite3` with the new tables and triggers. Page titles of `/`, `/tentang`, `/katalog`, `/katalog/kopi-gayo-arabika`, `/posts/cara-seduh-kopi`, and a 404, each asked twice (the second from the cache).
 
 Not checked: a production build or deploy, the Cloudflare edge (caching headers and isolates behave as tested only in local workerd), MCP against the running app, and a backup restore into a Worker.
 
 ## Next
 
-PLAN step 6.5, page titles. **It needs a title slot for public pages on the starter's `main`** (`src/renderer.tsx`, with the site title as default), which another worker is building. Wait for it, then `bun run sync-upstream` here and pass `RenderInput.title` (it already exists, `templates/server.ts`). Do not start Phase 7 before the user says so.
+Both need the user's word:
 
-Release: **0.2.3 is skipped; the next release is 0.3.0, after step 6.5** (latest tag: `cms/v0.2.2`; nothing is deployed). The `## 0.3.0` section of `src/project/release-notes.md` covers Phase 6 up to 6.4: add the page titles with 6.5. Push, tag, and deploy only when asked.
+1. **Release 0.3.0** (latest tag: `cms/v0.2.2`; 0.2.3 is skipped; nothing is deployed). The `## 0.3.0` section of `src/project/release-notes.md` covers all of Phase 6. Push, tag, and deploy only when asked (`websiap-release`).
+2. **Phase 7**, write and publish with ease ([PLAN.md](PLAN.md)). Do not start it before the user says so.
 
 ## What exists
 
@@ -27,6 +28,7 @@ Release: **0.2.3 is skipped; the next release is 0.3.0, after step 6.5** (latest
 - `src/features/cms/entries/`: `contract.ts`, `server.ts` (write rules, slugs, `referenceErrors`, `insertRevision`), `http.ts`, and `references.ts`, which owns the `cms_references` table: which media and entries each draft and published revision uses. **Every write that changes a revision, the published pointer, or a reference field's type or `public` flag calls `indexEntry` or `indexType`** (`references.test.ts` compares the table with the revisions).
 - `src/features/cms/media/`: `contract.ts`, `server.ts` (the library page reads its total from `cms_media_total`, kept by triggers), `http.ts` (`304` on `If-None-Match`), and `testing.ts`.
 - `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`, `firstSegment`), `server.ts` (revisions, bindings, `coveredPage`, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts), and `http.ts`.
+- Page titles: `RenderInput.title` (entry title, or the type's label for a list; null on `/`) is set as the starter's `pageTitle` by the public fallback and the template preview.
 - `src/features/cms/pages/cache.ts`: the isolate cache of anonymous bound pages (60 seconds, 100 pages of at most 100,000 characters). The public fallback `routes/public/[...path].tsx` uses it; signed-in visitors are never served from it. **A new CMS admin write route is wrapped in `changesPages`** (`caching.test.ts` fails otherwise). The plugin's `init` clears it when the Durable Object starts.
 - `src/features/cms/migrations/`: `contract.ts`, `server.ts` (drafts, `prepare` for the dry run, `activateMigration`), and `http.ts`. Activation needs the dry run's token.
 - `src/features/cms/builtin.ts`: the built-in `kategori`, `artikel`, and `halaman` types, their templates, and the bindings `/`, `/posts/:slug`, and `/*path`, seeded by `cms_0008_builtin_types`.
@@ -40,6 +42,7 @@ Release: **0.2.3 is skipped; the next release is 0.3.0, after step 6.5** (latest
 
 ## Good to know
 
+- The full suite is faster as two concurrent shards with the same total workers: `bun run test --shard=1/2 --maxWorkers=1 --testTimeout=20000 --hookTimeout=30000` and `--shard=2/2` (95 s against 143 s on a busy machine).
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
