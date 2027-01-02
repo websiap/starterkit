@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atur jenis konten · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+<script src="assets/owner-types.js"></script>
+<script src="assets/owner-type.js" defer></script>
+<style>
+  .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+  .kinds button { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); text-align: left; min-width: 0; }
+  .kinds button:hover { border-color: var(--primary); }
+  .kinds svg { width: 100%; aspect-ratio: 5 / 3; border-radius: 6px; background: var(--muted); color: var(--primary); }
+  .opt { display: flex; gap: 10px; align-items: flex-start; }
+  #fields .open span { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .opt input { margin-top: 3px; accent-color: var(--primary); }
+  .opt input.switch { margin-top: 0; }
+  details.limits > summary { cursor: pointer; font-weight: 500; }
+  details.limits > div { margin-top: 10px; }
+  .changes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .changes table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; margin-top: 4px; }
+  .changes td { border: 1px solid var(--border); padding: 3px 6px; overflow-wrap: anywhere; vertical-align: top; }
+</style>
+</head>
+<body>
+<main id="page">
+  <div class="stack">
+    <div class="stack tight">
+      <a class="small" href="owner-types.html">‹ Jenis konten</a>
+      <div class="row"><h1 id="h"></h1><span id="badge"></span></div>
+    </div>
+    <div id="missing" class="empty" hidden><strong>Jenis konten ini tidak ada</strong><span>Mungkin sudah dihapus.</span><a class="btn outline" href="owner-types.html">Kembali ke daftar</a></div>
+    <section id="done" class="stack" hidden aria-labelledby="done-h"></section>
+    <div id="editor" class="stack">
+      <div class="actions row">
+        <button type="button" id="save" class="btn primary"></button>
+        <button type="button" id="cancel" class="btn outline">Batalkan perubahan</button>
+        <a id="entries" class="btn">Lihat isi</a>
+        <span id="state" class="small muted" role="status"></span>
+      </div>
+      <div id="summary" class="alert" role="alert" tabindex="-1" hidden></div>
+      <div class="view-tabs tabs" role="group" aria-label="Tampilan">
+        <button type="button" data-view="compose" aria-pressed="true">Atur</button>
+        <button type="button" data-view="preview" aria-pressed="false">Pratinjau</button>
+      </div>
+      <div id="composer" class="composer">
+        <div class="compose stack">
+          <section class="card stack" aria-labelledby="h-basics"><h2 id="h-basics" style="margin:0">Dasar</h2><div id="basics" class="stack"></div></section>
+          <section class="stack" aria-labelledby="h-fields">
+            <div class="stack tight"><h2 id="h-fields">Isian</h2><p class="muted small">Yang diisi setiap kali menambah atau mengubah. Urutannya sama dengan urutan di formulir.</p></div>
+            <ul id="fields" class="items" data-list></ul>
+            <button type="button" id="add" class="btn outline">+ Tambah isian</button>
+            <p id="live" class="sr" aria-live="polite"></p>
+          </section>
+          <section class="card stack tight" id="danger"></section>
+          <div class="proto stack tight"><strong>Prototipe:</strong>
+            <div class="row">
+              <button type="button" class="btn outline sm" id="sim-other">Simulasi: Raka mengubah jenis ini</button>
+              <label class="opt"><input type="checkbox" id="sim-many"> <span>Anggap isinya lebih dari 200</span></label>
+            </div>
+            <span id="proto-note"></span>
+          </div>
+        </div>
+        <div class="preview-pane stack tight">
+          <div class="tabs" role="group" aria-label="Pratinjau apa">
+            <button type="button" data-pane="form" aria-pressed="true">Formulir isi</button>
+            <button type="button" data-pane="detail" aria-pressed="false">Satu halaman</button>
+            <button type="button" data-pane="list" aria-pressed="false">Halaman daftar</button>
+          </div>
+          <p class="hint" id="pane-about"></p>
+          <div id="preview"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

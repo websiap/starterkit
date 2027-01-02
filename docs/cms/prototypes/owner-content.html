@@ -6,11 +6,13 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/owner.css">
 <script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+<script src="assets/owner-types.js"></script>
 </head>
 <body>
 <main id="page">
   <div class="stack">
-    <div class="row between"><h1 id="h"></h1><a id="add" class="btn primary"></a></div>
+    <div class="row between"><h1 id="h"></h1><span class="row"><a id="setup" class="btn outline" hidden></a><a id="add" class="btn primary"></a></span></div>
     <div class="row" id="tools">
       <label class="grow" style="min-width:200px"><span class="sr">Cari judul</span><input id="q" class="input" type="search" placeholder="Cari judul…"></label>
       <div class="tabs" role="group" aria-label="Saring menurut status"><button type="button" data-s="" aria-pressed="true">Semua</button><button type="button" data-s="live" aria-pressed="false">Terbit</button><button type="button" data-s="draft" aria-pressed="false">Draf</button></div>
@@ -20,15 +22,21 @@
 </main>
 <script>
 (() => {
-const { db, TYPES, STATUS, esc, when, icon, shell } = O
+const { db, TYPES, STATUS, ME, esc, uid, slugify, when, icon, toast, dialog, confirmDialog, shell, paintSidebar } = O
 const type = new URLSearchParams(location.search).get('type')
-const id = TYPES[type] ? type : 'artikel', info = TYPES[id], word = info.label.toLowerCase()
+const id = TYPES[type] ? type : 'artikel', info = TYPES[id], word = info.one.toLowerCase()
+// Types the owner made have no editor of their own: their form is made from the type (SPEC §7.6).
+const def = db.S.types[id]
+const tree = () => id === 'halaman' || !!def?.page?.nested
 let filter = ''
 shell('type:' + id, [['Konten'], [info.label]])
 const $ = (s) => document.querySelector(s)
 $('#h').textContent = info.label
 $('#add').href = `owner-editor.html?type=${id}`
 $('#add').innerHTML = `${icon('plus')}Tambah ${esc(word)}`
+$('#setup').hidden = false
+$('#setup').href = `owner-type.html?id=${id}`
+$('#setup').innerHTML = `${icon('edit')}Atur isiannya`
 const depth = (e) => { let n = 0; for (let p = e.draft.parent; p && n < 10; p = db.entry(p)?.draft.parent) n++; return n }
 function paint() {
   const q = $('#q').value.trim().toLowerCase()
@@ -36,21 +44,78 @@ function paint() {
   let shown = all.filter((e) => db.title(e).toLowerCase().includes(q) && (!filter || (filter === 'live') === !!e.live))
   shown.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   // Pages read as a tree when nothing narrows the list.
-  if (id === 'halaman' && !q && !filter) {
+  if (tree() && !q && !filter) {
     const walk = (parent) => shown.filter((e) => (e.draft.parent || null) === parent).flatMap((e) => [e, ...walk(e.id)])
     shown = walk(null)
   }
   $('#tools').hidden = !all.length
   $('#add').hidden = !all.length
   $('#list').innerHTML = !all.length
-    ? `<li class="empty">${icon(info.icon)}<strong>Belum ada ${esc(word)}</strong><span>${info.prefix === null ? 'Jenis konten ini belum punya halaman di situs, tetapi isinya sudah bisa dicatat.' : 'Yang Anda terbitkan akan tampil di situs.'}</span><a class="btn primary" href="owner-editor.html?type=${id}">${icon('plus')}Tambah ${esc(word)} pertama</a></li>`
+    ? `<li class="empty">${icon(info.icon)}<strong>Belum ada ${esc(word)}</strong><span>${info.prefix === null ? 'Jenis konten ini tidak punya halaman di situs, tetapi isinya sudah bisa dicatat.' : 'Yang Anda terbitkan akan tampil di situs.'}</span><a class="btn primary" data-add href="owner-editor.html?type=${id}">${icon('plus')}Tambah ${esc(word)} pertama</a></li>`
     : !shown.length ? `<li class="empty">${icon('search')}<strong>Tidak ada yang cocok</strong><button type="button" class="btn outline sm" id="clear">Tampilkan semua</button></li>`
-    : shown.map((e) => `<li><a class="item" href="owner-editor.html?id=${e.id}" style="margin-left:${id === 'halaman' && !q && !filter ? depth(e) * 20 : 0}px"><span class="grow"><span class="title">${esc(db.title(e))}</span><br><span class="small muted">Diubah ${when(e.updatedAt)}</span></span>${STATUS[db.status(e)]}</a></li>`).join('')
+    : shown.map((e) => `<li><a class="item" href="${def ? '#' : `owner-editor.html?id=${e.id}`}" ${def ? `data-entry="${e.id}"` : ''} style="margin-left:${tree() && !q && !filter ? depth(e) * 20 : 0}px"><span class="grow"><span class="title">${esc(db.title(e))}</span><br><span class="small muted">Diubah ${when(e.updatedAt)}</span></span>${STATUS[db.status(e)]}</a></li>`).join('')
 }
+/** The entry dialog of a type the owner made. */
+async function openEntry(entry) {
+  const data = structuredClone(entry?.draft ?? {})
+  if (!entry) for (const f of def.fields) if (f.def) data[f.name] = f.type === 'boolean' ? f.def === 'true' : f.type === 'integer' ? +f.def : f.def
+  const parents = db.entries(id).filter((e) => e.id !== entry?.id)
+  let form
+  await dialog({
+    title: entry ? db.title(entry) : `Tambah ${word}`, wide: true, actions: [{ value: '', label: 'Batal' }],
+    body: `${def.page?.nested ? `<div class="field"><label for="x-parent">Berada di bawah</label><select class="input" id="x-parent"><option value="">Tidak di bawah apa pun</option>${parents.map((e) => `<option value="${e.id}" ${e.id === data.parent ? 'selected' : ''}>${esc(db.title(e))}</option>`).join('')}</select></div>` : ''}
+      <div id="x-form" class="stack"></div>
+      <div class="row end">${entry ? '<button type="button" class="btn quiet-danger" data-remove>Hapus</button>' : ''}<button type="button" class="btn outline" data-save="draft">Simpan draf</button><button type="button" class="btn primary" data-save="publish">Terbitkan</button></div>`,
+    setup(el, done) {
+      form = Types.renderForm(el.querySelector('#x-form'), def, data, { prefix: 'x' })
+      el.addEventListener('click', async (e) => {
+        const how = e.target.closest('[data-save]')?.dataset.save
+        if (how) {
+          if (form.validate()) return
+          const now = new Date().toISOString()
+          const parent = +el.querySelector('#x-parent')?.value || null
+          if (def.page?.nested) data.parent = parent
+          if (!data.alamat) {
+            const root = slugify(data[def.titleField] || '') || uid('isi')
+            let next = root
+            for (let n = 2; db.entries(id).some((x) => x.id !== entry?.id && x.draft.alamat === next); n++) next = `${root}-${n}`
+            data.alamat = next
+          }
+          let target = entry
+          if (!target) { target = { id: db.S.next++, type: id, live: null, publishedAt: null, history: [], seq: 0 }; db.S.entries.push(target) }
+          Object.assign(target, { draft: structuredClone(data), updatedAt: now, updatedBy: ME, seq: target.seq + 1 })
+          if (how === 'publish') { target.live = structuredClone(data); target.publishedAt ||= now }
+          target.history.push({ at: now, by: ME, what: how === 'publish' ? 'Diterbitkan' : 'Draf disimpan', data: structuredClone(data) })
+          if (db.save()) { done(''); toast(how === 'publish' ? 'Diterbitkan.' : 'Draf disimpan. Situs belum berubah.') }
+        } else if (e.target.closest('[data-remove]')) {
+          const kids = db.entries(id).filter((x) => x.draft.parent === entry.id).length
+          const holder = db.S.entries.find((x) => x.id !== entry.id && (db.S.types[x.type] || db.S.builtin[x.type]).fields.some((f) => f.type === 'relation' && f.target === id && f.onDelete !== 'clear' && x.draft[f.name] === entry.id))
+          if (kids) return toast('Masih ada halaman di bawahnya. Pindahkan dulu.', 'error')
+          if (holder) return toast(`Masih dipilih di “${db.title(holder)}”.`, 'error')
+          if (!(await confirmDialog({ title: `Hapus “${db.title(entry)}”?`, body: '<p>Isi dan riwayatnya hilang.</p>', ok: 'Hapus', danger: true }))) return
+          db.S.entries.splice(db.S.entries.indexOf(entry), 1)
+          if (db.save()) { done(''); toast('Dihapus.') }
+        }
+      })
+    },
+  })
+  paint(); paintSidebar()
+  ;(document.querySelector(`[data-entry="${entry?.id}"]`) || document.querySelector('[data-add]:not([hidden])') || $('#add')).focus()
+}
+if (def) {
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('#add, [data-add]'), row = e.target.closest('[data-entry]')
+    if (!add && !row) return
+    e.preventDefault()
+    openEntry(row ? db.entry(row.dataset.entry) : null)
+  })
+}
+
 $('#q').addEventListener('input', paint)
 document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint() }))
 $('#list').addEventListener('click', (e) => { if (e.target.closest('#clear')) { $('#q').value = ''; document.querySelector('[data-s=""]').click(); $('#q').focus() } })
 paint()
+if (def && new URLSearchParams(location.search).get('tambah')) { history.replaceState(null, '', `owner-content.html?type=${id}`); openEntry(null) }
 })()
 </script>
 </body>

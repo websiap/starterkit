@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 7 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); Phase 8 built, not released (2027-01-02); Phase 9 next.
+Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9 started: the 9.1 prototype waits for the user's review (2027-01-02).
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 

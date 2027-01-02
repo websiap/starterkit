@@ -30,7 +30,7 @@ const live = pages.filter((e) => e.live)
 const choice = (value, title, about, checked, disabled = false, extra = '') => `<label class="choice"><input type="radio" name="home" value="${value}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="grow stack tight"><strong>${title}</strong><span class="small muted">${about}</span>${extra}</span></label>`
 $('#choices').insertAdjacentHTML('beforeend',
   choice('list:artikel', 'Daftar artikel', 'Artikel terbaru di atas.', home.kind === 'list' && home.type === 'artikel') +
-  choice('list:produk', 'Daftar produk', 'Semua produk yang terbit.', home.kind === 'list' && home.type === 'produk') +
+  Object.keys(TYPES).filter((t) => t !== 'artikel' && TYPES[t].list).map((t) => choice('list:' + t, esc(TYPES[t].listLabel), `Semua ${esc(TYPES[t].label.toLowerCase())} yang terbit.`, home.kind === 'list' && home.type === t)).join('') +
   choice('page', 'Satu halaman pilihan', 'Misalnya halaman profil dengan pembuka dan tombol.', home.kind === 'page', !live.length,
     live.length ? `<span class="field"><span class="sr">Halaman untuk beranda</span><select class="input" id="page-id" aria-label="Halaman untuk beranda">${pages.map((e) => `<option value="${e.id}" ${e.live ? '' : 'disabled'} ${home.id === e.id ? 'selected' : ''}>${esc(db.title(e))}${e.live ? '' : ' (belum terbit)'}</option>`).join('')}</select></span>`
       : '<span class="small">Belum ada halaman yang terbit. <a href="owner-editor.html?type=halaman">Buat halaman</a></span>'))

@@ -13,25 +13,59 @@ const safeUrl = (u) => typeof u === 'string' && u.length <= 2000 && (/^(https?:\
 // Placeholder photos: SVG gradients, so the prototype works offline and shows no real product.
 const photo = (a, b) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><circle cx="560" cy="210" r="90" fill="#fff" opacity=".25"/><path d="M0 470 220 300l150 110 130-90 300 190v90H0Z" fill="#000" opacity=".18"/></svg>`)
 
+// Built-in content types (SPEC §5). Types the owner makes live in the data (S.types); TYPES mirrors them (syncTypes).
 const TYPES = {
-  artikel: { label: 'Artikel', prefix: 'posts/', icon: 'news', list: 'posts', listLabel: 'Daftar artikel' },
-  halaman: { label: 'Halaman', prefix: '', icon: 'file' },
-  produk: { label: 'Produk', prefix: 'katalog/', icon: 'box', list: 'katalog', listLabel: 'Daftar produk' },
-  kategori: { label: 'Kategori', prefix: 'kategori/', icon: 'tag' },
-  acara: { label: 'Acara', prefix: null, icon: 'calendar' },
+  artikel: { label: 'Artikel', one: 'artikel', prefix: 'posts/', icon: 'news', list: 'posts', listLabel: 'Daftar artikel' },
+  halaman: { label: 'Halaman', one: 'halaman', prefix: '', icon: 'file' },
+  kategori: { label: 'Kategori', one: 'kategori', prefix: 'kategori/', icon: 'tag' },
 }
+const BUILTIN = Object.keys(TYPES)
+
+const field = (name, type, label, extra = {}) => ({ name, type, label, help: '', required: false, public: true, ...extra })
+const builtinTypes = () => ({
+  artikel: { label: 'Artikel', one: 'artikel', icon: 'news', titleField: 'judul', page: { address: 'posts', nested: false }, rev: 1, fields: [
+    field('judul', 'text', 'Judul', { required: true, locked: true }),
+    field('ringkasan', 'textarea', 'Ringkasan', { maxLength: 300, locked: true }),
+    field('isi', 'markdown', 'Isi', { required: true, locked: true }),
+    field('kategori', 'relation', 'Kategori', { target: 'kategori', onDelete: 'clear', locked: true }),
+    field('sampul', 'image', 'Gambar sampul', { locked: true }),
+  ] },
+  halaman: { label: 'Halaman', one: 'halaman', icon: 'file', titleField: 'judul', page: { address: '', nested: true }, rev: 1, fields: [
+    field('judul', 'text', 'Judul', { required: true, locked: true }),
+    field('isi', 'markdown', 'Isi', { required: true, locked: true }),
+  ] },
+  kategori: { label: 'Kategori', one: 'kategori', icon: 'tag', titleField: 'nama', page: { address: 'kategori', nested: false }, rev: 1, fields: [
+    field('nama', 'text', 'Nama', { required: true, maxLength: 80, locked: true }),
+    field('deskripsi', 'textarea', 'Deskripsi', { locked: true }),
+  ] },
+})
+const sampleTypes = () => ({
+  produk: { label: 'Produk', one: 'produk', icon: 'box', titleField: 'judul', page: { address: 'katalog', nested: false }, rev: 1, fields: [
+    field('judul', 'text', 'Nama', { required: true }),
+    field('harga', 'text', 'Harga (Rp)', { help: 'Tulis angkanya saja.' }),
+    field('cover', 'image', 'Foto produk'),
+    field('isi', 'markdown', 'Deskripsi'),
+  ] },
+  acara: { label: 'Acara', one: 'acara', icon: 'calendar', titleField: 'judul', page: null, rev: 1, fields: [
+    field('judul', 'text', 'Nama acara', { required: true }),
+    field('tanggal', 'date', 'Tanggal'),
+    field('tempat', 'text', 'Tempat'),
+    field('isi', 'markdown', 'Keterangan'),
+  ] },
+})
 
 const block = (type, data) => ({ id: uid('b'), type, hidden: false, data })
 
 function seed(empty) {
   const base = {
-    v: 1, advanced: false, tz: 'WIB', next: 100,
+    v: 2, builtin: builtinTypes(), types: {}, advanced: false, tz: 'WIB', next: 100,
     site: { name: 'Kopi Lereng', accent: '#8a4b2a', font: 'sans', footer: 'Disangrai di Sleman sejak 2019.', wa: '6281200000000', email: 'halo@kopilereng.example', address: 'Jl. Kaliurang Km 7, Sleman', instagram: 'https://instagram.com/kopilereng.example', facebook: '', tiktok: '' },
     home: { kind: 'list', type: 'artikel' },
     menus: { header: [], footer: [] },
     media: [], entries: [],
   }
   if (empty) return base
+  base.types = sampleTypes()
   base.media = [
     { id: 'm1', name: 'kebun-gayo.jpg', alt: 'Kebun kopi di Gayo', url: photo('#14532d', '#a3c585') },
     { id: 'm2', name: 'seduh-v60.jpg', alt: 'Menyeduh dengan V60', url: photo('#5b2c1a', '#e0b084') },
@@ -62,7 +96,8 @@ function seed(empty) {
     entry(22, 'halaman', { judul: 'Tim kami', alamat: 'tim', parent: 21, blocks: [block('teks', { judul: '', isi: '<p>Kami berlima: dua penyangrai, dua barista, dan satu orang yang mengurus semuanya.</p>' })] }, { at: '2026-11-11T02:10:00Z' }),
     entry(23, 'halaman', { judul: 'Grosir untuk kafe', alamat: 'grosir', parent: null, blocks: [] }, { at: '2026-11-25T07:00:00Z', live: false }),
     entry(31, 'produk', { judul: 'Gayo Wine Process', harga: '85000', cover: 'm5', isi: '<p>Fermentasi panjang. 200 gram.</p>' }, { at: '2026-11-12T02:00:00Z' }),
-    entry(32, 'produk', { judul: 'Toraja Sapan', harga: '92000', cover: 'm3', isi: '<p>Rempah dan karamel. 200 gram.</p>' }, { at: '2026-11-13T02:00:00Z' }),
+    entry(32, 'produk', { judul: 'Toraja Sapan', harga: '92000', cover: 'm3', isi: '<p>Rempah dan karamel. 200 gram.</p>' }, { at: '2026-11-13T02:00:00Z', change: { harga: '95.000' } }),
+    entry(33, 'produk', { judul: 'Paket hadiah', harga: 'Hubungi kami', cover: 'm4', isi: '<p>Tiga kemasan kecil dalam satu kotak.</p>' }, { at: '2026-11-15T02:00:00Z' }),
   ]
   const item = (label, target, children = []) => ({ id: uid('n'), label, target, children })
   base.menus = {
@@ -79,10 +114,18 @@ function seed(empty) {
 let S
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch { S = null }
 // A fresh start is stored at once, so every screen and tab sees the same block and menu IDs.
-if (!S || S.v !== 1) {
+if (!S || S.v !== 2) {
   S = seed(false)
   try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { /* save() reports a full or blocked store */ }
 }
+function syncTypes() {
+  for (const id of Object.keys(TYPES)) if (!BUILTIN.includes(id)) delete TYPES[id]
+  for (const [id, t] of Object.entries(S.types)) {
+    TYPES[id] = { label: t.label, one: t.one, icon: t.icon, custom: true, prefix: t.page ? t.page.address + '/' : null,
+      ...(t.page ? { list: t.page.address, listLabel: `Daftar ${t.label.toLowerCase()}` } : {}) }
+  }
+}
+syncTypes()
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); return true } catch { toast('Penyimpanan peramban penuh. Data contoh tidak tersimpan.', 'error'); return false }
 }
@@ -91,8 +134,8 @@ const db = {
   get S() { return S },
   save,
   /** Reads what another tab wrote. */
-  reload() { try { const next = JSON.parse(localStorage.getItem(KEY)); if (next?.v === 1) S = next } catch { /* keep what we have */ } },
-  reset(empty = false) { S = seed(empty); save() },
+  reload() { try { const next = JSON.parse(localStorage.getItem(KEY)); if (next?.v === 2) { S = next; syncTypes() } } catch { /* keep what we have */ } },
+  reset(empty = false) { S = seed(empty); syncTypes(); save() },
   entries: (type) => S.entries.filter((e) => e.type === type),
   entry: (id) => S.entries.find((e) => e.id === +id),
   media: (id) => S.media.find((m) => m.id === id),
@@ -100,16 +143,16 @@ const db = {
     const text = (d) => JSON.stringify(d ?? '')
     return S.entries.filter((e) => [e.draft, e.live].some((d) => d && (text(d).includes(`"${id}"`) || text(d).includes(`data-media=\\"${id}\\"`)))).length
   },
-  title: (e) => e.draft.judul || `${TYPES[e.type].label} tanpa judul`,
+  title: (e) => e.draft[S.types[e.type]?.titleField || 'judul'] || `${TYPES[e.type].label} tanpa judul`,
   status: (e) => !e.live ? 'draft' : JSON.stringify(e.live) === JSON.stringify(e.draft) ? 'published' : 'changed',
   /** The address of an entry on the site, or null when its type has no page there. */
   path(e, which = 'draft') {
     const d = e[which] || e.draft, prefix = TYPES[e.type].prefix
     if (prefix === null) return null
-    if (e.type !== 'halaman') return prefix + d.alamat
+    if (e.type !== 'halaman' && !S.types[e.type]?.page?.nested) return prefix + d.alamat
     const chain = [d.alamat]
     for (let p = d.parent, guard = 0; p && guard < 20; guard++) { const up = db.entry(p); if (!up) break; chain.unshift(up.draft.alamat); p = up.draft.parent }
-    return chain.join('/')
+    return prefix + chain.join('/')
   },
 }
 
@@ -139,6 +182,7 @@ const PATHS = {
   layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  shapes: '<path d="M12 3 7.5 10h9Z"/><circle cx="7" cy="17" r="4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
   up: '<path d="m6 14 6-6 6 6"/>',
   down: '<path d="m6 10 6 6 6-6"/>',
   grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
@@ -273,6 +317,7 @@ const groups = () => [
   { label: 'Konten', items: [
     ...Object.entries(TYPES).map(([id, t]) => ({ id: 'type:' + id, label: t.label, icon: t.icon, href: `owner-content.html?type=${id}`, count: db.entries(id).length })),
     { id: 'media', label: 'Media', icon: 'image', href: 'owner-media.html', count: S.media.length },
+    { id: 'jenis', label: 'Jenis konten', icon: 'shapes', href: 'owner-types.html' },
   ] },
   { label: 'Tampilan situs', items: [
     { id: 'menu', label: 'Menu', icon: 'menu', href: 'owner-menu.html' },
@@ -284,7 +329,7 @@ const groups = () => [
     starter('Pengguna', 'users'), starter('Logo & aplikasi', 'image'), starter('Backup', 'save'),
   ] },
   ...(S.advanced ? [{ label: 'Mode lanjutan', items: [
-    { id: 'tipe', label: 'Tipe konten', icon: 'code', href: 'app-tipe.html' },
+    { id: 'tipe', label: 'Impor & ekspor jenis', icon: 'code', href: 'app-tipe.html' },
     { id: 'template', label: 'Template', icon: 'layout', href: 'app-template.html' },
     { id: 'rute', label: 'Alamat di situs', icon: 'link', href: 'app-rute.html' },
     { id: 'migrasi', label: 'Migrasi skema', icon: 'code', href: 'app-migrasi.html' },
@@ -331,5 +376,5 @@ function shell(id, crumbs) {
 const theme = localStorage.getItem('cms-owner-theme')
 if (theme === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
 
-window.O = { ME, OTHER, TYPES, STATUS, ZONES, db, esc, uid, slugify, safeUrl, when, day, icon, toast, dialog, confirmDialog, pickImage, addImage, sortable, moveIn, block, shell, paintSidebar }
+window.O = { ME, OTHER, TYPES, syncTypes, field, STATUS, ZONES, db, esc, uid, slugify, safeUrl, when, day, icon, toast, dialog, confirmDialog, pickImage, addImage, sortable, moveIn, block, shell, paintSidebar }
 })()

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jenis konten · Ruang</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/owner.css">
+<script src="assets/owner.js"></script>
+<script src="assets/owner-site.js"></script>
+<script src="assets/owner-types.js"></script>
+</head>
+<body>
+<main id="page">
+  <div class="stack" style="max-width:860px">
+    <div class="row between">
+      <div class="stack tight grow" style="min-width:220px"><h1>Jenis konten</h1><p class="muted">Setiap jenis punya daftar isi dan formulir sendiri di menu samping.</p></div>
+      <button type="button" class="btn primary" data-new></button>
+    </div>
+    <section class="stack tight" aria-labelledby="h-own"><h2 id="h-own">Buatan Anda</h2><ul id="own" class="items"></ul></section>
+    <section class="stack tight" aria-labelledby="h-built"><h2 id="h-built">Bawaan</h2><p class="muted small">Sudah ada sejak situs dibuat. Bisa ditambah isiannya, tidak bisa dihapus.</p><ul id="built" class="items"></ul></section>
+  </div>
+</main>
+<script>
+(() => {
+const { db, TYPES, esc, icon, toast, dialog, shell } = O
+const { EXAMPLES, address } = Types
+const $ = (s) => document.querySelector(s)
+shell('jenis', [['Konten'], ['Jenis konten']])
+$('[data-new]').innerHTML = `${icon('plus')}Buat jenis konten`
+
+const exists = (label) => Object.entries(TYPES).find(([, t]) => t.label.toLowerCase() === label.toLowerCase())
+const row = (id, t, builtin) => {
+  const count = db.entries(id).length
+  const where = !t.page ? 'Tanpa halaman di situs' : id === 'halaman' ? 'Halaman di situs' : `Halaman di situs: ${address(t.page.address)}`
+  return `<li class="item">${icon(TYPES[id].icon)}<span class="grow" style="min-width:160px"><span class="title">${esc(t.label)}</span>${builtin ? ' <span class="badge">Bawaan</span>' : ''}<br><span class="small muted">${count} ${esc(t.one.toLowerCase())} · ${t.fields.length} isian · ${esc(where)}</span></span>
+    <span class="row" style="gap:6px"><a class="btn outline sm" href="owner-content.html?type=${id}">Lihat isi<span class="sr"> ${esc(t.label)}</span></a><a class="btn outline sm" href="owner-type.html?id=${id}">${icon('edit')}Atur<span class="sr"> ${esc(t.label)}</span></a></span></li>`
+}
+function paint() {
+  const own = Object.entries(db.S.types)
+  $('#own').innerHTML = own.length ? own.map(([id, t]) => row(id, t)).join('')
+    : `<li class="empty">${icon('shapes')}<strong>Belum ada jenis konten buatan Anda</strong><span>Misalnya Produk, Layanan, atau Testimoni: tiap jenis punya formulirnya sendiri.</span><button type="button" class="btn primary" data-new>${icon('plus')}Buat jenis konten</button></li>`
+  $('#built').innerHTML = Object.entries(db.S.builtin).map(([id, t]) => row(id, t, true)).join('')
+}
+
+function choose() {
+  const card = (href, name, body, note = '') => `<li><a class="item" href="${href}" style="align-items:flex-start;flex-wrap:nowrap;height:100%">${icon(name)}<span class="grow">${body}</span>${note}</a></li>`
+  return dialog({
+    title: 'Buat jenis konten', wide: true, actions: [{ value: '', label: 'Batal' }],
+    body: `<p class="muted">Pilih contoh yang paling dekat. Semua isiannya masih bisa diubah sebelum dibuat.</p>
+      <ul class="items" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))">
+        ${card('owner-type.html?baru=kosong', 'plus', '<span class="title">Mulai dari kosong</span><br><span class="small muted">Hanya judul. Tambah isian sendiri.</span>')}
+        ${EXAMPLES.map((x) => {
+          const found = exists(x.label)
+          return card(found ? `owner-type.html?id=${found[0]}` : `owner-type.html?baru=${x.key}`, x.icon,
+            `<span class="title">${x.label}</span><br><span class="small muted">${x.about} ${x.fields().map((f) => f.label).join(', ')}.</span>`,
+            found ? '<span class="badge">Sudah ada</span>' : '')
+        }).join('')}
+      </ul>`,
+  })
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-new]')) choose() })
+addEventListener('pageshow', () => { db.reload(); paint() })
+paint()
+const gone = new URLSearchParams(location.search).get('dihapus')
+if (gone) { toast(`Jenis konten “${gone}” dihapus.`); history.replaceState(null, '', 'owner-types.html') }
+})()
+</script>
+</body>
+</html>

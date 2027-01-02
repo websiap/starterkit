@@ -96,6 +96,45 @@ const list = (type) => {
   return `<section class="narrow"><h1>${TYPES[type].label}</h1>${tiles ? `<div class="cols">${tiles}</div>` : `<p class="dim">Belum ada ${TYPES[type].label.toLowerCase()} yang terbit.</p>`}</section>`
 }
 
+// The standard list and detail pages Ruang makes for a type the owner made. They show the fields marked for the site,
+// in form order. A field hidden by "show only when" is left out.
+const shows = (f, data) => !f.showIf || String(data[f.showIf.field] ?? false) === String(f.showIf.value)
+const filled = (v) => v !== undefined && v !== null && v !== ''
+const labelled = (label, html) => `<p><span class="dim">${esc(label)}</span><br>${html}</p>`
+function valueHtml(f, v) {
+  if (!filled(v)) return ''
+  if (f.type === 'image') return img(v)
+  if (f.type === 'markdown') return `<div class="prose">${clean(v, { resolve: true })}</div>`
+  if (f.type === 'textarea') return paragraphs(v)
+  if (f.type === 'boolean') return v === true ? `<p><strong>✓ ${esc(f.label)}</strong></p>` : ''
+  if (f.type === 'integer') return Number.isFinite(Number(v)) ? labelled(f.label, `<strong>${Number(v).toLocaleString('id-ID')}</strong>`) : ''
+  if (f.type === 'date') return labelled(f.label, esc(day(v + 'T05:00:00Z')))
+  if (f.type === 'relation') { const e = db.entry(v); return e?.live ? labelled(f.label, link(db.path(e, 'live') || '', esc(db.title(e)))) : '' }
+  return labelled(f.label, esc(v))
+}
+const publicFields = (def, data) => def.fields.filter((f) => f.public && f.name !== def.titleField && shows(f, data))
+const standard = {
+  detail: (def, data, crumbs = '', children = '') => `<article class="narrow">${crumbs}<h1>${esc(data[def.titleField] || 'Tanpa judul')}</h1>${publicFields(def, data).map((f) => valueHtml(f, data[f.name])).join('')}${children}</article>`,
+  list(def, records) {
+    const tiles = records.map(({ path, data }) => {
+      const picture = publicFields(def, data).find((f) => f.type === 'image' && data[f.name])
+      const line = publicFields(def, data).find((f) => ['text', 'textarea', 'select', 'integer', 'date'].includes(f.type) && filled(data[f.name]))
+      const text = !line ? '' : line.type === 'integer' ? `${line.label}: ${Number(data[line.name]).toLocaleString('id-ID')}` : line.type === 'date' ? day(data[line.name] + 'T05:00:00Z') : data[line.name]
+      return link(path, `${picture ? img(data[picture.name]) : ''}<strong>${esc(data[def.titleField])}</strong><span class="dim">${esc(text)}</span>`, 'tile')
+    }).join('')
+    return `<section class="narrow"><h1>${esc(def.label)}</h1>${tiles ? `<div class="cols">${tiles}</div>` : `<p class="dim">Belum ada ${esc(def.label.toLowerCase())} yang terbit.</p>`}</section>`
+  },
+}
+const typeList = (id) => standard.list(db.S.types[id], db.entries(id).filter((e) => e.live).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map((e) => ({ path: db.path(e, 'live'), data: e.live })))
+function typeDetail(e) {
+  const def = db.S.types[e.type]
+  if (!def.page.nested) return standard.detail(def, e.live)
+  const chain = []
+  for (let p = e.live.parent, guard = 0; p && guard < 20; guard++) { const up = db.entry(p); if (!up?.live) break; chain.unshift(link(db.path(up, 'live'), esc(db.title(up)))); p = up.live.parent }
+  const children = db.entries(e.type).filter((c) => c.live?.parent === e.id).map((c) => `<li>${link(db.path(c, 'live'), esc(db.title(c)))}</li>`).join('')
+  return standard.detail(def, e.live, chain.length ? `<p class="dim">${chain.join(' › ')}</p>` : '', children ? `<h2>Di bagian ini</h2><ul>${children}</ul>` : '')
+}
+
 const missing = '<div class="narrow"><h1>Halaman tidak ditemukan</h1><p class="dim">Alamat ini belum ada di situs.</p></div>'
 
 /** What the site shows at `path` to a visitor. */
@@ -107,9 +146,10 @@ function body(path) {
     return e?.live ? page(e, e.live) : list('artikel')
   }
   const listed = Object.keys(TYPES).find((t) => TYPES[t].list === path)
-  if (listed) return list(listed)
+  if (listed) return db.S.types[listed] ? typeList(listed) : list(listed)
   const e = db.S.entries.find((x) => x.live && db.path(x, 'live') === path)
   if (!e) return missing
+  if (db.S.types[e.type]) return typeDetail(e)
   if (e.type === 'halaman') return page(e, e.live)
   if (e.type === 'kategori') return `<section class="narrow"><h1>${esc(e.live.judul)}</h1><p>${esc(e.live.ringkasan || '')}</p><ul>${db.entries('artikel').filter((a) => a.live?.kategori === e.id).map((a) => `<li>${link(db.path(a, 'live'), esc(a.live.judul))}</li>`).join('') || '<li class="dim">Belum ada artikel.</li>'}</ul></section>`
   return article(e, e.live)
@@ -121,10 +161,10 @@ const socials = (S) => ['instagram', 'facebook', 'tiktok'].filter((k) => safeUrl
  * Draws the site into `host`. `site` and `menus` may be unsaved values (live preview); `preview` is {entry, data} for a
  * draft; `framed` draws a border and keeps clicks inside the preview.
  */
-function render(host, { path = '', preview = null, site = db.S.site, menus = db.S.menus, home, framed = false, note = '' } = {}) {
+function render(host, { path = '', content: given = null, preview = null, site = db.S.site, menus = db.S.menus, home, framed = false, note = '' } = {}) {
   const savedHome = db.S.home
   if (home) db.S.home = home
-  const content = preview ? (preview.entry.type === 'halaman' ? page(preview.entry, preview.data) : article(preview.entry, preview.data)) : body(path)
+  const content = given ?? (preview ? (preview.entry.type === 'halaman' ? page(preview.entry, preview.data) : article(preview.entry, preview.data)) : body(path))
   db.S.home = savedHome
   const accent = /^#[0-9a-f]{6}$/i.test(site.accent) ? site.accent : '#296c4e'
   host.classList.add('site')
@@ -144,5 +184,5 @@ function render(host, { path = '', preview = null, site = db.S.site, menus = db.
   }
 }
 
-window.Site = { render, clean, textOf, onColor, FONTS }
+window.Site = { render, clean, textOf, onColor, FONTS, standard, shows }
 })()

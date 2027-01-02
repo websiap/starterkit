@@ -81,7 +81,7 @@ async function edit(found) {
     body: `<form class="stack" novalidate>
       <div class="field" data-field="target"><label for="m-target">Menuju</label><select class="input" id="m-target"><option value="">Pilih tujuan…</option>
         <optgroup label="Daftar">${Object.entries(TYPES).filter(([, t]) => t.list).map(([k, t]) => option('list:' + k, t.listLabel)).join('')}</optgroup>
-        ${['halaman', 'artikel', 'produk', 'kategori'].map((type) => db.entries(type).length ? `<optgroup label="${TYPES[type].label}">${db.entries(type).map((e) => option('entry:' + e.id, db.title(e) + (e.live ? '' : ' (belum terbit)'))).join('')}</optgroup>` : '').join('')}
+        ${Object.keys(TYPES).map((type) => db.entries(type).length ? `<optgroup label="${TYPES[type].label}">${db.entries(type).map((e) => option('entry:' + e.id, db.title(e) + (e.live ? '' : ' (belum terbit)'))).join('')}</optgroup>` : '').join('')}
         <optgroup label="Lainnya">${option('url', 'Alamat web lain')}</optgroup></select></div>
       <div class="field" data-field="url" ${value === 'url' ? '' : 'hidden'}><label for="m-url">Alamat web</label><input class="input" id="m-url" placeholder="https://…" value="${esc(current?.url || '')}"></div>
       <div class="field" data-field="label"><label for="m-label">Nama di menu</label><input class="input" id="m-label" maxlength="60" value="${esc(found?.item.label || '')}"></div>

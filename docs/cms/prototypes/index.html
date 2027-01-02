@@ -28,7 +28,12 @@
 
   <section class="stack" aria-labelledby="h-owner">
     <h2 id="h-owner" style="font-size:20px">Untuk pemilik situs</h2>
-    <p class="muted">Layar sehari-hari untuk orang yang bukan pengembang (SPEC §7.2 sampai §7.4). Data disimpan di peramban ini dan tidak memuat apa pun dari internet.</p>
+    <p class="muted">Layar sehari-hari untuk orang yang bukan pengembang (SPEC §7.2 sampai §7.4, dan §7.6 untuk jenis konten). Data disimpan di peramban ini dan tidak memuat apa pun dari internet.</p>
+    <div class="card stack tight">
+      <h3>Usulan letak di menu samping</h3>
+      <p><strong>Jenis konten</strong> ada di kelompok <strong>Konten</strong>, paling bawah, juga saat Mode lanjutan mati. Alasannya: jenis baru langsung muncul sebagai menu di kelompok yang sama. Dari daftar isi mana pun ada tombol <strong>Atur isiannya</strong>.</p>
+      <p>Urutan kelompok: <strong>Konten</strong>, <strong>Tampilan situs</strong>, <strong>Kelola</strong> (Pengaturan paling atas), lalu <strong>Mode lanjutan</strong> paling bawah. Layar lama “Tipe konten” diberi nama <strong>Impor &amp; ekspor jenis</strong> supaya tidak tertukar.</p>
+    </div>
     <div class="cards" id="owner"></div>
     <div class="card stack">
       <h3>Coba ini</h3>
@@ -39,6 +44,10 @@
         <li>Di editor halaman: tambah blok, pindahkan dengan seret atau Naik/Turun, sembunyikan, duplikat, hapus.</li>
         <li>Di Beranda pilih “Tentang kami”, lalu coba tarik halaman itu dari situs: ditolak.</li>
         <li>Di Pengaturan nyalakan <strong>Mode lanjutan</strong>: layar teknis muncul di menu.</li>
+        <li><strong>Jenis konten → Buat jenis konten → Layanan</strong>: ubah isiannya, coba “Cara menentukan harga” di pratinjau, buat, lalu tambahkan ke menu.</li>
+        <li>Atur <strong>Produk</strong>: ganti nama isian, ubah “Harga (Rp)” menjadi Angka, Simpan. Satu produk harganya “Hubungi kami” dan perlu Anda tentukan.</li>
+        <li>Di Produk tekan <strong>Hapus jenis konten</strong> (ditolak), lalu coba di Acara (bisa).</li>
+        <li>Di bagian bawah layar atur ada <strong>Simulasi</strong>: orang lain mengubah jenis yang sama, dan isi lebih dari 200.</li>
       </ol>
       <div class="row"><button type="button" class="btn outline sm" data-reset="sample">Kembalikan data contoh</button><button type="button" class="btn outline sm" data-reset="empty">Kosongkan semua (lihat keadaan kosong)</button></div>
     </div>
@@ -60,6 +69,8 @@ const OWNER = [
   ['owner-home.html', 'Beranda', 'Daftar atau satu halaman pilihan.', 'home'],
   ['owner-look.html', 'Tampilan', 'Warna, huruf, teks bawah, kontak, dengan pratinjau langsung.', 'palette'],
   ['owner-media.html', 'Media', 'Pustaka gambar; gambar yang dipakai tidak bisa dihapus.', 'image'],
+  ['owner-types.html', 'Jenis konten', 'Buat jenis sendiri (produk, layanan, tim, testimoni, acara), atur isiannya, ubah yang sudah ada isinya, dan hapus.', 'shapes'],
+  ['owner-type.html?id=produk', 'Atur isian: Produk', 'Jenis yang sudah ada isinya. Coba ganti “Harga (Rp)” menjadi Angka lalu Simpan.', 'edit'],
   ['owner-settings.html', 'Pengaturan', 'Zona waktu dan sakelar Mode lanjutan.', 'settings'],
   ['owner-site.html', 'Situs publik', 'Yang dilihat pengunjung, mengikuti menu, beranda, tampilan, dan blok.', 'globe'],
 ]
