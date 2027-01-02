@@ -29,7 +29,7 @@ function block(field: Field, path: string, labelled = true, level = 1): Node | n
       if (!inside.length) return null
       // The values of one row stay together. Only at the top: a template may not nest much deeper.
       const row = level === 1 && inside.length > 1 ? [{ type: 'stack', props: { gap: 'sm' }, children: inside }] : inside
-      return { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, ...(rows ? [{ type: 'list', bind: { items: path }, children: row }] : inside)] }
+      return { type: 'stack', props: { gap: 'sm' }, when: path, children: [label, ...(rows ? [{ type: 'list', props: { gap: 'lg' }, bind: { items: path }, children: row }] : inside)] }
     }
     case 'gallery': {
       const pictures: Node = { type: 'list', props: { columns: 3, gap: 'sm' }, bind: { items: path }, when: path, children: [{ type: 'image', props: { ratio: '4:3', rounded: true }, bind: { image: 'item.image' } }] }
