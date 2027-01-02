@@ -131,6 +131,15 @@ describe('a migration of fields inside rows and groups', () => {
 })
 
 describe('the type form on fields inside rows', () => {
+  it('lists at most 2,000 values of one change and says how many more there are', async () => {
+    await activate(produk)
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ukuran: `u${i}`, stok: i }))
+    for (let i = 0; i < 21; i++) await create(`p${i}`, { varian: rows })
+    const plan = await json<TypePlan>(await api('type-editor/preview', 'POST', { definition: withRows([ukuran, harga]), schemaVersion: 1 }))
+    const line = plan.lines.find(found => found.rows)!
+    expect([line.text, line.rows!.length, line.more]).toEqual(['Isian “Varian › Stok” dihapus. Isinya hilang dari 21 produk:', 2000, 100])
+  })
+
   const preview = async (definition: Definition, values?: unknown) => json<TypePlan>(await api('type-editor/preview', 'POST', { definition, schemaVersion: 1, ...(values ? { values } : {}) }))
   const commit = (definition: Definition, token: string, values?: unknown) => api('type-editor', 'POST', { definition, schemaVersion: 1, token, values })
   const rowsOf = (plan: TypePlan, start: string) => plan.lines.find(line => line.text.startsWith(start))?.rows?.map(row => [row.title, row.from, row.to, row.which ?? 'both'])

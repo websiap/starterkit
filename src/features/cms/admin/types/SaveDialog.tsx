@@ -11,12 +11,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 const WHICH = { draft: 'draf', published: 'yang terbit', both: '' }
 
-function Rows({ rows }: { rows: PlanRow[] }) {
+function Rows({ rows, more }: { rows: PlanRow[]; more?: number }) {
   return <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border p-2 text-xs" tabIndex={0}>
     {rows.map((row, index) => <li key={index} className="break-words">
       <span className="font-medium">{row.title}</span>{row.which && <span className="text-muted-foreground"> ({WHICH[row.which]})</span>}
       {': '}{row.from || <span className="text-muted-foreground">kosong</span>}{row.to ? ` → ${row.to}` : ''}
     </li>)}
+    {!!more && <li className="text-muted-foreground">…dan {more.toLocaleString('id-ID')} lainnya.</li>}
   </ul>
 }
 
@@ -78,7 +79,7 @@ export function SaveDialog({ plan, definition, busy, onClose, onSave }: Props) {
       <ul className="list-disc space-y-2 pl-5 text-sm">
         {(blocked ? plan.blocked.map(text => ({ text, rows: undefined })) : plan.lines).map((line, index) => <li key={index}>
           {line.text}
-          {line.rows && <Rows rows={line.rows} />}
+          {line.rows && <Rows rows={line.rows} more={'more' in line ? line.more : undefined} />}
         </li>)}
       </ul>
       {!blocked && plan.questions.length > 0 && <section aria-labelledby="questions-title" className="space-y-2">

@@ -18,7 +18,7 @@ import {
   LIMITS, allFields, fieldAt, fieldPath, isContainer, isShown, parentPath, parseDefinition, pathLabel, placeOf, publicData, rupiah, singularOf, valueAt,
   type ContentType, type Definition, type DefinitionConflict, type DefinitionError, type Field, isRelation,
 } from './contract'
-import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave } from './form'
+import { KINDS, pagesMark, type WantedPages, type PlanLine, type PlanRow, type TypeAnswers, type TypeInfo, type TypePlan, type TypeQuestion, type TypeSave, LISTED_ROWS } from './form'
 
 const shippedFields = (id: string) => new Set(BUILTIN_TYPES.find(type => type.id === id)?.fields.map(field => field.name))
 
@@ -405,6 +405,11 @@ function effects(sql: SqlStorage, before: Definition, after: Definition, prepare
     ...[...groups.converted].map(([name, group]) => ({ text: `Diubah otomatis di “${label(name)}” (${group.entries.size} ${word}):`, rows: group.rows })),
     ...[...groups.filled].map(([name, group]) => ({ text: `“${label(name)}” diisi otomatis pada ${group.entries.size} ${word} yang belum mengisinya:`, rows: group.rows })),
   ]
+  // Values in rows can be a hundred times the entries: list what a screen can hold.
+  for (const line of lines) {
+    const rows = line.rows!
+    if (rows.length > LISTED_ROWS) { line.more = rows.length - LISTED_ROWS; line.rows = rows.slice(0, LISTED_ROWS) }
+  }
   // A gone group or list is said once, not sub-field by sub-field.
   return { lines, removed: [...groups.removed.keys()].filter(name => !kept(name) && (!parentPath(name) || kept(parentPath(name)))) }
 }

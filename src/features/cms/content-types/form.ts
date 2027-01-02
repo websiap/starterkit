@@ -97,7 +97,10 @@ export const pagesMark = (pages: PagesState) => `${pages.on} ${pages.address}`
 export type TypeAnswers = Record<string, Partial<Record<'draft' | 'published' | 'both', Record<string, unknown>>>>
 /** An entry a line is about. `which` is absent when the draft and the published version are the same. */
 export type PlanRow = { title: string; from: string; to: string; which?: 'draft' | 'published' }
-export type PlanLine = { text: string; rows?: PlanRow[] }
+/** `more` is how many rows are counted but not listed. */
+export type PlanLine = { text: string; rows?: PlanRow[]; more?: number }
+/** What one line of a summary lists: as many as a top-level change can have (1,000 entries, draft and published). */
+export const LISTED_ROWS = 2_000
 /** A value the change cannot carry over by itself. */
 export type TypeQuestion = { entry: number; which: 'draft' | 'published' | 'both'; title: string; field: string; raw: string; problem: string }
 export type TypePlan = { token: string; isNew: boolean; lines: PlanLine[]; blocked: string[]; questions: TypeQuestion[]; entries: number }
