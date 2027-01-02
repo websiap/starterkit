@@ -57,9 +57,9 @@ function Entries({ type }: { type: ContentType }) {
         <h1 className="text-2xl font-semibold tracking-tight">{definition.label}</h1>
         {advanced && <p className="text-sm text-muted-foreground">Skema v{type.schemaVersion} · {definition.fields.length} field{definition.hierarchical && ' · berjenjang'}</p>}
       </div>
-      <Button asChild><Link to={`/admin/types/${type.id}/new`}><Plus />{definition.label} baru</Link></Button>
+      <Button asChild><Link to={`/admin/types/${type.id}/new`}><Plus />{definition.singular ? `Tambah ${definition.singular}` : `${definition.label} baru`}</Link></Button>
     </div>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={entry => entry.id} searchPlaceholder="Cari judul atau alamat halaman…" empty={`Belum ada ${definition.label.toLowerCase()}.`}
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={entry => entry.id} searchPlaceholder="Cari judul atau alamat halaman…" empty={`Belum ada ${definition.singular ?? definition.label.toLowerCase()}.`}
       actions={entry => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${entry.title ?? entry.slug}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">

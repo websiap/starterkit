@@ -9,40 +9,18 @@ Branch: `usecase/cms`
 
 **Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6), `cms/v0.4.0` at `8c04d984b7` (Phase 7), and `cms/v0.5.0` at `c2c8c45c4c` (Phase 8, the site without code; the orchestrator pushed it and watches the Release workflow). Do not move or delete tags. The orchestrator pushes and tags.
 
-**Phase 9 (content types without JSON), step 9.1: the prototype is built and waits for the user's review** (approved to start 2027-01-02). It is one local commit, not pushed, documents only. The step is not ticked. Nothing else of Phase 9 may be built before the review.
-
-The prototypes are in `docs/cms/prototypes/` (`python3 -m http.server --directory docs/cms/prototypes 5196`, open `index.html`; port 5197 may be in use by the orchestrator for the user). The type editor is `owner-types.html` (list, ready examples), `owner-type.html` with `assets/owner-type.js` (form, preview, summary before saving, delete), and `assets/owner-types.js` (kinds, generated entry form, what a change does to entries). Types made there live in `localStorage` and show in the other owner screens, including standard list and detail pages. Checked at 1280 and 360 px: no console errors, no outside requests, no sideways scroll.
+**Phase 9 (content types without JSON):** the prototype (9.1) was approved on 2027-01-02, and its answers are SPEC §7.6 and decisions 15 to 22. 9.2 (the form) is committed locally. Nothing of Phase 9 is pushed.
 
 ## Next
 
-The user reviews the prototype; then record the answers in SPEC §7.6 and start step 9.2 (PLAN).
-
-**Proposed in the prototype:** "Jenis konten" last in the "Konten" sidebar group (also with advanced mode off), plus "Atur isiannya" on each content list; group order Konten, Tampilan situs, Kelola (Pengaturan first), Mode lanjutan; the advanced "Tipe konten" renamed "Impor & ekspor jenis"; group, repeater, and gallery left out until 10.1.
-
-**Questions for the user (recommendation first):**
-
-1. Do the standard pages follow the fields? Yes, Ruang remakes them on each save while nobody edited the template in advanced mode.
-2. Are built-in types protected? Yes: new fields and new labels only; no deleting the type or its original fields, no change of kind or "wajib".
-3. Deleting a type with pages? Its standard pages and addresses go with it; a menu or home page that shows its list blocks.
-4. Is a new field shown on the site? Yes by default when the type has pages (the contract defaults to private).
-5. Someone else changed the same type? No saving over (unlike entries, decision 13): load the latest and redo.
-
-**Where SPEC §7.6 and the contracts do not fit the screens** (settle before 9.2):
-
-- The definition has no help text, no "show only when", and no singular name for buttons ("Tambah anggota tim"). Page address and "has pages" are route bindings and templates, not the definition.
-- "A type without entries, routes, or incoming relations can be deleted": a type with standard pages always has routes, and simple mode cannot remove them.
-- Templates hold fixed labels and a fixed field list, so a new or renamed field does not reach the site by itself. A boolean shows only as a fixed badge, and nothing says an integer is rupiah (the page prints "85.000").
-- A value hidden by "show only when" must be left out by the public data; a template `when` cannot express the condition. The prototype keeps the value, does not require it, and does not show it.
-- IDs are fixed, so renaming a field is only a label change and needs no migration (CMS-24).
-- One migration changes at most 200 entries: above that, an owner cannot delete or convert a field.
-- Changing a whole type's address needs redirects that step 8.5 (renamed pages) does not make.
-- A type without pages shows nowhere on the site until blocks (Phase 10).
+PLAN 9.3 (automatic migrations), then 9.4 (standard pages) and 9.5 (delete); see PLAN for the step status. Report to the orchestrator after 9.3 (a line or two) and after 9.5.
 
 Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 
 ## What exists
 
 - `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation of compatible changes. The dry run calls `entryConflicts` (entries) and `templateConflicts` (templates). These are circular imports between `server.ts` files, which is safe because they export only functions.
+- The type form (9.2): `content-types/form.ts` (shared: kinds, names from labels, examples, summary shapes), `content-types/form-server.ts` (summary and one-write save through the §1 dry run and activation), `routes/api/admin/type-editor/`, and the screens `admin/types/{TypeHome,TypeForm,FieldCard}.tsx` with the pure draft model `draft.ts`. `/admin/types` is now the advanced import screen.
 - `src/features/cms/entries/`: `contract.ts`, `server.ts` (write rules, slugs, `referenceErrors`, `insertRevision`), `http.ts`, and `references.ts`, which owns the `cms_references` table: which media and entries each draft and published revision uses. **Every write that changes a revision, the published pointer, or a reference field's type or `public` flag calls `indexEntry` or `indexType`** (`references.test.ts` compares the table with the revisions).
 - `src/features/cms/media/`: `contract.ts`, `server.ts` (the library page reads its total from `cms_media_total`, kept by triggers), `http.ts` (`304` on `If-None-Match`), and `testing.ts`.
 - `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`, `firstSegment`), `server.ts` (revisions, bindings, `coveredPage`, `resolvePath`, `previewTemplate`, `PublicData`), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts), and `http.ts`.

@@ -101,7 +101,8 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 - [x] **9.1 Prototype the type editor** (`docs/cms/prototypes/`). The user reviews it before anything of this phase is built: no reviewed prototype has the type editor.
   Done: `owner-types.html` and `owner-type.html` (`88ca6933e9`). The user approved the look on 2027-01-02; SPEC §7.6 and decisions 15 to 22 record the answers.
-- [ ] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.1.
+- [x] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.1.
+  Done: `singular`, `help`, `showIf`, and `format: "rupiah"` in the definition; hidden values left out of everything public; the screens `/admin/content-types` with a form and a plain summary before saving (`content-types/form.ts`, `form-server.ts`, `/api/admin/type-editor`); the sidebar order of decision 21, by `nav.order` in `src/project/config.ts`. A save that needs entries converted is still refused (9.3).
 - [ ] **9.3 Automatic migrations** in plain words, asking only for values that cannot be converted.
 - [ ] **9.4 Standard list and detail pages** for a new type, with the lists of 8.4 and the menus of 8.1. Also point the built-in article page’s “← Semua catatan” at the article list: it goes to `/`, which is not the list when a page is the home page.
 - [ ] **9.5 Delete** unused types, templates, and migration drafts.

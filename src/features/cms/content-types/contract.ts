@@ -10,6 +10,7 @@ export const LIMITS = {
   options: 100,
   optionLength: 200,
   labelLength: 100,
+  helpLength: 300,
   maxLength: {
     text: { default: 200, max: 2_000 },
     textarea: { default: 2_000, max: 20_000 },
@@ -21,11 +22,13 @@ export const RESERVED_FIELDS = ['id', 'slug', 'parent', 'status', 'revision', 'c
 export const TYPE_ID = /^[a-z][a-z0-9-]{0,39}$/
 const FIELD_NAME = /^[a-z][a-z0-9_]{0,39}$/
 
-type Base = { name: string; label: string; required?: boolean; public?: boolean }
+/** The field shows only while the field `field`, a select or yes-or-no field above it, holds `value`. */
+export type ShowIf = { field: string; value: string | boolean }
+type Base = { name: string; label: string; required?: boolean; public?: boolean; help?: string; showIf?: ShowIf }
 export type Field =
   | (Base & { type: 'text' | 'textarea'; maxLength?: number; default?: string })
   | (Base & { type: 'markdown'; maxLength?: number })
-  | (Base & { type: 'integer'; min?: number; max?: number; default?: number })
+  | (Base & { type: 'integer'; min?: number; max?: number; default?: number; format?: 'rupiah' })
   | (Base & { type: 'boolean'; default?: boolean })
   | (Base & { type: 'date'; default?: string })
   | (Base & { type: 'select'; options: string[]; default?: string })
@@ -37,6 +40,8 @@ export type Definition = {
   formatVersion: 1
   id: string
   label: string
+  /** What one entry is called, as in “Tambah produk” (`singularOf` when absent). */
+  singular?: string
   titleField: string
   hierarchical?: boolean
   fields: Field[]
@@ -63,11 +68,11 @@ export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
 // Extra properties per type, in the order Ruang writes them.
 const FIELD_PROPS: Record<FieldType, readonly string[]> = {
   text: ['maxLength', 'default'], textarea: ['maxLength', 'default'], markdown: ['maxLength'],
-  integer: ['min', 'max', 'default'], boolean: ['default'], date: ['default'], select: ['options', 'default'],
+  integer: ['min', 'max', 'default', 'format'], boolean: ['default'], date: ['default'], select: ['options', 'default'],
   image: [], relation: ['target', 'onDelete'],
 }
-const BASE_PROPS = ['name', 'type', 'label', 'required', 'public']
-const TOP_KEYS = ['formatVersion', 'id', 'label', 'titleField', 'hierarchical', 'fields']
+const BASE_PROPS = ['name', 'type', 'label', 'required', 'public', 'help', 'showIf']
+const TOP_KEYS = ['formatVersion', 'id', 'label', 'singular', 'titleField', 'hierarchical', 'fields']
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const has = (object: object, key: string) => Object.hasOwn(object, key)
@@ -82,6 +87,23 @@ const format = (n: number) => n.toLocaleString('id-ID')
 /** The effective maximum length of a text-like field. */
 export const maxLengthOf = (field: Extract<Field, { maxLength?: number }>) => field.maxLength ?? LIMITS.maxLength[field.type].default
 
+/** What one entry of the type is called in the owner's screens. */
+export const singularOf = (definition: Definition) => definition.singular ?? definition.label.toLowerCase()
+export const rupiah = (value: number) => `Rp ${value.toLocaleString('id-ID')}`
+
+/** Whether a field shows for these values. An empty yes-or-no value counts as “no”. */
+export function isShown(field: Field, data: Record<string, unknown>): boolean {
+  if (!field.showIf) return true
+  const value = data[field.showIf.field]
+  return (value === undefined || value === null || value === '' ? false : value) === field.showIf.value
+}
+
+/** The values of the fields that show: what visitors may get of an entry. */
+export function shownData<T>(definition: Definition, data: Record<string, T>): Record<string, T> {
+  const hidden = new Set(definition.fields.filter(field => !isShown(field, data)).map(field => field.name))
+  return hidden.size ? Object.fromEntries(Object.entries(data).filter(([name]) => !hidden.has(name))) : data
+}
+
 /**
  * Checks a definition file against the contract and returns it with keys in Ruang's order, so that storing and exporting
  * it gives the same bytes. Errors are in Indonesian, with a path.
@@ -95,6 +117,7 @@ export function parseDefinition(value: unknown): { definition: Definition } | { 
   if (value.formatVersion !== 1) fail('formatVersion', 'formatVersion harus 1.')
   if (typeof value.id !== 'string' || !TYPE_ID.test(value.id)) fail('id', 'ID tipe harus huruf kecil, angka, atau tanda hubung, diawali huruf, paling panjang 40 karakter.')
   const label = parseLabel(value.label, 'label', fail)
+  const singular = has(value, 'singular') ? parseLabel(value.singular, 'singular', fail) : undefined
   if (has(value, 'hierarchical') && typeof value.hierarchical !== 'boolean') fail('hierarchical', 'hierarchical harus true atau false.')
 
   const fields: Field[] = []
@@ -108,6 +131,10 @@ export function parseDefinition(value: unknown): { definition: Definition } | { 
       if (!field) continue
       if (seen.has(field.name)) fail(`fields[${index}].name`, `Nama field “${field.name}” dipakai lebih dari sekali.`)
       seen.add(field.name)
+      if (field.showIf) {
+        const problem = conditionProblem(field, field.showIf, fields, value.titleField)
+        if (problem) fail(`fields[${index}].showIf`, problem)
+      }
       fields.push(field)
     }
   }
@@ -123,6 +150,7 @@ export function parseDefinition(value: unknown): { definition: Definition } | { 
     formatVersion: 1,
     id: value.id as string,
     label: label!,
+    ...(singular === undefined ? {} : { singular }),
     titleField: value.titleField as string,
     ...(has(value, 'hierarchical') ? { hierarchical: value.hierarchical as boolean } : {}),
     fields,
@@ -137,6 +165,16 @@ function parseLabel(value: unknown, path: string, fail: (path: string, message: 
   const label = typeof value === 'string' ? value.trim() : ''
   if (!label || label.length > LIMITS.labelLength) { fail(path, `Label wajib diisi, paling panjang ${LIMITS.labelLength} karakter.`); return undefined }
   return label
+}
+
+/** What is wrong with a condition, given the fields above it. */
+function conditionProblem(field: Field, condition: ShowIf, above: Field[], titleField: unknown): string | null {
+  if (field.name === titleField) return 'Field judul selalu tampil, jadi tidak boleh bersyarat.'
+  const source = above.find(candidate => candidate.name === condition.field)
+  if (!source || (source.type !== 'select' && source.type !== 'boolean')) return 'Syarat harus menunjuk field select atau boolean di atas field ini.'
+  if (source.showIf) return `Field “${source.name}” sendiri bersyarat, jadi tidak bisa jadi syarat.`
+  if (source.type === 'boolean') return typeof condition.value === 'boolean' ? null : 'value harus true atau false.'
+  return source.options.includes(condition.value as string) ? null : `value harus salah satu pilihan field “${source.name}”.`
 }
 
 function parseField(raw: unknown, path: string, fail: (path: string, message: string) => void): Field | undefined {
@@ -157,6 +195,14 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
   const label = parseLabel(raw.label, `${path}.label`, fail)
   if (!label) ok = false
   for (const key of ['required', 'public']) if (has(raw, key) && typeof raw[key] !== 'boolean') bad(key, `${key} harus true atau false.`)
+  if (has(raw, 'help') && (typeof raw.help !== 'string' || !raw.help.trim() || raw.help.length > LIMITS.helpLength)) bad('help', `help harus teks paling panjang ${LIMITS.helpLength} karakter.`)
+  if (has(raw, 'format') && props.includes('format') && raw.format !== 'rupiah') bad('format', 'format hanya boleh rupiah.')
+  if (has(raw, 'showIf')) {
+    const condition = raw.showIf
+    const shaped = isObject(condition) && Object.keys(condition).every(key => key === 'field' || key === 'value')
+      && typeof condition.field === 'string' && (typeof condition.value === 'string' || typeof condition.value === 'boolean')
+    if (!shaped) bad('showIf', 'showIf berisi field dan value.')
+  }
 
   if (has(raw, 'maxLength') && props.includes('maxLength')) {
     const max = LIMITS.maxLength[type as 'text' | 'textarea' | 'markdown'].max
@@ -206,6 +252,7 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
   if (!ok) return undefined
 
   const field: Record<string, unknown> = { name, type, label }
-  for (const key of ['required', 'public', ...props]) if (has(raw, key)) field[key] = raw[key]
+  for (const key of ['required', 'public', 'help', 'showIf', ...props]) if (has(raw, key)) field[key] = raw[key]
+  if (field.showIf) field.showIf = { field: (raw.showIf as ShowIf).field, value: (raw.showIf as ShowIf).value }
   return field as Field
 }

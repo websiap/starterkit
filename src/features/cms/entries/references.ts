@@ -2,7 +2,7 @@
 // so that "who uses this" reads a few rows instead of every entry. Every write that changes a revision, the published
 // pointer, or a reference field's type or public flag calls `indexEntry` or `indexType` in the same transaction.
 // Deleting an entry removes its rows (ON DELETE CASCADE).
-import type { Definition } from '@/features/cms/content-types/contract'
+import { isShown, type Definition } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import type { MediaUse } from '@/features/cms/media/contract'
@@ -14,7 +14,8 @@ type Reference = { field: string; kind: 'media' | 'entry'; target: number; publi
 function referencesIn(definition: Definition, data: EntryData): Reference[] {
   return definition.fields.flatMap((field): Reference[] => {
     const value = data[field.name]
-    const to = (kind: Reference['kind'], target: number): Reference => ({ field: field.name, kind, target, public: field.public === true })
+    // A hidden value is still a use (the file cannot be deleted), but visitors get nothing through it.
+    const to = (kind: Reference['kind'], target: number): Reference => ({ field: field.name, kind, target, public: field.public === true && isShown(field, data) })
     // The images written in a text use their media like an image field does (each once).
     if (field.type === 'markdown') return typeof value === 'string' ? textImages(value).map(id => to('media', id)) : []
     if ((field.type !== 'image' && field.type !== 'relation') || typeof value !== 'number') return []
@@ -49,7 +50,7 @@ export function indexType(sql: SqlStorage, typeId: string) {
 }
 
 const signature = (definition: Definition) => JSON.stringify(definition.fields
-  .flatMap(field => field.type === 'image' || field.type === 'relation' || field.type === 'markdown' ? [`${field.name} ${field.type} ${field.public === true}`] : []).sort())
+  .flatMap(field => field.type === 'image' || field.type === 'relation' || field.type === 'markdown' ? [`${field.name} ${field.type} ${field.public === true} ${JSON.stringify(field.showIf)}`] : []).sort())
 
 /** Whether two definitions of a type read the same rows from the same data. */
 export const sameReferences = (before: Definition, after: Definition) => signature(before) === signature(after)

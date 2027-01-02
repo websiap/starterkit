@@ -1,6 +1,6 @@
 // Entries of a content type (docs/cms/SPEC.md §1 and §2). Pure: shared by the Durable Object, and later by the generated
 // form and the MCP tools. Checks that need the database (relation targets, slug scope, parents) live in server.ts.
-import { LIMITS, isDate, maxLengthOf, type Definition } from '@/features/cms/content-types/contract'
+import { LIMITS, isDate, isShown, maxLengthOf, type Definition } from '@/features/cms/content-types/contract'
 
 export type EntryData = Record<string, string | number | boolean>
 export type EntryStatus = 'draft' | 'published' | 'changed'
@@ -111,7 +111,8 @@ export function parseEntryData(definition: Definition, value: Record<string, unk
   for (const field of definition.fields) {
     const raw = value[field.name]
     if (raw === undefined || raw === null || raw === '') {
-      if (field.required) errors[field.name] = `${field.label} wajib diisi.`
+      // A hidden field is not required. Its value, when it has one, is kept and checked like any other.
+      if (field.required && isShown(field, value)) errors[field.name] = `${field.label} wajib diisi.`
       continue
     }
     let error: string | undefined

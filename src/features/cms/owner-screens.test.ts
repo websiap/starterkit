@@ -37,11 +37,11 @@ describe('Mode lanjutan', () => {
   it('is off until an admin turns it on, and hides the technical screens from the sidebar', async () => {
     expect((await settings())['cms.advanced']).toMatchObject({ value: false })
     showInSidebar(await types(), await settings())
-    expect(menu()).toEqual({ Konten: ['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Media'], 'Tampilan situs': ['Menu', 'Beranda', 'Tampilan'] })
+    expect(menu()).toEqual({ Konten: ['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Media', 'Jenis konten'], 'Tampilan situs': ['Menu', 'Beranda', 'Tampilan'] })
 
     await advanced(true)
     expect(showInSidebar(await types(), await settings())).toBe(true)
-    expect(menu()['Mode lanjutan']).toEqual(['Tipe konten', 'Template', 'Migrasi skema'])
+    expect(menu()['Mode lanjutan']).toEqual(['Impor & ekspor jenis', 'Template', 'Migrasi skema'])
 
     await advanced(false)
     showInSidebar(await types(), await settings())
@@ -52,7 +52,17 @@ describe('Mode lanjutan', () => {
     const clients = import.meta.glob<{ default: ClientPlugin }>('/src/features/*/client.ts', { eager: true })
     const groups = Object.fromEntries(navGroups('admin', owner, clients, project).map(group => [group.label, group.items.map(item => item.label)]))
     expect(Object.keys(groups)).toEqual(['Konten', 'Tampilan situs', 'Kelola'])
-    expect(groups.Kelola).toEqual(['Pengguna', 'Pengaturan', 'Logo & aplikasi', 'Backup'])
+    expect(groups.Kelola).toEqual(['Pengaturan', 'Pengguna', 'Logo & aplikasi', 'Backup'])
+  })
+
+  it('reads Konten, Tampilan situs, Kelola, then Mode lanjutan, with the owner’s types under Konten', async () => {
+    await addProduct()
+    await advanced(true)
+    showInSidebar(await types(), await settings())
+    const clients = import.meta.glob<{ default: ClientPlugin }>('/src/features/*/client.ts', { eager: true })
+    const groups = navGroups('admin', owner, clients, project)
+    expect(groups.map(group => group.label)).toEqual(['Konten', 'Tampilan situs', 'Kelola', 'Mode lanjutan'])
+    expect(groups[0]!.items.map(item => item.label)).toEqual(['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Produk', 'Media', 'Jenis konten'])
   })
 
   it('hides screens only: the API answers an admin the same either way', async () => {
@@ -68,6 +78,6 @@ describe('the sidebar', () => {
     expect(showInSidebar(await types(), await settings())).toBe(false)
     await addProduct()
     expect(showInSidebar(await types(), await settings())).toBe(true)
-    expect(menu().Konten).toEqual(['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Produk', 'Media'])
+    expect(menu().Konten).toEqual(['Dashboard', 'Artikel', 'Halaman', 'Kategori', 'Produk', 'Media', 'Jenis konten'])
   })
 })

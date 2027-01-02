@@ -5,6 +5,8 @@ import { clearPageCache } from './pages/cache'
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { CATEGORY_PAGES_SQL } from './category-pages'
 import * as contentTypes from './content-types/server'
+import * as typeForm from './content-types/form-server'
+import type { TypeSave } from './content-types/form'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
@@ -326,6 +328,9 @@ const plugin = definePlugin({
     cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),
     cmsActivateContentType: write((ctx: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
       atomic(ctx, sql => contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId))),
+    cmsTypeInfo: read(({ sql }: RpcContext, id: string) => typeForm.typeInfo(sql, id)),
+    cmsPlanType: read(({ sql }: RpcContext, save: TypeSave) => typeForm.planType(sql, save)),
+    cmsSaveType: write((ctx: RpcContext, save: TypeSave, userId: number) => atomic(ctx, sql => typeForm.saveType(sql, save, userId))),
     cmsListEntries: read(({ sql }: RpcContext, typeId: string, search: string) => entries.listEntries(sql, typeId, search)),
     cmsGetEntry: read(({ sql }: RpcContext, id: number) => entries.getEntry(sql, id)),
     cmsFindPublishedEntry: read(({ sql }: RpcContext, typeId: string, path: string) => entries.findPublishedEntry(sql, typeId, path)),

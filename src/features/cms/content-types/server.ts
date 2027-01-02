@@ -110,11 +110,12 @@ export function activateContentType(sql: SqlStorage, value: unknown, expectedSch
   return { type: getContentType(sql, definition.id)!, changed: true }
 }
 
-const RULE_KEYS = ['maxLength', 'min', 'max', 'default', 'options', 'target', 'onDelete'] as const
+const RULE_KEYS = ['maxLength', 'min', 'max', 'default', 'options', 'target', 'onDelete', 'format', 'help', 'showIf'] as const
 
 function diff(before: Definition, after: Definition): DefinitionChange[] {
   const changes: DefinitionChange[] = []
   if (before.label !== after.label) changes.push({ kind: 'change', message: `Label tipe “${before.label}” menjadi “${after.label}”.` })
+  if (before.singular !== after.singular) changes.push({ kind: 'change', message: 'Sebutan satu entri berubah.' })
   if (before.titleField !== after.titleField) changes.push({ kind: 'change', message: `Field judul “${before.titleField}” menjadi “${after.titleField}”.` })
   if ((before.hierarchical === true) !== (after.hierarchical === true)) {
     changes.push({ kind: 'change', message: after.hierarchical ? 'Entri bisa punya induk (hierarchical).' : 'Entri tidak lagi punya induk (hierarchical dimatikan).' })

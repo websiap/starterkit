@@ -344,3 +344,7 @@ export type MigrationDryRun = {
   failures: MigrationFailure[]
   limit: number
 }
+
+/** The converter from one field type to another, if there is one. */
+export const converterFor = (from: FieldType, to: FieldType) =>
+  (Object.keys(CONVERTERS) as ConverterName[]).find(name => CONVERTERS[name].to === to && (CONVERTERS[name].from as readonly string[]).includes(from))

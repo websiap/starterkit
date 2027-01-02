@@ -100,7 +100,7 @@ type TemplateWrite = { id: string; revision: number; published: Node | null; dra
 type Prepared = { dryRun: MigrationDryRun; definition: Definition | null; entries: EntryWrite[]; templates: TemplateWrite[] }
 
 /** FNV-1a: a short fingerprint of the rows a dry run saw. A concurrency check, not a security boundary. */
-function fingerprint(text: string): string {
+export function fingerprint(text: string): string {
   let hash = 0xcbf29ce484222325n
   for (let i = 0; i < text.length; i++) hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n)
   return hash.toString(36)

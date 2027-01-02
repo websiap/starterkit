@@ -3,7 +3,7 @@
 // always the highest revision. Every check and the write that depends on it run in one synchronous call.
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
+import { shownData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { textImages } from '@/features/cms/markdown/render'
 import { mediaExists } from '@/features/cms/media/server'
@@ -422,7 +422,7 @@ export function findPublishedEntry(sql: SqlStorage, typeId: string, path: string
     if (!row) return null
   }
   const revision = revisionRow(sql, row!.id, row!.published_revision!)!
-  const stored = JSON.parse(revision.data) as EntryData
+  const stored = shownData(active.definition, JSON.parse(revision.data) as EntryData)
   const data: EntryData = {}
   for (const field of active.definition.fields) {
     const value = stored[field.name]

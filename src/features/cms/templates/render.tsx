@@ -4,6 +4,7 @@ import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderMarkdown } from '@/features/cms/markdown/render'
 import type { Pager } from './server'
 import { CATALOG, TEMPLATE_LIMITS, safeUrl, type Node } from './contract'
+import { rupiah } from '@/features/cms/content-types/contract'
 
 type Context = Record<string, unknown>
 
@@ -20,7 +21,7 @@ function formatted(value: unknown, format: unknown): string {
     const [year, month, day] = value.split('-')
     return `${Number(day)} ${MONTHS[Number(month) - 1]} ${year}`
   }
-  if (typeof value === 'number') return format === 'rupiah' ? `Rp ${value.toLocaleString('id-ID')}` : value.toLocaleString('id-ID')
+  if (typeof value === 'number') return format === 'rupiah' ? rupiah(value) : value.toLocaleString('id-ID')
   return textOf(value)
 }
 const urlOf = (value: unknown): string | null => {

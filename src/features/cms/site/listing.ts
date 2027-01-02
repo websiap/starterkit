@@ -5,6 +5,7 @@ import { PublicData, listBindings } from '@/features/cms/templates/server'
 import { publicSettings } from '@/features/settings/read'
 import { activeDefinition } from '@/features/cms/content-types/server'
 import { firstText } from './describe'
+import { shownData } from '@/features/cms/content-types/contract'
 import { storedHome } from './server'
 
 export const LISTING_LIMITS = { sitemap: 50_000, feed: 20 } as const
@@ -73,7 +74,7 @@ export const feed = kept((sql): FeedItem[] => {
   ).toArray().flatMap(row => {
     const path = data.url(row)
     if (path === null) return []
-    const entry = JSON.parse(row.data) as EntryData
+    const entry = shownData(active.definition, JSON.parse(row.data) as EntryData)
     const description = (row.seo ? (JSON.parse(row.seo) as Seo).description : undefined) ?? firstText(active.definition, entry) ?? ''
     return [{ path, title: data.title(row), description, publishedAt: row.first_published_at }]
   })

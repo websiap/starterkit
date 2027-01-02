@@ -1,6 +1,6 @@
 // Templates, their revisions, route bindings, and the public data a template receives (docs/cms/SPEC.md §3 and §5).
 // Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
-import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
+import { shownData, type Definition, type DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition, activeDefinitions } from '@/features/cms/content-types/server'
 import type { EntryData, Seo } from '@/features/cms/entries/contract'
 import {
@@ -322,7 +322,7 @@ export class PublicData {
 
   record(row: EntryRow): PublicRecord {
     const definition = this.definition(row.type_id)
-    const data = JSON.parse(row.data) as EntryData
+    const data = shownData(definition, JSON.parse(row.data) as EntryData)
     const out: PublicRecord = { url: this.url(row) }
     // The site's time zone decides the day. The settings are cached, so this reads nothing.
     if (row.first_published_at) out.published_at = dayOf(row.first_published_at, offsetOf((publicSettings(this.sql) as Record<string, unknown>)['cms.timeZone']))
@@ -341,7 +341,7 @@ export class PublicData {
   /** What search engines get for an entry's page: what the owner wrote, else its first public text and image. */
   head(row: EntryRow, path: string): PageHead {
     const definition = this.definition(row.type_id)
-    const data = JSON.parse(row.data) as EntryData
+    const data = shownData(definition, JSON.parse(row.data) as EntryData)
     const seo: Seo = row.seo ? JSON.parse(row.seo) as Seo : {}
     const image = seo.image ?? definition.fields.flatMap(field => field.type === 'image' && field.public && data[field.name] !== undefined ? [data[field.name] as number] : [])[0]
     return {

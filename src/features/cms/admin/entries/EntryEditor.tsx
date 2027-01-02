@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type React
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { maxLengthOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
+import { isShown, maxLengthOf, rupiah, shownData, singularOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
 import { slugify, type Entry, type FieldErrors } from '@/features/cms/entries/contract'
 import Missing from '@/ui/Missing'
 import type { Binding } from '@/features/cms/templates/contract'
@@ -27,7 +27,7 @@ import { useAdvanced, useTimeZone } from '../NavSync'
 // The visual editor is large: only an entry screen with a Markdown field downloads it.
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
 
-type Value = string | boolean | number | null
+export type Value = string | boolean | number | null
 type Form = { slug: string; parent: number | null; values: Record<string, Value>; seo: SearchForm }
 
 /** /admin/types/:id/new */
@@ -182,11 +182,13 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   }
 
   const title = form.values[definition.titleField]
-  const heading = (entry && ((typeof title === 'string' && title) || entry.draft.slug)) || `${definition.label} baru`
+  const heading = (entry && ((typeof title === 'string' && title) || entry.draft.slug)) || (definition.singular ? `Tambah ${definition.singular}` : `${definition.label} baru`)
+  /** What the form shows now; a hidden field keeps what was typed into it. */
+  const visible = definition.fields.filter(field => isShown(field, form.values))
   const suggested = typeof title === 'string' ? slugify(title) : ''
   // What a search engine takes when the owner writes nothing: the first public text.
   const fallback = roughText(definition.fields.flatMap(field => {
-    const value = form.values[field.name]
+    const value = shownData(definition, form.values)[field.name]
     return field.public && field.name !== definition.titleField && ['text', 'textarea', 'markdown'].includes(field.type) && typeof value === 'string' && value ? [value] : []
   })[0] ?? '')
   /** An error clears when its field is edited. */
@@ -227,8 +229,8 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="min-w-0"><CardContent className="space-y-6">
-          {definition.fields.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
-          {Object.entries(errors).filter(([name]) => !definition.fields.some(field => field.name === name) && !['slug', 'parent', 'data', 'seo'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
+          {visible.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
+          {Object.entries(errors).filter(([name]) => !visible.some(field => field.name === name) && !['slug', 'parent', 'data', 'seo'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
         </CardContent></Card>
         <aside className="space-y-6">
           <Card><CardHeader><CardTitle>Alamat</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -254,7 +256,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
           </CardContent></Card>}
           {entry && <Card><CardContent className="flex flex-wrap gap-2">
             {entry.publishedRevision !== null && <Button type="button" variant="outline" size="sm" disabled={busy || dirty} onClick={() => act('unpublish', {}, 'Tidak lagi tampil di situs. Draf tetap ada.')}>Tarik dari situs</Button>}
-            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => setRemoving(true)}>Hapus {definition.label.toLowerCase()}</Button>
+            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => setRemoving(true)}>Hapus {singularOf(definition)}</Button>
           </CardContent></Card>}
         </aside>
       </div>
@@ -281,7 +283,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Hapus “{heading}”?</AlertDialogTitle>
-          <AlertDialogDescription>{definition.label} ini dan seluruh riwayatnya hilang permanen.{entry && entry.publishedRevision !== null && ' Halamannya tidak bisa lagi dibuka pengunjung.'}</AlertDialogDescription>
+          <AlertDialogDescription>{definition.singular ? `${definition.singular[0]!.toUpperCase()}${definition.singular.slice(1)}` : definition.label} ini dan seluruh riwayatnya hilang permanen.{entry && entry.publishedRevision !== null && ' Halamannya tidak bisa lagi dibuka pengunjung.'}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
@@ -312,46 +314,57 @@ function Row({ id, label, error, hint, children }: { id: string; label: ReactNod
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive'
 
 /** The control for one field type. */
-function FieldControl({ field, value, error, disabled, onChange }: { field: Field; value: Value; error?: string; disabled: boolean; onChange: (value: Value) => void }) {
+export function FieldControl({ field, value, error, disabled, onChange }: { field: Field; value: Value; error?: string; disabled: boolean; onChange: (value: Value) => void }) {
   const id = `field-${field.name}`
   const label = <>{field.label}{field.required && <span className="text-destructive"> *</span>}{!field.public && <span className="ml-2 text-xs font-normal text-muted-foreground">privat</span>}</>
   const common = { id, disabled, 'aria-invalid': !!error, 'aria-describedby': error ? `${id}-error` : undefined }
   const text = typeof value === 'string' ? value : ''
+  // The owner's hint comes first; the rule Ruang adds (a limit, a count) stays after it.
+  const hint = (rule?: string) => [field.help, rule].filter(Boolean).join(' ') || undefined
   switch (field.type) {
     case 'text':
-      return <Row id={id} label={label} error={error} hint={`Paling panjang ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}><Input {...common} value={text} onChange={event => onChange(event.target.value)} /></Row>
+      return <Row id={id} label={label} error={error} hint={hint(`Paling panjang ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}><Input {...common} value={text} onChange={event => onChange(event.target.value)} /></Row>
     case 'textarea':
-      return <Row id={id} label={label} error={error} hint={`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}>
+      return <Row id={id} label={label} error={error} hint={hint(`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}>
         <Textarea {...common} className="min-h-28" value={text} onChange={event => onChange(event.target.value)} />
       </Row>
     case 'markdown':
-      return <Row id={id} label={label} error={error} hint={`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`}>
+      return <Row id={id} label={label} error={error} hint={hint(`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}>
         <Suspense fallback={<div role="status" className="min-h-64 rounded-md border border-input p-3 text-sm text-muted-foreground">Memuat editor…</div>}>
           <MarkdownEditor id={id} value={text} disabled={disabled} invalid={!!error} describedBy={common['aria-describedby']} onChange={onChange} />
         </Suspense>
       </Row>
-    case 'integer':
-      return <Row id={id} label={label} error={error} hint={[field.min !== undefined && `min ${field.min.toLocaleString('id-ID')}`, field.max !== undefined && `maks ${field.max.toLocaleString('id-ID')}`].filter(Boolean).join(', ') || 'Bilangan bulat.'}>
-        <Input {...common} inputMode="numeric" value={text} onChange={event => onChange(event.target.value)} />
+    case 'integer': {
+      const bounds = [field.min !== undefined && `min ${field.min.toLocaleString('id-ID')}`, field.max !== undefined && `maks ${field.max.toLocaleString('id-ID')}`].filter(Boolean).join(', ')
+      if (field.format !== 'rupiah') {
+        return <Row id={id} label={label} error={error} hint={hint(bounds || (field.help ? undefined : 'Bilangan bulat.'))}>
+          <Input {...common} inputMode="numeric" value={text} onChange={event => onChange(event.target.value)} />
+        </Row>
+      }
+      // Typed with or without dots and “Rp”; shown grouped, stored as a plain whole number.
+      return <Row id={id} label={label} error={error} hint={hint(bounds || (field.help ? undefined : `Tampil sebagai ${rupiah(/^-?\d+$/.test(text) ? Number(text) : 85000)}.`))}>
+        <div className="flex items-center gap-2"><span className="text-sm text-muted-foreground" aria-hidden="true">Rp</span>
+          <Input {...common} inputMode="numeric" value={/^-?\d+$/.test(text) ? Number(text).toLocaleString('id-ID') : text} onChange={event => onChange(event.target.value.replace(/^\s*rp\.?\s*|[.\s]/gi, ''))} /></div>
       </Row>
+    }
     case 'boolean':
       return <div className="space-y-2">
         <div className="flex items-center gap-3"><Switch {...common} checked={value === true} onCheckedChange={checked => onChange(checked)} /><Label htmlFor={id}>{label}</Label></div>
-        {error && <p className="text-sm text-destructive" id={`${id}-error`}>{error}</p>}
+        {error ? <p className="text-sm text-destructive" id={`${id}-error`}>{error}</p> : field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
       </div>
     case 'date':
-      return <Row id={id} label={label} error={error}><Input {...common} type="date" value={text} onChange={event => onChange(event.target.value)} /></Row>
+      return <Row id={id} label={label} error={error} hint={field.help}><Input {...common} type="date" value={text} onChange={event => onChange(event.target.value)} /></Row>
     case 'select':
-      return <Row id={id} label={label} error={error}>
+      return <Row id={id} label={label} error={error} hint={field.help}>
         <select {...common} className={selectClass} value={text} onChange={event => onChange(event.target.value)}>
           <option value="">{field.required ? 'Pilih…' : '(kosong)'}</option>
           {field.options.map(option => <option key={option} value={option}>{option}</option>)}
         </select>
       </Row>
     case 'relation':
-      return <Row id={id} label={label} error={error}><EntryPicker id={id} typeId={field.target} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
+      return <Row id={id} label={label} error={error} hint={field.help}><EntryPicker id={id} typeId={field.target} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
     case 'image':
-      return <Row id={id} label={label} error={error}><ImagePicker id={id} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
+      return <Row id={id} label={label} error={error} hint={field.help}><ImagePicker id={id} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
   }
 }
 

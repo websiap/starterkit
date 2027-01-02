@@ -28,7 +28,7 @@ export default function TypeList() {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Tipe konten</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Impor &amp; ekspor jenis</h1>
         <p className="text-sm text-muted-foreground">Setiap tipe didefinisikan dalam berkas JSON. Impor berkas untuk menambah tipe atau mengubah skemanya.</p>
       </div>
       <Button onClick={() => setImporting({ text: '' })}><FileUp />Impor definisi</Button>
