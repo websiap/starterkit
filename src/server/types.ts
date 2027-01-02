@@ -7,8 +7,9 @@ import type { PublicSettings } from '@/features/settings/contract'
  * (features/auth/http.ts) when the session is due for a longer life; src/index.tsx renews it after the response is made.
  * `publicSettings` is set for every page request (not for /api/*) unless its public route exports `publicSettings = false`.
  * `spa` is set by spaPage(): the renderer gives the page the SPA's theme and stylesheet.
+ * `pageTitle` is set by a server-rendered page's handler: its `<title>` is then "<pageTitle> · <site name>".
  */
-export type Env = { Bindings: Cloudflare.Env; Variables: { user: AuthUser; publicSettings?: PublicSettings; spa?: boolean; renewSession?: boolean } }
+export type Env = { Bindings: Cloudflare.Env; Variables: { user: AuthUser; publicSettings?: PublicSettings; spa?: boolean; pageTitle?: string; renewSession?: boolean } }
 /**
  * A route file's exports: its handlers, and for an API route `access = 'public'` when anyone may call it without a
  * session (a donation form, say). The browser checks (same Origin, JSON body) still apply to its writes.
