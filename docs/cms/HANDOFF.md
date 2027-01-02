@@ -9,15 +9,15 @@ Branch: `usecase/cms`
 
 **Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6), `cms/v0.4.0` at `8c04d984b7` (Phase 7), `cms/v0.5.0` at `c2c8c45c4c` (Phase 8), and `cms/v0.6.0` at `63576ddb9e` (Phase 9, content types without JSON; pushed by the orchestrator, CI and the Release workflow green, three files uploaded). Do not move or delete tags. The orchestrator pushes and tags. The trial on a real Cloudflare site is still to come.
 
-**Phase 10 (blocks):** the user approved the 10.1 proposals (SPEC §7.4, decisions 23 to 26): two releases, 0.7.0 nested data and 0.8.0 blocks. **Release A (PLAN 10.2 to 10.7) is built and its 0.7.0 notes are written**, committed, not pushed, not tagged, awaiting review. Do not start block work (10.8 on) before the orchestrator says so.
+**Phase 10 (blocks):** the user approved the 10.1 proposals (SPEC §7.4, decisions 23 to 26): two releases, 0.7.0 nested data and 0.8.0 blocks. **Release A (PLAN 10.2 to 10.7) is built and its 0.7.0 notes are written**, committed, not pushed, not tagged. The orchestrator accepted its data work; the two corrections asked before 0.7.0 are made (standard pages: cards, frame, link button; at most 100 values to answer in one save, SPEC §7.4 items 13 and 14). The 0.7.0 notes were left as they were: nothing in them became wrong. Do not start block work (10.8 on) before the orchestrator says so.
 
-Last check: `bun run check`, `init-project --check`, the full suite in two shards, `bun run build`, and then the CMS tests again after the last change to the standard pages (378 passed). The installer package of 0.7.0 was not built: `scripts/release.ts` runs `vite preview`, which shares local data with a running dev server.
+Last check: `bun run check`, `init-project --check`, the full suite in two shards (1,241 passed, 9 skipped), `bun run build`, and a browser pass of the standard pages at 1280 and 360 px (test type removed afterwards). The installer package of 0.7.0 was not built: `scripts/release.ts` runs `vite preview`, which shares local data with a running dev server.
 
 The orchestrator accepted two edge cases of the one-row type redirect (an old address with the slug of a newer entry leads to that entry; another type that takes an old address ends the redirect under it) and will mention them to the user.
 
 ## Next
 
-The orchestrator reviews release A and, on the user's word, pushes and tags `cms/v0.7.0` (build the installer package first, AGENTS.md "Releasing a project"). Then release B from 10.8, with the prototype review notes kept in PLAN.
+The orchestrator checks the corrections and, on the user's word, pushes and tags `cms/v0.7.0` (build the installer package first, AGENTS.md "Releasing a project"). Then release B from 10.8, with the prototype review notes kept in PLAN.
 
 Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. Phase 9 adds none on the same data; each further type with pages adds about 6 rows to every uncached page (all routes are read). The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 
@@ -46,6 +46,7 @@ Rows read per public page that is not cached, Durable Object warm, before and af
 - The owner's messages name content by title and labels, never by number (`entries/names.ts` in the Durable Object, `admin/labels.ts` on the screens; `owner-messages.test.ts`). A new message follows this. Numbers stay in API data, MCP messages (`clash`), and advanced mode.
 - The sidebar: `client.ts` builds `nav` from `admin/sidebar.ts`, which `admin/NavSync.tsx` (a top bar component that draws nothing) fills from `/api/admin/types` and the `cms.advanced` setting (`settings.ts`). `useAdvanced()` gates technical words.
 - CMS migrations: `cms_0001` to `cms_0003` (legacy), `cms_0004` to `cms_0011` (types, entries, media, templates, built-ins, drop legacy, migration drafts), `cms_0012_publication_date`, `cms_0013_references`, `cms_0014_media_library`, `cms_0015_text_images`, `cms_0016_site`, `cms_0017_seo`, `cms_0018_category_pages`, `cms_0019_redirects`, `cms_0020_standard_pages`.
+- `standard-0.6.0.json` was made by the 0.6.0 code: do not regenerate it from newer code. A new drawing for a newer kind takes a new prop or class (`cms-cards`, `cms-card`, `cms-frame`, `cms-link-button`).
 - Public styles and fonts: `src/project/theme.css` and `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
 - Release metadata: `src/project/installer.json` and `src/project/release-notes.md`.
 - Tests: `src/features/cms/*.test.ts`. `upgrade.test.ts` rewinds to the 0.2.1 and 0.2.3 schemas: a new migration adds its undo to the 0.2.3 `rewind`. Test types must not use the built-in IDs.
@@ -60,6 +61,7 @@ Rows read per public page that is not cached, Durable Object warm, before and af
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
 - Prototypes: `python`-served on port 5197 from `docs/cms/prototypes/` (run by the orchestrator: leave it). It sends no cache headers, so a browser may keep old assets: reload without cache after an edit. Their data is in `localStorage` (version 3; an older copy is replaced once).
 - No skill was approved for Phase 10 work: ask the user before invoking one.
+- `chrome-devtools-axi`: the window does not go below 500 px (use `emulate --viewport "360x780x1"`), and `screenshot` may report an error although it wrote the file.
 - Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0020` (the Phase 9 browser checks made and removed a type "Layanan"), with text, table, and image edits in article 5 from the browser checks, and saved menu, home, and appearance rows equal to the defaults. "Mode lanjutan" was found on during the Phase 8 checks (not turned on by the build session) and left on; the orchestrator said to leave it. The dev server's port varies (5175, later 5174): check which one serves this worktree.
 - The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`); a URL whose type does not match the entry shows the 404 page.
 - The starter's `request()` refetches every mounted query after a write, so deleting an entry logs two harmless 404s from the editor that is closing.

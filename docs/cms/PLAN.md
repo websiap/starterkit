@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 9 done; latest release 0.6.0 (`cms/v0.6.0` at `63576ddb9e`). Phase 10: 10.1 approved (2027-01-02); release A (10.2 to 10.7) built and prepared as 0.7.0, awaiting review, not tagged.
+Status: Phases 1 to 9 done; latest release 0.6.0 (`cms/v0.6.0` at `63576ddb9e`). Phase 10: 10.1 approved (2027-01-02); release A (10.2 to 10.7) built, reviewed, corrected, and prepared as 0.7.0, not tagged.
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -199,3 +199,4 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - 2027-01-02: 0.6.0 released: `cms/v0.6.0` at `63576ddb9e`, pushed by the orchestrator; CI and the Release workflow passed and the three files were uploaded. The user said to go on with Phase 10; the trial on a real Cloudflare site comes later.
 - 2027-01-02: step 10.1 built (prototypes and SPEC §7.4 proposals), not ticked until the user reviews it. Phase 10 was split into two releases.
 - 2027-01-02: release A built (10.2 to 10.7) and its notes written for 0.7.0; no schema change. Near the limits in local workerd: a 253,000-character entry with 100 rows of 20 fields, 100 pictures, and 100 relations saves, publishes, and draws in under 40 ms each (publish: 1,505 rows written; its public page: 239 rows read, 518 KB of HTML); a migration of 1,000 entries and 7.5 million characters takes 1.2 s to summarise (49,000 rows read) and 1.7 s to save (89,000 read, 58,000 written, over half a day's free writes). A summary line lists at most 2,000 values and counts the rest. A 0.6.0 database restored into this code gave the same rows, schema, public pages, and API answers.
+- 2027-01-02: release A reviewed (data work accepted). Corrected before 0.7.0: standard pages draw rows as bordered cards, a group in a frame, and a link as a button (new template props `frame`, `cards`, `look`; `standard-0.6.0.test.ts` holds 0.6.0 layouts, drawing, and style rules to what 0.6.0 made); a save that would ask more than 100 values is refused (SPEC §7.4, items 13 and 14).
