@@ -4,7 +4,8 @@
 import { useState } from 'react'
 import { fieldAt, fieldPath, type Definition, type Field } from '@/features/cms/content-types/contract'
 import type { PlanRow, TypeAnswers, TypePlan, TypeQuestion } from '@/features/cms/content-types/form'
-import { FieldControl, type Value } from '@/features/cms/admin/entries/EntryEditor'
+import { FieldControl } from '@/features/cms/admin/entries/FieldControl'
+import { dataValue, type Value } from '@/features/cms/admin/entries/values'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 
@@ -22,13 +23,14 @@ function Rows({ rows }: { rows: PlanRow[] }) {
 const keyOf = (question: TypeQuestion) => `${question.entry} ${question.which} ${question.field}`
 
 /** The answers in the shape the save expects. */
-function answersOf(questions: TypeQuestion[], given: Record<string, Value>): TypeAnswers {
+function answersOf(definition: Definition, questions: TypeQuestion[], given: Record<string, Value>): TypeAnswers {
   const answers: TypeAnswers = {}
   for (const question of questions) {
     const value = given[keyOf(question)]
     if (value === undefined) continue
     const versions = answers[question.entry] ??= {}
-    ;(versions[question.which] ??= {})[question.field] = value ?? ''
+    // A number is typed as text and sent as a number.
+    ;(versions[question.which] ??= {})[question.field] = dataValue(fieldAt(definition, fieldPath(question.field))!, value) ?? ''
   }
   return answers
 }
@@ -93,7 +95,7 @@ export function SaveDialog({ plan, definition, busy, onClose, onSave }: Props) {
       <DialogFooter>
         {blocked ? <Button type="button" onClick={onClose}>Kembali</Button> : <>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
-          <Button type="button" disabled={busy || open > 0} onClick={() => onSave(answersOf(plan.questions, given))}>
+          <Button type="button" disabled={busy || open > 0} onClick={() => onSave(answersOf(definition, plan.questions, given))}>
             {busy ? 'Menyimpan…' : plan.isNew ? 'Buat jenis konten' : 'Simpan perubahan'}
           </Button>
         </>}

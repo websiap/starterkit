@@ -17,7 +17,11 @@ import { mediaUrl, uploadMedia } from './upload'
 const PAGE = 48
 
 /** A searchable grid of media. `onPick` turns a click into a choice (the image picker); without it, items can be deleted. */
-export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => void; selected?: number | null }) {
+export function MediaGrid({ onPick, selected, chosen }: {
+  onPick?: (item: MediaItem, uploaded?: boolean) => void; selected?: number | null
+  /** Set when several pictures are picked: `onPick` then takes one in or out. */
+  chosen?: number[]
+}) {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [busy, setBusy] = useState(false)
@@ -33,7 +37,7 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
     for (const file of files) {
       try {
         const item = await uploadMedia(file)
-        if (onPick && files.length === 1) onPick(item)
+        if (onPick && (chosen || files.length === 1)) onPick(item, true)
       } catch (error) { toast.error(`${file.name}: ${error instanceof Error ? error.message : 'gagal diunggah.'}`) }
     }
     setBusy(false)
@@ -53,15 +57,15 @@ export function MediaGrid({ onPick, selected }: { onPick?: (item: MediaItem) => 
       <Button asChild disabled={busy}>
         <label className="cursor-pointer">
           <Upload />{busy ? 'Mengunggah…' : 'Unggah gambar'}
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple={!onPick} className="sr-only" disabled={busy} onChange={event => { void upload([...event.target.files ?? []]); event.target.value = '' }} />
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple={!onPick || !!chosen} className="sr-only" disabled={busy} onChange={event => { void upload([...event.target.files ?? []]); event.target.value = '' }} />
         </label>
       </Button>
     </div>
     <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, GIF, atau AVIF, paling besar 5 MB.</p>
     {data?.items.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{q ? 'Tidak ada gambar yang cocok.' : 'Pustaka media masih kosong.'}</p>}
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {data?.items.map(item => <li key={item.id} className={`overflow-hidden rounded-lg border bg-card ${selected === item.id ? 'ring-2 ring-primary' : ''}`}>
-        <button type="button" className="block aspect-[4/3] w-full bg-muted" onClick={() => onPick?.(item)} disabled={!onPick} aria-label={onPick ? `Pilih ${item.fileName}` : item.fileName}>
+      {data?.items.map(item => <li key={item.id} className={`overflow-hidden rounded-lg border bg-card ${selected === item.id || chosen?.includes(item.id) ? 'ring-2 ring-primary' : ''}`}>
+        <button type="button" className="block aspect-[4/3] w-full bg-muted" onClick={() => onPick?.(item)} disabled={!onPick} aria-pressed={chosen ? chosen.includes(item.id) : undefined} aria-label={onPick ? `Pilih ${item.fileName}` : item.fileName}>
           <img src={mediaUrl(item.id)} alt="" loading="lazy" className="size-full object-cover" />
         </button>
         <div className="flex items-start justify-between gap-2 p-2 text-xs">

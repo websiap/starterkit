@@ -13,8 +13,9 @@ import { entryOption, unloadedOption } from '@/features/cms/admin/labels'
 import { useAdvanced } from '@/features/cms/admin/NavSync'
 import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { request } from '@/ui/shared'
+import { AddButton } from './Rows'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 
 /** Picks an entry of `typeId`, searched on the server. `exclude` hides one entry (an entry cannot be its own parent). */
 export function EntryPicker({ id, typeId, value, onChange, exclude, invalid, disabled, liveOnly, onPick }: {
@@ -73,4 +74,28 @@ export function ImagePicker({ id, value, onChange, invalid, disabled }: {
       </DialogContent>
     </Dialog>
   </div>
+}
+
+/** Adds pictures to a gallery: several at once, from the library or uploaded there. */
+export function GalleryAdder({ onAdd, ...props }: { onAdd: (ids: number[]) => void } & Omit<React.ComponentProps<typeof AddButton>, 'label'>) {
+  const [open, setOpen] = useState(false)
+  const [chosen, setChosen] = useState<number[]>([])
+  const close = () => { setOpen(false); setChosen([]) }
+  return <>
+    <AddButton label="Tambah gambar" {...props} onClick={() => setOpen(true)} />
+    <Dialog open={open} onOpenChange={value => { if (!value) close() }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Pilih gambar</DialogTitle>
+          <DialogDescription>Pilih semua yang mau ditambahkan, atau unggah beberapa sekaligus.</DialogDescription>
+        </DialogHeader>
+        <MediaGrid chosen={chosen} onPick={(item: MediaItem, uploaded?: boolean) => setChosen(current =>
+          current.includes(item.id) ? (uploaded ? current : current.filter(id => id !== item.id)) : [...current, item.id])} />
+        <DialogFooter className="sticky -bottom-6 bg-background py-3">
+          <Button type="button" variant="outline" onClick={close}>Batal</Button>
+          <Button type="button" disabled={!chosen.length} onClick={() => { onAdd(chosen); close() }}>{chosen.length ? `Tambahkan ${chosen.length} gambar` : 'Tambahkan'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>
 }

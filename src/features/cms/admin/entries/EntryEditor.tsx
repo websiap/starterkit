@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 // The generated editor: the active definition chooses a control per field. Field errors show at their inputs, and a
 // rejected or stale save keeps what the editor typed.
-import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { isContainer, isShown, maxLengthOf, rupiah, shownData, singularOf, type ContentType, type Definition, type Field } from '@/features/cms/content-types/contract'
-import { slugify, type Entry, type FieldErrors, type FieldValue } from '@/features/cms/entries/contract'
+import { isShown, leaves, publicData, singularOf, valueAt, type ContentType, type Definition } from '@/features/cms/content-types/contract'
+import { slugify, type Entry, type FieldErrors } from '@/features/cms/entries/contract'
 import Missing from '@/ui/Missing'
 import type { Binding } from '@/features/cms/templates/contract'
 import { RequestError, request, useUnsaved } from '@/ui/shared'
@@ -16,18 +16,13 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
-import { Switch } from '@/ui/components/switch'
-import { Textarea } from '@/ui/components/textarea'
-import { EntryPicker, ImagePicker } from './pickers'
+import { FieldControl, Row } from './FieldControl'
+import { EntryPicker } from './pickers'
 import { SearchCard, roughText, type SearchForm } from './SearchCard'
 import { StatusBadge, deleteMessage, entryPath, when } from './shared'
 import { useAdvanced, useTimeZone } from '../NavSync'
+import { dataValues, formValues, type Value } from './values'
 
-// The visual editor is large: only an entry screen with a Markdown field downloads it.
-const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
-
-export type Value = FieldValue | null
 type Form = { slug: string; parent: number | null; values: Record<string, Value>; seo: SearchForm }
 
 /** /admin/types/:id/new */
@@ -50,29 +45,11 @@ export default function EditEntry() {
 const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
 
 function formOf(definition: Definition, entry?: Entry): Form {
-  const values: Record<string, Value> = {}
-  for (const field of definition.fields) {
-    const stored = entry?.draft.data[field.name]
-    const fallback = entry ? undefined : 'default' in field ? field.default : undefined
-    const value = stored ?? fallback
-    values[field.name] = isContainer(field) || field.type === 'gallery' ? value ?? null
-      : field.type === 'boolean' ? value === true
-      : field.type === 'relation' || field.type === 'image' ? (value as number | undefined) ?? null
-      : value === undefined ? '' : String(value)
-  }
   const seo = entry?.draft.seo
-  return { slug: entry?.draft.slug ?? '', parent: entry?.draft.parent ?? null, values, seo: { description: seo?.description ?? '', image: seo?.image ?? null, hidden: seo?.hidden ?? false } }
-}
-
-/** What the API takes: empty values left out, whole numbers as numbers (anything else is sent as typed, for the server to reject). */
-function dataOf(definition: Definition, values: Record<string, Value>): Record<string, unknown> {
-  const data: Record<string, unknown> = {}
-  for (const field of definition.fields) {
-    const value = values[field.name]
-    if (value === '' || value === null || value === undefined) continue
-    data[field.name] = field.type === 'integer' && typeof value === 'string' && /^-?\d+$/.test(value.trim()) ? Number(value.trim()) : value
+  return {
+    slug: entry?.draft.slug ?? '', parent: entry?.draft.parent ?? null, values: formValues(definition.fields, entry?.draft.data ?? {}, !entry),
+    seo: { description: seo?.description ?? '', image: seo?.image ?? null, hidden: seo?.hidden ?? false },
   }
-  return data
 }
 
 /** A write that met a newer version: what is stored now, and the same write again over it, when that makes sense. */
@@ -107,7 +84,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   useEffect(() => {
     if (busy || !toError.current) return
     toError.current = false
-    document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus()
+    document.querySelector<HTMLElement>('form :is([aria-invalid="true"], [data-invalid])')?.focus()
   }, [busy, errors])
 
   function applied(saved: Entry) {
@@ -133,7 +110,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
     } finally { setBusy(false) }
   }
 
-  const body = () => ({ slug: form.slug.trim(), parent: form.parent, data: dataOf(definition, form.values), seo: form.seo })
+  const body = () => ({ slug: form.slug.trim(), parent: form.parent, data: dataValues(definition.fields, form.values), seo: form.seo })
 
   /** "Simpan draf" and "Terbitkan". `expected` is the version this write may replace. */
   function write(publish: boolean, expected = entry?.revision): Promise<Entry | null> {
@@ -193,21 +170,24 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   const visible = definition.fields.filter(field => isShown(field, form.values))
   const suggested = typeof title === 'string' ? slugify(title) : ''
   // What a search engine takes when the owner writes nothing: the first public text.
-  const fallback = roughText(definition.fields.flatMap(field => {
-    const value = shownData(definition, form.values)[field.name]
-    return field.public && field.name !== definition.titleField && ['text', 'textarea', 'markdown'].includes(field.type) && typeof value === 'string' && value ? [value] : []
-  })[0] ?? '')
+  const fallback = roughText(leaves(definition, publicData(definition, form.values)).flatMap(({ field, name, value }) =>
+    name !== definition.titleField && ['text', 'textarea', 'markdown'].includes(field.type) && typeof value === 'string' && value ? [value] : [])[0] ?? '')
   /** An error clears when its field is edited. */
-  function edit(next: Form, field: string) {
+  function edit(next: Form, field: string, also: string[] = []) {
     setForm(next)
     // An empty address is taken from the title, so editing the title answers an address error too.
-    const cleared = field === definition.titleField && !next.slug ? [field, 'slug'] : [field]
+    const cleared = [field, ...also, ...(field === definition.titleField && !next.slug ? ['slug'] : [])]
     if (!cleared.some(name => errors[name])) return
     const rest = Object.fromEntries(Object.entries(errors).filter(([name]) => !cleared.includes(name)))
     setErrors(rest)
     if (!Object.keys(rest).length) setMessage('')
   }
-  const set = (name: string, value: Value) => edit({ ...form, values: { ...form.values, [name]: value } }, name)
+  const set = (name: string, value: Value) => {
+    const values = { ...form.values, [name]: value }
+    // In groups and rows, the errors of what changed go with it; a row that moved takes none along.
+    const changed = Object.keys(errors).filter(path => path.startsWith(`${name}.`) && JSON.stringify(valueAt(form.values, path)) !== JSON.stringify(valueAt(values, path)))
+    edit({ ...form, values }, name, changed)
+  }
   const theirs = conflict?.current.draft.createdBy ?? 'Orang lain'
 
   return <>
@@ -235,8 +215,8 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="min-w-0"><CardContent className="space-y-6">
-          {visible.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} error={errors[field.name]} disabled={busy} onChange={value => set(field.name, value)} />)}
-          {Object.entries(errors).filter(([name]) => !visible.some(field => field.name === name) && !['slug', 'parent', 'data', 'seo'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
+          {visible.map(field => <FieldControl key={`${field.name} ${loads}`} field={field} value={form.values[field.name] ?? null} errors={errors} disabled={busy} onChange={value => set(field.name, value)} />)}
+          {Object.entries(errors).filter(([name]) => !visible.some(field => field.name === name || name.startsWith(`${field.name}.`)) && !['slug', 'parent', 'data', 'seo'].includes(name)).map(([name, error]) => <p key={name} className="text-sm text-destructive">{error}</p>)}
         </CardContent></Card>
         <aside className="space-y-6">
           <Card><CardHeader><CardTitle>Alamat</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -308,72 +288,3 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
 }
 
 const ACTION = { save: 'Disimpan', restore: 'Dikembalikan', clear: 'Tautan ke konten lain dikosongkan', migrate: 'Disesuaikan sistem' } as const
-
-function Row({ id, label, error, hint, children }: { id: string; label: ReactNode; error?: string; hint?: string; children: ReactNode }) {
-  return <div className="space-y-2">
-    <Label htmlFor={id} id={`${id}-label`}>{label}</Label>
-    {children}
-    {error ? <p className="text-sm text-destructive" id={`${id}-error`}>{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-  </div>
-}
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive'
-
-/** The control for one field type. */
-export function FieldControl({ field, value, error, disabled, onChange }: { field: Field; value: Value; error?: string; disabled: boolean; onChange: (value: Value) => void }) {
-  const id = `field-${field.name}`
-  const label = <>{field.label}{field.required && <span className="text-destructive"> *</span>}{!field.public && <span className="ml-2 text-xs font-normal text-muted-foreground">privat</span>}</>
-  const common = { id, disabled, 'aria-invalid': !!error, 'aria-describedby': error ? `${id}-error` : undefined }
-  const text = typeof value === 'string' ? value : ''
-  // The owner's hint comes first; the rule Ruang adds (a limit, a count) stays after it.
-  const hint = (rule?: string) => [field.help, rule].filter(Boolean).join(' ') || undefined
-  switch (field.type) {
-    case 'text':
-      return <Row id={id} label={label} error={error} hint={hint(`Paling panjang ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}><Input {...common} value={text} onChange={event => onChange(event.target.value)} /></Row>
-    case 'textarea':
-      return <Row id={id} label={label} error={error} hint={hint(`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}>
-        <Textarea {...common} className="min-h-28" value={text} onChange={event => onChange(event.target.value)} />
-      </Row>
-    case 'markdown':
-      return <Row id={id} label={label} error={error} hint={hint(`${text.length.toLocaleString('id-ID')} / ${maxLengthOf(field).toLocaleString('id-ID')} karakter.`)}>
-        <Suspense fallback={<div role="status" className="min-h-64 rounded-md border border-input p-3 text-sm text-muted-foreground">Memuat editor…</div>}>
-          <MarkdownEditor id={id} value={text} disabled={disabled} invalid={!!error} describedBy={common['aria-describedby']} onChange={onChange} />
-        </Suspense>
-      </Row>
-    case 'integer': {
-      const bounds = [field.min !== undefined && `min ${field.min.toLocaleString('id-ID')}`, field.max !== undefined && `maks ${field.max.toLocaleString('id-ID')}`].filter(Boolean).join(', ')
-      if (field.format !== 'rupiah') {
-        return <Row id={id} label={label} error={error} hint={hint(bounds || (field.help ? undefined : 'Bilangan bulat.'))}>
-          <Input {...common} inputMode="numeric" value={text} onChange={event => onChange(event.target.value)} />
-        </Row>
-      }
-      // Typed with or without dots and “Rp”; shown grouped, stored as a plain whole number.
-      return <Row id={id} label={label} error={error} hint={hint(bounds || (field.help ? undefined : `Tampil sebagai ${rupiah(/^-?\d+$/.test(text) ? Number(text) : 85000)}.`))}>
-        <div className="flex items-center gap-2"><span className="text-sm text-muted-foreground" aria-hidden="true">Rp</span>
-          <Input {...common} inputMode="numeric" value={/^-?\d+$/.test(text) ? Number(text).toLocaleString('id-ID') : text} onChange={event => onChange(event.target.value.replace(/^\s*rp\.?\s*|[.\s]/gi, ''))} /></div>
-      </Row>
-    }
-    case 'boolean':
-      return <div className="space-y-2">
-        <div className="flex items-center gap-3"><Switch {...common} checked={value === true} onCheckedChange={checked => onChange(checked)} /><Label htmlFor={id}>{label}</Label></div>
-        {error ? <p className="text-sm text-destructive" id={`${id}-error`}>{error}</p> : field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
-      </div>
-    case 'date':
-      return <Row id={id} label={label} error={error} hint={field.help}><Input {...common} type="date" value={text} onChange={event => onChange(event.target.value)} /></Row>
-    case 'select':
-      return <Row id={id} label={label} error={error} hint={field.help}>
-        <select {...common} className={selectClass} value={text} onChange={event => onChange(event.target.value)}>
-          <option value="">{field.required ? 'Pilih…' : '(kosong)'}</option>
-          {field.options.map(option => <option key={option} value={option}>{option}</option>)}
-        </select>
-      </Row>
-    case 'relation':
-      return <Row id={id} label={label} error={error} hint={field.help}><EntryPicker id={id} typeId={field.target} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
-    case 'image':
-      return <Row id={id} label={label} error={error} hint={field.help}><ImagePicker id={id} value={typeof value === 'number' ? value : null} invalid={!!error} disabled={disabled} onChange={onChange} /></Row>
-    // The rows come to this screen in step 10.5; until then what is stored is kept as it is.
-    case 'group': case 'repeater': case 'gallery':
-      return <Row id={id} label={label} error={error} hint="Belum bisa diubah di layar ini."><span id={id} className="text-sm text-muted-foreground">{value ? 'Terisi.' : 'Kosong.'}</span></Row>
-  }
-}
-
