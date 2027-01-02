@@ -3,9 +3,13 @@
 // text shows. The stored text is handed back untouched until something is edited. Loaded only by the entry screen.
 import { useEffect, useState, type FormEvent } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
-import { Bold, Italic, Link as LinkIcon, List, ListOrdered, Quote, Table, type LucideIcon } from 'lucide-react'
+import { Bold, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, Quote, Table, type LucideIcon } from 'lucide-react'
 import { editedMarkdown, visualDocument, type Doc } from '@/features/cms/markdown/document'
 import { extensions } from '@/features/cms/markdown/schema'
+import { mediaIdOf } from '@/features/cms/markdown/render'
+import { MediaGrid } from '@/features/cms/admin/media/MediaLibrary'
+import { mediaUrl } from '@/features/cms/admin/media/upload'
+import type { MediaItem } from '@/features/cms/media/contract'
 import { safeUrl } from '@/features/cms/templates/contract'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
@@ -39,20 +43,23 @@ const PROSE = [
   '[&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_:is(h4,h5,h6)]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_li_p]:my-0.5',
   '[&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline [&_hr]:my-4',
   '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:p-0',
+  '[&_img]:inline-block [&_img]:h-auto [&_img]:max-h-80 [&_img]:max-w-full [&_img]:rounded [&_img.ProseMirror-selectednode]:ring-2 [&_img.ProseMirror-selectednode]:ring-ring',
   '[&_.tableWrapper]:overflow-x-auto [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_:is(td,th)]:min-w-20 [&_:is(td,th)]:border [&_:is(td,th)]:px-2 [&_:is(td,th)]:py-1 [&_:is(td,th)]:align-top [&_th]:bg-muted [&_th]:text-left [&_.selectedCell]:bg-accent',
 ].join(' ')
 
 function Visual({ id, source, opened, disabled, invalid, describedBy, onChange }: MarkdownEditorProps & { source: string; opened: Doc }) {
   const [link, setLink] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const editor = useEditor({
     extensions,
     content: opened,
-    editorProps: { attributes: { id, class: cn(PROSE), role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': `${id}-label` } },
+    editorProps: { attributes: { id, class: cn(PROSE), role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': `${id}-label`, 'aria-invalid': String(invalid), ...(describedBy ? { 'aria-describedby': describedBy } : {}) } },
     onUpdate: ({ editor }) => onChange(editedMarkdown(source, opened, editor.getJSON() as Doc)),
   })
   useEffect(() => { editor?.setEditable(!disabled, false) }, [editor, disabled])
   useEffect(() => {
-    if (!editor) return
+    // Until the editor is on the page it has no view to reach (and counts as destroyed); it starts with these values.
+    if (!editor || editor.isDestroyed) return
     const dom = editor.view.dom
     dom.setAttribute('aria-invalid', String(invalid))
     if (describedBy) dom.setAttribute('aria-describedby', describedBy)
@@ -68,10 +75,40 @@ function Visual({ id, source, opened, disabled, invalid, describedBy, onChange }
     setLink(null)
   }
   return <div className={cn('rounded-md border border-input bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', invalid && 'border-destructive')}>
-    <Toolbar editor={editor} disabled={disabled} onLink={() => setLink(String(editor.getAttributes('link').href ?? ''))} />
+    <Toolbar editor={editor} disabled={disabled} onLink={() => setLink(String(editor.getAttributes('link').href ?? ''))} onImage={() => setPicking(true)} />
     <EditorContent editor={editor} />
+    <ImageTexts editor={editor} id={id} disabled={disabled} />
+    <Dialog open={picking} onOpenChange={setPicking}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader><DialogTitle>Sisipkan gambar</DialogTitle><DialogDescription>Pilih dari pustaka media atau unggah gambar baru.</DialogDescription></DialogHeader>
+        <MediaGrid selected={null} onPick={(item: MediaItem) => { editor.chain().focus().setImage({ src: `/media/${item.id}`, alt: '' }).run(); setPicking(false) }} />
+      </DialogContent>
+    </Dialog>
     {link !== null && <LinkDialog href={link} onSave={saveLink} onClose={() => setLink(null)} />}
   </div>
+}
+
+/** The images of the text, each with its alternative text. */
+function ImageTexts({ editor, id, disabled }: { editor: Editor; id: string; disabled: boolean }) {
+  const images = useEditorState({ editor, selector: ({ editor }) => {
+    const found: { position: number; media: number | null; alt: string }[] = []
+    editor.state.doc.descendants((node, position) => { if (node.type.name === 'image') found.push({ position, media: mediaIdOf(node.attrs.src), alt: String(node.attrs.alt ?? '') }) })
+    return found
+  } })
+  if (!images.length) return null
+  function describe(position: number, alt: string) {
+    const node = editor.state.doc.nodeAt(position)
+    if (node) editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, alt }))
+  }
+  return <ul className="space-y-2 border-t p-3" aria-label="Gambar di dalam tulisan">
+    {images.map((image, index) => <li key={index} className="flex items-center gap-3">
+      {image.media !== null && <img src={mediaUrl(image.media)} alt="" className="size-12 shrink-0 rounded object-cover" />}
+      <div className="min-w-0 flex-1 space-y-1">
+        <Label htmlFor={`${id}-alt-${index}`} className="text-xs">Keterangan gambar {index + 1}</Label>
+        <Input id={`${id}-alt-${index}`} value={image.alt} maxLength={300} disabled={disabled} placeholder="Apa yang terlihat di gambar ini?" onChange={event => describe(image.position, event.target.value)} />
+      </div>
+    </li>)}
+  </ul>
 }
 
 type Tool = { icon: LucideIcon; label: string; active: string; run: (editor: Editor) => void }
@@ -95,7 +132,7 @@ function ToolButton({ icon: Icon, label, active, disabled, onClick }: { icon: Lu
     onMouseDown={event => event.preventDefault()} onClick={onClick}><Icon /></Button>
 }
 
-function Toolbar({ editor, disabled, onLink }: { editor: Editor; disabled: boolean; onLink: () => void }) {
+function Toolbar({ editor, disabled, onLink, onImage }: { editor: Editor; disabled: boolean; onLink: () => void; onImage: () => void }) {
   // Only the toolbar draws again as the cursor moves.
   const state = useEditorState({ editor, selector: ({ editor }) => ({
     level: editor.isActive('heading') ? Number(editor.getAttributes('heading').level) : 0,
@@ -117,6 +154,7 @@ function Toolbar({ editor, disabled, onLink }: { editor: Editor; disabled: boole
     {TOOLS.map(tool => <ToolButton key={tool.label} icon={tool.icon} label={tool.label} active={state.active.includes(tool.active)} disabled={disabled} onClick={() => tool.run(editor)} />)}
     <ToolButton icon={LinkIcon} label="Tautan" active={state.active.includes('link')} disabled={disabled} onClick={onLink} />
     <ToolButton icon={Table} label="Sisipkan tabel" disabled={disabled || inTable} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() }} />
+    <ToolButton icon={ImagePlus} label="Sisipkan gambar" disabled={disabled} onClick={onImage} />
     {inTable && <div className="flex w-full flex-wrap gap-1 border-t pt-1" role="group" aria-label="Tabel">
       {TABLE_ACTIONS.map(action => <Button key={action.label} type="button" variant="outline" size="sm" className="h-7" disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={() => action.run(editor)}>{action.label}</Button>)}
     </div>}

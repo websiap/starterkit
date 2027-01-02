@@ -28,12 +28,12 @@ const urlOf = (value: unknown): string | null => {
 }
 
 /** Renders one node. A node outside the catalog renders nothing. */
-export function RenderNode({ node, context }: { node: Node; context: Context }): JSX.Element | null {
+export function RenderNode({ node, context, imageUrl }: { node: Node; context: Context; imageUrl?: (id: number) => string }): JSX.Element | null {
   if (!node || !Object.hasOwn(CATALOG, node.type)) return null
   if (node.when && !present(get(context, node.when))) return null
   const props = node.props ?? {}
   const bind = node.bind ?? {}
-  const children = (scope: Context = context) => (node.children ?? []).map(child => <RenderNode node={child} context={scope} />)
+  const children = (scope: Context = context) => (node.children ?? []).map(child => <RenderNode node={child} context={scope} imageUrl={imageUrl} />)
   switch (node.type) {
     case 'section': return <section class={`cms-section width-${props.width ?? 'md'}`}>{children()}</section>
     case 'stack': return <div class={`cms-stack gap-${props.gap ?? 'md'}`}>{children()}</div>
@@ -64,7 +64,7 @@ export function RenderNode({ node, context }: { node: Node; context: Context }):
     }
     case 'markdown': {
       const source = get(context, bind.source ?? '')
-      return typeof source === 'string' && source ? <div class="cms-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(source) }} /> : null
+      return typeof source === 'string' && source ? <div class="cms-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(source, imageUrl) }} /> : null
     }
     case 'list': {
       const all = get(context, bind.items ?? '')

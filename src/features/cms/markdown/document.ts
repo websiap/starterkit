@@ -1,7 +1,7 @@
 // The two directions between stored Markdown and the visual editor's document (SPEC §7.2). Reading takes the tokens of
 // the public renderer; writing is our own. A text opens visually only when writing it back would show the same
 // (`visualDocument`), and it is stored again only after an edit (`editedMarkdown`). Browser code and tests.
-import { markdown, sameRendering } from './render'
+import { markdown, mediaIdOf, sameRendering } from './render'
 import { schema } from './schema'
 
 export type Mark = { type: string; attrs?: Record<string, unknown> }
@@ -34,6 +34,11 @@ function inlineNodes(tokens: Token[]): Doc[] {
       case 'softbreak': text(' '); break
       case 'hardbreak': nodes.push({ type: 'hardBreak', ...withMarks(open) }); break
       case 'code_inline': text(token.content, [{ type: 'code' }]); break
+      case 'image': {
+        const alt = markdown.renderer.renderInlineAsText(token.children ?? [], markdown.options, {})
+        nodes.push({ type: 'image', attrs: { src: token.attrGet('src'), alt, title: token.attrGet('title') }, ...withMarks(open) })
+        break
+      }
       case 'strong_open': case 'em_open': case 's_open': open.push({ type: MARK_OF[token.type]! }); break
       case 'strong_close': case 'em_close': case 's_close': close(MARK_OF[token.type]!); break
       case 'link_open': open.push({ type: 'link', attrs: { href: token.attrGet('href'), title: token.attrGet('title') } }); break
@@ -109,8 +114,8 @@ export const toDocument = (source: string): Doc | null => read(source, {})
 
 // ---------------------------------------------------------------- writing inline text
 
-/** One character, or a hard break (`char` null), with its marks: the unit the writer works on. */
-type Unit = { char: string | null; marks: Mark[] }
+/** One character, a hard break (`char` null), or an image (`char` empty), with its marks: what the writer works on. */
+type Unit = { char: string | null; marks: Mark[]; image?: Record<string, unknown> }
 const EMPHASIS = ['bold', 'italic', 'strike']
 const STYLES: Record<string, string>[] = [{ bold: '**', italic: '*' }, { bold: '**', italic: '_' }, { bold: '__', italic: '*' }]
 const isSpace = (unit: Unit | undefined) => !!unit && unit.char !== null && /\s/.test(unit.char) && !unit.marks.some(mark => mark.type === 'code')
@@ -121,6 +126,7 @@ function unitsOf(nodes: Doc[], oneLine: boolean): Unit[] {
   const units: Unit[] = nodes.flatMap((node): Unit[] => {
     const marks = node.marks ?? []
     if (node.type === 'hardBreak') return [{ char: oneLine ? ' ' : null, marks }]
+    if (node.type === 'image') return [{ char: '', marks, image: node.attrs ?? {} }]
     return [...(node.text ?? '').replace(/[\r\n]+/g, ' ')].map(char => ({ char, marks }))
   })
   // A line's own edges.
@@ -176,9 +182,12 @@ function codeSpan(code: string) {
   return `${'`'.repeat(size)}${pad}${code}${pad}${'`'.repeat(size)}`
 }
 
+const titleOf = (title: unknown) => title ? ` "${String(title).replace(/[\\"]/g, '\\$&')}"` : ''
+const writeImage = (image: Record<string, unknown>) => `![${escapeText(String(image.alt ?? '').replace(/[\r\n]+/g, ' '))}](${String(image.src ?? '')}${titleOf(image.title)})`
+
 function linkTarget(mark: Mark) {
   const href = String(mark.attrs?.href ?? '')
-  const title = mark.attrs?.title ? ` "${String(mark.attrs.title).replace(/[\\"]/g, '\\$&')}"` : ''
+  const title = titleOf(mark.attrs?.title)
   return `${/[\s()<>]/.test(href) ? `<${href.replace(/</g, '%3C').replace(/>/g, '%3E')}>` : href}${title}`
 }
 
@@ -205,11 +214,16 @@ function emit(units: Unit[], style: Record<string, string>): string {
       .sort((a, b) => reach(index, b) - reach(index, a) || Number(b.type === 'link') - Number(a.type === 'link'))
     // A hard break opens nothing: it only closes what ends before it.
     const changes = open.length > keep || (unit.char !== null && opening.length > 0)
-    if (changes || (unit.char === null) || (inCode ? !!plain : !!code)) flush()
+    if (changes || unit.char === null || unit.image || (inCode ? !!plain : !!code)) flush()
     while (open.length > keep) out += delimiter(open.pop()!, true)
     if (unit.char === null) { out += '\\\n'; lineStart = true; return }
-    for (const mark of opening) { out += delimiter(mark, false); open.push(mark); lineStart = false }
-    if (inCode) code += unit.char
+    for (const mark of opening) {
+      // "!" right before a link to a media address would turn it into an image.
+      if (mark.type === 'link' && mediaIdOf(mark.attrs?.href) && out.endsWith('!') && !out.endsWith('\\!')) out = `${out.slice(0, -1)}\\!`
+      out += delimiter(mark, false); open.push(mark); lineStart = false
+    }
+    if (unit.image) { out += writeImage(unit.image); lineStart = false }
+    else if (inCode) code += unit.char
     else plain += unit.char
   })
   flush()
@@ -217,7 +231,7 @@ function emit(units: Unit[], style: Record<string, string>): string {
   return out
 }
 
-const meaning = (units: Unit[]) => JSON.stringify(units.map(unit => [unit.char, /^\s$/.test(unit.char ?? '') ? '' : signature(unit.marks)]))
+const meaning = (units: Unit[]) => JSON.stringify(units.map(unit => [unit.image ? writeImage(unit.image) : unit.char, /^\s$/.test(unit.char ?? '') ? '' : signature(unit.marks)]))
 
 /**
  * A block's text. Markdown cannot express every mix of punctuation and emphasis (`a**"b"**`), so the result is read
@@ -233,7 +247,7 @@ function writeInline(nodes: Doc[], oneLine = false): string {
       const back = inlineNodes(markdown.parseInline(out, {})[0]?.children ?? [])
       if (meaning(unitsOf(back, oneLine)) === expected) return out
     }
-    return emit(units.map(unit => ({ char: unit.char, marks: unit.marks.filter(mark => !EMPHASIS.includes(mark.type)) })), STYLES[0]!)
+    return emit(units.map(unit => ({ ...unit, marks: unit.marks.filter(mark => !EMPHASIS.includes(mark.type)) })), STYLES[0]!)
   }
   return emit(units, STYLES[0]!)
 }

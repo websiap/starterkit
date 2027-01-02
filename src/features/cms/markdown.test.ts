@@ -33,6 +33,7 @@ const REPRESENTABLE: Record<string, string> = {
   autolinks: '<https://contoh.id/a_b> dan <halo@contoh.id>',
   bareUrl: 'Buka https://contoh.id/a_b_c?x=1&y=2 sekarang.',
   unsafeLink: '[klik](javascript:alert(1)) dan [data](data:text/html,x)',
+  images: 'Lihat ![Biji *kopi*](/media/3) ini, ![a](/media/4 "judul") dan [![b](/media/5)](/katalog).\n\n| ![c](/media/6) |\n|---|\n| **![d](/media/7)** |',
   outsideImage: '![logo](https://luar.contoh/logo.png) di awal dan ![x](https://luar.contoh/x.png "judul")',
   code: 'Jalankan `npm run dev` lalu ``a ` b`` dan **`tebal`** serta [`kode`](/k).',
   fence: '```js\nconst a = `x`\n\n  return a\n```\n\n~~~\n```\n~~~\n\n    indented()',

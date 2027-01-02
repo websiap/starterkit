@@ -260,6 +260,36 @@ const plugin = definePlugin({
   CREATE TRIGGER cms_media_added AFTER INSERT ON cms_media BEGIN UPDATE cms_media_total SET total = total + 1; END;
   CREATE TRIGGER cms_media_removed AFTER DELETE ON cms_media BEGIN UPDATE cms_media_total SET total = total - 1; END;`,
     },
+    {
+      // Images written in Markdown fields (`![alt](/media/ID)`) now count as uses. Text saved before this could already
+      // hold them: index them. Each match is read from what follows `](/media/`, with an image opening before it.
+      name: 'cms_0015_text_images',
+      sql: `WITH RECURSIVE texts AS (
+    SELECT s.entry_id, s.side, json_extract(f.value, '$.name') AS field, coalesce(json_extract(f.value, '$.public'), 0) AS public,
+      replace(json_extract(s.data, '$.' || json_extract(f.value, '$.name')), '](<', '](') AS body
+    FROM (
+      SELECT e.id AS entry_id, e.type_id, 'draft' AS side, v.data FROM cms_entries e
+        JOIN cms_entry_revisions v ON v.entry_id = e.id AND v.revision = e.revision
+      UNION ALL
+      SELECT e.id, e.type_id, 'published', v.data FROM cms_entries e
+        JOIN cms_entry_revisions v ON v.entry_id = e.id AND v.revision = e.published_revision
+    ) s
+    JOIN cms_types t ON t.id = s.type_id
+    JOIN cms_schema_revisions r ON r.type_id = t.id AND r.version = t.schema_version
+    JOIN json_each(r.definition, '$.fields') f
+    WHERE json_extract(f.value, '$.type') = 'markdown'
+  ), found(entry_id, side, field, public, head, rest) AS (
+    SELECT entry_id, side, field, public, substr(body, 1, instr(body, '](/media/') - 1), substr(body, instr(body, '](/media/') + 9)
+      FROM texts WHERE instr(body, '](/media/') > 0
+    UNION ALL
+    SELECT entry_id, side, field, public, substr(rest, 1, instr(rest, '](/media/') - 1), substr(rest, instr(rest, '](/media/') + 9)
+      FROM found WHERE instr(rest, '](/media/') > 0
+  )
+  INSERT OR IGNORE INTO cms_references (entry_id, side, field, target_kind, target_id, public)
+  SELECT entry_id, side, field, 'media', CAST(rest AS INTEGER), public FROM found
+  WHERE instr(head, '![') > 0 AND substr(rest, 1, 1) BETWEEN '1' AND '9'
+    AND substr(rest, length(CAST(CAST(rest AS INTEGER) AS TEXT)) + 1, 1) IN (')', ' ', '>');`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),

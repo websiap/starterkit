@@ -5,6 +5,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
+import { textImages } from '@/features/cms/markdown/render'
 import { mediaExists } from '@/features/cms/media/server'
 import { firstSegment } from '@/features/cms/templates/contract'
 import {
@@ -93,6 +94,21 @@ export function referenceErrors(sql: SqlStorage, definition: Definition, data: E
 }
 
 /**
+ * Texts holding an image that is not in the library. Only writes of an entry check this: a text from before images
+ * counted as uses may name a deleted one, and that must not block a change of the type's definition.
+ */
+function textImageErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
+  const errors: FieldErrors = {}
+  for (const field of definition.fields) {
+    const value = data[field.name]
+    if (field.type === 'markdown' && typeof value === 'string' && !textImages(value).every(id => mediaExists(sql, id))) {
+      errors[field.name] = `${field.label} memuat gambar yang sudah tidak ada di pustaka media. Hapus gambar itu dari tulisan.`
+    }
+  }
+  return errors
+}
+
+/**
  * When a type's entries sit at the site root (a `/*path` binding), the first segments of the other bindings
  * (`posts` of `/posts/:slug`) would shadow a root entry of that name: they are taken.
  */
@@ -110,7 +126,7 @@ function checkRevision(
   sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput, tree: 'draft' | 'published',
 ): { revision: Routing } | { errors: FieldErrors } {
   const parsed = parseEntryData(definition, input.data)
-  const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : referenceErrors(sql, definition, parsed.data)
+  const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : { ...textImageErrors(sql, definition, parsed.data), ...referenceErrors(sql, definition, parsed.data) }
 
   const title = input.data[definition.titleField]
   const slug = input.slug || (typeof title === 'string' ? slugify(title) : '')
