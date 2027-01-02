@@ -81,6 +81,15 @@ export function saveMigrationDraft(sql: SqlStorage, id: number, value: unknown, 
   return { migration: getMigration(sql, id)! }
 }
 
+/** Deletes a draft that was never activated: an activated one is the history of the type. Null when there is none. */
+export function deleteMigration(sql: SqlStorage, id: number): { deleted: true } | { error: string } | null {
+  const row = migrationRow(sql, id)
+  if (!row) return null
+  if (row.activated_at) return { error: 'Migrasi yang sudah diaktifkan adalah riwayat, jadi tidak bisa dihapus.' }
+  sql.exec('DELETE FROM cms_migrations WHERE id = ?', id)
+  return { deleted: true }
+}
+
 // ---- Dry run ------------------------------------------------------------------------------------------------------
 
 type EntryState = {

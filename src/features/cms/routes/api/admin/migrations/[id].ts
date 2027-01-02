@@ -19,3 +19,10 @@ export const PUT = changesPages(async (c) => {
   if (!request) return missingRevision(c)
   return migrationResponse(c, await database(c.env).cmsSaveMigrationDraft(id, request.body.document, request.expected, c.get('user').id))
 })
+
+export const DELETE = changesPages(async (c) => {
+  const id = idParam(c.req.param('id'))
+  const result = id ? await database(c.env).cmsDeleteMigration(id) : null
+  if (!result) return migrationNotFound(c)
+  return 'error' in result ? c.json({ error: result.error }, 409) : c.json(result)
+})

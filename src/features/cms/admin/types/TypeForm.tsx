@@ -22,6 +22,7 @@ import { Input } from '@/ui/components/input'
 import { Check, FieldCard, Setting } from './FieldCard'
 import { SaveDialog } from './SaveDialog'
 import { CreatedPanel } from './CreatedPanel'
+import { DeleteButton } from './DeleteButton'
 import { addRow, definitionOf, draftErrors, draftOf, newRow, type Draft, type Row } from './draft'
 
 const Loading = () => <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
@@ -293,6 +294,22 @@ function Form({ info, types, example, reload }: { info: TypeInfo | null; types: 
           </li>)}
         </ol>
         <Button type="button" variant="outline" disabled={draft.rows.length >= 50} onClick={() => setAdding(true)}><Plus />Tambah isian</Button>
+
+        {info && <Card className="mt-8"><CardHeader><CardTitle>Hapus jenis konten</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+          {builtin ? <p className="text-muted-foreground">Jenis bawaan tidak bisa dihapus: daftar artikel, halaman, dan kategori di situs bergantung padanya.</p>
+            : info.deletion.blocked.length ? <>
+              <p>Belum bisa dihapus:</p>
+              <ul className="list-disc space-y-1 pl-5">{info.deletion.blocked.map(reason => <li key={reason}>{reason}</li>)}</ul>
+            </> : <DeleteButton path={`/api/admin/type-editor/${info.definition.id}`} name={info.definition.label} label="Hapus jenis konten" done={`“${info.definition.label}” dihapus.`}
+              title={`Hapus “${info.definition.label}”?`} onDeleted={() => { bypass.current = true; void navigate('/admin/content-types') }}>
+              <p>Yang ikut hilang:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Menu “{info.definition.label}” di samping dan formulirnya ({info.definition.fields.length} isian).</li>
+                {info.deletion.removes.map(line => <li key={line}>{line}</li>)}
+              </ul>
+              <p>Gambar di Media tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan.</p>
+            </DeleteButton>}
+        </CardContent></Card>}
       </form>
 
       <aside className={`min-w-0 xl:sticky xl:top-16 ${view === 'preview' ? '' : 'hidden xl:block'}`} aria-label="Pratinjau">

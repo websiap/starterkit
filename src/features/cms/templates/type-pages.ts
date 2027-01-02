@@ -15,7 +15,7 @@ const ADDRESS_MAX = 60
 type Owned = { id: string; view: View; revision: number; layout: string }
 
 /** The templates of a type that are still as Ruang wrote them. */
-const standards = (sql: SqlStorage, type: string) => sql.exec<Owned>(
+export const standards = (sql: SqlStorage, type: string) => sql.exec<Owned>(
   `SELECT t.id, t.view, t.revision, r.layout FROM cms_standard_templates s JOIN cms_templates t ON t.id = s.template_id
    JOIN cms_template_revisions r ON r.template_id = t.id AND r.revision = t.revision
    WHERE t.type_id = ? AND t.revision = s.revision AND t.published_revision = s.revision ORDER BY t.id`, type,

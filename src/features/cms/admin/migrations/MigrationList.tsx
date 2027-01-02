@@ -7,6 +7,7 @@ import { FileUp } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ContentType, ContentTypeSummary } from '@/features/cms/content-types/contract'
 import type { Migration, MigrationError, MigrationSummary } from '@/features/cms/migrations/contract'
+import { DeleteButton } from '@/features/cms/admin/types/DeleteButton'
 import { RequestError, date, request } from '@/ui/shared'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -37,14 +38,16 @@ export default function MigrationList() {
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     <Card className="py-0"><CardContent className="px-0">
       <Table>
-        <TableHeader><TableRow><TableHead>Migrasi</TableHead><TableHead>Tipe</TableHead><TableHead>Status</TableHead><TableHead>Diperbarui</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Migrasi</TableHead><TableHead>Tipe</TableHead><TableHead>Status</TableHead><TableHead>Diperbarui</TableHead><TableHead><span className="sr-only">Hapus</span></TableHead></TableRow></TableHeader>
         <TableBody>
-          {migrations?.length === 0 && <TableRow><TableCell colSpan={4} className="py-10 text-center text-muted-foreground">Belum ada migrasi.</TableCell></TableRow>}
+          {migrations?.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Belum ada migrasi.</TableCell></TableRow>}
           {migrations?.map(migration => <TableRow key={migration.id}>
             <TableCell><Link className="font-medium hover:text-primary hover:underline" to={`/admin/migrations/${migration.id}`}>Migrasi #{migration.id}</Link> <span className="text-xs text-muted-foreground">revisi {migration.revision}</span></TableCell>
             <TableCell>{migration.type}</TableCell>
             <TableCell><MigrationStatus migration={migration} /></TableCell>
             <TableCell className="text-muted-foreground">{date.format(new Date(migration.updatedAt))}</TableCell>
+            <TableCell className="text-right">{migration.status === 'draft' && <DeleteButton path={`/api/admin/migrations/${migration.id}`} name={`migrasi #${migration.id}`}
+              title={`Hapus draf migrasi #${migration.id}?`} done="Draf migrasi dihapus."><p>Skema dan isi tidak berubah. Draf ini tidak bisa dikembalikan.</p></DeleteButton>}</TableCell>
           </TableRow>)}
         </TableBody>
       </Table>

@@ -508,6 +508,26 @@ function detailInput(
   return { layout, view: 'detail', mode: 'published', title, head: { ...data.head(row, path), page }, data: { entry: data.detail(row), related: archives.related, list: listOf(data, home, row.type_id) }, pager: archives.pager }
 }
 
+/** The template that draws a type's list as the home page: the one a route uses, if any. */
+const homeListTemplate = (sql: SqlStorage, type: string) => sql.exec<TemplateRow>(
+  `SELECT * FROM cms_templates t WHERE type_id = ? AND view = 'list' AND published_revision IS NOT NULL
+   ORDER BY NOT EXISTS (SELECT 1 FROM cms_bindings b WHERE b.template_id = t.id), id LIMIT 1`, type,
+).toArray()[0]
+
+/** Deletes a template that no route and no home page uses. Null when there is none. */
+export function deleteTemplate(sql: SqlStorage, id: string): { deleted: true } | { error: string } | null {
+  const template = templateRow(sql, id)
+  if (!template) return null
+  const used = listBindings(sql).filter(binding => binding.template === id).map(binding => binding.pattern)
+  if (used.length) return { error: `Template ini masih dipasang di ${used.join(', ')}. Lepas alamatnya dulu.` }
+  const home = storedHome(sql)
+  if (home?.kind === 'list' && home.type === template.type_id && homeListTemplate(sql, home.type)?.id === id) {
+    return { error: 'Template ini menggambar beranda. Pilih beranda lain dulu.' }
+  }
+  sql.exec('DELETE FROM cms_templates WHERE id = ?', id)
+  return { deleted: true }
+}
+
 /**
  * The home page the owner chose: a type's list, on the template a route uses for it, or one published page on its
  * type's detail template. Undefined when it can no longer be shown, so that the route at `/` answers; null past the
@@ -515,10 +535,7 @@ function detailInput(
  */
 function homeInput(sql: SqlStorage, data: PublicData, home: HomeChoice, page: number): RenderInput | null | undefined {
   if (home.kind === 'list') {
-    const template = sql.exec<TemplateRow>(
-      `SELECT * FROM cms_templates t WHERE type_id = ? AND view = 'list' AND published_revision IS NOT NULL
-       ORDER BY NOT EXISTS (SELECT 1 FROM cms_bindings b WHERE b.template_id = t.id), id LIMIT 1`, home.type,
-    ).toArray()[0]
+    const template = homeListTemplate(sql, home.type)
     return template ? listInput(data, template, publishedLayout(sql, template), null, '/', page) : undefined
   }
   const row = rows(sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', home.id)[0]

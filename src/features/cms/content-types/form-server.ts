@@ -1,6 +1,7 @@
 // The type form in the Durable Object (SPEC §7.6): what a change would do in plain words, and one write that does it.
 // A save is the existing dry run and activation of §1. It is refused when the summary it follows is out of date.
 import { BUILTIN_TYPES } from '@/features/cms/builtin'
+import { typeDeletion } from './remove'
 import { quotedTitle } from '@/features/cms/entries/names'
 import { converterFor, MIGRATION_LIMITS, type MigrationDocument, type Operation } from '@/features/cms/migrations/contract'
 import { activatePrepared, fingerprint, prepare, type Prepared } from '@/features/cms/migrations/server'
@@ -28,6 +29,7 @@ export function typeInfo(sql: SqlStorage, id: string): TypeInfo | null {
     entries: entryCount(sql, id), filled: filledCounts(sql, id),
     large: entryCount(sql, id) > MIGRATION_LIMITS.entries || textLength(sql, id) > MIGRATION_LIMITS.textLength,
     pages: pagesState(sql, id, active.definition.label),
+    deletion: typeDeletion(sql, active.definition),
   }
 }
 

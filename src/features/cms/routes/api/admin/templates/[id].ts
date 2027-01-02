@@ -19,3 +19,10 @@ export const PUT = changesPages(async (c) => {
   if (!request) return missingRevision(c)
   return templateResponse(c, await database(c.env).cmsSaveTemplateDraft(id, request.body.document, request.expected, c.get('user').id))
 })
+
+export const DELETE = changesPages(async (c) => {
+  const id = templateId(c)
+  const result = id ? await database(c.env).cmsDeleteTemplate(id) : null
+  if (!result) return templateNotFound(c)
+  return 'error' in result ? c.json({ error: result.error }, 409) : c.json(result)
+})

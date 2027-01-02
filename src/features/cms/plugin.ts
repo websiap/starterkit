@@ -7,6 +7,7 @@ import { CATEGORY_PAGES_SQL } from './category-pages'
 import { STANDARD_PAGES_SQL } from './standard-pages'
 import * as contentTypes from './content-types/server'
 import * as typeForm from './content-types/form-server'
+import * as removal from './content-types/remove'
 import type { TypeSave } from './content-types/form'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
@@ -331,6 +332,9 @@ const plugin = definePlugin({
     cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),
     cmsActivateContentType: write((ctx: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
       atomic(ctx, sql => contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId))),
+    cmsDeleteType: write((ctx: RpcContext, id: string) => atomic(ctx, sql => removal.deleteType(sql, id))),
+    cmsDeleteTemplate: write((ctx: RpcContext, id: string) => atomic(ctx, sql => templates.deleteTemplate(sql, id))),
+    cmsDeleteMigration: write((ctx: RpcContext, id: number) => atomic(ctx, sql => migrations.deleteMigration(sql, id))),
     cmsDrawType: read(({ sql }: RpcContext, sample: typeForm.PageSample) => typeForm.samplePage(sql, sample)),
     cmsTypeInfo: read(({ sql }: RpcContext, id: string) => typeForm.typeInfo(sql, id)),
     cmsPlanType: read(({ sql }: RpcContext, save: TypeSave) => typeForm.previewType(sql, save)),

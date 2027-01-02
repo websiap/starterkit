@@ -358,7 +358,7 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 - **Changed address.** Only for a type that is not built in. The old list address and every published entry address redirect (301) to the new ones. Routes that advanced mode arranged otherwise are shown but not edited in the form.
 - **Pages turned off.** The routes and Ruang’s templates go, with the menu items that point at the list; entries stay, and changed templates stay unused. Refused while the home page is the list or a page of this type.
 
-**Deleting.** A type goes with its pages (routes and templates, changed ones without a route too), its migrations, and its definition history, in one write; the confirmation names them. It is refused, naming each reason, for a built-in type, while it has entries, a menu points at its list, the home page shows it, another type takes a relation from it, or a changed template of it still has a route. Media files stay. In advanced mode, a template with no route that the home page does not use, and a migration draft that was never activated, can be deleted.
+**Deleting.** A type goes with its pages (routes and templates, changed ones without a route too), its migrations, and its definition history, in one write; the confirmation names them. It is refused, naming each reason, for a built-in type, while it has entries, a menu points at its list, the home page shows it, another type takes a relation from it, another type’s page lists its entries, or a changed template of it still has a route. Media files stay. In advanced mode, a template with no route that the home page does not use, and a migration draft that was never activated, can be deleted.
 
 ### Decisions
 

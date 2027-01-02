@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9: 9.1 reviewed and approved, building 9.2 to 9.5 (2027-01-02).
+Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9: 9.1 to 9.5 done (2027-01-02), not released.
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -107,7 +107,8 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
   Done: the form writes the migration of SPEC §1 itself; the summary names by entry title what disappears, converts, or is filled in, for the draft and the published version, asks only for values no converter reads, and everything is saved in one write. Restoring an old revision leaves out and names what no longer fits. The limit of one save is now 1,000 entries and 8 million characters (measured, SPEC §1).
 - [x] **9.4 Standard list and detail pages** for a new type, with the lists of 8.4 and the menus of 8.1. Also point the built-in article page’s “← Semua catatan” at the article list: it goes to `/`, which is not the list when a page is the home page.
   Done: a type with pages gets a list and a page per entry as ordinary templates (`templates/standard.ts`), remade on save while unchanged (`cms_0020_standard_pages` records which are Ruang's); pages can be turned off and the address changed with redirects (`templates/type-pages.ts`); the form shows both pages before saving and offers the menu afterwards; `list.url` is bindable and the unchanged article page uses it for its back link.
-- [ ] **9.5 Delete** unused types, templates, and migration drafts.
+- [x] **9.5 Delete** unused types, templates, and migration drafts.
+  Done: a type is deleted from its form with its pages, migrations, and history in one write, or every reason is named (`content-types/remove.ts`); media stays. Advanced mode deletes a template that no address or home page uses, and a migration draft that never ran.
 
 **Exit:** an owner adds and changes a content type in the browser. **Tests:** CMS-24, CMS-26 to CMS-29.
 

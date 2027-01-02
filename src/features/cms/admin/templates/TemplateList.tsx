@@ -8,6 +8,7 @@ import { ExternalLink, FileUp, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ContentType, ContentTypeSummary } from '@/features/cms/content-types/contract'
 import type { Binding, Template, TemplateError, TemplateSummary } from '@/features/cms/templates/contract'
+import { DeleteButton } from '@/features/cms/admin/types/DeleteButton'
 import { RequestError, date, request } from '@/ui/shared'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -36,14 +37,16 @@ export default function TemplateList() {
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     <Card className="py-0"><CardContent className="px-0">
       <Table>
-        <TableHeader><TableRow><TableHead>Template</TableHead><TableHead>Sumber</TableHead><TableHead>Status</TableHead><TableHead>Diperbarui</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Template</TableHead><TableHead>Sumber</TableHead><TableHead>Status</TableHead><TableHead>Diperbarui</TableHead><TableHead><span className="sr-only">Hapus</span></TableHead></TableRow></TableHeader>
         <TableBody>
-          {templates?.length === 0 && <TableRow><TableCell colSpan={4} className="py-10 text-center text-muted-foreground">Belum ada template.</TableCell></TableRow>}
+          {templates?.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Belum ada template.</TableCell></TableRow>}
           {templates?.map(template => <TableRow key={template.id}>
             <TableCell><Link className="font-medium hover:text-primary hover:underline" to={`/admin/templates/${template.id}`}>{template.id}</Link></TableCell>
             <TableCell>{template.type} · {VIEW_LABEL[template.view]}</TableCell>
             <TableCell><TemplateStatusBadge status={template.status} /></TableCell>
             <TableCell className="text-muted-foreground">{date.format(new Date(template.updatedAt))}</TableCell>
+            <TableCell className="text-right"><DeleteButton path={`/api/admin/templates/${template.id}`} name={`template ${template.id}`} title={`Hapus template “${template.id}”?`} done="Template dihapus.">
+              <p>Hanya bisa kalau tidak dipasang di alamat mana pun. Semua revisinya ikut terhapus dan tidak bisa dikembalikan.</p></DeleteButton></TableCell>
           </TableRow>)}
         </TableBody>
       </Table>
