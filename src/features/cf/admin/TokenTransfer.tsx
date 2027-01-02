@@ -424,7 +424,36 @@ export function ImportTokensSheet({ open, onOpenChange }: { open: boolean; onOpe
           {blocking.length
             ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{blocking.length} baris bermasalah. Perbaiki lalu tempel ulang, atau lewati baris bermasalah.</AlertDescription></Alert>
             : <Alert><CheckCircle2 /><AlertDescription>{included.length} token valid dan siap diperiksa ke Cloudflare lalu disimpan.</AlertDescription></Alert>}
-          <div className="overflow-x-auto rounded-lg border">
+          <ul role="list" className="divide-y rounded-lg border sm:hidden">
+            {prepared.map((r) => {
+              const skip = excluded.has(r.row)
+              return <li key={r.row} className={cn('space-y-1.5 p-3 text-sm', skip && 'opacity-40', r.issue && !skip && 'bg-destructive/5')}>
+                <div className="flex items-start justify-between gap-2">
+                  <label className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <Checkbox className="mt-0.5" checked={!skip} aria-label={`Ikutkan baris ${r.row + 1}`} onCheckedChange={(v) => {
+                      const next = new Set(excluded)
+                      if (v === true) next.delete(r.row); else next.add(r.row)
+                      setExcluded(next)
+                    }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-all font-medium">{r.label || <span className="text-muted-foreground">—</span>}</span>
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="tabular-nums">#{r.row + 1}</span>
+                        <span>·</span>
+                        <span className="font-mono">••••{r.last4}</span>
+                        {r.wasEncrypted && <Badge variant="secondary" className="text-[11px]"><Lock className="size-3" />terdekripsi</Badge>}
+                      </span>
+                    </span>
+                  </label>
+                  <div className="shrink-0">
+                    {!r.issue && <Badge variant="success">siap</Badge>}
+                  </div>
+                </div>
+                {r.issue && <p className="pl-6 text-xs break-words text-destructive">{r.issue}</p>}
+              </li>
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border sm:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
@@ -471,7 +500,29 @@ export function ImportTokensSheet({ open, onOpenChange }: { open: boolean; onOpe
               Selesai: <b>{summary.added} ditambahkan</b>, {summary.present} sudah ada, {summary.error} gagal. Akun baru otomatis masuk antrean sinkron.
             </span></AlertDescription>
           </Alert>}
-          <div className="overflow-x-auto rounded-lg border">
+          <ul role="list" className="divide-y rounded-lg border sm:hidden">
+            {outcomes.map((o, idx) => <li key={o.row} className="space-y-1.5 p-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="break-all font-medium">{o.label}</div>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="tabular-nums">#{idx + 1}</span>
+                    <span>·</span>
+                    <span className="font-mono">••••{o.last4}</span>
+                  </div>
+                </div>
+                <div className="shrink-0">
+                  {o.status === 'pending' && <Badge variant="outline">menunggu</Badge>}
+                  {o.status === 'running' && <Badge variant="secondary"><Loader2 className="size-3 animate-spin" />memeriksa</Badge>}
+                  {o.status === 'added' && <Badge variant="success">ditambahkan</Badge>}
+                  {o.status === 'present' && <Badge variant="secondary">sudah ada</Badge>}
+                  {o.status === 'error' && <Badge variant="destructive">gagal</Badge>}
+                </div>
+              </div>
+              <p className="text-xs break-words text-muted-foreground">{o.detail}</p>
+            </li>)}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border sm:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
@@ -503,11 +554,11 @@ export function ImportTokensSheet({ open, onOpenChange }: { open: boolean; onOpe
         </div>}
       </div>
 
-      <SheetFooter className="flex-row items-center justify-between border-t">
+      <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t">
         <div>
           {step === 'preview' && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setError(''); setStep('paste') }}>Kembali</Button>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {step !== 'run' && <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>Batal</Button>}
           {step === 'paste' && <Button type="button" disabled={busy || !body.length} onClick={() => void preparePreview()}>
             {busy ? <><Loader2 className="animate-spin" />Mendekripsi…</> : <><ClipboardPaste />Periksa</>}

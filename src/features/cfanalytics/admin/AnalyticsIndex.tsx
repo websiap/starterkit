@@ -10,6 +10,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
@@ -94,45 +95,81 @@ export default function AnalyticsIndex() {
   const hasFilter = view === 'accounts' ? !!(q || quotaFilter) : !!(q || onlyAccount)
   const reset = () => setParam({ q: '', status: '', filterAccount: '' })
 
-  const renderWorkerTable = (list: WorkerRow[], showAccount: boolean) => <Table>
-    <TableHeader><TableRow>
-      <TableHead>Worker</TableHead>
-      {showAccount && <TableHead>Akun</TableHead>}
-      <TableHead className="text-right">Request (hari ini)</TableHead>
-      <TableHead className="text-right">Error</TableHead>
-      <TableHead className="text-right">CPU P99</TableHead>
-      <TableHead className="text-right">DO Req</TableHead>
-      <TableHead className="text-right">Data DO</TableHead>
-      <TableHead className="text-right">Kuota</TableHead>
-    </TableRow></TableHeader>
-    <TableBody>
-      {!data && !error && <TableSkeleton columns={showAccount ? 8 : 7} rows={5} />}
-      {list.map((w) => <TableRow key={`${w.account_id}/${w.name}`}>
-        <TableCell className="font-medium">
-          <Link className="inline-flex items-center gap-1.5 hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${w.account_id}/${w.name}`)}`}>
-            <Cpu className="size-4 shrink-0 text-muted-foreground" />{w.name}
-          </Link>
-        </TableCell>
-        {showAccount && <TableCell>
-          <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" title={w.account_name} onClick={() => setParam({ account: w.account_id })}>
-            {shortAccountName(w.account_name)}
-          </button>
-        </TableCell>}
-        <TableCell className="text-right tabular-nums">{formatInt(w.requests)}</TableCell>
-        <TableCell className={`text-right tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</TableCell>
-        <TableCell className="text-right tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</TableCell>
-        <TableCell className="text-right tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</TableCell>
-        <TableCell className="text-right tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</TableCell>
-        <TableCell className="text-right"><QuotaBadge share={workerMaxShare(w)} /></TableCell>
-      </TableRow>)}
-      {data && !list.length && <TableRow><TableCell colSpan={showAccount ? 8 : 7} className="py-10 text-center text-muted-foreground">
-        <div className="space-y-2">
-          <p>{hasFilter ? 'Tidak ada Worker yang cocok dengan filter saat ini.' : 'Belum ada pemakaian Worker yang tercatat hari ini.'}</p>
-          {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
-        </div>
-      </TableCell></TableRow>}
-    </TableBody>
-  </Table>
+  const renderWorkerTable = (list: WorkerRow[], showAccount: boolean) => <>
+    <div className="sm:hidden">
+      {!data && !error && <div className="divide-y">
+        {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /></div>)}
+      </div>}
+      {list.length > 0 && <ul role="list" className="divide-y">
+        {list.map((w) => <li key={`${w.account_id}/${w.name}`} className="space-y-2 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <Link className="inline-flex min-w-0 items-start gap-1.5 text-sm font-medium hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${w.account_id}/${w.name}`)}`}>
+                <Cpu className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 break-all">{w.name}</span>
+              </Link>
+              {showAccount && <div>
+                <button type="button" className="break-all text-left text-xs text-muted-foreground hover:text-foreground hover:underline" title={w.account_name} onClick={() => setParam({ account: w.account_id })}>
+                  {shortAccountName(w.account_name)}
+                </button>
+              </div>}
+            </div>
+            <div className="shrink-0"><QuotaBadge share={workerMaxShare(w)} /></div>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Request</dt><dd className="tabular-nums">{formatInt(w.requests)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Error</dt><dd className={`tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">CPU P99</dt><dd className="tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">DO Req</dt><dd className="tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Data DO</dt><dd className="tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</dd></div>
+          </dl>
+        </li>)}
+      </ul>}
+      {data && !list.length && <div className="space-y-2 px-4 py-10 text-center text-sm text-muted-foreground">
+        <p>{hasFilter ? 'Tidak ada Worker yang cocok dengan filter saat ini.' : 'Belum ada pemakaian Worker yang tercatat hari ini.'}</p>
+        {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+      </div>}
+    </div>
+    <div className="hidden sm:block"><Table>
+      <TableHeader><TableRow>
+        <TableHead>Worker</TableHead>
+        {showAccount && <TableHead>Akun</TableHead>}
+        <TableHead className="text-right">Request (hari ini)</TableHead>
+        <TableHead className="text-right">Error</TableHead>
+        <TableHead className="text-right">CPU P99</TableHead>
+        <TableHead className="text-right">DO Req</TableHead>
+        <TableHead className="text-right">Data DO</TableHead>
+        <TableHead className="text-right">Kuota</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>
+        {!data && !error && <TableSkeleton columns={showAccount ? 8 : 7} rows={5} />}
+        {list.map((w) => <TableRow key={`${w.account_id}/${w.name}`}>
+          <TableCell className="font-medium">
+            <Link className="inline-flex items-center gap-1.5 hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${w.account_id}/${w.name}`)}`}>
+              <Cpu className="size-4 shrink-0 text-muted-foreground" />{w.name}
+            </Link>
+          </TableCell>
+          {showAccount && <TableCell>
+            <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" title={w.account_name} onClick={() => setParam({ account: w.account_id })}>
+              {shortAccountName(w.account_name)}
+            </button>
+          </TableCell>}
+          <TableCell className="text-right tabular-nums">{formatInt(w.requests)}</TableCell>
+          <TableCell className={`text-right tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</TableCell>
+          <TableCell className="text-right tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</TableCell>
+          <TableCell className="text-right tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</TableCell>
+          <TableCell className="text-right tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</TableCell>
+          <TableCell className="text-right"><QuotaBadge share={workerMaxShare(w)} /></TableCell>
+        </TableRow>)}
+        {data && !list.length && <TableRow><TableCell colSpan={showAccount ? 8 : 7} className="py-10 text-center text-muted-foreground">
+          <div className="space-y-2">
+            <p>{hasFilter ? 'Tidak ada Worker yang cocok dengan filter saat ini.' : 'Belum ada pemakaian Worker yang tercatat hari ini.'}</p>
+            {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+          </div>
+        </TableCell></TableRow>}
+      </TableBody>
+    </Table></div>
+  </>
 
   return <div className="space-y-5">
     <PageHeader title="Analytics" description="Pemakaian & kuota gratis Workers, Durable Objects, R2, AI, dan Vectorize lintas semua akun. Dibaca dari snapshot berkala; buka satu akun untuk rincian lengkap atau muat ulang langsung." />
@@ -181,27 +218,41 @@ export default function AnalyticsIndex() {
         </>}
       </FilterToolbar>
 
-      {view === 'accounts' ? <Card className="gap-0 py-0"><Table>
-        <TableHeader><TableRow>
-          <TableHead>Akun</TableHead>
-          <TableHead>Kuota tertinggi</TableHead>
-          <TableHead className="text-right">Workers (hari ini)</TableHead>
-          <TableHead className="text-right">DO (hari ini)</TableHead>
-          <TableHead className="text-right">R2</TableHead>
-          <TableHead className="text-right">Diperbarui</TableHead>
-          <TableHead className="w-8" />
-        </TableRow></TableHeader>
-        <TableBody>
-          {!data && !error && <TableSkeleton columns={7} rows={5} />}
-          {filteredAccounts.map((a) => <AccountRow key={a.account_id} account={a} onOpen={() => setParam({ account: a.account_id })} />)}
-          {data && !filteredAccounts.length && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-            <div className="space-y-2">
-              <p>Tidak ada akun yang cocok dengan filter saat ini.</p>
-              <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>
-            </div>
-          </TableCell></TableRow>}
-        </TableBody>
-      </Table></Card>
+      {view === 'accounts' ? <Card className="gap-0 py-0">
+        <div className="sm:hidden">
+          {!data && !error && <div className="divide-y">
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-44" /><Skeleton className="h-2 w-full" /></div>)}
+          </div>}
+          {filteredAccounts.length > 0 && <ul role="list" className="divide-y">
+            {filteredAccounts.map((a) => <AccountCard key={a.account_id} account={a} onOpen={() => setParam({ account: a.account_id })} />)}
+          </ul>}
+          {data && !filteredAccounts.length && <div className="space-y-2 px-4 py-10 text-center text-sm text-muted-foreground">
+            <p>Tidak ada akun yang cocok dengan filter saat ini.</p>
+            <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>
+          </div>}
+        </div>
+        <div className="hidden sm:block"><Table>
+          <TableHeader><TableRow>
+            <TableHead>Akun</TableHead>
+            <TableHead>Kuota tertinggi</TableHead>
+            <TableHead className="text-right">Workers (hari ini)</TableHead>
+            <TableHead className="text-right">DO (hari ini)</TableHead>
+            <TableHead className="text-right">R2</TableHead>
+            <TableHead className="text-right">Diperbarui</TableHead>
+            <TableHead className="w-8" />
+          </TableRow></TableHeader>
+          <TableBody>
+            {!data && !error && <TableSkeleton columns={7} rows={5} />}
+            {filteredAccounts.map((a) => <AccountRow key={a.account_id} account={a} onOpen={() => setParam({ account: a.account_id })} />)}
+            {data && !filteredAccounts.length && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+              <div className="space-y-2">
+                <p>Tidak ada akun yang cocok dengan filter saat ini.</p>
+                <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>
+              </div>
+            </TableCell></TableRow>}
+          </TableBody>
+        </Table></div>
+      </Card>
       : grouped && filteredWorkers.length > 0 ? <div className="space-y-4">
         {workerGroups.map(([accountId, g]) => <Card key={accountId} className="gap-0 py-0">
           <div className="flex items-center gap-2 border-b px-5 py-3">
@@ -217,6 +268,36 @@ export default function AnalyticsIndex() {
 
     <AccountUsageSheet account={openAccount} onClose={() => setParam({ account: '' })} />
   </div>
+}
+
+function AccountCard({ account: a, onOpen }: { account: AnalyticsAccountRow; onOpen: () => void }) {
+  const r = a.report
+  return <li className="cursor-pointer space-y-2.5 p-4 active:bg-muted/50" onClick={(e) => {
+    if ((e.target as HTMLElement).closest('a, button')) return
+    onOpen()
+  }}>
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <button type="button" className="break-all text-left text-sm font-medium hover:underline" title={a.name} onClick={onOpen}>{shortAccountName(a.name)}</button>
+        {r && <div className="text-xs text-muted-foreground tabular-nums">{r.workers.length} Worker aktif{r.buckets.length ? ` · ${r.buckets.length} bucket R2` : ''}</div>}
+      </div>
+      <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+    </div>
+    {!a.canRead ? <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <Lock className="size-3.5 shrink-0" />Kurang izin · <Link className="underline underline-offset-2" to={`/admin/akun#token-${a.token_id}`}>Ganti token</Link>
+    </span>
+    : !r ? <Badge variant="outline">belum disinkronkan</Badge>
+    : <div className="flex items-center gap-2.5">
+      <div className="min-w-0 flex-1"><QuotaBar share={a.max_share} label={`Kuota tertinggi ${shortAccountName(a.name)}`} /></div>
+      <QuotaBadge share={a.max_share} />
+    </div>}
+    {r && <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Workers</dt><dd className="text-right tabular-nums">{formatInt(r.daily.workerRequests)}{r.daily.workerErrors > 0 && <span className="block text-destructive">{formatInt(r.daily.workerErrors)} error</span>}</dd></div>
+      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">DO</dt><dd className="text-right tabular-nums text-muted-foreground">{formatInt(r.daily.doRequests)}{r.stored.doBytes > 0 && <span className="block">{formatBytes(r.stored.doBytes)}</span>}</dd></div>
+      {(r.stored.r2Bytes > 0 || r.monthly.r2ClassA > 0 || r.monthly.r2ClassB > 0) && <div className="col-span-2 flex justify-between gap-2"><dt className="text-muted-foreground">R2</dt><dd className="text-right tabular-nums text-muted-foreground">{formatBytes(r.stored.r2Bytes)} · {formatInt(r.monthly.r2ClassA + r.monthly.r2ClassB)} ops</dd></div>}
+    </dl>}
+    {a.fetched_at && <div className="text-xs text-muted-foreground">Diperbarui {relative(a.fetched_at)}</div>}
+  </li>
 }
 
 function AccountRow({ account: a, onOpen }: { account: AnalyticsAccountRow; onOpen: () => void }) {

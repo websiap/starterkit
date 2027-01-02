@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
@@ -139,19 +140,41 @@ export default function Overview() {
       </div>}
 
       {current?.Component ? <current.Component q={q} account={account} /> : <Card className="gap-0 py-0">
-        <Table>
-          <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Akun</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {!data && !error && <TableSkeleton columns={4} rows={5} />}
-            {zones.map((z) => <TableRow key={z.zone_id}>
-              <TableCell className="font-medium"><Link className="hover:underline" to={`/admin/dns?zone=${z.zone_id}`}>{z.name}</Link></TableCell>
-              <TableCell className="text-muted-foreground" title={z.account_name}>{shortAccountName(z.account_name, labelByAccount.get(z.account_id))}</TableCell>
-              <TableCell>{z.plan || '–'}</TableCell>
-              <TableCell>{z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}</TableCell>
-            </TableRow>)}
-            {data && !zones.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Tidak ada domain yang cocok.</TableCell></TableRow>}
-          </TableBody>
-        </Table>
+        <div className="sm:hidden">
+          {!data && !error && <div className="divide-y">
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div>)}
+          </div>}
+          {zones.length > 0 && <ul role="list" className="divide-y">
+            {zones.map((z) => <li key={z.zone_id} className="space-y-1.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <Link className="min-w-0 flex-1 break-all text-sm font-medium hover:underline" to={`/admin/dns?zone=${z.zone_id}`}>{z.name}</Link>
+                <div className="shrink-0">
+                  {z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span className="min-w-0 break-all" title={z.account_name}>{shortAccountName(z.account_name, labelByAccount.get(z.account_id))}</span>
+                {z.plan && <><span>·</span><span>{z.plan}</span></>}
+              </div>
+            </li>)}
+          </ul>}
+          {data && !zones.length && <div className="px-4 py-8 text-center text-sm text-muted-foreground">Tidak ada domain yang cocok.</div>}
+        </div>
+        <div className="hidden sm:block">
+          <Table>
+            <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Akun</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {!data && !error && <TableSkeleton columns={4} rows={5} />}
+              {zones.map((z) => <TableRow key={z.zone_id}>
+                <TableCell className="font-medium"><Link className="hover:underline" to={`/admin/dns?zone=${z.zone_id}`}>{z.name}</Link></TableCell>
+                <TableCell className="text-muted-foreground" title={z.account_name}>{shortAccountName(z.account_name, labelByAccount.get(z.account_id))}</TableCell>
+                <TableCell>{z.plan || '–'}</TableCell>
+                <TableCell>{z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}</TableCell>
+              </TableRow>)}
+              {data && !zones.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Tidak ada domain yang cocok.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </div>
       </Card>}
     </div>}
   </div>

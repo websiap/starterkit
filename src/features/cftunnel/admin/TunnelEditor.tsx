@@ -93,7 +93,42 @@ export default function TunnelEditor() {
         <span className="font-medium">Kelola DNS otomatis</span>
         <span className="text-xs text-muted-foreground">{cfg.canDns ? 'hostname baru → CNAME proxied ke tunnel ini; hostname dihapus → CNAME dihapus hanya jika masih mengarah ke tunnel ini' : 'token kurang izin DNS'}</span>
       </label>}
-      <Table>
+      <div className="sm:hidden">
+        {rows.length > 0 ? <ul role="list" className="divide-y">
+          {rows.map((r, i) => <li key={r.key} className="space-y-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">Route #{i + 1}</span>
+              {!ro && <div className="-my-1 -mr-1.5 flex items-center">
+                <Button variant="ghost" size="icon" className="size-8" aria-label="Naik" disabled={!i} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                <Button variant="ghost" size="icon" className="size-8" aria-label="Turun" disabled={i === rows.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={`Hapus route ${i + 1}`} onClick={() => change((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
+              </div>}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-muted-foreground">Hostname</div>
+              <div className="space-y-1.5">
+                <Input className="h-9 w-full" placeholder="(apex)" aria-label={`Subdomain route ${i + 1}`} value={r.sub} disabled={ro} onChange={(e) => update(r.key, { sub: e.target.value })} />
+                {(r.zone || cfg.zones.length > 0) && <Select value={r.zone || EXTERNAL_ZONE} disabled={ro} onValueChange={(v) => update(r.key, { zone: v === EXTERNAL_ZONE ? '' : v })}>
+                  <SelectTrigger className="h-9 w-full" aria-label={`Domain route ${i + 1}`}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {!r.zone && <SelectItem value={EXTERNAL_ZONE}>(di luar akun)</SelectItem>}
+                    {cfg.zones.map((z) => <SelectItem key={z.zone_id} value={z.zone_id}>{z.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-muted-foreground">Path</div>
+              <Input className="h-9 w-full font-mono text-xs" placeholder="–" aria-label={`Path route ${i + 1}`} value={r.path} disabled={ro} onChange={(e) => update(r.key, { path: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-muted-foreground">Service</div>
+              <Input className="h-9 w-full font-mono text-xs" aria-label={`Service route ${i + 1}`} value={r.service} disabled={ro} onChange={(e) => update(r.key, { service: e.target.value })} />
+            </div>
+          </li>)}
+        </ul> : <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada route. Semua permintaan jatuh ke catch-all.</div>}
+      </div>
+      <div className="hidden sm:block"><Table>
         <TableHeader><TableRow><TableHead className="w-8">#</TableHead><TableHead>Hostname</TableHead><TableHead>Path</TableHead><TableHead>Service</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
           {rows.map((r, i) => <TableRow key={r.key}>
@@ -120,7 +155,7 @@ export default function TunnelEditor() {
           </TableRow>)}
           {!rows.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Belum ada route. Semua permintaan jatuh ke catch-all.</TableCell></TableRow>}
         </TableBody>
-      </Table>
+      </Table></div>
       {!ro && <div className="border-t px-5 py-2"><Button variant="ghost" size="sm" disabled={!cfg.zones.length}
         onClick={() => change((rs) => [...rs, { key: ++keys, sub: '', zone: cfg.zones[0]!.zone_id, path: '', service: 'http://localhost:8080' }])}><Plus />Tambah route</Button></div>}
       <div className="flex flex-wrap items-center gap-3 border-t bg-muted/30 px-5 py-3 text-sm">

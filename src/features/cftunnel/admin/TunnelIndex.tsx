@@ -10,6 +10,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { EmptyState, PageHeader } from '@/ui/page'
 
@@ -62,44 +63,82 @@ export default function TunnelIndex() {
   const hasFilter = !!(q || account || statusFilter)
   const reset = () => setParam({ q: '', account: '', status: '' })
 
-  const renderTable = (list: Tunnel[], showAccount: boolean) => <Table>
-    <TableHeader><TableRow>
-      <TableHead>Tunnel</TableHead>
-      {showAccount && <TableHead>Akun</TableHead>}
-      <TableHead>Status</TableHead>
-      <TableHead>Konfigurasi</TableHead>
-      <TableHead className="text-right">Route</TableHead>
-      <TableHead className="w-8" />
-    </TableRow></TableHeader>
-    <TableBody>
-      {!data && !error && <TableSkeleton columns={showAccount ? 6 : 5} rows={5} />}
-      {list.map((t) => {
-        const href = `/admin/tunnel/${t.account_id}/${t.tunnel_id}`
-        return <TableRow key={t.tunnel_id} className="group cursor-pointer" onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a, button')) return
-          navigate(href)
-        }}>
-          <TableCell>
-            <Link to={href} className="font-medium hover:underline">{t.name}</Link>
-            <div className="font-mono text-xs text-muted-foreground" title={t.tunnel_id}>{t.tunnel_id.slice(0, 8)}…</div>
-          </TableCell>
-          {showAccount && <TableCell className="text-muted-foreground" title={t.account_name}>{shortAccountName(t.account_name)}</TableCell>}
-          <TableCell><StatusBadge status={t.status} conns={t.conns} /></TableCell>
-          <TableCell>{t.managed === 'local'
-            ? <Badge variant="outline" title="Config ada di cloudflared, tidak bisa diedit lewat API"><HardDrive />lokal · hanya baca</Badge>
-            : <Badge variant="secondary"><Cloud />remote{t.version != null && ` · v${t.version}`}</Badge>}</TableCell>
-          <TableCell className="text-right tabular-nums">{t.routes}</TableCell>
-          <TableCell className="text-right"><ChevronRight className="inline size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></TableCell>
-        </TableRow>
-      })}
-      {data && !list.length && <TableRow><TableCell colSpan={showAccount ? 6 : 5} className="py-10 text-center text-muted-foreground">
-        <div className="space-y-2">
-          <p>{hasFilter ? 'Tidak ada tunnel yang cocok dengan filter saat ini.' : 'Belum ada tunnel.'}</p>
-          {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
-        </div>
-      </TableCell></TableRow>}
-    </TableBody>
-  </Table>
+  const renderTable = (list: Tunnel[], showAccount: boolean) => <>
+    <div className="sm:hidden">
+      {!data && !error && <div className="divide-y">
+        {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /></div>)}
+      </div>}
+      {list.length > 0 && <ul role="list" className="divide-y">
+        {list.map((t) => {
+          const href = `/admin/tunnel/${t.account_id}/${t.tunnel_id}`
+          return <li key={t.tunnel_id} className="cursor-pointer space-y-2 p-4 active:bg-muted/50" onClick={(e) => {
+            if ((e.target as HTMLElement).closest('a, button')) return
+            navigate(href)
+          }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <Link to={href} className="block break-all text-sm font-medium hover:underline">{t.name}</Link>
+                <div className="font-mono text-xs text-muted-foreground" title={t.tunnel_id}>{t.tunnel_id.slice(0, 8)}…</div>
+              </div>
+              <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <StatusBadge status={t.status} conns={t.conns} />
+              {t.managed === 'local'
+                ? <Badge variant="outline" title="Config ada di cloudflared, tidak bisa diedit lewat API"><HardDrive />lokal · hanya baca</Badge>
+                : <Badge variant="secondary"><Cloud />remote{t.version != null && ` · v${t.version}`}</Badge>}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+              <span className="tabular-nums">{t.routes} route</span>
+              {showAccount && <><span>·</span><span className="min-w-0 break-all" title={t.account_name}>{shortAccountName(t.account_name)}</span></>}
+            </div>
+          </li>
+        })}
+      </ul>}
+      {data && !list.length && <div className="space-y-2 px-4 py-10 text-center text-sm text-muted-foreground">
+        <p>{hasFilter ? 'Tidak ada tunnel yang cocok dengan filter saat ini.' : 'Belum ada tunnel.'}</p>
+        {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+      </div>}
+    </div>
+    <div className="hidden sm:block"><Table>
+      <TableHeader><TableRow>
+        <TableHead>Tunnel</TableHead>
+        {showAccount && <TableHead>Akun</TableHead>}
+        <TableHead>Status</TableHead>
+        <TableHead>Konfigurasi</TableHead>
+        <TableHead className="text-right">Route</TableHead>
+        <TableHead className="w-8" />
+      </TableRow></TableHeader>
+      <TableBody>
+        {!data && !error && <TableSkeleton columns={showAccount ? 6 : 5} rows={5} />}
+        {list.map((t) => {
+          const href = `/admin/tunnel/${t.account_id}/${t.tunnel_id}`
+          return <TableRow key={t.tunnel_id} className="group cursor-pointer" onClick={(e) => {
+            if ((e.target as HTMLElement).closest('a, button')) return
+            navigate(href)
+          }}>
+            <TableCell>
+              <Link to={href} className="font-medium hover:underline">{t.name}</Link>
+              <div className="font-mono text-xs text-muted-foreground" title={t.tunnel_id}>{t.tunnel_id.slice(0, 8)}…</div>
+            </TableCell>
+            {showAccount && <TableCell className="text-muted-foreground" title={t.account_name}>{shortAccountName(t.account_name)}</TableCell>}
+            <TableCell><StatusBadge status={t.status} conns={t.conns} /></TableCell>
+            <TableCell>{t.managed === 'local'
+              ? <Badge variant="outline" title="Config ada di cloudflared, tidak bisa diedit lewat API"><HardDrive />lokal · hanya baca</Badge>
+              : <Badge variant="secondary"><Cloud />remote{t.version != null && ` · v${t.version}`}</Badge>}</TableCell>
+            <TableCell className="text-right tabular-nums">{t.routes}</TableCell>
+            <TableCell className="text-right"><ChevronRight className="inline size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></TableCell>
+          </TableRow>
+        })}
+        {data && !list.length && <TableRow><TableCell colSpan={showAccount ? 6 : 5} className="py-10 text-center text-muted-foreground">
+          <div className="space-y-2">
+            <p>{hasFilter ? 'Tidak ada tunnel yang cocok dengan filter saat ini.' : 'Belum ada tunnel.'}</p>
+            {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+          </div>
+        </TableCell></TableRow>}
+      </TableBody>
+    </Table></div>
+  </>
 
   return <div className="space-y-5">
     <PageHeader title="Tunnel" description="Cloudflare Tunnel di semua akun. Buka satu tunnel untuk mengedit route-nya; semua hostname ada di tab Hostname tunnel pada Ringkasan." />

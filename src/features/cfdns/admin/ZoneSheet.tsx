@@ -76,7 +76,49 @@ function ZoneRecordsView({ zone, initialQ }: { zone: DnsZone; initialQ: string |
       <SearchInput value={q} onChange={setQ} placeholder="Cari nama atau isi di domain ini…" className="w-full" />
 
       <div className="rounded-lg border">
-        <Table>
+        <div className="sm:hidden">
+          {!data && !error && <div className="divide-y">
+            {[0, 1, 2].map((i) => <div key={i} className="space-y-2 p-3"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-full" /></div>)}
+          </div>}
+          {shown.length > 0 && <ul role="list" className="divide-y">
+            {shown.map((r) => <li key={r.id} className={`space-y-2 p-3 ${r.tunnel ? 'bg-muted/30' : ''}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                  <Badge variant="secondary" className="shrink-0">{r.type}</Badge>
+                  <span className="min-w-0 break-all text-sm font-medium">{relative(r.name)}</span>
+                  {r.worker && <Badge variant="outline" className="max-w-full whitespace-normal text-left" title={`Custom domain Worker ${r.worker}`}><Cpu />Worker {r.worker}</Badge>}
+                  {r.tunnel && <Link to={`/admin/tunnel/${zone.account_id}/${r.tunnel}`} className="inline-flex">
+                    <Badge variant="outline" className="hover:bg-accent" title="Dikelola tunnel — klik untuk buka editor tunnel"><Cable />Tunnel<ExternalLink className="size-3" /></Badge>
+                  </Link>}
+                </div>
+                <div className="-mt-1 -mr-1.5 flex shrink-0 items-center">
+                  {r.tunnel ? <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" asChild>
+                    <Link to={`/admin/tunnel/${zone.account_id}/${r.tunnel}`}>Buka</Link>
+                  </Button>
+                    : data?.canEdit && <>
+                      <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah ${r.name}`} onClick={() => setEditing(r)}><Pencil /></Button>
+                      <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={`Hapus ${r.name}`} onClick={() => setRemoving(r)}><Trash2 /></Button>
+                    </>}
+                </div>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="min-w-0 flex-1 break-all font-mono text-xs text-foreground" title={r.content}>
+                  {r.priority != null && r.type === 'MX' && <span className="text-muted-foreground">{r.priority} </span>}{r.content}
+                </span>
+                <CopyButton text={r.content} label={`Salin isi ${r.name}`} successMessage="Isi record disalin" />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                {r.proxiable && (r.proxied
+                  ? <span className="inline-flex items-center gap-1 text-warning"><Cloud className="size-3.5 fill-current" />Proxied</span>
+                  : <span className="inline-flex items-center gap-1"><CloudOff className="size-3.5" />DNS saja</span>)}
+                {r.proxiable && <span>·</span>}
+                <span>TTL {ttlText(r.ttl)}</span>
+              </div>
+            </li>)}
+          </ul>}
+          {data && !shown.length && <div className="px-4 py-10 text-center text-sm text-muted-foreground">{q ? 'Tidak ada record yang cocok.' : `Belum ada record${type ? ` ${type}` : ''}.`}</div>}
+        </div>
+        <div className="hidden sm:block"><Table>
           <TableHeader><TableRow><TableHead>Tipe</TableHead><TableHead>Nama</TableHead><TableHead>Isi</TableHead><TableHead>Proxy</TableHead><TableHead>TTL</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
             {!data && !error && [0, 1, 2].map((i) => <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
@@ -113,7 +155,7 @@ function ZoneRecordsView({ zone, initialQ }: { zone: DnsZone; initialQ: string |
             </TableRow>)}
             {data && !shown.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{q ? 'Tidak ada record yang cocok.' : `Belum ada record${type ? ` ${type}` : ''}.`}</TableCell></TableRow>}
           </TableBody>
-        </Table>
+        </Table></div>
         {data && <div className="border-t px-4 py-2 text-xs text-muted-foreground">{shown.length} dari {all.length} record. Record CNAME milik tunnel diubah dari halaman Tunnel.</div>}
       </div>
       <p className="text-xs text-muted-foreground">Perubahan tercatat di <Link className="underline underline-offset-2" to="/admin/aktivitas">Aktivitas</Link>.</p>

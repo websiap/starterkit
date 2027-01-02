@@ -10,6 +10,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { EmptyState, PageHeader } from '@/ui/page'
 import ZoneSheet from './ZoneSheet'
@@ -99,41 +100,75 @@ export default function DnsIndex() {
   // When searching by IP/record value (0 domain matches, >=1 record hits), show records first so the user sees results immediately.
   const recordsFirst = term.length >= 2 && matched.length === 0 && recordHits.length > 0
 
-  const renderZoneTable = (list: DnsZone[], showAccount: boolean) => <Table>
-    <TableHeader><TableRow>
-      <SortHead label="Domain" active={sort.key === 'name'} desc={sort.desc} onSort={() => toggleSort('name')} />
-      {showAccount && <SortHead label="Akun" active={sort.key === 'account'} desc={sort.desc} onSort={() => toggleSort('account')} />}
-      <SortHead label="Record" active={sort.key === 'records'} desc={sort.desc} onSort={() => toggleSort('records')} className="text-right" />
-      <SortHead label="Plan" active={sort.key === 'plan'} desc={sort.desc} onSort={() => toggleSort('plan')} />
-      <SortHead label="Status" active={sort.key === 'status'} desc={sort.desc} onSort={() => toggleSort('status')} />
-      <TableHead className="w-8" />
-    </TableRow></TableHeader>
-    <TableBody>
-      {!zones && !error && <TableSkeleton columns={showAccount ? 6 : 5} rows={6} />}
-      {list.map((z) => <TableRow key={z.zone_id} className="group cursor-pointer" onClick={(e) => {
-        if ((e.target as HTMLElement).closest('a, button')) return
-        setParam({ zone: z.zone_id })
-      }}>
-        <TableCell className="font-medium">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={openZoneLink(z.zone_id)} className="inline-flex items-center gap-2 hover:underline"><Globe className="size-4 shrink-0 text-muted-foreground" />{z.name}</Link>
-            {!z.canEdit && <Badge variant="outline">hanya baca</Badge>}
+  const renderZoneTable = (list: DnsZone[], showAccount: boolean) => <>
+    <div className="sm:hidden">
+      {!zones && !error && <div className="divide-y">
+        {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-36" /></div>)}
+      </div>}
+      {list.length > 0 && <ul role="list" className="divide-y">
+        {list.map((z) => <li key={z.zone_id} className="cursor-pointer space-y-1.5 p-4 active:bg-muted/50" onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a, button')) return
+          setParam({ zone: z.zone_id })
+        }}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <Link to={openZoneLink(z.zone_id)} className="inline-flex min-w-0 items-start gap-2 text-sm font-medium hover:underline">
+                <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 break-all">{z.name}</span>
+              </Link>
+              {!z.canEdit && <Badge variant="outline">hanya baca</Badge>}
+            </div>
+            <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           </div>
-        </TableCell>
-        {showAccount && <TableCell className="text-muted-foreground" title={z.account_name}>{shortAccountName(z.account_name)}</TableCell>}
-        <TableCell className="text-right tabular-nums text-muted-foreground">{z.records}</TableCell>
-        <TableCell className="text-muted-foreground">{z.plan || '–'}</TableCell>
-        <TableCell>{z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}</TableCell>
-        <TableCell className="text-right"><ChevronRight className="inline size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></TableCell>
-      </TableRow>)}
-      {zones && !list.length && <TableRow><TableCell colSpan={showAccount ? 6 : 5} className="py-10 text-center text-muted-foreground">
-        <div className="space-y-2">
-          <p>{hasFilter ? 'Tidak ada domain yang cocok dengan filter saat ini.' : 'Belum ada domain.'}</p>
-          {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
-        </div>
-      </TableCell></TableRow>}
-    </TableBody>
-  </Table>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-xs text-muted-foreground">
+            {z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}
+            <span className="tabular-nums">{z.records} record</span>
+            {z.plan && <><span>·</span><span>{z.plan}</span></>}
+            {showAccount && <><span>·</span><span className="min-w-0 break-all" title={z.account_name}>{shortAccountName(z.account_name)}</span></>}
+          </div>
+        </li>)}
+      </ul>}
+      {zones && !list.length && <div className="space-y-2 px-4 py-10 text-center text-sm text-muted-foreground">
+        <p>{hasFilter ? 'Tidak ada domain yang cocok dengan filter saat ini.' : 'Belum ada domain.'}</p>
+        {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+      </div>}
+    </div>
+    <div className="hidden sm:block"><Table>
+      <TableHeader><TableRow>
+        <SortHead label="Domain" active={sort.key === 'name'} desc={sort.desc} onSort={() => toggleSort('name')} />
+        {showAccount && <SortHead label="Akun" active={sort.key === 'account'} desc={sort.desc} onSort={() => toggleSort('account')} />}
+        <SortHead label="Record" active={sort.key === 'records'} desc={sort.desc} onSort={() => toggleSort('records')} className="text-right" />
+        <SortHead label="Plan" active={sort.key === 'plan'} desc={sort.desc} onSort={() => toggleSort('plan')} />
+        <SortHead label="Status" active={sort.key === 'status'} desc={sort.desc} onSort={() => toggleSort('status')} />
+        <TableHead className="w-8" />
+      </TableRow></TableHeader>
+      <TableBody>
+        {!zones && !error && <TableSkeleton columns={showAccount ? 6 : 5} rows={6} />}
+        {list.map((z) => <TableRow key={z.zone_id} className="group cursor-pointer" onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a, button')) return
+          setParam({ zone: z.zone_id })
+        }}>
+          <TableCell className="font-medium">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link to={openZoneLink(z.zone_id)} className="inline-flex items-center gap-2 hover:underline"><Globe className="size-4 shrink-0 text-muted-foreground" />{z.name}</Link>
+              {!z.canEdit && <Badge variant="outline">hanya baca</Badge>}
+            </div>
+          </TableCell>
+          {showAccount && <TableCell className="text-muted-foreground" title={z.account_name}>{shortAccountName(z.account_name)}</TableCell>}
+          <TableCell className="text-right tabular-nums text-muted-foreground">{z.records}</TableCell>
+          <TableCell className="text-muted-foreground">{z.plan || '–'}</TableCell>
+          <TableCell>{z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}</TableCell>
+          <TableCell className="text-right"><ChevronRight className="inline size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></TableCell>
+        </TableRow>)}
+        {zones && !list.length && <TableRow><TableCell colSpan={showAccount ? 6 : 5} className="py-10 text-center text-muted-foreground">
+          <div className="space-y-2">
+            <p>{hasFilter ? 'Tidak ada domain yang cocok dengan filter saat ini.' : 'Belum ada domain.'}</p>
+            {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Atur ulang filter</Button>}
+          </div>
+        </TableCell></TableRow>}
+      </TableBody>
+    </Table></div>
+  </>
 
   const domainsSection = zones && !zones.length
     ? <EmptyState icon={Globe} title="Belum ada domain" description="Domain muncul setelah token ditambahkan dan disinkronkan." />
@@ -157,25 +192,47 @@ export default function DnsIndex() {
       </h2>
       {recordsFirst && <span className="text-xs text-muted-foreground">Tidak ada nama domain cocok; menampilkan hasil record DNS.</span>}
     </div>
-    <Card className="gap-0 py-0"><Table>
-      <TableHeader><TableRow><TableHead>Tipe</TableHead><TableHead>Nama</TableHead><TableHead>Isi</TableHead><TableHead>Akun</TableHead></TableRow></TableHeader>
-      <TableBody>
-        {!hitsQuery.data && !hitsQuery.error && <TableSkeleton columns={4} rows={3} />}
-        {recordHits.map((h) => <TableRow key={h.record_id}>
-          <TableCell><Badge variant="secondary">{h.type}</Badge></TableCell>
-          <TableCell><Link className="font-medium hover:underline" to={openZoneLink(h.zone_id, h.name)}>{h.name}</Link></TableCell>
-          <TableCell className="max-w-96">
-            <div className="flex items-center gap-1">
-              <span className="truncate font-mono text-xs" title={h.content}>{h.content}</span>
+    <Card className="gap-0 py-0">
+      <div className="sm:hidden">
+        {!hitsQuery.data && !hitsQuery.error && <div className="divide-y">
+          {Array.from({ length: 3 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-36" /></div>)}
+        </div>}
+        {recordHits.length > 0 && <ul role="list" className="divide-y">
+          {recordHits.map((h) => <li key={h.record_id} className="space-y-1.5 p-4">
+            <div className="flex items-start gap-2">
+              <Badge variant="secondary" className="shrink-0">{h.type}</Badge>
+              <Link className="min-w-0 flex-1 break-all text-sm font-medium hover:underline" to={openZoneLink(h.zone_id, h.name)}>{h.name}</Link>
+            </div>
+            <div className="flex items-start gap-1">
+              <span className="min-w-0 flex-1 break-all font-mono text-xs text-foreground" title={h.content}>{h.content}</span>
               <CopyButton text={h.content} label={`Salin isi ${h.name}`} successMessage="Isi record disalin" />
             </div>
-          </TableCell>
-          <TableCell className="text-muted-foreground" title={h.account_name}>{shortAccountName(h.account_name)}</TableCell>
-        </TableRow>)}
-        {hitsQuery.data && !recordHits.length && <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground">Tidak ada record DNS yang cocok.</TableCell></TableRow>}
-        {hitsQuery.error && <TableRow><TableCell colSpan={4} className="py-6 text-center text-destructive">{hitsQuery.error.message}</TableCell></TableRow>}
-      </TableBody>
-    </Table></Card>
+            <div className="break-all text-xs text-muted-foreground" title={h.account_name}>{shortAccountName(h.account_name)}</div>
+          </li>)}
+        </ul>}
+        {hitsQuery.data && !recordHits.length && <div className="px-4 py-6 text-center text-sm text-muted-foreground">Tidak ada record DNS yang cocok.</div>}
+        {hitsQuery.error && <div className="px-4 py-6 text-center text-sm text-destructive">{hitsQuery.error.message}</div>}
+      </div>
+      <div className="hidden sm:block"><Table>
+        <TableHeader><TableRow><TableHead>Tipe</TableHead><TableHead>Nama</TableHead><TableHead>Isi</TableHead><TableHead>Akun</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {!hitsQuery.data && !hitsQuery.error && <TableSkeleton columns={4} rows={3} />}
+          {recordHits.map((h) => <TableRow key={h.record_id}>
+            <TableCell><Badge variant="secondary">{h.type}</Badge></TableCell>
+            <TableCell><Link className="font-medium hover:underline" to={openZoneLink(h.zone_id, h.name)}>{h.name}</Link></TableCell>
+            <TableCell className="max-w-96">
+              <div className="flex items-center gap-1">
+                <span className="truncate font-mono text-xs" title={h.content}>{h.content}</span>
+                <CopyButton text={h.content} label={`Salin isi ${h.name}`} successMessage="Isi record disalin" />
+              </div>
+            </TableCell>
+            <TableCell className="text-muted-foreground" title={h.account_name}>{shortAccountName(h.account_name)}</TableCell>
+          </TableRow>)}
+          {hitsQuery.data && !recordHits.length && <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground">Tidak ada record DNS yang cocok.</TableCell></TableRow>}
+          {hitsQuery.error && <TableRow><TableCell colSpan={4} className="py-6 text-center text-destructive">{hitsQuery.error.message}</TableCell></TableRow>}
+        </TableBody>
+      </Table></div>
+    </Card>
   </div>
 
   return <div className="space-y-5">

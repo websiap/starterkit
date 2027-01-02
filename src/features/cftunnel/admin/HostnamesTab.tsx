@@ -10,6 +10,7 @@ import type { CheckResult, HostnameRow } from '@/features/cftunnel/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request } from '@/ui/shared'
 
@@ -73,7 +74,36 @@ export default function HostnamesTab({ q, account }: OverviewTabProps) {
         {progress ? <><Loader2 className="animate-spin" />Mengecek {progress.done}/{progress.total}…</> : <><Activity />Cek semua</>}
       </Button>
     </div>
-    <Table>
+    <div className="sm:hidden">
+      {!data && !error && <div className="divide-y">
+        {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-36" /></div>)}
+      </div>}
+      {rows.length > 0 && <ul role="list" className="divide-y">
+        {rows.map((h) => <li key={`${h.tunnel_id}|${h.hostname}|${h.path}`} className="space-y-1.5 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {h.tunnel_status === 'down' && <Unplug className="size-4 shrink-0 text-destructive" aria-label="Tunnel terputus" />}
+                <a className="min-w-0 break-all text-sm font-medium hover:underline" href={`https://${h.hostname.replace(/^\*\./, '')}`} target="_blank" rel="noreferrer">{h.hostname}</a>
+                {h.path && <span className="break-all text-sm text-muted-foreground">{h.path}</span>}
+              </div>
+              {!h.in_zone && <Badge variant="warning" title="Domainnya bukan zone akun ini: DNS diurus di luar aplikasi">di luar akun</Badge>}
+            </div>
+            <div className="-mt-1 -mr-1.5 shrink-0">{dot(h)}</div>
+          </div>
+          <div className="break-all font-mono text-xs text-muted-foreground">{h.service}</div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <Link className="min-w-0 break-all hover:underline" to={`/admin/tunnel/${h.account_id}/${h.tunnel_id}`}>{h.tunnel_name}</Link>
+            {h.managed === 'local' && <Badge variant="outline">lokal</Badge>}
+            <span>·</span>
+            <span className="min-w-0 break-all" title={h.account_name}>{shortAccountName(h.account_name)}</span>
+          </div>
+        </li>)}
+      </ul>}
+      {data && !rows.length && <div className="px-4 py-8 text-center text-sm text-muted-foreground">Tidak ada hostname yang cocok.</div>}
+      {error && <div className="px-4 py-8 text-center text-sm text-destructive">{error.message}</div>}
+    </div>
+    <div className="hidden sm:block"><Table>
       <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Hostname</TableHead><TableHead>Service</TableHead><TableHead>Tunnel</TableHead><TableHead>Akun</TableHead><TableHead className="text-right">Status</TableHead></TableRow></TableHeader>
       <TableBody>
         {!data && !error && <TableSkeleton columns={6} rows={5} />}
@@ -92,6 +122,6 @@ export default function HostnamesTab({ q, account }: OverviewTabProps) {
         {data && !rows.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Tidak ada hostname yang cocok.</TableCell></TableRow>}
         {error && <TableRow><TableCell colSpan={6} className="py-8 text-center text-destructive">{error.message}</TableCell></TableRow>}
       </TableBody>
-    </Table>
+    </Table></div>
   </Card>
 }

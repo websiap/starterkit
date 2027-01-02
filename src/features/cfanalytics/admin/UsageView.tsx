@@ -179,52 +179,92 @@ function ReportBody({ accountId, report }: { accountId: string; report: UsageRep
 
     {!!report.workers.length && <section className="space-y-2">
       <h3 className="text-sm font-medium">Per Worker (hari ini)</h3>
-      <div className="rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Worker</TableHead><TableHead className="text-right">Request</TableHead><TableHead className="text-right">Error</TableHead><TableHead className="text-right">CPU P99</TableHead><TableHead className="text-right">DO Req</TableHead><TableHead className="text-right">Data DO</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {report.workers.map((w) => <TableRow key={w.name}>
-            <TableCell className="font-medium">
-              <Link className="inline-flex items-center gap-1.5 hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${accountId}/${w.name}`)}`}>
-                <Cpu className="size-3.5 text-muted-foreground" />{w.name}
-              </Link>
-            </TableCell>
-            <TableCell className="text-right tabular-nums">{formatInt(w.requests)}</TableCell>
-            <TableCell className={`text-right tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</TableCell>
-          </TableRow>)}
-        </TableBody>
-      </Table></div>
+      <div className="rounded-lg border">
+        <ul role="list" className="divide-y sm:hidden">
+          {report.workers.map((w) => <li key={w.name} className="space-y-2 p-3">
+            <Link className="inline-flex min-w-0 items-start gap-1.5 text-sm font-medium hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${accountId}/${w.name}`)}`}>
+              <Cpu className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 break-all">{w.name}</span>
+            </Link>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Request</dt><dd className="tabular-nums">{formatInt(w.requests)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Error</dt><dd className={`tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">CPU P99</dt><dd className="tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">DO Req</dt><dd className="tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Data DO</dt><dd className="tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</dd></div>
+            </dl>
+          </li>)}
+        </ul>
+        <div className="hidden sm:block"><Table>
+          <TableHeader><TableRow><TableHead>Worker</TableHead><TableHead className="text-right">Request</TableHead><TableHead className="text-right">Error</TableHead><TableHead className="text-right">CPU P99</TableHead><TableHead className="text-right">DO Req</TableHead><TableHead className="text-right">Data DO</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {report.workers.map((w) => <TableRow key={w.name}>
+              <TableCell className="font-medium">
+                <Link className="inline-flex items-center gap-1.5 hover:underline" to={`/admin/workers?worker=${encodeURIComponent(`${accountId}/${w.name}`)}`}>
+                  <Cpu className="size-3.5 text-muted-foreground" />{w.name}
+                </Link>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{formatInt(w.requests)}</TableCell>
+              <TableCell className={`text-right tabular-nums ${w.errors ? 'text-destructive' : 'text-muted-foreground'}`}>{formatInt(w.errors)}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{w.cpuP99Ms === null ? '–' : `${formatDec(w.cpuP99Ms)} ms`}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{w.doRequests ? formatInt(w.doRequests) : '–'}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{w.doBytes ? formatBytes(w.doBytes) : '–'}</TableCell>
+            </TableRow>)}
+          </TableBody>
+        </Table></div>
+      </div>
     </section>}
 
     {!!report.buckets.length && <section className="space-y-2">
       <h3 className="text-sm font-medium">Bucket R2</h3>
-      <div className="rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Bucket</TableHead><TableHead className="text-right">Data</TableHead><TableHead className="text-right">Kelas A (bulan ini)</TableHead><TableHead className="text-right">Kelas B (bulan ini)</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {report.buckets.map((b) => <TableRow key={b.name}>
-            <TableCell className="font-medium">{b.name}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatBytes(b.bytes)}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(b.classA)}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(b.classB)}</TableCell>
-          </TableRow>)}
-        </TableBody>
-      </Table></div>
+      <div className="rounded-lg border">
+        <ul role="list" className="divide-y sm:hidden">
+          {report.buckets.map((b) => <li key={b.name} className="space-y-1.5 p-3">
+            <div className="break-all text-sm font-medium">{b.name}</div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Data</dt><dd className="tabular-nums">{formatBytes(b.bytes)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Kelas A</dt><dd className="tabular-nums text-muted-foreground">{formatInt(b.classA)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Kelas B</dt><dd className="tabular-nums text-muted-foreground">{formatInt(b.classB)}</dd></div>
+            </dl>
+          </li>)}
+        </ul>
+        <div className="hidden sm:block"><Table>
+          <TableHeader><TableRow><TableHead>Bucket</TableHead><TableHead className="text-right">Data</TableHead><TableHead className="text-right">Kelas A (bulan ini)</TableHead><TableHead className="text-right">Kelas B (bulan ini)</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {report.buckets.map((b) => <TableRow key={b.name}>
+              <TableCell className="font-medium">{b.name}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatBytes(b.bytes)}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(b.classA)}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(b.classB)}</TableCell>
+            </TableRow>)}
+          </TableBody>
+        </Table></div>
+      </div>
     </section>}
 
     {!!report.indexes.length && <section className="space-y-2">
       <h3 className="text-sm font-medium">Indeks Vectorize</h3>
-      <div className="rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Indeks</TableHead><TableHead className="text-right">Dimensi tersimpan</TableHead><TableHead className="text-right">Dikueri (bulan ini)</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {report.indexes.map((idx) => <TableRow key={idx.name}>
-            <TableCell className="font-medium">{idx.name}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatInt(idx.dimensions)}</TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(idx.queried)}</TableCell>
-          </TableRow>)}
-        </TableBody>
-      </Table></div>
+      <div className="rounded-lg border">
+        <ul role="list" className="divide-y sm:hidden">
+          {report.indexes.map((idx) => <li key={idx.name} className="space-y-1.5 p-3">
+            <div className="break-all text-sm font-medium">{idx.name}</div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Dimensi</dt><dd className="tabular-nums">{formatInt(idx.dimensions)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Dikueri</dt><dd className="tabular-nums text-muted-foreground">{formatInt(idx.queried)}</dd></div>
+            </dl>
+          </li>)}
+        </ul>
+        <div className="hidden sm:block"><Table>
+          <TableHeader><TableRow><TableHead>Indeks</TableHead><TableHead className="text-right">Dimensi tersimpan</TableHead><TableHead className="text-right">Dikueri (bulan ini)</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {report.indexes.map((idx) => <TableRow key={idx.name}>
+              <TableCell className="font-medium">{idx.name}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatInt(idx.dimensions)}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{formatInt(idx.queried)}</TableCell>
+            </TableRow>)}
+          </TableBody>
+        </Table></div>
+      </div>
     </section>}
 
     <p className="text-xs text-muted-foreground">Referensi batas memakai kuota paket Workers Free (harian direset pukul 00:00 UTC). Jika akun memakai paket berbayar, angka persentase hanya sebagai patokan.</p>

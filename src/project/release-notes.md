@@ -1,6 +1,16 @@
 Release notes of CF Manager, newest first. The installer catalog shows the section of each version as plain text
 (`scripts/lib/release-notes.ts`): simple Indonesian, what to do before upgrading first. Text above the first version is ignored.
 
+## 0.4.5
+
+Tampilan di HP sekarang lebih nyaman dibaca tanpa perlu geser ke samping.
+
+- Semua tabel di Ringkasan, DNS, Tunnel, Workers, Analytics, Akun & token, dan layar impor massal token berubah menjadi kartu rapi saat dibuka dari layar kecil.
+- Nama domain, email, hostname, isi record TXT, URL service, dan nama Worker yang panjang otomatis turun baris sehingga tidak keluar layar.
+- Semua tombol aksi (salin, ubah, hapus, cek status, pindah urutan route, dan menu aksi lainnya) tetap bisa dipakai dari kartu.
+- Tombol di bagian bawah layar impor massal token sekarang turun baris dengan rapi di HP.
+- Tampilan desktop tidak berubah.
+
 ## 0.4.4
 
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.3.

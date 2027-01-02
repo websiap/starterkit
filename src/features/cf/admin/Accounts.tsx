@@ -13,6 +13,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
+import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
@@ -127,58 +128,109 @@ export default function Accounts() {
         </Select>
       </FilterToolbar>
 
-      <Card className="gap-0 py-0"><Table>
-        <TableHeader><TableRow>
-          <TableHead>Akun &amp; token</TableHead>
-          <TableHead>Izin</TableHead>
-          <TableHead className="text-right">Domain</TableHead>
-          <TableHead>Sinkron</TableHead>
-          <TableHead className="w-10"><span className="sr-only">Aksi</span></TableHead>
-        </TableRow></TableHeader>
-        <TableBody>
-          {!tokens && !error && <TableSkeleton columns={5} rows={6} />}
-          {rows.map(({ token: t, account: a }, index) => {
-            const firstOfToken = index === 0 || rows[index - 1]!.token.id !== t.id
-            const showAccountName = !isDefaultName(a.name, t.label)
-            return <TableRow key={a.account_id} id={firstOfToken ? `token-${t.id}` : undefined} className="cursor-pointer target:bg-accent/50"
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest('a, button, [role="menuitem"]')) return
-                setDetailId(t.id)
-              }}>
-              <TableCell>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="font-medium hover:underline" onClick={() => setDetailId(t.id)}>{t.label}</button>
-                  <span className="font-mono text-xs text-muted-foreground">••••{t.last4}</span>
-                  {t.status === 'invalid' && <Badge variant="destructive">ditolak</Badge>}
-                  {t.legacy && <Badge variant="warning" title="Diimpor dari D1 aplikasi lama"><ShieldAlert />legacy</Badge>}
+      <Card className="gap-0 py-0">
+        <div className="sm:hidden">
+          {!tokens && !error && <div className="divide-y">
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /><Skeleton className="h-5 w-28" /></div>)}
+          </div>}
+          {rows.length > 0 && <ul role="list" className="divide-y">
+            {rows.map(({ token: t, account: a }, index) => {
+              const firstOfToken = index === 0 || rows[index - 1]!.token.id !== t.id
+              const showAccountName = !isDefaultName(a.name, t.label)
+              return <li key={a.account_id} id={firstOfToken ? `token-${t.id}` : undefined} className="space-y-2.5 p-4 target:bg-accent/50"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('a, button, [role="menuitem"]')) return
+                  setDetailId(t.id)
+                }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <button type="button" className="min-w-0 break-all text-left text-sm font-medium hover:underline" onClick={() => setDetailId(t.id)}>{t.label}</button>
+                      <span className="font-mono text-xs text-muted-foreground">••••{t.last4}</span>
+                      {t.status === 'invalid' && <Badge variant="destructive">ditolak</Badge>}
+                      {t.legacy && <Badge variant="warning" title="Diimpor dari D1 aplikasi lama"><ShieldAlert />legacy</Badge>}
+                    </div>
+                    {showAccountName && <div className="break-all text-xs text-muted-foreground">{a.name}</div>}
+                  </div>
+                  <div className="-mt-1 -mr-2 shrink-0">
+                    <RowActions
+                      label={`Aksi untuk ${t.label}`}
+                      actions={[
+                        { label: 'Detail & ID akun', icon: Eye, onSelect: () => setDetailId(t.id) },
+                        { label: 'Sinkronkan', icon: RefreshCw, disabled: t.status !== 'ok' || a.queued || sync.isPending, onSelect: () => sync.mutate(a.account_id) },
+                        { label: 'Salin ID akun', icon: Copy, onSelect: () => copyAccountId(a.account_id) },
+                        { label: 'Ganti token', icon: Replace, onSelect: () => setEditing(t) },
+                      ]}
+                      danger={[{ label: 'Hapus token', icon: Trash2, onSelect: () => setRemoving(t) }]}
+                    />
+                  </div>
                 </div>
-                {showAccountName && <div className="text-xs text-muted-foreground">{a.name}</div>}
-              </TableCell>
-              <TableCell><PermBadges perms={a.perms} /></TableCell>
-              <TableCell className="text-right tabular-nums text-muted-foreground">{a.zones}</TableCell>
-              <TableCell><SyncBadge account={a} invalid={t.status === 'invalid'} /></TableCell>
-              <TableCell className="text-right">
-                <RowActions
-                  label={`Aksi untuk ${t.label}`}
-                  actions={[
-                    { label: 'Detail & ID akun', icon: Eye, onSelect: () => setDetailId(t.id) },
-                    { label: 'Sinkronkan', icon: RefreshCw, disabled: t.status !== 'ok' || a.queued || sync.isPending, onSelect: () => sync.mutate(a.account_id) },
-                    { label: 'Salin ID akun', icon: Copy, onSelect: () => copyAccountId(a.account_id) },
-                    { label: 'Ganti token', icon: Replace, onSelect: () => setEditing(t) },
-                  ]}
-                  danger={[{ label: 'Hapus token', icon: Trash2, onSelect: () => setRemoving(t) }]}
-                />
-              </TableCell>
-            </TableRow>
-          })}
-          {tokens && !rows.length && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-            <div className="space-y-2">
-              <p>Tidak ada token atau akun yang cocok dengan filter saat ini.</p>
-              <Button variant="outline" size="sm" onClick={() => { setQ(''); setStatusFilter('') }}>Atur ulang filter</Button>
-            </div>
-          </TableCell></TableRow>}
-        </TableBody>
-      </Table></Card>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                  <SyncBadge account={a} invalid={t.status === 'invalid'} />
+                  <span className="text-muted-foreground tabular-nums">{a.zones} domain</span>
+                </div>
+                <PermBadges perms={a.perms} />
+              </li>
+            })}
+          </ul>}
+          {tokens && !rows.length && <div className="space-y-2 px-4 py-10 text-center text-sm text-muted-foreground">
+            <p>Tidak ada token atau akun yang cocok dengan filter saat ini.</p>
+            <Button variant="outline" size="sm" onClick={() => { setQ(''); setStatusFilter('') }}>Atur ulang filter</Button>
+          </div>}
+        </div>
+        <div className="hidden sm:block"><Table>
+          <TableHeader><TableRow>
+            <TableHead>Akun &amp; token</TableHead>
+            <TableHead>Izin</TableHead>
+            <TableHead className="text-right">Domain</TableHead>
+            <TableHead>Sinkron</TableHead>
+            <TableHead className="w-10"><span className="sr-only">Aksi</span></TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {!tokens && !error && <TableSkeleton columns={5} rows={6} />}
+            {rows.map(({ token: t, account: a }, index) => {
+              const firstOfToken = index === 0 || rows[index - 1]!.token.id !== t.id
+              const showAccountName = !isDefaultName(a.name, t.label)
+              return <TableRow key={a.account_id} id={firstOfToken ? `token-${t.id}` : undefined} className="cursor-pointer target:bg-accent/50"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('a, button, [role="menuitem"]')) return
+                  setDetailId(t.id)
+                }}>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="font-medium hover:underline" onClick={() => setDetailId(t.id)}>{t.label}</button>
+                    <span className="font-mono text-xs text-muted-foreground">••••{t.last4}</span>
+                    {t.status === 'invalid' && <Badge variant="destructive">ditolak</Badge>}
+                    {t.legacy && <Badge variant="warning" title="Diimpor dari D1 aplikasi lama"><ShieldAlert />legacy</Badge>}
+                  </div>
+                  {showAccountName && <div className="text-xs text-muted-foreground">{a.name}</div>}
+                </TableCell>
+                <TableCell><PermBadges perms={a.perms} /></TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">{a.zones}</TableCell>
+                <TableCell><SyncBadge account={a} invalid={t.status === 'invalid'} /></TableCell>
+                <TableCell className="text-right">
+                  <RowActions
+                    label={`Aksi untuk ${t.label}`}
+                    actions={[
+                      { label: 'Detail & ID akun', icon: Eye, onSelect: () => setDetailId(t.id) },
+                      { label: 'Sinkronkan', icon: RefreshCw, disabled: t.status !== 'ok' || a.queued || sync.isPending, onSelect: () => sync.mutate(a.account_id) },
+                      { label: 'Salin ID akun', icon: Copy, onSelect: () => copyAccountId(a.account_id) },
+                      { label: 'Ganti token', icon: Replace, onSelect: () => setEditing(t) },
+                    ]}
+                    danger={[{ label: 'Hapus token', icon: Trash2, onSelect: () => setRemoving(t) }]}
+                  />
+                </TableCell>
+              </TableRow>
+            })}
+            {tokens && !rows.length && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+              <div className="space-y-2">
+                <p>Tidak ada token atau akun yang cocok dengan filter saat ini.</p>
+                <Button variant="outline" size="sm" onClick={() => { setQ(''); setStatusFilter('') }}>Atur ulang filter</Button>
+              </div>
+            </TableCell></TableRow>}
+          </TableBody>
+        </Table></div>
+      </Card>
     </>}
 
     <TokenDetailSheet
