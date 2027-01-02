@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 8 done; 0.4.0 released (`cms/v0.4.0` at `8c04d984b7`); 0.5.0 released (`cms/v0.5.0` at `c2c8c45c4c`); Phase 9: 9.1 to 9.5 done (2027-01-02), not released.
+Status: Phases 1 to 9 done; latest release 0.6.0 (`cms/v0.6.0` at `63576ddb9e`). Phase 10: 10.1 built (2027-01-02), waiting for the user’s review.
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -101,7 +101,7 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 - [x] **9.1 Prototype the type editor** (`docs/cms/prototypes/`). The user reviews it before anything of this phase is built: no reviewed prototype has the type editor.
   Done: `owner-types.html` and `owner-type.html` (`88ca6933e9`). The user approved the look on 2027-01-02; SPEC §7.6 and decisions 15 to 22 record the answers.
-- [x] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.1.
+- [x] **9.2 Type and field form** on the existing dry run and activation, with help text and "show only when". It offers the field kinds of that time; `group`, `repeater`, and `gallery` join it in 10.6.
   Done: `singular`, `help`, `showIf`, and `format: "rupiah"` in the definition; hidden values left out of everything public; the screens `/admin/content-types` with a form and a plain summary before saving (`content-types/form.ts`, `form-server.ts`, `/api/admin/type-editor`); the sidebar order of decision 21, by `nav.order` in `src/project/config.ts`. A save that needs entries converted is still refused (9.3).
 - [x] **9.3 Automatic migrations** in plain words, asking only for values that cannot be converted.
   Done: the form writes the migration of SPEC §1 itself; the summary names by entry title what disappears, converts, or is filled in, for the draft and the published version, asks only for values no converter reads, and everything is saved in one write. Restoring an old revision leaves out and names what no longer fits. The limit of one save is now 1,000 entries and 8 million characters (measured, SPEC §1).
@@ -114,13 +114,30 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 10: Compose pages from blocks
 
-- [ ] **10.1 Nested fields.** `group`, `repeater`, and `gallery` in the definition contract, entry validation, generated form, and the type form of 9.2, with limits, `public`, and row-level errors.
-- [ ] **10.2 Nested values everywhere else:** references, schema migrations, template bindings, and MCP schemas.
-- [ ] **10.3 Multiple relations, URL, email, and file fields.** Decide the allowed file types and size in SPEC first; files are never served as pages.
-- [ ] **10.4 `blocks` and the block editor** with the first half of the block catalog, usable at 360 px.
-- [ ] **10.5 The other blocks,** and the upgrade of `halaman`.
+Two releases: the new field kinds first, useful on their own for the owner’s types, then blocks. In each, the data rules come before the screens. The proposals of SPEC §7.4 are settled in 10.1.
 
-**Exit:** an owner builds a landing page from blocks. **Tests:** CMS-21 and CMS-22.
+- [ ] **10.1 Prototype and open decisions** (`docs/cms/prototypes/`). The user reviews them before anything of this phase is built.
+
+### Release A: groups, rows, galleries, and more field kinds (0.7.0)
+
+- [ ] **10.2 Nested data rules:** `group`, `repeater`, and `gallery` in the definition contract, entry validation with errors that name the row, limits, `public`, reference tracking and media access. Definitions come in through JSON; no new screens.
+- [ ] **10.3 Nested values through change:** restore, schema migrations (fields inside rows, per row), the new converters.
+- [ ] **10.4 Nested values shown:** standard pages and lists, template bindings, MCP schemas.
+- [ ] **10.5 Rows in the entry form:** add, order by button and drag, duplicate, delete with undo; usable at 360 px.
+- [ ] **10.6 The type form for group, repeater, and gallery,** with the change summary that names rows.
+- [ ] **10.7 Multiple relations, link, and email,** in data and screens; picture shrinking at upload if confirmed. Release.
+
+**Exit:** an owner gives a product variants and a gallery in the browser, and a migration keeps them. **Tests:** CMS-22 for nested fields.
+
+### Release B: blocks (0.8.0)
+
+- [ ] **10.8 `blocks` data rules:** the kind, the block definitions in code, validation, hidden and unknown blocks, references, and the public drawing of the first eight (hero, text, image with text, gallery, testimonials, FAQ, call to action, WhatsApp).
+- [ ] **10.9 The Halaman upgrade, without its button:** the converter, restore of older revisions, the description fallback, MCP. Tested on a database made by 0.6.0.
+- [ ] **10.10 The block editor** with the first eight blocks, usable at 360 px.
+- [ ] **10.11 The other five blocks** (feature list, price list, latest entries, location, contact).
+- [ ] **10.12 The upgrade button,** sites without pages start with blocks. Release.
+
+**Exit:** an owner builds a landing page from blocks. **Tests:** CMS-21, and CMS-22 for blocks.
 
 ## Phase 11: Offer starter sites
 
@@ -170,3 +187,5 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - 2027-01-02: step 8.5 (CMS-20 in part). `cms_0019_redirects` maps an old address to the entry, not to a destination, so redirects cannot chain; it is read only for a path nothing else answers. Publishing and unpublishing remember the old addresses of the entry and its subpages.
 - 2027-01-02: Phase 8 reviewed and accepted. The sidebar group of the starter's screens is “Kelola” (`nav.group` in `src/project/config.ts`).
 - 2027-01-02: step 9.1 approved. What the prototype needed beyond the product (help text, “show only when”, the singular name, rupiah, standard pages, address redirects, deleting) is settled in SPEC §1, §3, §5, and §7.6 before the build.
+- 2027-01-02: 0.6.0 released: `cms/v0.6.0` at `63576ddb9e`, pushed by the orchestrator; CI and the Release workflow passed and the three files were uploaded. The user said to go on with Phase 10; the trial on a real Cloudflare site comes later.
+- 2027-01-02: step 10.1 built (prototypes and SPEC §7.4 proposals), not ticked until the user reviews it. Phase 10 was split into two releases.

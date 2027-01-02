@@ -44,6 +44,11 @@ const sampleTypes = () => ({
     field('judul', 'text', 'Nama', { required: true }),
     field('harga', 'text', 'Harga (Rp)', { help: 'Tulis angkanya saja.' }),
     field('cover', 'image', 'Foto produk'),
+    field('foto_lain', 'gallery', 'Foto lainnya'),
+    field('varian', 'repeater', 'Varian', { noun: 'varian', fields: [
+      field('ukuran', 'text', 'Ukuran', { required: true }), field('harga', 'text', 'Harga (Rp)'), field('stok', 'integer', 'Stok'),
+    ] }),
+    field('tautan', 'link', 'Beli di toko online'),
     field('isi', 'markdown', 'Deskripsi'),
   ] },
   acara: { label: 'Acara', one: 'acara', icon: 'calendar', titleField: 'judul', page: null, rev: 1, fields: [
@@ -56,9 +61,16 @@ const sampleTypes = () => ({
 
 const block = (type, data) => ({ id: uid('b'), type, hidden: false, data })
 
+/** A page written before blocks, as a page of one text block. The same entry always gets the same block ID. */
+function toBlocks(data, id) {
+  if (data.blocks !== undefined) return data
+  const { isi, ...rest } = data
+  return { ...rest, blocks: isi ? [{ id: `teks${id}`, type: 'teks', hidden: false, data: { judul: '', isi } }] : [] }
+}
+
 function seed(empty) {
   const base = {
-    v: 2, builtin: builtinTypes(), types: {}, advanced: false, tz: 'WIB', next: 100,
+    v: 3, builtin: builtinTypes(), types: {}, advanced: false, tz: 'WIB', next: 100,
     site: { name: 'Kopi Lereng', accent: '#8a4b2a', font: 'sans', footer: 'Disangrai di Sleman sejak 2019.', wa: '6281200000000', email: 'halo@kopilereng.example', address: 'Jl. Kaliurang Km 7, Sleman', instagram: 'https://instagram.com/kopilereng.example', facebook: '', tiktok: '' },
     home: { kind: 'list', type: 'artikel' },
     menus: { header: [], footer: [] },
@@ -72,6 +84,10 @@ function seed(empty) {
     { id: 'm3', name: 'biji-sangrai.jpg', alt: 'Biji kopi sangrai', url: photo('#2b1a12', '#8a5a3b') },
     { id: 'm4', name: 'kedai.jpg', alt: 'Suasana kedai', url: photo('#1e3a5f', '#93c5d9') },
     { id: 'm5', name: 'kemasan.jpg', alt: 'Kemasan kopi', url: photo('#7c2d12', '#fbbf77') },
+    { id: 'm6', name: 'jemur-biji.jpg', alt: 'Menjemur biji kopi', url: photo('#3f6212', '#fde68a') },
+    { id: 'm7', name: 'mesin-sangrai.jpg', alt: 'Mesin sangrai', url: photo('#374151', '#d1d5db') },
+    { id: 'm8', name: 'seduh-tubruk.jpg', alt: 'Kopi tubruk', url: photo('#431407', '#c2410c') },
+    { id: 'm9', name: 'tim-sangrai.jpg', alt: 'Tim penyangrai', url: photo('#134e4a', '#99f6e4') },
   ]
   const entry = (id, type, data, { at, live = true, change } = {}) => {
     const full = { judul: '', alamat: slugify(data.judul), deskripsi: '', noindex: false, bagikan: null, cover: null, ...data }
@@ -95,8 +111,24 @@ function seed(empty) {
     ] }, { at: '2026-11-11T02:00:00Z' }),
     entry(22, 'halaman', { judul: 'Tim kami', alamat: 'tim', parent: 21, blocks: [block('teks', { judul: '', isi: '<p>Kami berlima: dua penyangrai, dua barista, dan satu orang yang mengurus semuanya.</p>' })] }, { at: '2026-11-11T02:10:00Z' }),
     entry(23, 'halaman', { judul: 'Grosir untuk kafe', alamat: 'grosir', parent: null, blocks: [] }, { at: '2026-11-25T07:00:00Z', live: false }),
-    entry(31, 'produk', { judul: 'Gayo Wine Process', harga: '85000', cover: 'm5', isi: '<p>Fermentasi panjang. 200 gram.</p>' }, { at: '2026-11-12T02:00:00Z' }),
-    entry(32, 'produk', { judul: 'Toraja Sapan', harga: '92000', cover: 'm3', isi: '<p>Rempah dan karamel. 200 gram.</p>' }, { at: '2026-11-13T02:00:00Z', change: { harga: '95.000' } }),
+    entry(24, 'halaman', { judul: 'Cara pemesanan', alamat: 'cara-pemesanan', parent: null, isi: '<p>Pesanan kami terima setiap hari lewat WhatsApp atau surel. Kopi disangrai setiap <strong>Senin</strong> dan <strong>Kamis</strong>, lalu dikirim keesokan harinya.</p><h2>Langkah memesan</h2><ol><li>Pilih kopi dan ukuran kemasan.</li><li>Kirim nama, alamat lengkap, dan nomor yang bisa dihubungi.</li><li>Tunggu rincian biaya beserta ongkos kirim.</li><li>Bayar, lalu kirim bukti transfer.</li></ol><h2>Pengiriman</h2><p>Untuk wilayah Sleman dan Kota Yogyakarta kami antar sendiri. Di luar itu kami memakai ekspedisi, biasanya sampai dalam dua sampai empat hari.</p><p><img data-media="m5" alt="Kemasan kopi"></p><h3>Pesanan kafe dan kantor</h3><p>Pesanan di atas 5 kg per bulan mendapat harga grosir dan jadwal kirim tetap. Ceritakan kebutuhan Anda, kami bantu memilih profil sangrai.</p><blockquote>Kopi paling enak diminum dalam tiga minggu setelah disangrai.</blockquote><h2>Kalau ada masalah</h2><p>Kemasan rusak atau isi tidak sesuai kami ganti. Hubungi kami paling lambat tiga hari setelah paket diterima.</p>' }, { at: '2026-11-18T02:00:00Z' }),
+    entry(25, 'halaman', { judul: 'Kopi Lereng untuk kafe', alamat: 'untuk-kafe', parent: null, blocks: [
+      block('hero', { judul: 'Kopi segar untuk kafe Anda', teks: 'Disangrai sesuai jadwal Anda, dikirim setiap pekan.', tombol: 'Lihat harga', tautan: '/untuk-kafe', gambar: 'm7' }),
+      block('teks', { judul: 'Bagaimana kami bekerja', isi: '<p>Kami menyangrai dalam jumlah kecil supaya rasa tetap <strong>konsisten</strong> dari pekan ke pekan.</p><ul><li>Contoh gratis untuk kafe baru</li><li>Jadwal kirim tetap</li></ul>' }),
+      block('gambarteks', { gambar: 'm6', alt: '', judul: 'Langsung dari kebun mitra', teks: 'Kami membeli dari kelompok tani di Gayo, Toraja, dan lereng Merapi.', posisi: 'kanan' }),
+      block('galeri', { judul: 'Dari kebun sampai cangkir', items: [{ gambar: 'm1', keterangan: 'Kebun mitra' }, { gambar: 'm6', keterangan: 'Penjemuran' }, { gambar: 'm7', keterangan: 'Sangrai' }, { gambar: 'm2', keterangan: 'Seduh' }, { gambar: 'm4', keterangan: 'Kedai' }, { gambar: 'm5', keterangan: 'Siap kirim' }] }),
+      block('keunggulan', { judul: 'Kenapa memilih kami', items: [{ judul: 'Selalu segar', teks: 'Tidak ada stok lama. Disangrai setelah dipesan.', gambar: 'm3' }, { judul: 'Bisa disesuaikan', teks: 'Profil sangrai mengikuti mesin dan menu Anda.', gambar: 'm7' }, { judul: 'Dibantu dari awal', teks: 'Kami datang untuk melatih barista Anda.', gambar: 'm9' }] }),
+      block('testimoni', { judul: 'Kata pemilik kafe', items: [{ nama: 'Budi Santoso', kutipan: 'Pengirimannya tidak pernah meleset.', peran: 'Kedai Pagi' }, { nama: 'Ratna Dewi', kutipan: 'Pelanggan kami bertanya kopinya dari mana.', peran: 'Warung Teduh' }] }),
+      block('faq', { judul: 'Tanya jawab', items: [{ tanya: 'Berapa pesanan paling sedikit?', jawab: '5 kg per bulan.' }, { tanya: 'Apakah boleh coba dulu?', jawab: 'Boleh. Kami kirim contoh 200 gram tanpa biaya.' }] }),
+      block('harga', { judul: 'Harga grosir', catatan: 'Harga belum termasuk ongkos kirim.', tombol: 'Minta contoh', tautan: 'https://wa.me/6281200000000', items: [{ nama: 'Rumahan', harga: 'Rp 320.000 / kg', isi: 'Campuran harian\nKirim 2 kali sebulan', unggulan: false }, { nama: 'Kafe', harga: 'Rp 285.000 / kg', isi: 'Profil sangrai sendiri\nKirim setiap pekan\nPelatihan barista', unggulan: true }, { nama: 'Kantor', harga: 'Rp 300.000 / kg', isi: 'Sudah digiling\nKirim sebulan sekali', unggulan: false }] }),
+      block('terbaru', { judul: 'Cerita terbaru', jenis: 'artikel', jumlah: '3', semua: true }),
+      block('ajakan', { judul: 'Mau mencoba dulu?', teks: 'Contoh 200 gram kami kirim gratis untuk kafe baru.', tombol: 'Minta contoh', tautan: 'https://wa.me/6281200000000' }),
+      block('wa', { tombol: 'Tanya lewat WhatsApp', nomor: '6281200000000', pesan: 'Halo, saya mau tanya harga grosir.' }),
+      block('peta', { judul: 'Datang ke tempat sangrai kami', alamat: '', tautan: '', gambar: 'm4' }),
+      block('kontak', { judul: 'Hubungi kami', jam: 'Senin sampai Sabtu, 08.00 sampai 16.00 WIB', alamat: true, surel: true, wa: true, sosial: true }),
+    ] }, { at: '2026-12-20T02:00:00Z' }),
+    entry(31, 'produk', { judul: 'Gayo Wine Process', harga: '85000', cover: 'm5', foto_lain: ['m3', 'm6', 'm7'], tautan: 'https://toko.example/gayo', varian: [{ ukuran: '200 gram', harga: '85000', stok: 12 }, { ukuran: '500 gram', harga: '190000', stok: 4 }], isi: '<p>Fermentasi panjang. 200 gram.</p>' }, { at: '2026-11-12T02:00:00Z' }),
+    entry(32, 'produk', { judul: 'Toraja Sapan', harga: '92000', cover: 'm3', varian: [{ ukuran: '200 gram', harga: '92000', stok: 7 }, { ukuran: '1 kg', harga: 'Hubungi kami' }], isi: '<p>Rempah dan karamel. 200 gram.</p>' }, { at: '2026-11-13T02:00:00Z', change: { harga: '95.000' } }),
     entry(33, 'produk', { judul: 'Paket hadiah', harga: 'Hubungi kami', cover: 'm4', isi: '<p>Tiga kemasan kecil dalam satu kotak.</p>' }, { at: '2026-11-15T02:00:00Z' }),
   ]
   const item = (label, target, children = []) => ({ id: uid('n'), label, target, children })
@@ -114,7 +146,7 @@ function seed(empty) {
 let S
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch { S = null }
 // A fresh start is stored at once, so every screen and tab sees the same block and menu IDs.
-if (!S || S.v !== 2) {
+if (!S || S.v !== 3) {
   S = seed(false)
   try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { /* save() reports a full or blocked store */ }
 }
@@ -134,7 +166,7 @@ const db = {
   get S() { return S },
   save,
   /** Reads what another tab wrote. */
-  reload() { try { const next = JSON.parse(localStorage.getItem(KEY)); if (next?.v === 2) { S = next; syncTypes() } } catch { /* keep what we have */ } },
+  reload() { try { const next = JSON.parse(localStorage.getItem(KEY)); if (next?.v === 3) { S = next; syncTypes() } } catch { /* keep what we have */ } },
   reset(empty = false) { S = seed(empty); syncTypes(); save() },
   entries: (type) => S.entries.filter((e) => e.type === type),
   entry: (id) => S.entries.find((e) => e.id === +id),
@@ -312,6 +344,25 @@ function sortable(list, onMove) {
 }
 const moveIn = (array, from, to) => array.splice(to, 0, array.splice(from, 1)[0])
 
+const legacyPages = () => db.entries('halaman').filter((e) => e.draft.blocks === undefined)
+/** Turns every page written before blocks into one text block, draft and published, in one save (SPEC §7.4). */
+async function upgradePages() {
+  const pages = legacyPages()
+  const ok = await confirmDialog({
+    title: 'Susun halaman dengan blok?', ok: pages.length > 1 ? `Perbarui ${pages.length} halaman` : 'Perbarui halaman',
+    body: `<p>Berlaku untuk semua halaman yang masih berupa tulisan:</p><ul>${pages.slice(0, 8).map((e) => `<li>${esc(db.title(e))}</li>`).join('')}</ul>${pages.length > 8 ? `<p class="muted">dan ${pages.length - 8} lagi.</p>` : ''}
+      <ul><li>Tulisannya menjadi satu blok <strong>Teks</strong>.</li><li>Judul, alamat, dan letaknya tidak berubah.</li><li>Pengunjung melihat halaman yang sama.</li><li>Versi lama di riwayat tetap bisa dikembalikan.</li></ul>`,
+  })
+  if (!ok) return false
+  for (const e of pages) {
+    e.draft = toBlocks(e.draft, e.id)
+    if (e.live) e.live = toBlocks(e.live, e.id)
+    e.history.push({ at: new Date().toISOString(), by: ME, what: 'Disesuaikan karena halaman memakai blok', data: structuredClone(e.draft) })
+    e.seq += 1
+  }
+  return save()
+}
+
 const starter = (label, name) => ({ label, icon: name, off: true })
 const groups = () => [
   { label: 'Konten', items: [
@@ -376,5 +427,5 @@ function shell(id, crumbs) {
 const theme = localStorage.getItem('cms-owner-theme')
 if (theme === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
 
-window.O = { ME, OTHER, TYPES, syncTypes, field, STATUS, ZONES, db, esc, uid, slugify, safeUrl, when, day, icon, toast, dialog, confirmDialog, pickImage, addImage, sortable, moveIn, block, shell, paintSidebar }
+window.O = { ME, OTHER, TYPES, syncTypes, field, STATUS, ZONES, db, esc, uid, slugify, safeUrl, when, day, icon, toast, dialog, confirmDialog, pickImage, addImage, sortable, moveIn, block, toBlocks, legacyPages, upgradePages, shell, paintSidebar }
 })()

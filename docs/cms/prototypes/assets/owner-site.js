@@ -56,9 +56,28 @@ const BLOCKS = {
   hero: (d) => `<section class="hero">${img(d.gambar, 'heroimg')}<h1>${esc(d.judul)}</h1>${d.teks ? `<p>${esc(d.teks)}</p>` : ''}${button(d.tautan, d.tombol)}</section>`,
   teks: (d) => `<section class="narrow">${heading(d.judul)}<div class="prose">${clean(d.isi, { resolve: true })}</div></section>`,
   gambarteks: (d) => `<section class="half ${d.posisi === 'kanan' ? 'flip' : ''}">${img(d.gambar, 'pic', d.alt)}<div class="narrow">${heading(d.judul)}${paragraphs(d.teks)}</div></section>`,
-  galeri: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.map((i) => `<figure style="margin:0">${img(i.gambar, 'pic', i.keterangan)}${i.keterangan ? `<figcaption class="dim">${esc(i.keterangan)}</figcaption>` : ''}</figure>`).join('')}</div></section>`,
-  testimoni: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.map((i) => `<blockquote class="quote" style="margin:0"><p>“${esc(i.kutipan)}”</p><p class="dim">${esc(i.nama)}${i.peran ? ', ' + esc(i.peran) : ''}</p></blockquote>`).join('')}</div></section>`,
-  faq: (d) => `<section class="narrow">${heading(d.judul)}<div>${d.items.map((i) => `<details><summary>${esc(i.tanya)}</summary><p>${esc(i.jawab)}</p></details>`).join('')}</div></section>`,
+  galeri: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.filter((i) => db.media(i.gambar)).map((i) => `<figure style="margin:0">${img(i.gambar, 'pic', i.keterangan)}${i.keterangan ? `<figcaption class="dim">${esc(i.keterangan)}</figcaption>` : ''}</figure>`).join('')}</div></section>`,
+  keunggulan: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.filter((i) => i.judul).map((i) => `<div class="features">${img(i.gambar, 'icon', '')}<strong>${esc(i.judul)}</strong>${i.teks ? `<span class="dim">${esc(i.teks)}</span>` : ''}</div>`).join('')}</div></section>`,
+  harga: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.filter((i) => i.nama).map((i) => `<div class="plan ${i.unggulan ? 'best' : ''}"><strong>${esc(i.nama)}</strong><span class="price">${esc(i.harga)}</span>${i.isi ? `<ul>${i.isi.split('\n').filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>${d.catatan ? `<p class="dim">${esc(d.catatan)}</p>` : ''}${button(d.tautan, d.tombol)}</section>`,
+  terbaru: (d) => {
+    if (!TYPES[d.jenis]?.list) return ''
+    const records = published(d.jenis).slice(0, Number(d.jumlah) || 3)
+    return records.length ? `<section class="narrow">${heading(d.judul)}<div class="cols">${tiles(d.jenis, records)}</div>${d.semua ? `<p>${link(TYPES[d.jenis].list, 'Lihat semua ›')}</p>` : ''}</section>` : ''
+  },
+  peta: (d) => {
+    const address = d.alamat || db.S.site.address
+    if (!address) return ''
+    // A plain link: nothing is loaded from a map service, and no key is needed.
+    const href = /^https:\/\//i.test(d.tautan || '') ? d.tautan : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+    return `<section class="narrow">${heading(d.judul)}${img(d.gambar)}${paragraphs(address)}<a class="button" href="${esc(href)}" rel="noopener" target="_blank">Petunjuk arah</a></section>`
+  },
+  kontak: (d) => {
+    const S = db.S.site
+    const lines = [d.alamat && S.address && esc(S.address), d.surel && S.email && `<a href="mailto:${esc(S.email)}">${esc(S.email)}</a>`, d.wa && S.wa && `<a href="https://wa.me/${esc(S.wa)}" rel="noopener" target="_blank">WhatsApp ${esc(S.wa)}</a>`].filter(Boolean)
+    return `<section class="narrow">${heading(d.judul)}${d.jam ? `<div><strong>Jam buka</strong>${paragraphs(d.jam)}</div>` : ''}${lines.length ? `<p>${lines.join('<br>')}</p>` : ''}${d.sosial && socials(S) ? `<ul class="links">${socials(S)}</ul>` : ''}</section>`
+  },
+  testimoni: (d) => `<section class="narrow">${heading(d.judul)}<div class="cols">${d.items.filter((i) => i.kutipan).map((i) => `<blockquote class="quote" style="margin:0"><p>“${esc(i.kutipan)}”</p><p class="dim">${esc(i.nama)}${i.peran ? ', ' + esc(i.peran) : ''}</p></blockquote>`).join('')}</div></section>`,
+  faq: (d) => `<section class="narrow">${heading(d.judul)}<div>${d.items.filter((i) => i.tanya).map((i) => `<details><summary>${esc(i.tanya)}</summary><p>${esc(i.jawab)}</p></details>`).join('')}</div></section>`,
   ajakan: (d) => `<section class="cta">${heading(d.judul)}${d.teks ? `<p>${esc(d.teks)}</p>` : ''}${button(d.tautan, d.tombol)}</section>`,
   wa: (d) => /^\d{8,15}$/.test(d.nomor || '') && d.tombol ? `<section class="hero"><a class="button" href="https://wa.me/${d.nomor}?text=${encodeURIComponent(d.pesan || '')}" rel="noopener" target="_blank">${esc(d.tombol)}</a></section>` : '',
 }
@@ -83,27 +102,53 @@ const article = (e, d) => `<article class="narrow"><h1>${esc(d.judul || 'Tanpa j
   ${d.cover ? img(d.cover) : ''}
   ${d.ringkasan ? `<p>${esc(d.ringkasan)}</p>` : ''}<div class="prose">${clean(d.isi, { resolve: true })}</div></article>`
 
-const page = (e, d) => {
-  const shown = (d.blocks || []).filter((b) => !b.hidden)
-  if (!shown.length) return `<div class="narrow"><h1>${esc(d.judul || 'Tanpa judul')}</h1><p class="dim">Halaman ini belum berisi apa pun.</p></div>`
-  const title = shown[0].type === 'hero' ? '' : `<div class="narrow"><h1>${esc(d.judul)}</h1></div>`
-  return title + shown.map((b) => BLOCKS[b.type](b.data)).join('')
+/** Whether a block has enough to show. A draft preview marks the ones that do not. */
+const READY = {
+  hero: (d) => d.judul, teks: (d) => textOf(d.isi) || d.isi.includes('<img'), gambarteks: (d) => d.gambar, galeri: (d) => d.items.some((i) => i.gambar),
+  keunggulan: (d) => d.items.some((i) => i.judul), testimoni: (d) => d.items.some((i) => i.kutipan), faq: (d) => d.items.some((i) => i.tanya),
+  harga: (d) => d.items.some((i) => i.nama), terbaru: () => true, ajakan: (d) => d.judul, wa: (d) => d.tombol && d.nomor,
+  peta: (d) => d.alamat || db.S.site.address, kontak: () => true,
+}
+const NAMES = { hero: 'Pembuka', teks: 'Teks', gambarteks: 'Gambar dan teks', galeri: 'Galeri', keunggulan: 'Keunggulan', testimoni: 'Testimoni', faq: 'Tanya jawab', harga: 'Daftar harga', ajakan: 'Ajakan', wa: 'Tombol WhatsApp', peta: 'Lokasi' }
+const page = (e, d, draft = false) => {
+  const title = `<div class="narrow"><h1>${esc(d.judul || 'Tanpa judul')}</h1></div>`
+  // Written before blocks: the title and the text, which is also how its one text block looks after the upgrade.
+  if (d.blocks === undefined) return `${title}<section class="narrow"><div class="prose">${clean(d.isi, { resolve: true })}</div></section>`
+  // Hidden blocks and blocks the code does not know are never part of what visitors get.
+  const shown = d.blocks.filter((b) => !b.hidden && BLOCKS[b.type])
+  if (!shown.length) return `${title}<div class="narrow"><p class="dim">Halaman ini belum berisi apa pun.</p></div>`
+  return (shown[0].type === 'hero' ? '' : title) + shown.map((b) => READY[b.type](b.data) ? BLOCKS[b.type](b.data) : draft ? `<div class="narrow unfilled">Blok ${NAMES[b.type]} belum diisi</div>` : '').join('')
 }
 
+const published = (type) => db.entries(type).filter((e) => e.live).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+const price = (v) => /^\d+$/.test(v) ? 'Rp ' + Number(v).toLocaleString('id-ID') : v
+const tiles = (type, entries) => entries.map((e) => link(db.path(e, 'live'), `${img(e.live.cover)}<strong>${esc(e.live.judul)}</strong><span class="dim">${type === 'produk' && e.live.harga ? esc(price(e.live.harga)) : esc(e.live.ringkasan || day(e.publishedAt))}</span>`, 'tile')).join('')
 const list = (type) => {
-  const entries = db.entries(type).filter((e) => e.live).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-  const tiles = entries.map((e) => link(db.path(e, 'live'), `${img(e.live.cover)}<strong>${esc(e.live.judul)}</strong><span class="dim">${type === 'produk' && e.live.harga ? 'Rp ' + Number(e.live.harga).toLocaleString('id-ID') : esc(e.live.ringkasan || day(e.publishedAt))}</span>`, 'tile')).join('')
-  return `<section class="narrow"><h1>${TYPES[type].label}</h1>${tiles ? `<div class="cols">${tiles}</div>` : `<p class="dim">Belum ada ${TYPES[type].label.toLowerCase()} yang terbit.</p>`}</section>`
+  const all = tiles(type, published(type))
+  return `<section class="narrow"><h1>${TYPES[type].label}</h1>${all ? `<div class="cols">${all}</div>` : `<p class="dim">Belum ada ${TYPES[type].label.toLowerCase()} yang terbit.</p>`}</section>`
 }
 
 // The standard list and detail pages Ruang makes for a type the owner made. They show the fields marked for the site,
 // in form order. A field hidden by "show only when" is left out.
 const shows = (f, data) => !f.showIf || String(data[f.showIf.field] ?? false) === String(f.showIf.value)
-const filled = (v) => v !== undefined && v !== null && v !== ''
+const filled = (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
 const labelled = (label, html) => `<p><span class="dim">${esc(label)}</span><br>${html}</p>`
 function valueHtml(f, v) {
   if (!filled(v)) return ''
   if (f.type === 'image') return img(v)
+  if (f.type === 'gallery') return v.length ? `<div class="cols">${v.map((m) => img(m)).join('')}</div>` : ''
+  if (f.type === 'group') { const inner = f.fields.filter((x) => x.public).map((x) => valueHtml(x, v[x.name])).join(''); return inner ? `<div class="quote"><strong>${esc(f.label)}</strong>${inner}</div>` : '' }
+  if (f.type === 'repeater') {
+    const cards = v.map((row) => f.fields.filter((x) => x.public).map((x) => valueHtml(x, row[x.name])).join('')).filter(Boolean)
+    return cards.length ? `<div><span class="dim">${esc(f.label)}</span><div class="cols">${cards.map((c) => `<div class="quote">${c}</div>`).join('')}</div></div>` : ''
+  }
+  if (f.type === 'relations') {
+    const links = v.map((id) => db.entry(id)).filter((e) => e?.live).map((e) => `<li>${link(db.path(e, 'live') || '', esc(db.title(e)))}</li>`).join('')
+    return links ? `<div><span class="dim">${esc(f.label)}</span><ul>${links}</ul></div>` : ''
+  }
+  if (f.type === 'link') return safeUrl(v) ? `<p>${button(v, f.label)}</p>` : ''
+  if (f.type === 'email') return labelled(f.label, `<a href="mailto:${esc(v)}">${esc(v)}</a>`)
+  if (f.type === 'file') return `<p><a href="#">Unduh ${esc(f.label.toLowerCase())}</a> <span class="dim">(PDF, ${Math.max(1, Math.round(v.size / 1024))} KB)</span></p>`
   if (f.type === 'markdown') return `<div class="prose">${clean(v, { resolve: true })}</div>`
   if (f.type === 'textarea') return paragraphs(v)
   if (f.type === 'boolean') return v === true ? `<p><strong>✓ ${esc(f.label)}</strong></p>` : ''
@@ -117,10 +162,10 @@ const standard = {
   detail: (def, data, crumbs = '', children = '') => `<article class="narrow">${crumbs}<h1>${esc(data[def.titleField] || 'Tanpa judul')}</h1>${publicFields(def, data).map((f) => valueHtml(f, data[f.name])).join('')}${children}</article>`,
   list(def, records) {
     const tiles = records.map(({ path, data }) => {
-      const picture = publicFields(def, data).find((f) => f.type === 'image' && data[f.name])
+      const picture = publicFields(def, data).find((f) => (f.type === 'image' || f.type === 'gallery') && filled(data[f.name]))
       const line = publicFields(def, data).find((f) => ['text', 'textarea', 'select', 'integer', 'date'].includes(f.type) && filled(data[f.name]))
       const text = !line ? '' : line.type === 'integer' ? `${line.label}: ${Number(data[line.name]).toLocaleString('id-ID')}` : line.type === 'date' ? day(data[line.name] + 'T05:00:00Z') : data[line.name]
-      return link(path, `${picture ? img(data[picture.name]) : ''}<strong>${esc(data[def.titleField])}</strong><span class="dim">${esc(text)}</span>`, 'tile')
+      return link(path, `${picture ? img([data[picture.name]].flat()[0]) : ''}<strong>${esc(data[def.titleField])}</strong><span class="dim">${esc(text)}</span>`, 'tile')
     }).join('')
     return `<section class="narrow"><h1>${esc(def.label)}</h1>${tiles ? `<div class="cols">${tiles}</div>` : `<p class="dim">Belum ada ${esc(def.label.toLowerCase())} yang terbit.</p>`}</section>`
   },
@@ -164,7 +209,7 @@ const socials = (S) => ['instagram', 'facebook', 'tiktok'].filter((k) => safeUrl
 function render(host, { path = '', content: given = null, preview = null, site = db.S.site, menus = db.S.menus, home, framed = false, note = '' } = {}) {
   const savedHome = db.S.home
   if (home) db.S.home = home
-  const content = given ?? (preview ? (preview.entry.type === 'halaman' ? page(preview.entry, preview.data) : article(preview.entry, preview.data)) : body(path))
+  const content = given ?? (preview ? (preview.entry.type === 'halaman' ? page(preview.entry, preview.data, true) : article(preview.entry, preview.data)) : body(path))
   db.S.home = savedHome
   const accent = /^#[0-9a-f]{6}$/i.test(site.accent) ? site.accent : '#296c4e'
   host.classList.add('site')

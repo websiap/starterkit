@@ -26,6 +26,19 @@
     <p class="muted">Acuan tampilan untuk <a href="../SPEC.md">SPEC.md</a> dan <a href="../PLAN.md">PLAN.md</a>. Situsnya fiktif: “Kopi Lereng”, roastery kecil di Sleman. Tidak ada server: semua data contoh.</p>
   </div>
 
+  <section class="card stack" aria-labelledby="h-blocks">
+    <h2 id="h-blocks" style="font-size:20px">Fase 10, untuk diperiksa: halaman dari blok</h2>
+    <p class="muted">Belum ada yang dibangun di aplikasi. Kalau prototipe ini pernah dibuka sebelumnya, data contohnya diganti sekali secara otomatis.</p>
+    <ol class="try">
+      <li><a href="owner-editor.html?id=25">Halaman dengan 13 blok</a>: buka tiap blok, tambah, urutkan (Naik/Turun atau seret), duplikat, dan hapus barisnya. <a href="owner-site.html?path=untuk-kafe">Lihat di situs</a>.</li>
+      <li>Hapus satu blok dan satu baris, lalu tekan <strong>Urungkan</strong> di tempatnya. Sembunyikan satu blok dan lihat pratinjau.</li>
+      <li><a href="owner-editor.html?type=halaman">Halaman baru yang kosong</a>: tiga susunan awal, atau “Tambah blok”.</li>
+      <li><a href="owner-editor.html?id=24">Halaman lama dengan tulisan panjang</a>: tekan “Susun halaman dengan blok…”, lalu bandingkan <a href="owner-site.html?path=cara-pemesanan">di situs</a> sebelum dan sesudah. Bisa diulang dari kotak “Prototipe” di bawah editor.</li>
+      <li><a href="owner-type.html?id=produk">Atur isian Produk</a>: lihat jenis isian baru di “Tambah isian”. Di “Varian”, ubah “Harga (Rp)” menjadi Angka, hapus “Stok”, lalu Simpan.</li>
+      <li><a href="owner-content.html?type=produk">Isi Produk</a>: buka “Gayo Wine Process” untuk mengisi varian dan galeri. <a href="owner-site.html?path=katalog/gayo-wine-process">Lihat di situs</a>.</li>
+    </ol>
+  </section>
+
   <section class="stack" aria-labelledby="h-owner">
     <h2 id="h-owner" style="font-size:20px">Untuk pemilik situs</h2>
     <p class="muted">Layar sehari-hari untuk orang yang bukan pengembang (SPEC §7.2 sampai §7.4, dan §7.6 untuk jenis konten). Data disimpan di peramban ini dan tidak memuat apa pun dari internet.</p>
@@ -64,7 +77,7 @@
 const OWNER = [
   ['owner-content.html?type=artikel', 'Daftar konten', 'Setiap jenis konten ada di menu. Cari, saring terbit atau draf, dan keadaan kosong (coba menu Acara).', 'news'],
   ['owner-editor.html?id=12', 'Editor artikel', 'Editor teks visual dengan gambar di dalam tulisan, sampul, alamat, mesin pencari, satu tombol Terbitkan, dan riwayat.', 'edit'],
-  ['owner-editor.html?id=21', 'Editor halaman (blok)', 'Tambah blok bergambar, isi, urutkan, duplikat, sembunyikan, hapus, dengan pratinjau di samping.', 'layout'],
+  ['owner-editor.html?id=25', 'Editor halaman (blok)', '13 blok bergambar: isi, urutkan, duplikat, sembunyikan, hapus dengan Urungkan, dengan pratinjau di samping.', 'layout'],
   ['owner-menu.html', 'Menu', 'Menu atas dan bawah dengan satu tingkat submenu.', 'menu'],
   ['owner-home.html', 'Beranda', 'Daftar atau satu halaman pilihan.', 'home'],
   ['owner-look.html', 'Tampilan', 'Warna, huruf, teks bawah, kontak, dengan pratinjau langsung.', 'palette'],

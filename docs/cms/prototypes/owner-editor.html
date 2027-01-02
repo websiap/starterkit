@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="assets/owner.css">
 <script src="assets/owner.js"></script>
 <script src="assets/owner-site.js"></script>
+<script src="assets/owner-rows.js"></script>
 <script src="assets/owner-editor.js"></script>
 </head>
 <body>
@@ -24,6 +25,15 @@
       <a id="view" class="btn" hidden>Lihat di situs</a>
     </div>
     <div id="summary" class="alert" role="alert" hidden></div>
+    <div id="upgrade" class="card stack tight" hidden>
+      <h2 style="margin:0">Halaman sekarang bisa disusun dari blok</h2>
+      <p class="muted">Tambahkan foto, testimoni, daftar harga, tombol WhatsApp, dan lainnya. Tulisan halaman ini tetap ada, sebagai satu blok Teks, dan alamatnya tidak berubah.</p>
+      <div class="row"><button type="button" class="btn primary" id="do-upgrade">Susun halaman dengan blok…</button></div>
+    </div>
+    <div id="upgraded" class="card stack tight" role="status" tabindex="-1" hidden>
+      <strong>Tulisan lama ada di blok Teks di bawah.</strong>
+      <span class="muted">Alamatnya tetap <span id="upgraded-address"></span>, dan pengunjung melihat halaman yang sama seperti tadi. Blok lain bisa ditambahkan kapan saja.</span>
+    </div>
 
     <div id="layout">
       <div class="stack">
@@ -34,7 +44,7 @@
         </div>
         <div id="composer" class="composer">
           <div class="compose stack">
-            <div id="no-blocks" class="empty"><strong>Halaman ini masih kosong</strong><span>Susun halaman dari blok: pembuka, teks, foto, testimoni, dan lainnya.</span></div>
+            <div id="no-blocks" class="empty"><strong>Halaman ini masih kosong</strong><span>Tambah blok satu per satu, atau mulai dari susunan yang umum:</span><div id="starts" class="starts"></div></div>
             <ul id="blocks" class="items" data-list></ul>
             <button type="button" id="add-block" class="btn outline">+ Tambah blok</button>
             <p id="live" class="sr" aria-live="polite"></p>
@@ -74,6 +84,10 @@
           <strong>Prototipe, untuk mencoba keadaan:</strong>
           <button type="button" id="try-error" class="btn outline sm">Isi dengan data salah lalu terbitkan</button>
           <button type="button" id="try-other" class="btn outline sm">Orang lain menyimpan dari perangkat lain</button>
+          <span id="try-blocks" class="stack tight">
+            <button type="button" id="try-unknown" class="btn outline sm">Tambahkan blok yang tidak dikenal</button>
+            <button type="button" id="try-legacy" class="btn outline sm" hidden>Kembalikan ke sebelum pembaruan</button>
+          </span>
         </div>
       </div>
     </div>

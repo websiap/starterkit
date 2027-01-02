@@ -1,7 +1,7 @@
 // The entry editor: one screen for every content type. Articles and products get the visual text editor; pages are built
 // from blocks with a preview beside them (SPEC §7.2, §7.4).
 (() => {
-const { db, esc, uid, slugify, safeUrl, when, icon, toast, dialog, confirmDialog, pickImage, sortable, moveIn, block, shell, paintSidebar, TYPES, STATUS, ME, OTHER } = window.O
+const { db, esc, uid, slugify, safeUrl, when, icon, toast, dialog, confirmDialog, pickImage, sortable, moveIn, block, shell, paintSidebar, upgradePages, toBlocks, TYPES, STATUS, ME, OTHER } = window.O
 const { render: renderSite, clean, textOf } = window.Site
 
 const query = new URLSearchParams(location.search)
@@ -17,6 +17,10 @@ let dirty = false
 let addressTouched = !!entry
 let errors = {}
 const open = new Set()
+/** Deleted blocks, offered back in their place until the page is saved. */
+let removed = []
+/** A page written before blocks: it keeps the text editor until the pages are upgraded. */
+const legacy = () => isPage && work.blocks === undefined
 const $ = (selector, root = document) => root.querySelector(selector)
 
 // ---------------------------------------------------------------- rules
@@ -33,12 +37,13 @@ function validate(d, publishing) {
   if (!publishing) return out
   if (type === 'artikel' && !textOf(d.isi) && !d.isi.includes('<img')) out.isi = 'Isi wajib diisi sebelum diterbitkan.'
   if (type === 'acara' && !d.tanggal) out.tanggal = 'Tanggal wajib diisi sebelum diterbitkan.'
-  if (isPage) {
+  if (isPage && d.blocks === undefined && !textOf(d.isi)) out.isi = 'Isi wajib diisi sebelum diterbitkan.'
+  if (isPage && d.blocks) {
     const count = {}
     for (const b of d.blocks) {
       const spec = BLOCKS[b.type]
       count[b.type] = (count[b.type] || 0) + 1
-      if (b.hidden) continue
+      if (!spec || b.hidden) continue
       const check = (fields, data, path, name) => {
         for (const [key, label, kind, required] of fields) {
           const value = String(data[key] ?? '')
@@ -53,6 +58,7 @@ function validate(d, publishing) {
         if (!b.data.items.length) out[`b.${b.id}.items`] = `${spec.label}: tambahkan paling sedikit satu ${spec.rows.label.toLowerCase()}.`
         b.data.items.forEach((item, i) => check(spec.rows.fields, item, `items.${i}.`, `${spec.rows.label} ${i + 1}`))
       }
+      if (b.type === 'peta' && !b.data.alamat.trim() && !db.S.site.address) out[`b.${b.id}.alamat`] = `${spec.label}: tulis alamatnya, atau isi alamat di layar Tampilan.`
     }
   }
   return out
@@ -64,20 +70,41 @@ const BLOCKS = {
   hero: { label: 'Pembuka', about: 'Judul besar, gambar, tombol', fields: [F('judul', 'Judul', 'text', true), F('teks', 'Kalimat pendek', 'area'), F('gambar', 'Gambar', 'image'), F('tombol', 'Tulisan tombol'), F('tautan', 'Tombol menuju', 'url')], art: '<rect x="20" y="8" width="60" height="22" rx="3" opacity=".35"/><rect x="25" y="35" width="50" height="6" rx="2"/><rect x="38" y="46" width="24" height="7" rx="3" opacity=".6"/>' },
   teks: { label: 'Teks', about: 'Tulisan dengan judul dan daftar', fields: [F('judul', 'Judul'), F('isi', 'Isi', 'rich', true)], art: '<rect x="15" y="10" width="40" height="7" rx="2"/><path d="M15 25h70v4H15zM15 34h70v4H15zM15 43h50v4H15z" opacity=".45"/>' },
   gambarteks: { label: 'Gambar dan teks', about: 'Foto di samping tulisan', fields: [F('gambar', 'Gambar', 'image', true), F('alt', 'Keterangan gambar untuk pembaca layar'), F('judul', 'Judul'), F('teks', 'Teks', 'area'), F('posisi', 'Posisi gambar', 'side')], art: '<rect x="10" y="12" width="36" height="36" rx="3" opacity=".35"/><rect x="54" y="16" width="34" height="6" rx="2"/><path d="M54 28h36v4H54zM54 36h30v4H54z" opacity=".45"/>' },
-  galeri: { label: 'Galeri', about: 'Beberapa foto berjajar', fields: [F('judul', 'Judul')], rows: { label: 'Foto', fields: [F('gambar', 'Gambar', 'image', true), F('keterangan', 'Keterangan foto')] }, art: '<path d="M10 15h24v30H10zM38 15h24v30H38zM66 15h24v30H66z" opacity=".35"/>' },
+  galeri: { label: 'Galeri', about: 'Beberapa foto berjajar', fields: [F('judul', 'Judul')], rows: { label: 'Foto', compact: true, fields: [F('gambar', 'Gambar', 'image', true), F('keterangan', 'Keterangan foto')] }, art: '<path d="M10 15h24v30H10zM38 15h24v30H38zM66 15h24v30H66z" opacity=".35"/>' },
+  keunggulan: { label: 'Keunggulan', about: 'Alasan memilih Anda, berjajar', fields: [F('judul', 'Judul')], rows: { label: 'Keunggulan', fields: [F('judul', 'Nama keunggulan', 'text', true), F('teks', 'Penjelasan singkat', 'area'), F('gambar', 'Gambar kecil', 'image')] }, art: '<circle cx="22" cy="18" r="8"/><circle cx="50" cy="18" r="8"/><circle cx="78" cy="18" r="8"/><path d="M12 34h20v4H12zM40 34h20v4H40zM68 34h20v4H68z"/><path d="M12 43h20v3H12zM40 43h20v3H40zM68 43h20v3H68z" opacity=".4"/>' },
   testimoni: { label: 'Testimoni', about: 'Kata pelanggan', fields: [F('judul', 'Judul')], rows: { label: 'Testimoni', fields: [F('nama', 'Nama', 'text', true), F('kutipan', 'Kata mereka', 'area', true), F('peran', 'Siapa mereka')] }, art: '<path d="M10 12h37v36H10zM53 12h37v36H53z" opacity=".25"/><path d="M16 20h25v4H16zM16 28h20v4H16zM59 20h25v4H59zM59 28h18v4H59z"/>' },
   faq: { label: 'Tanya jawab', about: 'Pertanyaan yang sering ditanyakan', fields: [F('judul', 'Judul')], rows: { label: 'Pertanyaan', fields: [F('tanya', 'Pertanyaan', 'text', true), F('jawab', 'Jawaban', 'area', true)] }, art: '<path d="M10 12h80v8H10zM10 26h80v8H10zM10 40h80v8H10z" opacity=".3"/><path d="M14 14h30v4H14zM14 28h38v4H14zM14 42h26v4H14z"/>' },
+  harga: { label: 'Daftar harga', about: 'Paket atau menu beserta harganya', fields: [F('judul', 'Judul'), F('catatan', 'Catatan di bawah daftar', 'area'), F('tombol', 'Tulisan tombol'), F('tautan', 'Tombol menuju', 'url')], rows: { label: 'Paket', fields: [F('nama', 'Nama paket atau barang', 'text', true), F('harga', 'Harga', 'text', true), F('isi', 'Yang didapat, satu per baris', 'area'), F('unggulan', 'Tandai sebagai pilihan utama', 'check')] }, art: '<path d="M8 10h26v40H8zM37 6h26v48H37zM66 10h26v40H66z" opacity=".25"/><path d="M13 18h16v4H13zM42 14h16v4H42zM71 18h16v4H71z"/><path d="M13 27h16v7H13zM42 24h16v7H42zM71 27h16v7H71z" opacity=".6"/>' },
+  terbaru: { label: 'Isi terbaru', about: 'Artikel atau produk terbaru, otomatis', fields: [F('judul', 'Judul'), F('jenis', 'Ambil dari', 'choice', true), F('jumlah', 'Banyaknya', 'choice'), F('semua', 'Tampilkan tautan “Lihat semua”', 'check')], art: '<path d="M8 12h26v20H8zM37 12h26v20H37zM66 12h26v20H66z" opacity=".35"/><path d="M8 37h22v4H8zM37 37h22v4H37zM66 37h22v4H66z"/><path d="M8 45h16v3H8zM37 45h16v3H37zM66 45h16v3H66z" opacity=".4"/>' },
   ajakan: { label: 'Ajakan', about: 'Kotak berwarna dengan tombol', fields: [F('judul', 'Judul', 'text', true), F('teks', 'Kalimat pendek', 'area'), F('tombol', 'Tulisan tombol', 'text', true), F('tautan', 'Tombol menuju', 'url', true)], art: '<rect x="8" y="8" width="84" height="44" rx="5" opacity=".3"/><rect x="28" y="18" width="44" height="6" rx="2"/><rect x="37" y="34" width="26" height="9" rx="3"/>' },
   wa: { label: 'Tombol WhatsApp', about: 'Pengunjung langsung mengirim pesan', fields: [F('tombol', 'Tulisan tombol', 'text', true), F('nomor', 'Nomor WhatsApp', 'phone', true), F('pesan', 'Pesan pembuka', 'area')], art: '<rect x="20" y="20" width="60" height="20" rx="10"/>' },
+  peta: { label: 'Lokasi', about: 'Alamat dan tombol petunjuk arah', fields: [F('judul', 'Judul'), F('alamat', 'Alamat', 'area'), F('tautan', 'Tautan dari Google Maps', 'url'), F('gambar', 'Foto tempat', 'image')], art: '<path d="M50 8c-9 0-15 7-15 15 0 11 15 29 15 29s15-18 15-29c0-8-6-15-15-15Zm0 20a6 6 0 1 1 0-12 6 6 0 0 1 0 12Z"/>' },
+  kontak: { label: 'Kontak', about: 'Jam buka, alamat, email, dan media sosial', fields: [F('judul', 'Judul'), F('jam', 'Jam buka', 'area'), F('alamat', 'Tampilkan alamat', 'check'), F('surel', 'Tampilkan email', 'check'), F('wa', 'Tampilkan nomor WhatsApp', 'check'), F('sosial', 'Tampilkan media sosial', 'check')], art: '<rect x="10" y="10" width="80" height="40" rx="5" opacity=".2"/><path d="M18 19h34v4H18zM18 29h50v4H18zM18 39h42v4H18z"/>' },
 }
+const ORDER = ['hero', 'teks', 'gambarteks', 'galeri', 'keunggulan', 'testimoni', 'faq', 'harga', 'terbaru', 'ajakan', 'wa', 'peta', 'kontak']
+const typesWithPages = () => Object.entries(TYPES).filter(([id, t]) => t.list)
+/** The ways to start an empty page. The blocks come empty, so nothing made up can be published. */
+const STARTS = [
+  ['Tentang usaha', 'Pembuka, gambar dan teks, testimoni, WhatsApp', ['hero', 'gambarteks', 'testimoni', 'wa']],
+  ['Layanan dan harga', 'Pembuka, keunggulan, daftar harga, tanya jawab, ajakan', ['hero', 'keunggulan', 'harga', 'faq', 'ajakan']],
+  ['Kontak dan lokasi', 'Teks, kontak, lokasi, WhatsApp', ['teks', 'kontak', 'peta', 'wa']],
+]
 const picture = (t) => `<svg viewBox="0 0 100 60" aria-hidden="true" fill="currentColor">${BLOCKS[t].art}</svg>`
 const starters = {
   hero: () => ({ judul: '', teks: '', gambar: null, tombol: '', tautan: '' }), teks: () => ({ judul: '', isi: '' }),
   gambarteks: () => ({ gambar: null, alt: '', judul: '', teks: '', posisi: 'kiri' }), galeri: () => ({ judul: '', items: [{ gambar: null, keterangan: '' }] }),
   testimoni: () => ({ judul: '', items: [{ nama: '', kutipan: '', peran: '' }] }), faq: () => ({ judul: 'Tanya jawab', items: [{ tanya: '', jawab: '' }] }),
   ajakan: () => ({ judul: '', teks: '', tombol: '', tautan: '' }), wa: () => ({ tombol: 'Chat lewat WhatsApp', nomor: db.S.site.wa, pesan: '' }),
+  keunggulan: () => ({ judul: '', items: [{ judul: '', teks: '', gambar: null }] }), harga: () => ({ judul: 'Daftar harga', catatan: '', tombol: '', tautan: '', items: [{ nama: '', harga: '', isi: '', unggulan: false }] }),
+  terbaru: () => ({ judul: 'Terbaru', jenis: 'artikel', jumlah: '3', semua: true }), peta: () => ({ judul: 'Lokasi kami', alamat: '', tautan: '', gambar: null }),
+  kontak: () => ({ judul: 'Hubungi kami', jam: '', alamat: true, surel: true, wa: true, sosial: true }),
 }
-const summary = (b) => b.data.judul || b.data.tombol || textOf(b.data.isi || '') || (b.data.items ? `${b.data.items.length} ${BLOCKS[b.type].rows.label.toLowerCase()}` : '') || 'Belum diisi'
+function summary(b) {
+  const d = b.data
+  if (b.type === 'terbaru') return `${d.jumlah} ${(TYPES[d.jenis]?.one || 'isi')} terbaru`
+  if (b.type === 'kontak') return d.judul || 'Diambil dari layar Tampilan'
+  return d.judul || d.tombol || textOf(d.isi || '') || (d.items ? `${d.items.length} ${BLOCKS[b.type].rows.label.toLowerCase()}` : '') || 'Belum diisi'
+}
 
 // ---------------------------------------------------------------- the visual text editor
 /** Builds a toolbar and an editable area in `host`. `value` and `onChange` use the stored form: images by media ID. */
@@ -190,7 +217,8 @@ function clearError(key) {
 function paintSummary() {
   const box = $('#summary'), list = Object.entries(errors)
   box.hidden = !list.length
-  box.innerHTML = list.length ? `${icon('alert')}<div><strong>Belum bisa disimpan. Periksa isian yang ditandai.</strong><ul>${list.map(([key, message]) => `<li><button type="button" class="btn sm" data-goto="${key}" style="text-align:left;justify-content:flex-start;min-height:24px;padding:0">${esc(message)}</button></li>`).join('')}</ul></div>` : ''
+  const at = (key) => { const i = work.blocks?.findIndex((b) => key.startsWith(`b.${b.id}.`)) ?? -1; return i < 0 ? '' : `Blok ${i + 1}, ` }
+  box.innerHTML = list.length ? `${icon('alert')}<div><strong>Belum bisa disimpan. Periksa isian yang ditandai.</strong><ul>${list.map(([key, message]) => `<li><button type="button" class="btn sm" data-goto="${key}" style="text-align:left;justify-content:flex-start;min-height:24px;padding:0">${esc(at(key) + message)}</button></li>`).join('')}</ul></div>` : ''
 }
 function goTo(key) {
   const match = key.match(/^b\.([^.]+)\./)
@@ -222,7 +250,7 @@ function paintAddress() {
   $('#moved').hidden = !moved
 }
 function paintSearch() {
-  const about = work.deskripsi || work.ringkasan || textOf(work.isi || '') || work.blocks?.map((b) => b.data.teks || textOf(b.data.isi || '')).find(Boolean) || ''
+  const about = work.deskripsi || work.ringkasan || textOf(work.isi || '') || work.blocks?.filter((b) => !b.hidden).map((b) => b.data.teks || textOf(b.data.isi || '')).find(Boolean) || ''
   $('#snippet').innerHTML = work.noindex ? '<span class="muted">Tidak muncul di mesin pencari.</span>' : `<span style="color:var(--primary);font-size:16px">${esc(work.judul || 'Judul')} · ${esc(db.S.site.name)}</span><br><span class="small muted">kopilereng.id/${esc(path() || '')}</span><br><span class="small">${esc(about.slice(0, 160)) || '<span class="muted">Isi keterangan supaya pencari tahu isi halaman ini.</span>'}</span>`
   $('#count').textContent = `${work.deskripsi.length}/160`
   const share = db.media(work.bagikan || work.cover)
@@ -246,8 +274,9 @@ function paintFields() {
     const below = new Set([entry?.id])
     for (let grew = true; grew;) { grew = false; for (const e of db.entries('halaman')) if (below.has(e.draft.parent) && !below.has(e.id)) { below.add(e.id); grew = true } }
     parts.push(field('Di bawah halaman', `<select class="input" id="f-parent"><option value="">Tidak ada (halaman utama)</option>${db.entries('halaman').filter((e) => !below.has(e.id)).map((e) => `<option value="${e.id}" ${e.id === work.parent ? 'selected' : ''}>${esc(db.title(e))}</option>`).join('')}</select>`, { key: 'parent', id: 'f-parent' }))
-  } else {
-    if (type !== 'kategori') parts.push(imageControl('cover', work.cover, 'Gambar sampul'))
+  }
+  if (!isPage && type !== 'kategori') parts.push(imageControl('cover', work.cover, 'Gambar sampul'))
+  if (!isPage || legacy()) {
     if ('isi' in work) parts.push(`<div class="field" data-field="isi"><span class="label">${type === 'artikel' ? 'Isi' : 'Deskripsi'}</span><div id="body" class="stack tight"></div>${errorLine('isi')}</div>`)
   }
   box.innerHTML = parts.join('')
@@ -265,47 +294,84 @@ const blockControl = (b, where, [key, label, kind], data) => {
   const id = `c-${b.id}-${where}${key}`.replaceAll('.', '-'), name = `b.${b.id}.${where}${key}`, value = data[key] ?? ''
   if (kind === 'image') return imageControl(name, value, label)
   if (kind === 'rich') return `<div class="field" data-field="${name}"><span class="label">${label}</span><div class="stack tight" data-rich="${name}"></div>${errorLine(name)}</div>`
+  if (kind === 'check') return `<div class="field" data-field="${name}"><label class="row"><input type="checkbox" id="${id}" data-input="${name}" ${value ? 'checked' : ''}> ${label}</label></div>`
+  if (kind === 'choice') {
+    const options = key === 'jenis' ? typesWithPages().map(([id, t]) => [id, t.label]) : [['3', '3'], ['6', '6'], ['12', '12']]
+    return field(label, `<select class="input" id="${id}" data-input="${name}">${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`, { key: name, id, hint: key === 'jenis' ? 'Yang terbit paling baru. Daftar ini berubah sendiri.' : '' })
+  }
   if (kind === 'side') return field(label, `<select class="input" id="${id}" data-input="${name}"><option value="kiri" ${value === 'kiri' ? 'selected' : ''}>Kiri</option><option value="kanan" ${value === 'kanan' ? 'selected' : ''}>Kanan</option></select>`, { key: name, id })
   if (kind === 'area') return field(label, `<textarea class="input" rows="2" id="${id}" data-input="${name}" ${marks(name)}>${esc(value)}</textarea>`, { key: name, id })
   const extra = kind === 'url' ? 'list="site-pages" placeholder="Pilih halaman atau tempel alamat web"' : kind === 'phone' ? 'inputmode="numeric"' : ''
-  return field(label, `<input class="input" id="${id}" data-input="${name}" value="${esc(value)}" ${extra} ${marks(name)}>`, { key: name, id, hint: kind === 'phone' ? 'Dengan kode negara, misalnya 6281234567890.' : '' })
+  const hint = kind === 'phone' ? 'Dengan kode negara, misalnya 6281234567890.' : b.type === 'peta' && key === 'tautan' ? 'Boleh kosong: tombol “Petunjuk arah” dibuat dari alamat.' : b.type === 'harga' && key === 'harga' ? 'Tulis bebas, misalnya “Rp 85.000 / 200 g” atau “Mulai Rp 50.000”.' : ''
+  return field(label, `<input class="input" id="${id}" data-input="${name}" value="${esc(value)}" ${extra} ${marks(name)}>`, { key: name, id, hint })
 }
+/** One photo of a gallery: the picture and its caption on one line. */
+function photoRow(b, item, i) {
+  const pick = `b.${b.id}.items.${i}.gambar`, cap = `b.${b.id}.items.${i}.keterangan`, media = db.media(item.gambar)
+  return `<div class="field" data-field="${pick}"><div class="row photo">
+      <button type="button" class="thumb-btn" data-pick="${pick}" ${marks(pick)} aria-label="${media ? 'Ganti' : 'Pilih'} foto ${i + 1}">${media ? `<img src="${media.url}" alt="">` : icon('image')}</button>
+      <input class="input grow" data-input="${cap}" value="${esc(item.keterangan)}" placeholder="Keterangan foto (boleh kosong)" aria-label="Keterangan foto ${i + 1}"></div>${errorLine(pick)}</div>`
+}
+const blankRow = (spec) => Object.fromEntries(spec.rows.fields.map((f) => [f[0], f[2] === 'image' ? null : f[2] === 'check' ? false : '']))
 function blockBody(b) {
   const spec = BLOCKS[b.type]
-  let html = spec.fields.map((f) => blockControl(b, '', f, b.data)).join('')
+  let html = b.type === 'kontak' ? '<p class="hint">Alamat, email, nomor, dan media sosial diambil dari layar <a href="owner-look.html">Tampilan</a>, jadi cukup diubah di satu tempat.</p>' : ''
+  html += spec.fields.map((f) => blockControl(b, '', f, b.data)).join('')
   if (spec.rows) {
-    const name = spec.rows.label.toLowerCase()
-    html += b.data.items.map((item, i) => `<fieldset class="sub"><legend class="label">${spec.rows.label} ${i + 1}</legend>${spec.rows.fields.map((f) => blockControl(b, `items.${i}.`, f, item)).join('')}
-      <div class="row end"><button type="button" class="btn sm" data-row="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Naikkan ${name} ${i + 1}">${icon('up')}Naik</button>
-      <button type="button" class="btn sm" data-row="down" data-i="${i}" ${i < b.data.items.length - 1 ? '' : 'disabled'} aria-label="Turunkan ${name} ${i + 1}">${icon('down')}Turun</button>
-      <button type="button" class="btn sm quiet-danger" data-row="remove" data-i="${i}" aria-label="Hapus ${name} ${i + 1}">${icon('trash')}Hapus</button></div></fieldset>`).join('')
-    html += `<div class="field" data-field="b.${b.id}.items"><button type="button" class="btn outline sm" data-row="add">${icon('plus')}Tambah ${name}</button>${errorLine(`b.${b.id}.items`)}</div>`
+    const noun = spec.rows.label
+    html += `<div class="field" data-field="b.${b.id}.items">${Rows.html({
+      id: b.id, items: b.data.items, noun, compact: !!spec.rows.compact, addLabel: spec.rows.compact ? 'Tambah foto' : '',
+      name: (item) => item.nama || item.judul || item.tanya || item.keterangan || db.media(item.gambar)?.name || '',
+      body: (item, i) => spec.rows.compact ? photoRow(b, item, i) : spec.rows.fields.map((f) => blockControl(b, `items.${i}.`, f, item)).join(''),
+    })}${errorLine(`b.${b.id}.items`)}</div>`
   }
   return html
 }
-function paintBlocks() {
-  if (!isPage) return
-  const list = $('#blocks')
-  $('#no-blocks').hidden = work.blocks.length > 0
-  list.innerHTML = work.blocks.map((b, i) => {
-    const spec = BLOCKS[b.type], shown = open.has(b.id), n = `blok ${spec.label}, posisi ${i + 1}`
-    const bad = Object.keys(errors).some((k) => k.startsWith(`b.${b.id}.`))
-    return `<li class="block ${b.hidden ? 'is-hidden' : ''}" data-sort data-id="${b.id}">
-      <header><button type="button" class="handle" data-drag tabindex="-1" aria-hidden="true" title="Seret untuk memindahkan">${icon('grip')}</button>
+const blockName = (b) => BLOCKS[b.type]?.label || 'Blok tidak dikenal'
+const blockHole = (at) => removed.map((r, g) => Math.min(r.index, work.blocks.length) === at ? `<li class="removed"><span>Blok “${esc(blockName(r.block))}” dihapus.</span><button type="button" class="btn outline sm" data-act="undo" data-g="${g}">Urungkan</button></li>` : '').join('')
+function blockCard(b, i) {
+  const spec = BLOCKS[b.type], shown = open.has(b.id), n = `blok ${blockName(b)}, posisi ${i + 1}`
+  const bad = Object.keys(errors).some((k) => k.startsWith(`b.${b.id}.`))
+  const moves = `<button type="button" class="btn sm" data-act="up" ${i ? '' : 'disabled'} aria-label="Naik, ${n}">${icon('up')}Naik</button>
+          <button type="button" class="btn sm" data-act="down" ${i < work.blocks.length - 1 ? '' : 'disabled'} aria-label="Turun, ${n}">${icon('down')}Turun</button>`
+  const remover = `<button type="button" class="btn sm icon quiet-danger" data-act="remove" title="Hapus" aria-label="Hapus ${n}">${icon('trash')}</button>`
+  const handle = `<button type="button" class="handle" data-drag tabindex="-1" aria-hidden="true" title="Seret untuk memindahkan">${icon('grip')}</button>`
+  // Code for this block is gone: its contents are kept as they are, and can only be moved or deleted.
+  if (!spec) return `<li class="block" data-sort data-id="${b.id}"><header>${handle}<span class="open"><span><b>Blok tidak dikenal</b><span class="small muted">Tidak tampil di situs</span></span></span><span class="row" style="gap:2px">${moves}${remover}</span></header>
+      <div class="body"><p class="small muted">Blok ini dibuat dengan versi Ruang yang berbeda. Isinya tetap disimpan apa adanya; pengunjung tidak melihatnya. Hubungi pengembang situs, atau hapus kalau sudah tidak dipakai.</p></div></li>`
+  return `<li class="block ${b.hidden ? 'is-hidden' : ''}" data-sort data-id="${b.id}">
+      <header>${handle}
         <button type="button" class="open" data-act="open" aria-expanded="${shown}"><span><b>${spec.label}${b.hidden ? ' <span class="badge">Disembunyikan</span>' : ''}${bad ? ' <span class="badge warning">Perlu diperiksa</span>' : ''}</b><span class="small muted">${esc(summary(b))}</span></span></button>
-        <span class="row" style="gap:2px">
-          <button type="button" class="btn sm" data-act="up" ${i ? '' : 'disabled'} aria-label="Naik, ${n}">${icon('up')}Naik</button>
-          <button type="button" class="btn sm" data-act="down" ${i < work.blocks.length - 1 ? '' : 'disabled'} aria-label="Turun, ${n}">${icon('down')}Turun</button>
+        <span class="row" style="gap:2px">${moves}
           <button type="button" class="btn sm icon" data-act="copy" title="Duplikat" aria-label="Duplikat ${n}">${icon('copy')}</button>
           <button type="button" class="btn sm icon" data-act="hide" title="${b.hidden ? 'Tampilkan' : 'Sembunyikan'}" aria-label="${b.hidden ? 'Tampilkan' : 'Sembunyikan'} ${n}" aria-pressed="${b.hidden}">${icon(b.hidden ? 'eyeOff' : 'eye')}</button>
-          <button type="button" class="btn sm icon quiet-danger" data-act="remove" title="Hapus" aria-label="Hapus ${n}">${icon('trash')}</button>
+          ${remover}
         </span></header>
       ${shown ? `<div class="body">${blockBody(b)}</div>` : ''}</li>`
-  }).join('')
+}
+function paintBlocks() {
+  if (!isPage || legacy()) return
+  const list = $('#blocks')
+  const empty = !work.blocks.length && !removed.length
+  $('#no-blocks').hidden = !empty
+  list.innerHTML = work.blocks.map((b, i) => blockHole(i) + blockCard(b, i)).join('') + blockHole(work.blocks.length)
   for (const host of list.querySelectorAll('[data-rich]')) {
     const [, blockId, key] = host.dataset.rich.split('.')
     const target = work.blocks.find((b) => b.id === blockId)
     richText(host, { value: target.data[key], label: 'Isi blok teks', invalid: !!errors[host.dataset.rich], onChange(html) { target.data[key] = html; setDirty(); clearError(host.dataset.rich); paintPreview() } })
+  }
+  for (const host of list.querySelectorAll('[data-rows]')) {
+    const b = work.blocks.find((x) => x.id === host.dataset.rows), spec = BLOCKS[b.type]
+    Rows.wire(host, {
+      items: b.data.items, blank: () => blankRow(spec),
+      add: spec.rows.compact ? async () => (await Rows.pickImages()).map((id) => ({ gambar: id, keterangan: '' })) : null,
+      changed(focus) {
+        // Errors name rows by position, so a change of order starts over.
+        for (const key of Object.keys(errors)) if (key.startsWith(`b.${b.id}.items`)) delete errors[key]
+        paintSummary(); blockChanged()
+        document.querySelector(focus)?.focus({ preventScroll: true })
+      },
+    })
   }
 }
 const say = (message) => { $('#live').textContent = message }
@@ -320,12 +386,12 @@ function move(from, to) {
   const b = work.blocks[from]
   moveIn(work.blocks, from, to)
   blockChanged(b.id, to < from ? 'up' : 'down')
-  say(`${BLOCKS[b.type].label} dipindah ke posisi ${to + 1} dari ${work.blocks.length}.`)
+  say(`${blockName(b)} dipindah ke posisi ${to + 1} dari ${work.blocks.length}.`)
 }
 async function addBlock() {
   let chosen = null
   await dialog({ title: 'Tambah blok', wide: true, actions: [{ value: '', label: 'Batal' }],
-    body: `<div class="picker">${Object.entries(BLOCKS).map(([key, b]) => `<button type="button" data-type="${key}">${picture(key)}<strong>${b.label}</strong><span class="small muted">${b.about}</span></button>`).join('')}</div>`,
+    body: `<div class="picker">${ORDER.map((key) => `<button type="button" data-type="${key}">${picture(key)}<strong>${BLOCKS[key].label}</strong><span class="small muted">${BLOCKS[key].about}</span></button>`).join('')}</div>`,
     setup(el, done) { el.addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b) { chosen = b.dataset.type; done('') } }) } })
   if (!chosen) return
   const added = block(chosen, starters[chosen]())
@@ -335,22 +401,27 @@ async function addBlock() {
   body.scrollIntoView({ block: 'nearest' })
   body.querySelector('input, [contenteditable], textarea, button')?.focus()
 }
+function startWith(types) {
+  work.blocks.push(...types.map((t) => block(t, starters[t]())))
+  open.clear(); open.add(work.blocks[0].id)
+  blockChanged()
+  toast('Blok kosong sudah disusun. Isi satu per satu; yang tidak perlu boleh dihapus.')
+  document.querySelector(`.block[data-id="${work.blocks[0].id}"] [data-act="open"]`)?.focus()
+}
 async function blockAction(e) {
+  // Rows have their own buttons (owner-rows.js).
+  if (e.target.closest('[data-row]')) return
+  const undo = e.target.closest('[data-act="undo"]')
+  if (undo) {
+    const [back] = removed.splice(+undo.dataset.g, 1)
+    work.blocks.splice(Math.min(back.index, work.blocks.length), 0, back.block)
+    blockChanged(back.block.id, 'open'); say(`${blockName(back.block)} dikembalikan.`)
+    return
+  }
   const item = e.target.closest('.block')
   if (!item) return
   const i = work.blocks.findIndex((b) => b.id === item.dataset.id), b = work.blocks[i]
   const act = e.target.closest('[data-act]')?.dataset.act
-  const row = e.target.closest('[data-row]')
-  if (row) {
-    const n = +row.dataset.i, items = b.data.items
-    if (row.dataset.row === 'add') items.push(Object.fromEntries(BLOCKS[b.type].rows.fields.map((f) => [f[0], f[2] === 'image' ? null : ''])))
-    else if (row.dataset.row === 'remove') items.splice(n, 1)
-    else moveIn(items, n, n + (row.dataset.row === 'up' ? -1 : 1))
-    for (const key of Object.keys(errors)) if (key.startsWith(`b.${b.id}.items`)) delete errors[key]
-    paintSummary(); blockChanged()
-    document.querySelector(`.block[data-id="${b.id}"] [data-row="add"]`)?.focus({ preventScroll: true })
-    return
-  }
   if (act === 'open') { open.has(b.id) ? open.delete(b.id) : open.add(b.id); paintBlocks(); document.querySelector(`.block[data-id="${b.id}"] [data-act="open"]`).focus() }
   else if (act === 'up') move(i, i - 1)
   else if (act === 'down') move(i, i + 1)
@@ -359,12 +430,14 @@ async function blockAction(e) {
     work.blocks.splice(i + 1, 0, copy); blockChanged(copy.id, 'open'); say(`${BLOCKS[b.type].label} diduplikat.`)
   } else if (act === 'hide') { b.hidden = !b.hidden; for (const key of Object.keys(errors)) if (key.startsWith(`b.${b.id}.`)) delete errors[key]; paintSummary(); blockChanged(b.id, 'hide'); say(b.hidden ? 'Blok disembunyikan dari situs.' : 'Blok tampil di situs.') }
   else if (act === 'remove') {
-    const rows = b.data.items?.length ? ` beserta ${b.data.items.length} ${BLOCKS[b.type].rows.label.toLowerCase()}` : ''
-    if (!(await confirmDialog({ title: `Hapus blok “${BLOCKS[b.type].label}”?`, body: `<p>Blok “${esc(summary(b))}”${rows} dihapus dari halaman ini. Versi lama tetap ada di riwayat.</p>`, ok: 'Hapus blok', danger: true }))) return
+    // No question first: what held something can be taken back where it was.
+    const keep = !BLOCKS[b.type] || Rows.filled(b.data)
     work.blocks.splice(i, 1)
+    if (keep) removed.push({ block: b, index: i })
     for (const key of Object.keys(errors)) if (key.startsWith(`b.${b.id}.`)) delete errors[key]
-    paintSummary(); blockChanged(work.blocks[Math.min(i, work.blocks.length - 1)]?.id, 'open')
-    if (!work.blocks.length) $('#add-block').focus()
+    paintSummary(); blockChanged()
+    ;(keep ? document.querySelector(`[data-act="undo"][data-g="${removed.length - 1}"]`) : $('#add-block'))?.focus()
+    say(`Blok ${blockName(b)} dihapus.${keep ? ' Tombol Urungkan ada di tempatnya.' : ''}`)
   }
 }
 function showView(view) {
@@ -387,7 +460,8 @@ function persist(what, publish) {
   entry.history.push({ at: now, by: ME, what, data: structuredClone(data) })
   if (!db.save()) return false
   base = entry.seq; dirty = false; addressTouched = true
-  paintHead(); paintAddress(); paintHistory(); paintSidebar()
+  removed = []; Rows.forget()
+  paintHead(); paintAddress(); paintHistory(); paintSidebar(); paintBlocks()
   return true
 }
 /** False when someone else saved since this form was opened; shows what to do. */
@@ -472,7 +546,8 @@ async function remove() {
 async function restore(index) {
   const version = entry.history[index]
   if (dirty && !(await confirmDialog({ title: 'Buang perubahan yang belum disimpan?', body: '<p>Formulir akan diisi versi lama.</p>', ok: 'Kembalikan' }))) return
-  work = structuredClone(version.data)
+  // A version from before blocks comes back as a text block, not as a field that no longer exists.
+  work = isPage && entry.draft.blocks !== undefined ? toBlocks(structuredClone(version.data), entry.id) : structuredClone(version.data)
   if (!(await fresh(() => restore(index)))) return
   errors = {}
   persist('Versi lama dikembalikan', false)
@@ -480,8 +555,18 @@ async function restore(index) {
   toast(`Versi ${when(version.at)} dikembalikan sebagai draf. Situs belum berubah.`)
 }
 
+/** A page not yet upgraded has the text editor and an offer; a block page has the composer. */
+function paintMode() {
+  if (!isPage) return
+  $('#composer').hidden = legacy()
+  $('#view-tabs').hidden = legacy()
+  $('#upgrade').hidden = !legacy()
+  $('#layout').className = legacy() ? 'two' : 'stack'
+  $('#try-legacy').hidden = legacy() || entry?.id !== 24
+  $('#try-unknown').hidden = legacy()
+}
 function paintAll() {
-  paintHead(); paintFields(); paintBlocks(); paintPreview(); paintSummary(); paintAlias()
+  paintMode(); paintHead(); paintFields(); paintBlocks(); paintPreview(); paintSummary(); paintAlias()
   $('#f-alamat').value = work.alamat
   $('#f-deskripsi').value = work.deskripsi
   $('#f-noindex').checked = work.noindex
@@ -497,6 +582,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#layout').className = isPage ? 'stack' : 'two'
   $('#composer').hidden = !isPage
   $('#view-tabs').hidden = !isPage
+  $('#try-blocks').hidden = !isPage
+  $('#starts').innerHTML = STARTS.map(([label, about], i) => `<button type="button" class="choice" data-start="${i}"><span><strong>${label}</strong><br><span class="small muted">${about}</span></span></button>`).join('')
   $('#delete').insertAdjacentText('beforeend', `Hapus ${info.label.toLowerCase()}`)
   $('#site-pages').innerHTML = db.S.entries.filter((e) => e.live && TYPES[e.type].prefix !== null).map((e) => `<option value="/${esc(db.path(e, 'live'))}">${esc(e.live.judul)}</option>`).join('') + '<option value="/katalog">Daftar produk</option>'
   paintAll()
@@ -508,8 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.input) {
       const [, blockId, ...rest] = t.dataset.input.split('.')
       const data = work.blocks.find((b) => b.id === blockId).data
-      if (rest[0] === 'items') data.items[+rest[1]][rest[2]] = t.value
-      else data[rest[0]] = t.value
+      const value = t.type === 'checkbox' ? t.checked : t.value
+      if (rest[0] === 'items') data.items[+rest[1]][rest[2]] = value
+      else data[rest[0]] = value
       setDirty(); clearError(t.dataset.input); paintPreview()
       const b = work.blocks.find((x) => x.id === blockId)
       t.closest('.block').querySelector('.open .small').textContent = summary(b)
@@ -541,6 +629,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector(`[data-pick="${key}"]`)?.focus({ preventScroll: true })
       return
     }
+    const start = e.target.closest('[data-start]')
+    if (start) return startWith(STARTS[+start.dataset.start][2])
     const goto = e.target.closest('[data-goto]')
     if (goto) return goTo(goto.dataset.goto)
     const old = e.target.closest('[data-restore]')
@@ -575,10 +665,33 @@ document.addEventListener('DOMContentLoaded', () => {
     work.judul = ''
     const other = db.entries(type).find((e) => e.id !== entry?.id)
     if (other) { work.alamat = other.draft.alamat; work.parent !== undefined && (work.parent = other.draft.parent) }
-    if (isPage) { const b = block('testimoni', starters.testimoni()); work.blocks.push(b); open.add(b.id) }
+    if (isPage && !legacy()) { const b = block('testimoni', starters.testimoni()); work.blocks.push(b); open.add(b.id) }
+    if (legacy()) work.isi = ''
     setDirty(); $('#f-alamat').value = work.alamat; paintFields(); paintBlocks(); paintPreview(); paintAddress()
     publish()
   })
+  $('#do-upgrade').addEventListener('click', async () => {
+    if (dirty && !(await save())) return
+    if (!(await upgradePages())) return
+    db.reload(); entry = db.entry(entry.id); work = structuredClone(entry.draft); base = entry.seq; dirty = false; errors = {}
+    paintAll(); paintSidebar()
+    $('#upgraded').hidden = false
+    $('#upgraded-address').textContent = `kopilereng.id/${path()}`
+    $('#upgraded').focus()
+  })
+  $('#try-legacy').addEventListener('click', () => {
+    db.reload(); entry = db.entry(entry.id)
+    for (const which of ['draft', 'live']) {
+      const data = entry[which]
+      if (!data?.blocks) continue
+      data.isi = data.blocks.map((b) => b.data.isi || '').join('')
+      delete data.blocks
+    }
+    db.save(); work = structuredClone(entry.draft); dirty = false; errors = {}; removed = []
+    $('#upgraded').hidden = true
+    paintAll()
+  })
+  $('#try-unknown').addEventListener('click', () => { work.blocks.push(block('lama', { judul: 'Blok dari versi lain' })); blockChanged(); document.querySelector('#blocks .block:last-child').scrollIntoView({ block: 'center' }) })
   addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault() })
 })
 })()

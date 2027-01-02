@@ -1,7 +1,7 @@
 // The screen that makes and changes one content type (owner-type.html).
 (() => {
 const { db, TYPES, syncTypes, field, esc, uid, slugify, icon, toast, dialog, confirmDialog, sortable, moveIn, shell, paintSidebar, OTHER } = window.O
-const { KINDS, MAX, CHANGES, EXAMPLES, emptyType, typeOf, isBuiltin, address, filled, show, renderForm, convert, compare, rewrite, uses, addressProblem } = window.Types
+const { KINDS, SUB, MAX, CHANGES, EXAMPLES, nested, noun, emptyType, typeOf, isBuiltin, address, filled, show, renderForm, convert, compare, rewrite, uses, addressProblem } = window.Types
 const $ = (s, root = document) => root.querySelector(s)
 const query = new URLSearchParams(location.search)
 const example = EXAMPLES.find((x) => x.key === query.get('baru'))
@@ -25,7 +25,7 @@ shell('jenis', [['Jenis konten', 'owner-types.html'], [isNew ? 'Baru' : saved.la
 const edit = (type) => ({
   label: type.label, one: type.one, icon: type.icon, titleField: type.titleField,
   pages: !!type.page, address: type.page?.address ?? '', nested: !!type.page?.nested,
-  fields: type.fields.map((f) => ({ ...structuredClone(f), key: isNew ? uid('f') : f.name, name: isNew ? null : f.name })),
+  fields: type.fields.map((f) => ({ ...structuredClone(f), ...(f.fields ? { fields: f.fields.map((x) => ({ ...structuredClone(x), key: isNew ? uid('f') : x.name, name: isNew ? null : x.name })) } : {}), key: isNew ? uid('f') : f.name, name: isNew ? null : f.name })),
 })
 let work, base, touched
 function load(type) {
@@ -76,6 +76,7 @@ const allowedKinds = (f) => {
 const targets = () => Object.entries({ ...db.S.builtin, ...db.S.types })
 const note = (f) => [
   KINDS[f.type].label,
+  nested(f) && `${f.fields.length} isian di dalamnya`,
   f.key === work.titleField && '<span class="badge success">Judul</span>',
   f.required && '<span class="badge">Wajib</span>',
   work.pages && !f.public && '<span class="badge warning">Tidak tampil di situs</span>',
@@ -91,7 +92,7 @@ function settings(f) {
   const source = f.showIf && work.fields.find((x) => x.key === f.showIf.field)
   const lengths = MAX[f.type]
   const limit = (key, label, value, attrs = '') => `<div class="field grow" style="min-width:120px"><label for="${k}-${key}">${label}</label><input class="input" id="${k}-${key}" data-prop="${key}" value="${esc(value ?? '')}" ${attrs}></div>`
-  const initial = ['image', 'relation', 'markdown'].includes(f.type) ? ''
+  const initial = ['image', 'relation', 'markdown', 'relations', 'group', 'repeater', 'gallery', 'link', 'email', 'file'].includes(f.type) ? ''
     : f.type === 'boolean' ? `<div class="field grow" style="min-width:140px"><label for="${k}-def">Isi awal</label><select class="input" id="${k}-def" data-prop="def"><option value="">Tidak ada</option><option value="true" ${f.def === 'true' ? 'selected' : ''}>Ya</option><option value="false" ${f.def === 'false' ? 'selected' : ''}>Tidak</option></select></div>`
     : f.type === 'select' ? `<div class="field grow" style="min-width:140px"><label for="${k}-def">Pilihan awal</label><select class="input" id="${k}-def" data-prop="def"><option value="">Tidak ada</option>${(f.options || []).map((o) => `<option ${o === f.def ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`
     : limit('def', 'Isi awal', f.def, f.type === 'date' ? 'type="date"' : f.type === 'integer' ? 'inputmode="numeric"' : '')
@@ -102,7 +103,8 @@ function settings(f) {
     <div class="field"><label for="${k}-type">Jenis isian</label><select class="input" id="${k}-type" data-prop="type" ${locked || kinds.length === 1 ? 'disabled' : ''}>${Object.entries(KINDS).map(([key, kind]) => `<option value="${key}" ${key === f.type ? 'selected' : ''} ${kinds.includes(key) ? '' : 'disabled'}>${kind.label}${kinds.includes(key) ? '' : ' (isi lama tidak bisa dipindah)'}</option>`).join('')}</select>
       <span class="hint">${locked ? 'Isian bawaan: jenis dan wajibnya tetap, karena situs memakainya.' : kinds.length === 1 ? 'Sudah ada isinya, jadi jenisnya tidak bisa diubah. Buat isian baru kalau perlu.' : old && entries().length ? 'Sudah ada isinya: hanya jenis yang bisa menerima isi lama yang bisa dipilih.' : esc(KINDS[f.type].about)}</span></div>
     ${f.type === 'select' ? `<div class="field"><label for="${k}-options">Pilihan, satu per baris</label><textarea class="input" rows="3" id="${k}-options" data-prop="options" ${marks(`${f.key}-options`)}>${esc((f.options || []).join('\n'))}</textarea>${errorLine(`${f.key}-options`)}</div>` : ''}
-    ${f.type === 'relation' ? `<div class="field"><label for="${k}-target">Ambil dari</label><select class="input" id="${k}-target" data-prop="target" ${locked || (old && entries().length) ? 'disabled' : ''} ${marks(`${f.key}-target`)}><option value="">Pilih jenis konten…</option>${targets().map(([t, d]) => `<option value="${t}" ${t === f.target ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>${errorLine(`${f.key}-target`)}</div>
+    ${nested(f) ? insideSettings(f) : ''}
+    ${f.type === 'relation' || f.type === 'relations' ? `<div class="field"><label for="${k}-target">Ambil dari</label><select class="input" id="${k}-target" data-prop="target" ${locked || (old && entries().length) ? 'disabled' : ''} ${marks(`${f.key}-target`)}><option value="">Pilih jenis konten…</option>${targets().map(([t, d]) => `<option value="${t}" ${t === f.target ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>${errorLine(`${f.key}-target`)}</div>
       <fieldset class="stack tight" style="border:0;padding:0;margin:0"><legend class="label">Kalau yang sedang dipilih mau dihapus</legend>
         <label class="opt"><input type="radio" name="${k}-del" id="${k}-restrict" data-prop="onDelete" value="restrict" ${f.onDelete !== 'clear' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>Cegah. Tidak bisa dihapus selama masih dipilih di sini.</span></label>
         <label class="opt"><input type="radio" name="${k}-del" id="${k}-clear" data-prop="onDelete" value="clear" ${f.onDelete === 'clear' ? 'checked' : ''} ${locked || f.required ? 'disabled' : ''}><span>Boleh, isian ini jadi kosong.${f.required ? ' <span class="muted">Tidak bisa untuk isian wajib.</span>' : ''}</span></label></fieldset>` : ''}
@@ -114,6 +116,41 @@ function settings(f) {
       ${f.showIf ? `<div class="row" style="align-items:flex-start"><div class="field grow" style="min-width:140px"><label for="${k}-iffield">Isian</label><select class="input" id="${k}-iffield" data-prop="iffield">${sources.map((x) => `<option value="${x.key}" ${x.key === f.showIf.field ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
         <div class="field grow" style="min-width:140px"><label for="${k}-ifvalue">Berisi</label><select class="input" id="${k}-ifvalue" data-prop="ifvalue" ${marks(`${f.key}-if`)}>${source ? conditionValues(source).map(([v, t]) => `<option value="${esc(v)}" ${v === f.showIf.value ? 'selected' : ''}>${esc(t)}</option>`).join('') : ''}</select></div></div>${errorLine(`${f.key}-if`)}` : ''}</div>`}
     ${bounds || initial ? `<details class="limits" id="${k}-limits" ${open.has(`${f.key}-limits`) || errors.has(`${f.key}-limits`) ? 'open' : ''}><summary>Batas dan isi awal</summary><div class="row" style="align-items:flex-start">${bounds}${initial}</div>${errorLine(`${f.key}-limits`)}</details>` : ''}`
+}
+
+/** The fields inside a group or a row: the same acts as for a field, with fewer settings. */
+const blankInside = () => ({ key: uid('f'), name: null, type: 'text', label: '', required: false, public: work.pages })
+const savedInside = (f, x) => (x.name ? savedField(f)?.fields?.find((y) => y.name === x.name) : null)
+function insideSettings(f) {
+  const repeated = f.type === 'repeater'
+  const body = (x, i) => {
+    const k = `f-${f.key}-${x.key}`, old = savedInside(f, x)
+    const kinds = old && entries().length ? SUB.filter((t) => t === old.type || CHANGES[old.type].includes(t)) : SUB
+    return `<div class="row" style="align-items:flex-start">
+        <div class="field grow" style="min-width:130px"><label for="${k}-label">Nama isian</label><input class="input" id="${k}-label" data-inside="${i}" data-sub="label" maxlength="100" value="${esc(x.label)}"></div>
+        <div class="field grow" style="min-width:130px"><label for="${k}-type">Jenis isian</label><select class="input" id="${k}-type" data-inside="${i}" data-sub="type">${kinds.map((t) => `<option value="${t}" ${t === x.type ? 'selected' : ''}>${KINDS[t].label}</option>`).join('')}</select></div></div>
+      ${x.type === 'select' ? `<div class="field"><label for="${k}-options">Pilihan, satu per baris</label><textarea class="input" rows="3" id="${k}-options" data-inside="${i}" data-sub="options">${esc((x.options || []).join('\n'))}</textarea></div>` : ''}
+      <div class="row"><label class="row"><input type="checkbox" id="${k}-required" data-inside="${i}" data-sub="required" ${x.required ? 'checked' : ''}> Wajib diisi</label>
+        <label class="row"><input type="checkbox" id="${k}-public" data-inside="${i}" data-sub="public" ${x.public ? 'checked' : ''}> Tampilkan di situs</label></div>`
+  }
+  return `${repeated ? `<div class="field"><label for="f-${f.key}-noun">Sebutan untuk satu baris</label><input class="input" id="f-${f.key}-noun" data-prop="noun" maxlength="40" value="${esc(f.noun || '')}" placeholder="varian"><span class="hint">Tombolnya berbunyi “Tambah ${esc(noun(f).toLowerCase())}”.</span></div>` : ''}
+    <div class="field"><span class="label">${repeated ? 'Isian di tiap baris' : 'Isian di dalam kelompok'}</span>
+      ${Rows.html({ id: `in-${f.key}`, items: f.fields, noun: 'Isian', body, addLabel: 'Tambah isian di dalamnya', max: 20, name: (x) => x.label, fixed: () => f.fields.length < 2 })}
+      ${errorLine(`${f.key}-inside`)}</div>`
+}
+function wireInside() {
+  for (const host of $('#fields').querySelectorAll('[data-rows^="in-"]')) {
+    const f = work.fields.find((x) => `in-${x.key}` === host.dataset.rows)
+    Rows.wire(host, {
+      items: f.fields, blank: blankInside, max: 20,
+      // A copy is a new field: it takes its own name when the type is saved.
+      changed(focus) {
+        const seen = new Set()
+        for (const x of f.fields) { if (seen.has(x.key)) { x.key = uid('f'); x.name = null; x.label = `${x.label} (salinan)`.slice(0, 100) } seen.add(x.key) }
+        errors.delete(`${f.key}-inside`); paint(); $('#fields').querySelector(focus)?.focus()
+      },
+    })
+  }
 }
 
 const card = (f, i) => {
@@ -137,6 +174,7 @@ const card = (f, i) => {
 
 function paintFields() {
   $('#fields').innerHTML = work.fields.map(card).join('')
+  wireInside()
 }
 
 /* ---- Preview ---- */
@@ -144,9 +182,13 @@ let pane = 'form'
 const tried = {}
 const previewDef = () => ({
   label: work.label || 'Tanpa nama', titleField: work.titleField, page: work.pages ? { address: work.address || 'alamat', nested: work.nested } : null,
-  fields: work.fields.map((f) => ({ ...f, name: f.key, options: (f.options || []).filter(Boolean), showIf: f.showIf })),
+  fields: work.fields.map((f) => ({ ...f, name: f.key, options: (f.options || []).filter(Boolean), showIf: f.showIf, ...(f.fields ? { fields: f.fields.map((x) => ({ ...x, name: x.key, label: x.label || 'Isian tanpa nama' })) } : {}) })),
 })
+const inside = (f) => Object.fromEntries(f.fields.map((x) => [x.key, placeholder(x)]))
 const placeholder = (f) => ({
+  link: 'https://contoh.id', email: 'halo@contoh.id', file: { name: 'brosur.pdf', size: 245760 },
+  gallery: db.S.media.slice(0, 3).map((m) => m.id), relations: db.entries(f.target).slice(0, 2).map((e) => e.id),
+  group: f.type === 'group' ? inside(f) : {}, repeater: f.type === 'repeater' ? [inside(f), inside(f)] : [],
   text: `Contoh ${f.label.toLowerCase()}`, textarea: `Contoh ${f.label.toLowerCase()} yang agak panjang, dua atau tiga kalimat.`,
   markdown: '<p>Contoh <strong>tulisan berformat</strong>.</p><ul><li>Butir pertama</li><li>Butir kedua</li></ul>', integer: 85000, boolean: true, date: '2027-01-17',
   select: f.options?.find(Boolean) || '', image: db.S.media[0]?.id || '', relation: db.entries(f.target)[0]?.id || '',
@@ -156,7 +198,8 @@ function sample(entry) {
   for (const f of work.fields) {
     const old = savedField(f)
     const value = entry && old ? convert(old.type, f.type, entry.draft[f.name], f.options) : undefined
-    data[f.key] = entry ? value ?? '' : placeholder(f)
+    // A copy: the preview's form may be typed in, which must not reach the entry.
+    data[f.key] = entry ? structuredClone(value ?? '') : placeholder(f)
     if (Object.hasOwn(tried, f.key)) data[f.key] = tried[f.key]
   }
   if (!entry && !filled(tried[work.titleField])) data[work.titleField] = `Contoh ${work.one.toLowerCase() || 'isi'}`
@@ -171,13 +214,13 @@ function records() {
 function paintPreview() {
   const host = $('#preview'), def = previewDef()
   const about = $('#pane-about')
-  host.className = ''; host.removeAttribute('style'); delete host.dataset.wired; host.onclick = host.oninput = null
+  host.className = ''; host.removeAttribute('style'); delete host.dataset.wired; host.onclick = host.oninput = host.onchange = null
   document.querySelectorAll('[data-pane]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pane === pane)))
   if (pane === 'form') {
     about.textContent = 'Beginilah formulirnya saat mengisi. Boleh dicoba; yang diketik di sini tidak disimpan.'
     host.className = 'card stack'
     const data = {}
-    for (const f of work.fields) data[f.key] = Object.hasOwn(tried, f.key) ? tried[f.key] : f.def ? (f.type === 'boolean' ? f.def === 'true' : f.def) : ''
+    for (const f of work.fields) data[f.key] = Object.hasOwn(tried, f.key) ? tried[f.key] : nested(f) || f.type === 'gallery' || f.type === 'relations' ? undefined : f.def ? (f.type === 'boolean' ? f.def === 'true' : f.def) : ''
     renderForm(host, def, data, { prefix: 'p', onChange: () => Object.assign(tried, data) })
     return
   }
@@ -254,7 +297,20 @@ function refreshChoices(f) {
   }
 }
 const fieldOf = (el) => work.fields.find((f) => f.key === el.closest('[data-key]').dataset.key)
+/** A setting of a field inside a group or a row. */
+function insideChange(e) {
+  const el = e.target, f = fieldOf(el), x = f.fields[+el.dataset.inside], prop = el.dataset.sub
+  if (e.type === 'input' && (el.tagName === 'SELECT' || el.type === 'checkbox')) return
+  if (e.type === 'change' && !(el.tagName === 'SELECT' || el.type === 'checkbox')) return
+  if (prop === 'options') x.options = el.value.split('\n').map((o) => o.trim()).filter(Boolean)
+  else if (prop === 'required' || prop === 'public') x[prop] = el.checked
+  else x[prop] = el.value
+  if (prop === 'type' && x.type === 'select' && !x.options?.length) x.options = []
+  errors.delete(`${f.key}-inside`); delete tried[f.key]
+  if (e.type === 'change') paint(); else { paintState(); soon() }
+}
 $('#fields').addEventListener('input', (e) => {
+  if (e.target.dataset.inside !== undefined) return insideChange(e)
   const el = e.target, prop = el.dataset.prop
   if (!prop || el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT') return
   const f = fieldOf(el)
@@ -265,6 +321,7 @@ $('#fields').addEventListener('input', (e) => {
   paintState(); soon()
 })
 $('#fields').addEventListener('change', (e) => {
+  if (e.target.dataset.inside !== undefined) return insideChange(e)
   const el = e.target, prop = el.dataset.prop
   if (!prop) return
   const f = fieldOf(el)
@@ -273,6 +330,8 @@ $('#fields').addEventListener('change', (e) => {
     f.type = el.value
     delete tried[f.key]
     f.def = ''; delete f.maxLength; delete f.min; delete f.max
+    if (nested(f)) f.fields ||= [{ ...blankInside(), label: 'Nama' }]
+    if (f.type === 'relations') { f.target ||= ''; f.onDelete ||= 'restrict' }
     if (f.type === 'select' && !f.options?.length) {
       // Saved values become the first options, so nothing is lost.
       f.options = old ? [...new Set(entries().map((x) => String(x.draft[f.name] ?? '')).filter(Boolean))] : []
@@ -326,10 +385,11 @@ $('#add').addEventListener('click', async () => {
   if (work.fields.length >= 50) return toast('Satu jenis konten paling banyak 50 isian.', 'error')
   const kind = await dialog({
     title: 'Tambah isian', wide: true, actions: [{ value: '', label: 'Batal' }],
-    body: `<div class="kinds">${Object.entries(KINDS).map(([key, k]) => `<button type="button" data-value="${key}">${k.pic}<strong>${k.label}</strong><span class="small muted">${k.about}</span><span class="small">Contoh: ${k.example}</span></button>`).join('')}</div>`,
+    body: `<div class="kinds">${Object.entries(KINDS).map(([key, k]) => `<button type="button" data-value="${key}">${k.pic}<strong>${k.label}</strong><span class="small muted">${k.about}</span><span class="small">Contoh: ${k.example}</span></button>`).join('')}</div><p class="proto">Prototipe: “Berkas” masih usulan. Saran saya menyusul sesudah blok (lihat SPEC §7.4).</p>`,
   })
   if (!kind) return
-  const added = { ...field(null, kind, ''), key: uid('f'), public: work.pages, ...(kind === 'select' ? { options: [] } : {}), ...(kind === 'relation' ? { target: '', onDelete: 'restrict' } : {}) }
+  const added = { ...field(null, kind, ''), key: uid('f'), public: work.pages, ...(kind === 'select' ? { options: [] } : {}), ...(kind === 'relation' || kind === 'relations' ? { target: '', onDelete: 'restrict' } : {}),
+    ...(kind === 'group' || kind === 'repeater' ? { fields: [{ ...blankInside(), label: 'Nama', required: kind === 'repeater' }] } : {}), ...(kind === 'repeater' ? { noun: '' } : {}) }
   work.fields.push(added); open.add(added.key); paint(`f-${added.key}-label`)
 })
 
@@ -364,7 +424,13 @@ function validate() {
       else if (new Set(options).size !== options.length) errors.set(`${f.key}-options`, 'Ada pilihan yang ditulis dua kali.')
       else if (options.length > 100 || options.some((o) => o.length > 200)) errors.set(`${f.key}-options`, 'Paling banyak 100 pilihan, masing-masing 200 huruf.')
     }
-    if (f.type === 'relation' && !f.target) errors.set(`${f.key}-target`, 'Pilih dari jenis konten mana.')
+    if ((f.type === 'relation' || f.type === 'relations') && !f.target) errors.set(`${f.key}-target`, 'Pilih dari jenis konten mana.')
+    if (nested(f)) {
+      const names = f.fields.map((x) => x.label.trim().toLowerCase())
+      if (names.some((n) => !n)) errors.set(`${f.key}-inside`, 'Beri nama tiap isian di dalamnya.')
+      else if (new Set(names).size !== names.length) errors.set(`${f.key}-inside`, 'Ada dua isian di dalamnya dengan nama yang sama.')
+      else if (f.fields.some((x) => x.type === 'select' && !x.options?.length)) errors.set(`${f.key}-inside`, 'Tulis minimal satu pilihan.')
+    }
     if (f.showIf && f.showIf.value === '') errors.set(`${f.key}-if`, 'Pilih jawaban yang memunculkan isian ini.')
     if (f.showIf && !conditionSources(f).some((x) => x.key === f.showIf.field)) errors.set(`${f.key}-if`, 'Isian syaratnya harus berada di atas isian ini.')
     const most = MAX[f.type]?.[1]
@@ -401,6 +467,11 @@ function asType() {
   for (const f of work.fields) { const name = f.name || freeName(f.label, taken); taken.add(name); names.set(f.key, name) }
   const fields = work.fields.map(({ key, ...f }) => {
     const out = { ...f, name: names.get(key), label: f.label.trim() }
+    if (nested(out)) {
+      const used = new Set(out.fields.map((x) => x.name).filter(Boolean))
+      for (const x of savedField({ name: f.name })?.fields || []) used.add(x.name)
+      out.fields = out.fields.map(({ key: _, ...x }) => { const name = x.name || freeName(x.label, used); used.add(name); return { ...x, name, label: x.label.trim() } })
+    } else delete out.fields
     if (out.showIf) out.showIf = { field: names.get(out.showIf.field), value: out.showIf.value }
     else delete out.showIf
     for (const k of ['maxLength', 'min', 'max']) { if (filled(out[k])) out[k] = +out[k]; else delete out[k] }
@@ -435,14 +506,14 @@ async function review(after) {
     title: 'Sebelum disimpan', wide: true,
     body: `${list(result.lines)}<p><strong>${esc(effect)}</strong>${pages}</p>
       ${result.questions.length ? `<div class="stack"><h3>Yang perlu Anda tentukan (${result.questions.length})</h3>${result.questions.map((q, i) => `<div class="card stack tight" data-q="${i}">
-        <div><strong>${esc(db.title(q.entry))}</strong>${q.note ? ` <span class="small muted">(${q.note})</span>` : ''}<br><span class="small muted">“${esc(q.field.label)}” sekarang: ${esc(q.raw)}. Itu ${esc(q.problem)}.</span></div>
+        <div><strong>${esc(db.title(q.entry))}${q.where ? `, ${esc(q.where)}` : ''}</strong>${q.note ? ` <span class="small muted">(${q.note})</span>` : ''}<br><span class="small muted">“${esc(q.field.label)}” sekarang: ${esc(q.raw)}. Itu ${esc(q.problem)}.</span></div>
         <div data-answer></div>
         ${q.field.required ? '' : '<label class="opt"><input type="checkbox" data-blank><span>Kosongkan saja</span></label>'}</div>`).join('')}</div>` : ''}
       <div class="row end"><button type="button" class="btn outline" data-value="">Batal</button><button type="button" class="btn primary" data-go>Simpan perubahan</button></div>`,
     setup(el, done) {
       const forms = result.questions.map((q, i) => {
         const data = {}
-        const single = { ...q.field, name: 'v', label: `${q.field.label} untuk ${db.title(q.entry)}`, help: '', showIf: undefined }
+        const single = { ...q.field, name: 'v', label: `${q.field.label} untuk ${db.title(q.entry)}${q.where ? `, ${q.where}` : ''}`, help: '', showIf: undefined }
         const box = $(`[data-q="${i}"]`, el)
         const form = renderForm($('[data-answer]', box), { fields: [single] }, data, { prefix: `q${i}` })
         return { q, data, box, form }
@@ -457,7 +528,7 @@ async function review(after) {
           if (wrong || !filled(data.v)) bad ||= box
         }
         if (bad) { bad.scrollIntoView({ block: 'center' }); bad.querySelector('[data-name]')?.focus(); return }
-        answers = forms.map(({ q, data }) => ({ entry: q.entry.id, which: q.which, field: q.field.name, value: data.v }))
+        answers = forms.map(({ q, data }) => ({ entry: q.entry.id, which: q.which, field: q.field.name, parent: q.parent, row: q.row, value: data.v }))
         done('')
       })
     },

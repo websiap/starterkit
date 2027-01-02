@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="assets/owner.css">
 <script src="assets/owner.js"></script>
 <script src="assets/owner-site.js"></script>
+<script src="assets/owner-rows.js"></script>
 <script src="assets/owner-types.js"></script>
 </head>
 <body>
@@ -17,12 +18,13 @@
       <label class="grow" style="min-width:200px"><span class="sr">Cari judul</span><input id="q" class="input" type="search" placeholder="Cari judul…"></label>
       <div class="tabs" role="group" aria-label="Saring menurut status"><button type="button" data-s="" aria-pressed="true">Semua</button><button type="button" data-s="live" aria-pressed="false">Terbit</button><button type="button" data-s="draft" aria-pressed="false">Draf</button></div>
     </div>
+    <div id="upgrade" class="card row between" hidden><span class="grow"><strong>Halaman sekarang bisa disusun dari blok</strong><br><span class="muted small">Tulisan yang ada menjadi blok Teks. Alamat halaman tidak berubah.</span></span><button type="button" class="btn outline" id="do-upgrade">Susun halaman dengan blok…</button></div>
     <ul id="list" class="items" aria-live="polite"></ul>
   </div>
 </main>
 <script>
 (() => {
-const { db, TYPES, STATUS, ME, esc, uid, slugify, when, icon, toast, dialog, confirmDialog, shell, paintSidebar } = O
+const { db, TYPES, STATUS, ME, esc, uid, slugify, when, icon, toast, dialog, confirmDialog, shell, paintSidebar, legacyPages, upgradePages } = O
 const type = new URLSearchParams(location.search).get('type')
 const id = TYPES[type] ? type : 'artikel', info = TYPES[id], word = info.one.toLowerCase()
 // Types the owner made have no editor of their own: their form is made from the type (SPEC §7.6).
@@ -111,6 +113,9 @@ if (def) {
   })
 }
 
+const offerUpgrade = () => { $('#upgrade').hidden = id !== 'halaman' || !legacyPages().length }
+offerUpgrade()
+$('#do-upgrade').addEventListener('click', async () => { if (await upgradePages()) { offerUpgrade(); paint(); toast('Halaman sekarang memakai blok.') } })
 $('#q').addEventListener('input', paint)
 document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint() }))
 $('#list').addEventListener('click', (e) => { if (e.target.closest('#clear')) { $('#q').value = ''; document.querySelector('[data-s=""]').click(); $('#q').focus() } })

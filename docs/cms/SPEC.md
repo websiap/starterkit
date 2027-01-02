@@ -325,6 +325,31 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 - Developers add blocks in code. Owners cannot upload one.
 - `halaman` uses blocks. An existing page keeps its text as one text block, through an explicit upgrade that changes no address.
 
+#### Proposed details for Phase 10 (not confirmed)
+
+Proposals from step 10.1, drawn in [prototypes](prototypes/index.html). None is decided until the user reviews them.
+
+1. **Depth and rows.** At most 3 containers deep (`blocks`, `repeater`, `group`); `blocks` only as a top-level field, never inside another. 100 rows per list, also for blocks, gallery pictures, and multiple relations; 20 fields inside a group or a repeater. The 256 KB revision limit stays. The type form offers a group or a repeater only at top level, with short text, long text, number, yes/no, date, choice, picture, link, and email inside; each has its own “required” and “shown on the site”, and no “show only when”. Deeper nesting, Markdown, and relations inside a row come only through JSON.
+2. **Blocks on Halaman only.** `blocks` is an ordinary kind in the format, but the type form does not offer it: owner types get group, repeater, and gallery. Artikel keeps its text editor.
+3. **File fields come after Phase 10.** No block needs them, and the media library holds pictures only. When built: PDF only, at most 5 MB, the type read from the bytes, served as a download (`Content-Disposition: attachment`, `nosniff`), public only through a published public field, never shown as a page.
+4. **WhatsApp and location load nothing from outside.** WhatsApp is a plain `wa.me` link. Location shows the address, an optional photo, and a “Petunjuk arah” link made from the address, or the `https` link the owner pasted. No embedded map, no API key, no script.
+5. **A hidden block never reaches a visitor.** The server leaves it out of the page, the preview, the public content API, the description fallback, and the feed, and its pictures are not public through it. The pictures still count as used, its fields are not checked, and the admin and MCP see it. This is the rule of “show only when” (§1).
+6. **Block code is not removed.** A released block is retired instead: not offered any more, still drawn, checked, and tracked. A block only gains optional fields; renaming or removing one takes a migration. A block the code does not know (data from a newer version, or a project’s own block that was dropped) is skipped on the site, shows in the editor as “Blok tidak dikenal” that can only be moved or deleted, is saved back unchanged, and keeps its pictures from being deleted. The API refuses a new or changed unknown block.
+7. **Delete, then “Urungkan”.** Deleting a block or a row asks nothing; what held something is offered back in its place until the page is saved. This replaces the confirmation dialog of the Phase 7 prototype for blocks.
+8. **Upgrading Halaman.** One button for all pages. One write, through the migration machinery, turns the draft and the published text of each page into one Teks block. Titles, addresses, and parents stay, and the site looks the same. Restoring a revision from before turns its text into a Teks block, instead of leaving it out. It is refused, naming the page, while a template of Halaman that was changed in advanced mode shows the text. The migration limits apply (1,000 pages, 8 million characters). A site without any page starts with blocks. Fields the owner added to Halaman stay. The Teks block takes 100,000 characters, the most a Markdown field can.
+9. **An empty page offers three arrangements** (about the business; services and prices; contact and location). They add empty blocks, so no made-up text can be published; a draft preview marks the blocks not filled in.
+10. **Block content.** “Isi terbaru” takes a type with pages, shows 3, 6, or 12 of its newest published entries, and has no paging. Buttons follow the URL rule of §3. Contact takes address, email, number, and social links from Tampilan. The Galeri block holds photo and caption rows (the caption is the alternative text); the `gallery` field of a type holds pictures only.
+11. **Changes of kind.** Short text to link or email (checked), one picture to a gallery, one relation to several. Nothing leaves a group, repeater, or gallery while values exist. A field inside rows changes by the same rules, per row, and the summary names the entry and the row.
+12. **Shrink pictures in the browser before upload** (longest side 1600 px). Without it a 30-picture gallery of phone photos is tens of megabytes for one visitor; resizing on the server stays in the “Later” list of PLAN.
+
+**Estimated cost** (Free Plan: 5M rows read and 100k written a day, 100k requests a day; measured in local workerd where a number is given, 2027-01-02):
+
+- A page with a 30-picture gallery and a block of the 6 newest articles, uncached: about 35 rows for the page (19 for a page today, plus 14 for the block with 1,000 articles; 8 for 3 entries, 26 for 12). The gallery adds none to the page itself.
+- Its pictures: one request and 2 rows each, so up to 36 requests and 70 rows for a first visit that scrolls to the end. Requests are the tighter limit: about 2,700 such visits a day. Pictures load as they come into view, and browsers keep them 5 minutes.
+- Publishing it writes about 200 rows, most of them for the 30 picture references.
+- Stored size: 3 KB for the 13-block sample, 17 KB for a long page (1,500 words, 30 pictures, 20 questions), 36 KB for 100 testimonials. The 256 KB limit is far off. Every save keeps a full revision: 100 saves of the long page are 1.7 MB, also in the backup.
+- Admin bundle (gzip, an estimate): today 59.6 KB, and the six screens of Phases 8 and 9 added 19 KB. Rows and the new kinds about 6 KB; the block editor about 10 KB, loaded only on a page editor, as the text editor (197 KB) already is.
+
 ### 7.5 Starter sites
 
 - On an empty site, the first admin screen offers "Pilih jenis situs": company profile, katalog produk, or "Mulai kosong". Later: sekolah, masjid, and blog (proposed).

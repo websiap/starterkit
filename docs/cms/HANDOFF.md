@@ -7,13 +7,17 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction; [PLAN.md](PLAN.md) tracks step status. The audience is the non-technical site owner (SPEC §7, PLAN Phases 6 to 11). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-**Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6), `cms/v0.4.0` at `8c04d984b7` (Phase 7), and `cms/v0.5.0` at `c2c8c45c4c` (Phase 8, the site without code; the orchestrator pushed it and watches the Release workflow). Do not move or delete tags. The orchestrator pushes and tags.
+**Released:** `cms/v0.3.0` at `4c9f12e894` (Phase 6), `cms/v0.4.0` at `8c04d984b7` (Phase 7), `cms/v0.5.0` at `c2c8c45c4c` (Phase 8), and `cms/v0.6.0` at `63576ddb9e` (Phase 9, content types without JSON; pushed by the orchestrator, CI and the Release workflow green, three files uploaded). Do not move or delete tags. The orchestrator pushes and tags. The trial on a real Cloudflare site is still to come.
 
-**Phase 9 (content types without JSON):** the prototype (9.1) was approved on 2027-01-02, and its answers are SPEC §7.6 and decisions 15 to 22. 9.2 (the form), 9.3 (automatic conversions), 9.4 (standard pages), and 9.5 (delete) are committed locally, with the release notes `## 0.6.0`. Nothing of Phase 9 is pushed, tagged, or deployed. The orchestrator accepted Phase 9 and asked for three gaps to be closed before 0.6.0, which are: a backup and restore test over every CMS table, one redirect row per address move, and a summary token that covers the wanted pages (answers nobody asked for are refused). Full suite with those: 1,196 pass, 9 skipped; `bun run check`, `init-project --check`, and the build pass. The browser flow (make a type from an example, hide a field, three entries, text price to number, new address, menu, delete) ran at 1280 and 360 px on the local data.
+**Phase 10 (blocks):** step 10.1 is built and **waits for the user’s review**: the prototypes (index.html lists what to open) and the proposals in SPEC §7.4, all marked as not confirmed. Documents only; `src/` is as released. Committed locally, not pushed.
+
+The last code checks are those of 0.6.0: 1,196 tests passed, 9 skipped; `bun run check`, `init-project --check`, and the build passed. Not rerun for this documents-only step.
+
+The orchestrator accepted two edge cases of the one-row type redirect (an old address with the slug of a newer entry leads to that entry; another type that takes an old address ends the redirect under it) and will mention them to the user.
 
 ## Next
 
-0.6.0 waits for the user's answer; the orchestrator pushes and tags. Then PLAN 10.1. Do not start it without a task.
+Wait for the review of 10.1. Record the answers in SPEC §7.4, tick 10.1, then PLAN 10.2. Do not start it without a task.
 
 Rows read per public page that is not cached, Durable Object warm, before and after Phase 8 (30 articles with category and image): `/` 62 → 66, article 17 → 19, page 17 → 19, sub-page 20 → 24, 404 8 → 10. Phase 9 adds none on the same data; each further type with pages adds about 6 rows to every uncached page (all routes are read). The first view after a write reads about 10 more. A category with 1,000 articles reads about 3,100 rows on the first view after a write, then about 125; a sitemap of 1,000 entries under 3,100, then none.
 
@@ -53,6 +57,8 @@ Rows read per public page that is not cached, Durable Object warm, before and af
 - Publication date: `cms_entries.first_published_at` is what the API, MCP, templates, and list order call `published_at`/`publishedAt`. The column `published_at` is when the live revision was published (a table CHECK needs it).
 - Row targets (1,000 articles, 1,000 images, uncached): `/` 71, one image 2, a library page 83. They hold for the default cases. A list ordered by `title` reads every entry of the type; a library search, a sort by name or size, and deep pages read the whole library; an image shared by many entries costs the library page one or two rows per use.
 - A cached page still costs the starter's `publicSettings` call (no rows). A CMS write clears the cache only in its own isolate; others serve the old page for at most 60 seconds.
+- Prototypes: `python`-served on port 5197 from `docs/cms/prototypes/` (run by the orchestrator: leave it). It sends no cache headers, so a browser may keep old assets: reload without cache after an edit. Their data is in `localStorage` (version 3; an older copy is replaced once).
+- No skill was approved for Phase 10 work: ask the user before invoking one.
 - Local dev: the `admin` account exists in `.wrangler/state`. Do not reset `.wrangler/state`. Local data holds a `produk` type, entries, two images, `/katalog` and `/katalog/:slug`, built-in content, two activated migrations, and the Inspector's draft article (MCP switched off). It is now at `cms_0020` (the Phase 9 browser checks made and removed a type "Layanan"), with text, table, and image edits in article 5 from the browser checks, and saved menu, home, and appearance rows equal to the defaults. "Mode lanjutan" was found on during the Phase 8 checks (not turned on by the build session) and left on; the orchestrator said to leave it. The dev server's port varies (5175, later 5174): check which one serves this worktree.
 - The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`); a URL whose type does not match the entry shows the 404 page.
 - The starter's `request()` refetches every mounted query after a write, so deleting an entry logs two harmless 404s from the editor that is closing.

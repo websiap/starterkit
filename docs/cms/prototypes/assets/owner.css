@@ -169,6 +169,21 @@ button.thumb:hover { border-color: var(--primary); }
 .picker button:hover { border-color: var(--primary); }
 .picker svg { width: 100%; aspect-ratio: 5 / 3; border-radius: 6px; background: var(--muted); color: var(--primary); }
 
+/* Rows of a list, and what a delete leaves behind */
+.rows { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rows > .items { width: 100%; }
+.sub-head { display: flex; align-items: center; gap: 4px; }
+.sub-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sub.compact { gap: 4px; padding: 6px 10px; }
+.sub-tools { gap: 2px; }
+.removed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px dashed var(--input); border-radius: 10px; color: var(--muted-fg); background: var(--muted); overflow-wrap: anywhere; }
+.photo { flex-wrap: nowrap; }
+.thumb-btn { flex: none; width: 72px; height: 54px; padding: 0; display: grid; place-items: center; border: 1px dashed var(--input); border-radius: 8px; background: var(--muted); overflow: hidden; }
+.thumb-btn img { width: 100%; height: 100%; object-fit: cover; }
+.thumb-btn[aria-invalid='true'] { border-color: var(--danger); }
+.starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; width: 100%; text-align: left; color: var(--fg); }
+.starts button { cursor: pointer; text-align: left; }
+
 /* Dialogs and toasts */
 dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--fg); overflow: auto; }
 dialog.wide { width: min(780px, calc(100vw - 24px)); }
@@ -210,6 +225,13 @@ dialog > .stack > h2 { font-size: 18px; }
 .site .cta .button { background: var(--site-on-accent); color: var(--site-accent); }
 .site .tile { display: flex; flex-direction: column; gap: 6px; text-decoration: none; }
 .site .quote { padding: 14px; border: 1px solid #e5e7e3; border-radius: 10px; }
+.site .features { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.site .features img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
+.site .plan { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid #e5e7e3; border-radius: 12px; }
+.site .plan.best { border: 2px solid var(--site-accent); }
+.site .plan .price { font-size: 20px; font-weight: 700; }
+.site .plan ul { margin: 0; padding-left: 18px; }
+.site .unfilled { padding: 20px; border: 2px dashed #c9cec6; border-radius: 12px; color: #5d655f; text-align: center; font-size: 14px; }
 details.card summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 details.card summary::after { content: '+'; color: var(--muted-foreground); font-size: 18px; }
 details.card[open] summary::after { content: '−'; }
