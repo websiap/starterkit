@@ -320,14 +320,14 @@ A page is a list of blocks with a finished design. The owner adds, fills, orders
 
 - First blocks (proposed): hero, text, image with text, gallery, feature list, testimonials, FAQ, pricing, latest entries of a type, call to action, WhatsApp button, map link, and contact details.
 - Ordering works by drag and by "Naik"/"Turun" buttons, for keyboard and phone.
-- Underneath, the definition format gains `group` (named sub-fields), `repeater` (ordered rows of sub-fields), `gallery` (ordered images), and `blocks` (rows that each name a block), plus multiple relations, URL, email, and file fields. Nesting is at most 3 levels and 100 rows per list (proposed); the 256 KB revision limit stays.
+- Underneath, the definition format gains `group` (named sub-fields), `repeater` (ordered rows of sub-fields), `gallery` (ordered images), and `blocks` (rows that each name a block), plus multiple relations, URL, email, and file fields. Nesting is at most 3 levels and 100 rows per list; the 256 KB revision limit stays.
 - Validation, `public`, reference tracking, schema migrations, templates, and MCP treat nested values by the same rules as top-level ones. Errors name the row: "Testimoni 2: Nama wajib diisi."
 - Developers add blocks in code. Owners cannot upload one.
 - `halaman` uses blocks. An existing page keeps its text as one text block, through an explicit upgrade that changes no address.
 
-#### Proposed details for Phase 10 (not confirmed)
+#### Details of Phase 10
 
-Proposals from step 10.1, drawn in [prototypes](prototypes/index.html). None is decided until the user reviews them.
+Drawn in [prototypes](prototypes/index.html) in step 10.1 and decided by the user on 2027-01-02, after their review (decision 23).
 
 1. **Depth and rows.** At most 3 containers deep (`blocks`, `repeater`, `group`); `blocks` only as a top-level field, never inside another. 100 rows per list, also for blocks, gallery pictures, and multiple relations; 20 fields inside a group or a repeater. The 256 KB revision limit stays. The type form offers a group or a repeater only at top level, with short text, long text, number, yes/no, date, choice, picture, link, and email inside; each has its own “required” and “shown on the site”, and no “show only when”. Deeper nesting, Markdown, and relations inside a row come only through JSON.
 2. **Blocks on Halaman only.** `blocks` is an ordinary kind in the format, but the type form does not offer it: owner types get group, repeater, and gallery. Artikel keeps its text editor.
@@ -409,10 +409,14 @@ Proposals from step 10.1, drawn in [prototypes](prototypes/index.html). None is 
 20. **A whole number can show as rupiah** on the site and in the admin; the stored value stays an integer (user, 2027-01-02).
 21. **The sidebar reads** Konten, Tampilan situs, Kelola (Pengaturan first), Mode lanjutan (user, 2027-01-02, as in the prototype).
 22. **A type’s page address changes only with redirects** for its list and entries, and a value hidden by “show only when” never reaches public data (user, 2027-01-02).
+23. **The details of Phase 10** in §7.4, items 1 to 12 (user, 2027-01-02, after the prototypes).
+24. **Two releases:** 0.7.0 the nested kinds, 0.8.0 the blocks (user, 2027-01-02).
+25. **A block or row is deleted without a question,** with “Urungkan” until the page is saved (user, 2027-01-02).
+26. **File fields come after Phase 10** (user, 2027-01-02).
 
 ### Open questions
 
-None. The details marked "proposed" are settled when their phase starts.
+None. What is still marked "proposed" (the block list, starter sites) is settled when its phase starts.
 
 ### Acceptance for §7
 

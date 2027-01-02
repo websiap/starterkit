@@ -1,6 +1,6 @@
 # Ruang CMS implementation plan
 
-Status: Phases 1 to 9 done; latest release 0.6.0 (`cms/v0.6.0` at `63576ddb9e`). Phase 10: 10.1 built (2027-01-02), waiting for the user’s review.
+Status: Phases 1 to 9 done; latest release 0.6.0 (`cms/v0.6.0` at `63576ddb9e`). Phase 10: 10.1 approved (2027-01-02); release A (10.2 to 10.7) in progress.
 
 Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md). Each phase ends with a working feature. Keep the old CMS live until Phase 3.
 
@@ -114,9 +114,10 @@ Phases 6 to 11 build SPEC §7 for the non-technical site owner. Their order is t
 
 ## Phase 10: Compose pages from blocks
 
-Two releases: the new field kinds first, useful on their own for the owner’s types, then blocks. In each, the data rules come before the screens. The proposals of SPEC §7.4 are settled in 10.1.
+Two releases: the new field kinds first, useful on their own for the owner’s types, then blocks. In each, the data rules come before the screens. The details of SPEC §7.4 were settled in 10.1.
 
-- [ ] **10.1 Prototype and open decisions** (`docs/cms/prototypes/`). The user reviews them before anything of this phase is built.
+- [x] **10.1 Prototype and open decisions** (`docs/cms/prototypes/`). The user reviews them before anything of this phase is built.
+  Done: prototypes of the 13 blocks, row editing, the Halaman upgrade, and the new kinds (`1475eaf0f1`). The user agreed to them and to SPEC §7.4 items 1 to 12 on 2027-01-02 (decisions 23 to 26).
 
 ### Release A: groups, rows, galleries, and more field kinds (0.7.0)
 
@@ -130,6 +131,8 @@ Two releases: the new field kinds first, useful on their own for the owner’s t
 **Exit:** an owner gives a product variants and a gallery in the browser, and a migration keeps them. **Tests:** CMS-22 for nested fields.
 
 ### Release B: blocks (0.8.0)
+
+From the review of the prototype, for 10.10 and 10.11: a compact block picker on phones (13 large cards are too long), blocks of even width on desktop, and no empty card under “Riwayat” on a new page.
 
 - [ ] **10.8 `blocks` data rules:** the kind, the block definitions in code, validation, hidden and unknown blocks, references, and the public drawing of the first eight (hero, text, image with text, gallery, testimonials, FAQ, call to action, WhatsApp).
 - [ ] **10.9 The Halaman upgrade, without its button:** the converter, restore of older revisions, the description fallback, MCP. Tested on a database made by 0.6.0.
