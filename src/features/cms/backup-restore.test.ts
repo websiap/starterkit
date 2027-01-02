@@ -42,8 +42,38 @@ async function saveType(definition: Definition, schemaVersion: number, pages?: {
   await json(await api('type-editor', 'POST', { ...body, token: plan.token }), schemaVersion ? 200 : 201)
 }
 
+const paket: Definition = {
+  formatVersion: 1, id: 'paket', label: 'Paket', titleField: 'nama',
+  fields: [
+    { name: 'nama', type: 'text', label: 'Nama', required: true, public: true },
+    { name: 'foto', type: 'gallery', label: 'Foto', public: true },
+    { name: 'gudang', type: 'group', label: 'Gudang', fields: [{ name: 'rak', type: 'text', label: 'Rak' }, { name: 'denah', type: 'image', label: 'Denah' }] },
+    { name: 'varian', type: 'repeater', label: 'Varian', public: true, fields: [
+      { name: 'isi', type: 'text', label: 'Isi', public: true }, { name: 'modal', type: 'integer', label: 'Modal' },
+      { name: 'foto', type: 'image', label: 'Foto varian', public: true },
+    ] },
+    { name: 'toko', type: 'link', label: 'Toko online', public: true },
+    { name: 'surel', type: 'email', label: 'Email toko', public: true },
+    { name: 'terkait', type: 'relations', label: 'Terkait', public: true, target: 'artikel', onDelete: 'clear' },
+  ],
+}
+
+/** Nested values, published, with a draft that differs: its picture and its private values are on no page. */
+async function nested(article: number) {
+  const picture = async () => (await json<MediaItem>(await uploadFile(admin, PNG), 201)).id
+  const [shown, row, private_, draftOnly] = [await picture(), await picture(), await picture(), await picture()]
+  await saveType(paket, 0, { address: 'paket' })
+  const entry = await publish(await create('paket', 'hemat', {
+    nama: 'Hemat', foto: [shown], gudang: { rak: 'RAK-RAHASIA', denah: private_ }, varian: [{ isi: '200 g', modal: 91827, foto: row }],
+    toko: 'https://toko.example.test', surel: 'halo@example.test', terkait: [article],
+  }))
+  await json(await api(`entries/${entry.id}`, 'PUT', { expectedRevision: entry.revision, slug: 'hemat', parent: null,
+    data: { ...entry.draft.data, foto: [shown, draftOnly], varian: [...entry.draft.data.varian as object[], { isi: 'DRAF-BARIS' }] } }))
+  return { entry: entry.id, shown: [shown, row], hidden: [private_, draftOnly] }
+}
+
 /** Something in every CMS table. Returns the public addresses to compare, the moved ones included. */
-async function seed(): Promise<string[]> {
+async function seed(): Promise<{ paths: string[]; nested: Awaited<ReturnType<typeof nested>> }> {
   const image = await json<MediaItem>(await uploadFile(admin, PNG), 201)
   const category = await publish(await create('kategori', 'kabar', { nama: 'Kabar' }))
   const article = await publish(await create('artikel', 'lama', {
@@ -69,11 +99,14 @@ async function seed(): Promise<string[]> {
   const { look } = await json<SiteSettings>(await api('site'))
   await json(await api('site/look', 'PUT', { ...look, footerText: 'Toko kami', email: 'toko@example.test' }))
 
-  return [
+  const values = await nested(article.id)
+  const paths = [
     '/', '/posts/kopi-baru', '/posts/lama', '/tentang', '/kategori/kabar', `/media/${image.id}`,
     '/layanan', '/layanan/pemasangan', '/jasa', '/jasa/pasang', '/jasa/pemasangan',
     '/sitemap.xml', '/feed.xml', '/robots.txt', '/tidak-ada',
+    '/paket', '/paket/hemat', ...[...values.shown, ...values.hidden].map(id => `/media/${id}`),
   ]
+  return { paths, nested: values }
 }
 
 const pages = async (paths: string[]) => {
@@ -126,13 +159,15 @@ async function signIn() {
 
 describe('a backup of a site that uses everything', () => {
   it('restores every CMS row, the triggers, and the same public pages', async () => {
-    const paths = await seed()
+    const { paths, nested } = await seed()
+    const drafts = await json<Entry>(await api(`entries/${nested.entry}`))
     const before = { database: await cmsDatabase(), pages: await pages(paths) }
     // A table added later and not filled here fails: extend seed().
     expect(Object.entries(before.database.rows).filter(([, rows]) => !rows.length).map(([name]) => name)).toEqual([])
     expect(before.database.schema.filter(object => object.type === 'trigger').map(object => object.name)).toEqual(['cms_media_added', 'cms_media_removed'])
     // The comparison means something: real pages, real redirects, one page that is not there.
-    expect(paths.map(path => before.pages[path]![0])).toEqual([200, 200, 301, 200, 200, 200, 200, 200, 301, 301, 301, 200, 200, 200, 404])
+    expect(paths.map(path => before.pages[path]![0])).toEqual([200, 200, 301, 200, 200, 200, 200, 200, 301, 301, 301, 200, 200, 200, 404, 200, 200, 200, 200, 404, 404])
+    for (const hidden of ['RAK-RAHASIA', '91827', 'DRAF-BARIS']) expect(before.pages['/paket/hemat']![2]).not.toContain(hidden)
     expect(before.pages['/posts/lama']![1]).toContain('/posts/kopi-baru')
     expect(before.pages['/jasa']![1]).toContain('/layanan')
     expect(before.pages['/jasa/pasang']![1]).toContain('/layanan/pemasangan')
@@ -144,11 +179,18 @@ describe('a backup of a site that uses everything', () => {
 
     await signIn()
     const total = async () => (await json<{ total: number }>(await api('media'))).total
-    expect(await total()).toBe(1)
+    expect(await total()).toBe(5)
     const added = await json<MediaItem>(await uploadFile(admin, PNG), 201)
-    expect(await total()).toBe(2)
+    expect(await total()).toBe(6)
     await json(await api(`media/${added.id}`, 'DELETE'))
-    expect(await total()).toBe(1)
+    expect(await total()).toBe(5)
+    // Draft and published values come back separate, and what only a draft or a private field uses is still in use.
+    const restored = await json<Entry>(await api(`entries/${nested.entry}`))
+    expect([restored.draft.data, restored.published!.data]).toEqual([drafts.draft.data, drafts.published!.data])
+    for (const id of [...nested.shown, ...nested.hidden]) expect((await api(`media/${id}`, 'DELETE')).status).toBe(409)
+    // A revision from before the draft change is restored whole.
+    const back = await json<Entry & { leftOut: string[] }>(await api(`entries/${nested.entry}/restore`, 'POST', { expectedRevision: restored.revision, revision: 1 }))
+    expect([back.leftOut, back.draft.data]).toEqual([[], drafts.published!.data])
     expect((await create('kategori', 'baru', { nama: 'Baru' })).id).toBeGreaterThan(0)
   })
 
