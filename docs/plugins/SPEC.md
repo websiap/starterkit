@@ -150,6 +150,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. HEAD is answered like GET, without the body. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
+- A server-rendered page (a route or a fallback) may name itself with `c.set('pageTitle', title)` before it renders: `<title>` is then "<title> · <site name>" (`site.title`). Without it, or with an empty or blank one, `<title>` is the site's name. The 404 page always has the site's name, and SPA pages ignore the value. It is the only head value the starter takes from a page: description, canonical, and share tags are the project's `head.tsx`.
 
 ### Tools (`tools.ts`)
 
