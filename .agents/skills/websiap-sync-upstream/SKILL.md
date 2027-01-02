@@ -29,7 +29,7 @@ It fetches, merges, installs, checks names and core edits (`init-project --check
 
 ## On a conflict
 
-Keep the project's names: the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`. Keep the project's own files and features. Take the starter's version everywhere else. Then:
+A conflict in `bun.lock` alone is solved by the script (it remakes the file from the project's own). For any other: keep the project's names: the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`. Keep the project's own files and features. Take the starter's version everywhere else. Then:
 
 ```sh
 git add <files> && git commit --no-edit
